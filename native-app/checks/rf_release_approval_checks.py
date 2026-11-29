@@ -91,8 +91,8 @@ class ReleaseApprovalChecks(unittest.TestCase):
             (tool / "usr/bin").mkdir(parents=True)
             shutil.copyfile(source, tool / "fex-compat-tool")
             (tool / "fex-compat-tool").chmod(0o755)
-            shutil.copyfile(ROOT / "PrivateResources/Deployment/RF-FEX/ConfigTemplate.json",
-                            tool / "ConfigTemplate.json")
+            fixture = {"Config": {"RootFS": "@FEX_ROOTFS_PATH@", "ThunkPath": "@FEX_COMPAT_TOOL@"}}
+            (tool / "ConfigTemplate.json").write_text(json.dumps(fixture))
             capture = work / "capture.json"
             fake = tool / "usr/bin/FEX"
             fake.write_text("#!/bin/sh\nprintf '%s\\n' \"$FEX_PORTABLE|$STEAM_COMPAT_MACHINE_ARCHITECTURE|$*\" > \"$HD2_TEST_CAPTURE\"\n")
@@ -107,9 +107,8 @@ class ReleaseApprovalChecks(unittest.TestCase):
             subprocess.run([str(tool / "fex-compat-tool"), "run", "--", "/bin/true", "argument"],
                            env=environment, check=True)
             self.assertEqual(capture.read_text().strip(), "1|aarch64-linux-gnu|/bin/true argument")
-            config = (compat / "fex-emu/Config.json").read_text()
-            self.assertIn(str(tool), config)
-            self.assertIn(str(provider.parent), config)
+            config = json.loads((compat / "fex-emu/Config.json").read_text())
+            self.assertEqual(config, {"Config": {"RootFS": str(provider.parent), "ThunkPath": str(tool)}})
 
     def test_unicode_path_is_not_mistaken_for_a_symlink(self):
         module = load_bundle_module()
