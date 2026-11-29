@@ -25,6 +25,12 @@
 
 当前建议使用已在本机实测两种图形模式的 **FX 1.9.15**。1.9.17 是上游当前正式版，继承 1.9.16 的 libkrun 网络修复，并修复 KosmicKrisp 特定查询触发的 VM 崩溃。1.9.17 的发布源码仍固定上游 gvproxy 0.8.9，UDP 转发器按远端地址和端口拨号。FX 的 LAN Remote Play 转发属于 Steam Link 入口。现有证据不足以认定该分发包提供历史 EIM 的等效行为，因此保留验证过的 wrapper 路径。1.9.17 在本机的 HELLDIVERS 2 仍待验收。[FX 1.9.17](https://github.com/fxgl/steamac/releases/tag/v1.9.17) · [FX 1.9.16](https://github.com/fxgl/steamac/releases/tag/v1.9.16) · [固定 gvproxy](https://github.com/fxgl/steamac/blob/v1.9.17/host/launcher/fetch-gvproxy.sh) · [上游 UDP 转发](https://github.com/containers/gvisor-tap-vsock/blob/v0.8.9/pkg/services/forwarder/udp.go)
 
+## 本轮实机复核
+
+FX 测试副本从 1.9.15 更新到上游签名的 1.9.17 后，仍打开同一 SteamOS 测试镜像。v1.1.3 从总览启动 DX11 被既有 `GRAPHICS_FX_UNSUPPORTED` 检查拦截。该检查限定已验证的 FX 版本及 WMTR 库指纹。保留 1.9.17 安装和磁盘事务。当时另观察到该镜像内 HELLDIVERS 2 进程，缺少可归为本次启动器冷启动的渲染器与舰桥证据。
+
+v1.1.3 实测两项宿主探测通过、主备容错、最小化期间刷新及隔离进程网络拒绝。两轮失败后显示「网络异常」，启动按钮仍能响应。已观察到的 Guest IPv4 默认路由、四项 IPv6 值与游戏进程记录仅适用于当次会话。真实切换 Wi-Fi、以太网、VPN 以及物理休眠恢复未覆盖。已按交付约定省略 30 分钟性能报告。
+
 ## 节点和判定
 
 | 探测 | 主节点 | 备用节点 | 判定依据 |

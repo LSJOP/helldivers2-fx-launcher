@@ -2,7 +2,9 @@
 
 ## v1.1.3 总览与宿主网络
 
-准备构建 `2026113001`。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
+正式 Stable v1.1.3 构建 `2026113001`，已设为 GitHub Latest。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
+
+正式 DMG 实装、公开 URL、SHA-256、Schema 2/3 Ed25519 签名及 v1.1.2 实机更新发现均已验证。FX 1.9.17 的新版 DX11 启动在既有版本校验处停止。FX 1.9.15 仍为已验证图形基线，当前修订的全套图形冷启动、物理路径切换、Guest NAT 与实际多人未复验。[正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.1.3) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46290257824)
 
 > 2026-11-29 · 候选 `2026112905` 完成回切 DX11、舰桥和前台播放信号验收。保留原 FX 偏好域中的 CPU、内存和窗口尺寸。此前 `2026112904` 同盘恢复后重新进入 DX12 舰桥。实体麦克风及双工仍待测，故障用户样本未复现。[详细证据](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)
 
