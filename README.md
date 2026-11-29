@@ -24,16 +24,11 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ![Launcher overview](docs/images/en/v1.1.1/dashboard.png)
 
-### Unreleased development preview
-
-The development candidate uses FX’s official SSH password interface for the selected SteamOS image where available. Settings retains manual password entry and saving. The preview streamlines Setup and Environment, puts frequently used options first in Settings, and adapts the first window to the available screen. Screenshots and quick-start steps below document the published v1.1.1 release. [Development and acceptance status](docs/DEVELOPMENT_STATUS.md#fx-自动凭据与界面精简)
-
 ### Latest release highlights
 
-- Enter the SteamOS password in Settings and resolve authentication failures there. Saved passwords are encrypted and scoped to the selected FX instance, disk and connection.
-- Launches can reuse a healthy connection and previous environment checks while the same FX and SteamOS session is active.
-- The launcher checks DX11 after Steam is ready, carries your latest game settings across modes and restores DX12 launch options, TAA and audio settings when switching back.
-- Copy a redacted diagnostic report from Logs to share setup, authentication, graphics and audio details.
+- Select FX to connect automatically. The launcher reads applied SteamOS credentials through the official FX interface when available and falls back to this image’s saved manual password.
+- SSH and sudo verify authorization separately and reuse matching live sessions. Settings retains manual entry and encrypted saving.
+- First-Run Setup and Environment show fewer technical panels. Settings puts common controls first, and the first window shows the full right-hand illustration.
 
 ### Core features
 
@@ -65,22 +60,22 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 ### System requirements and compatibility
 
 - Apple Silicon Mac (arm64) with macOS 14 or later.
-- [FX Steam Launcher 1.9.15] is recommended. Steam and a licensed copy of HELLDIVERS 2 must already be installed in FX.
+- Install [FX Steam Launcher]. Automatic credentials depend on the installed FX interface, image access and an applied password. Older FX versions can use a saved or manually entered password. Steam and a licensed copy of HELLDIVERS 2 must already be installed in FX.
 
 | Feature | Status |
 | --- | --- |
 | DX12, default | Earlier v1.1.1 candidate reached the ship bridge on FX 1.9.15 |
 | DX11 + DXMT | Experimental. Earlier candidate reached the bridge on FX 1.9.15. Playback-only audio |
 | Missions, public multiplayer, physical microphone and two-way voice | Unverified for this release and configuration |
-| Fresh install, in-app upgrade and restart, update failure recovery | Acceptance was waived for this release. These paths remain unverified |
+| Clean SteamOS installation and production update failure recovery | Outside this release’s live test scope |
 | Intel Macs and macOS below 14 | Unsupported |
 
 ### Quick start
 
-1. Install [FX Steam Launcher 1.9.15].
+1. Install [FX Steam Launcher].
 2. Install HELLDIVERS 2 in FX.
 3. Use the DMG button above, open the disk image and drag HD2 FX Launcher to Applications.
-4. Open the launcher and enter the SteamOS password in Settings.
+4. Open the launcher and select your FX installation if prompted. Use manual entry in Settings if credentials are unavailable.
 5. Select **Launch HELLDIVERS 2**. Review the proposed setup if prompted.
 
 #### Installation security
@@ -125,16 +120,11 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ![启动器总览](docs/images/zh-CN/v1.1.1/dashboard.png)
 
-### 待发布开发候选
-
-开发候选在接口可用时，通过 FX 官方接口获取所选 SteamOS 镜像的 SSH 密码，设置继续提供手动输入与保存。候选精简首配和运行环境，前置常用设置，并根据屏幕布置首次窗口。下方截图及快速开始对应已发布的 v1.1.1。[开发与验收状态](docs/DEVELOPMENT_STATUS.md#fx-自动凭据与界面精简)
-
 ### 最新版本亮点
 
-- 在设置中统一输入 SteamOS 密码，认证失败时可在该处处理。保存的密码经过加密，限定在所选 FX 实例、磁盘和连接范围内。
-- FX 和 SteamOS 会话保持一致时，启动可复用健康连接和已有环境检测结果。
-- Steam 就绪后检查 DX11 兼容性。切换模式时沿用最新游戏设置，切回 DX12 时恢复启动参数、TAA 和音频设置。
-- 从日志复制脱敏报告，可分享配置、认证、图形和音频信息。
+- 选择 FX 后自动连接。官方接口可用时读取已生效的 SteamOS 凭据，否则尝试当前镜像已保存的手动密码。
+- SSH 与 sudo 分别验证授权，并复用匹配的活动连接。设置保留手动输入和加密保存。
+- 首配与运行环境减少技术区域，常用设置前置，首次窗口完整显示右侧插画。
 
 ### 核心功能
 
@@ -166,19 +156,19 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 ### 系统要求与兼容性
 
 - Apple Silicon Mac（arm64），macOS 14 或更高版本。
-- 推荐 [FX Steam Launcher 1.9.15]。FX 内须安装 Steam 和正版《绝地潜兵 2》。
+- 安装 [FX Steam Launcher]。自动凭据取决于已安装 FX 的接口、镜像访问权限和密码生效状态。较旧 FX 可使用已保存或手动输入的密码。FX 内须安装 Steam 和正版《绝地潜兵 2》。
 
 | 功能 | 状态 |
 | --- | --- |
 | DX12（默认） | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
 | DX11 + DXMT | 实验性。较早候选版在 FX 1.9.15 上已实测进入舰桥，音频仅播放 |
 | 实际任务、公开联机、实体麦克风及双向语音 | 本次发布及配置下尚未验证 |
-| 全新安装、App 内升级及重启、更新失败恢复 | 正式发布获准跳过验收，尚未验证 |
+| 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
 | Intel Mac 和低于 macOS 14 的系统 | 不支持 |
 
 ### 快速安装与使用
 
-1. 安装 [FX Steam Launcher 1.9.15]。
+1. 安装 [FX Steam Launcher]。
 2. 在 FX 中安装《绝地潜兵 2》。
 3. 点击上方 DMG 按钮，打开磁盘映像，将启动器拖入「应用程序」。
 4. 打开启动器，在「设置」中填写 SteamOS 密码。
@@ -216,4 +206,4 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 [独立中文版](README.zh-CN.md#简体中文) · [文档索引](docs/README.md) · [开发指南](docs/NATIVE_DEVELOPMENT.md) · [历史截图归档](docs/images/README.md)
 
-[FX Steam Launcher 1.9.15]: https://github.com/fxgl/steamac/releases/tag/v1.9.15
+[FX Steam Launcher]: https://github.com/fxgl/steamac/releases
