@@ -7,7 +7,10 @@ actor NativeCoreService {
 
     private var inFlight = false
     private var backgroundInFlight = false
-    private var activeDetection: (params: [String: JSONValue], work: Task<CoreReply, Error>)?
+    private var sharedRequest: (method: String, params: [String: JSONValue], work: Task<CoreReply, Error>)?
+    private static let shareableMethods: Set<String> = [
+        "credential_target", "fx_credential_secret", "test_ssh", "test_guest_sudo", "first_run_detect"
+    ]
     private var logRing: [[String: JSONValue]] = []
 
     struct Operation { let method: String; let scope: String; let confirmation: Bool; let external: Bool }
@@ -77,8 +80,8 @@ actor NativeCoreService {
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
                  onEvent: (@Sendable ([String: JSONValue]) -> Void)? = nil) async throws -> CoreReply {
-        if method == "first_run_detect", let activeDetection, activeDetection.params == params {
-            let reply = try await activeDetection.work.value
+        if let sharedRequest, sharedRequest.method == method, sharedRequest.params == params {
+            let reply = try await sharedRequest.work.value
             if Task.isCancelled { throw ErrorState("CANCELLED", method: method) }
             onEvent?(["kind": .string("work_measurements"), "method": .string(method),
                       "measurements": .object(["requests_coalesced": .number(1)])])
@@ -92,12 +95,12 @@ actor NativeCoreService {
         guard !Task.isCancelled else { throw ErrorState("CANCELLED", method: method) }
         inFlight = true
         backgroundInFlight = background
-        defer { inFlight = false; backgroundInFlight = false; activeDetection = nil }
+        defer { inFlight = false; backgroundInFlight = false; sharedRequest = nil }
         let context = CoreContext(timeout: timeout)
         let work = Task.detached(priority: .userInitiated) {
             try Self.perform(method, params: params, context: context, onEvent: onEvent)
         }
-        if method == "first_run_detect" { activeDetection = (params, work) }
+        if Self.shareableMethods.contains(method) { sharedRequest = (method, params, work) }
         return try await withTaskCancellationHandler {
             let reply = try await work.value
             self.appendReplyLog(method, reply: reply)
