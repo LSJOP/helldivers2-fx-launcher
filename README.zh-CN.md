@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="README.md#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.1.2</p>
+<p align="center">Stable Release · v1.1.3</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.1.2/HD2FXNative-v1.1.2-macOS-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.1.3/HD2FXNative-v1.1.3-macOS-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">历史版本</a> | <a href="CHANGELOG.zh-CN.md">更新日志</a></p>
@@ -93,7 +93,7 @@
 ### 更新日志
 
 <!-- stable-build:start -->
-构建 `2026112908` · [发布提交 `24180b5`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/24180b5671ce6e5982523a8abdca04c6477a5be4)
+构建 `2026113001` · [发布提交 `a2b4853`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/a2b4853f50f4c4bdaad6ee4f0641a4625feb8d2d)
 <!-- stable-build:end -->
 
 [正式发布说明](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [完整更新日志](CHANGELOG.zh-CN.md)
