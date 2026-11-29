@@ -41,8 +41,8 @@ v1.0.5 Stable 集成组件更新引擎和 Dashboard V003。正式过渡包面向
 | FX 发现、选择与身份：`native-app/Core/FXDiscoveryService.swift`、`native-app/Services/FXSelectionManager.swift` | 已整合 main；`3ad6693` 等 | 2026-11-16 核心/身份隔离检查通过；实际 FX/Guest 身份、版本差异及新环境仍需独立验证。 |
 | SSH 与 Guest 身份：`native-app/Core/SSHTransport.swift`、`native-app/Core/GuestService.swift` | 已整合 main；`ec71958`、`37852a5` | 2026-11-16 SSH/Guest 隔离回归通过；真实身份漂移、认证及 sudo 不由 fixtures 证明。 |
 | SteamOS 共用凭据、独立认证及加密保存：`native-app/Services/SessionCredentialManager.swift`、`native-app/Services/LocalCredentialStore.swift` | 已整合 main；`f855c05`、`37852a5` | 2026-11-29 候选归 dev/core。设置页唯一输入，复用受磁盘约束的共享记录，底层分别认证。真实重启、拒绝、sudo 过期及实例切换需实机验收。 |
-| FX 官方自动凭据、镜像绑定及自动连接 | 开发候选 | 仅可信 FX 官方接口，保留手动模式和加密保存；SSH 与 sudo 授权独立，选择 FX 不启动 VM。 |
-| 首配与运行环境精简、设置顺序和窗口恢复 | 开发候选 | 移除指定 UI 区域，保留底层工具。设置常用项在前，首次窗口按屏幕布置，右侧插画按比例适配。 |
+| FX 官方自动凭据、镜像绑定及自动连接 | 开发候选 | FX 1.9.15 实测选中后自动连接、独立 SSH 与 sudo、已保存手动模式重启及同 GUID 克隆隔离。选择 FX 本身只观察。 |
+| 首配与运行环境精简、设置顺序和窗口恢复 | 开发候选 | 中英文六页已实拍，实测首次居中、右侧插画及 850×690 点缩放与尺寸恢复。保留指定后端及独立 IPv6。 |
 | 首次配置向导、部署计划与回执：`native-app/Views/FirstRunSetupView.swift`、`native-app/Core/EnvironmentDeployment.swift`、`native-app/Core/EnvironmentAdapters.swift` | 已整合 main；`6a83b6c`、`37852a5`；真实全新镜像路径已实现未验证 | 2026-11-16 部署隔离回归 153 项通过；不证明新镜像端到端部署。新 RF 方案仍在独立分支，见下表。 |
 | FEX/Proton 组件探测、候选及恢复：`native-app/Core/ComponentDeploymentAdapters.swift`、`docs/environment/FEX_CANDIDATE_PIPELINE.md` | 已整合 main；`9eaa9d2` 等；实际新环境安装未验证 | 2026-11-16 FEX/部署 fixtures 通过；保持身份、完整性和恢复门槛。历史 RF、Proton-JE 和 Runtime 证据不等于完整发行方案可用。 |
 | 配置和性能管理：`native-app/Core/ConfigurationService.swift`、`native-app/Core/PerformanceConfigurationService.swift`、`native-app/Views/GamePerformanceView.swift` | 已整合 main；`126154f` 等 | 2026-11-16 相关隔离回归通过；真实性能配置效果和恢复待实机验收。旧版宽泛 profile 应用已废弃，当前代码禁止该路径。 |
