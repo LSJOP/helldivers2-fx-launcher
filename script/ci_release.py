@@ -27,7 +27,7 @@ def pinned_commit(tag):
 
 
 def release_snapshot(release):
-    fields = ("id", "name", "state", "size", "digest", "browser_download_url")
+    fields = ("id", "name", "state", "size", "digest")
     return {
         "id": release["id"], "tag": release["tag_name"], "draft": release["draft"],
         "updated": release["updated_at"],

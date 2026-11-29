@@ -36,7 +36,7 @@ class StableReleaseChecks(unittest.TestCase):
             hashlib.sha256((self.root / name).read_bytes()).hexdigest() + "  " + name + "\n"
             for name in (self.archive, self.dmg)))
         names = [self.archive, self.dmg, "SHA256SUMS.txt", "update-manifest.json", "update-manifest.sig"]
-        self.release = dict(tag_name=self.tag, prerelease=False, assets=[
+        self.release = dict(tag_name=self.tag, prerelease=False, draft=False, assets=[
             dict(name=n, state="uploaded", size=(self.root/n).stat().st_size,
                  digest="sha256:" + hashlib.sha256((self.root/n).read_bytes()).hexdigest(),
                  browser_download_url=f"{sync.BASE}/download/{self.tag}/{n}") for n in names])
@@ -60,6 +60,13 @@ class StableReleaseChecks(unittest.TestCase):
         raise AssertionError(args)
 
     def test_valid_release(self):
+        self.assertEqual(sync.validate_release(self.release, self.root), ("9.1.0", "123", self.dmg))
+
+    def test_draft_placeholder_urls_are_only_allowed_before_publication(self):
+        self.release["assets"][0]["browser_download_url"] = f"{sync.BASE}/download/untagged-fixture/{self.archive}"
+        with self.assertRaises(ValueError):
+            sync.validate_release(self.release, self.root)
+        self.release["draft"] = True
         self.assertEqual(sync.validate_release(self.release, self.root), ("9.1.0", "123", self.dmg))
 
     def test_changelog_dates_must_agree(self):

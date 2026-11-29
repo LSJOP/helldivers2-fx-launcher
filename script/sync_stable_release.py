@@ -88,7 +88,8 @@ def verify_component_assets(manifest, release, directory):
             seen[pinned] = previous
         matches = [entry for entry in seen[pinned]["assets"] if entry["name"] == name]
         if (len(matches) != 1 or matches[0]["state"] != "uploaded" or matches[0]["size"] != item["length"]
-                or matches[0]["browser_download_url"] != item["url"] or matches[0].get("digest") != "sha256:" + item["sha256"]):
+                or (not seen[pinned]["draft"] and matches[0]["browser_download_url"] != item["url"])
+                or matches[0].get("digest") != "sha256:" + item["sha256"]):
             raise ValueError("Pinned component missing or wrong digest")
         if pinned == release["tag_name"]:
             local = directory / name
@@ -112,7 +113,8 @@ def validate_release(release, assets_dir):
         names += ["update-manifest-v3.json", "update-manifest-v3.sig"]
     for name in names:
         matches = [item for item in assets if item["name"] == name]
-        if len(matches) != 1 or matches[0]["state"] != "uploaded" or matches[0]["size"] <= 0 or matches[0]["browser_download_url"] != f"{BASE}/download/{tag}/{name}":
+        if (len(matches) != 1 or matches[0]["state"] != "uploaded" or matches[0]["size"] <= 0
+                or (not release["draft"] and matches[0]["browser_download_url"] != f"{BASE}/download/{tag}/{name}")):
             raise ValueError(f"Missing, duplicate or invalid release asset: {name}")
         file = assets_dir / name
         digest = sha256_file(file)
