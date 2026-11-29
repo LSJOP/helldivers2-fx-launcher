@@ -2,12 +2,13 @@
   "schema": 1,
   "source_base_commit": "4a67637c1e4e8a68eca70b19c774e49251f6e610",
   "source_integration": "Dashboard V003 and FX environment branch merged. Twelve referenced bilingual idle windows recaptured from the clean merge build and reviewed. Unreferenced historical captures retain their provenance. The subsequent launch-control fix only changes the Dashboard after successful setup. Idle capture provenance is unchanged. The Bundle archive transfer state is shown only during active deployment. The captured idle pages are unaffected by that change. Bilingual real first-run idle windows recaptured on 2026-11-27 after removing the workflow approval sheets. The remaining README images show earlier idle views. The runtime install state is visible only during an active setup. The DXMT section reuses visually reviewed Chinese and English real acceptance windows dated 2026-11-28. The image records distinguish their feature snapshots from the v1.1.0 release build.",
+  "candidate_review": {"captured_at": "2026-11-29T10:51:21+08:00", "capture_source_commit": "1f8c1eb27a90dc87a0e30c393bff73f01d23250e", "app_build": "2026112907", "scope": "Real arm64 Release candidate windows reviewed in English and Simplified Chinese. Candidate screenshots are included in the local review evidence. README images continue to document the published v1.1.1 release."},
   "capture_method": "macOS screencapture of real App window IDs",
   "pixel_processing": "none",
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "134e2195f50952ea68c8cb0655c485a5faa8b24ee37290d845e919df5751e687",
+  "reviewed_ui_source_sha256": "fa513cd6da1760dc5fb911dfb8321aa2e2290de2e0239f2f432e2c91f94f4443",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

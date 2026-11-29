@@ -108,29 +108,38 @@ struct NativeCoreIntegrationChecks {
         let realFX = (scan.result["candidates"]?.array ?? []).contains { $0.object["version"]?.text == "1.9.8" }
         ok(realFX, "fixture FX 1.9.8 discovered")
 
-        let unbound = run("credential_target", ["fx_path": .string(fixture.path)])
-        ok(unbound.result["persistence_identity"] == nil, "stopped FX without a verified disk cannot restore a saved password")
+        func binding(configuredDisk: URL) -> [String: JSONValue] {
+            try! NativeCoreService.credentialTarget(["fx_path": .string(fixture.path)],
+                context: CoreContext(timeout: 10), fxSettings: ["diskImage": configuredDisk.path])
+        }
+        let missing = root.appendingPathComponent("missing-storage")
+        let unbound = binding(configuredDisk: missing)
+        ok(unbound["persistence_identity"] == nil, "stopped FX without a verified disk cannot restore a saved password")
         let disk = root.appendingPathComponent("fixture-storage").resolvingSymlinksInPath()
         try! Data([0]).write(to: disk)
+        let configured = binding(configuredDisk: disk)
+        ok(configured["disk"]?.text == disk.path && configured["persistence_identity"] != nil,
+           "stopped FX can bind its configured disk without starting a VM")
         let receipt = GraphicsModeService.Transaction(fxPath: fixture.resolvingSymlinksInPath().path, disk: disk.path,
             diskIdentity: try! GraphicsModeService.id(ofDisk: disk.path), machine: "fixture",
             executable: try! CoreHash.sha256File(executable), revision: try! ConfigurationService.read().revision, stage: .armed)
         let receiptURL = CoreFS.nativeData().appendingPathComponent("graphics-mode/transaction.json")
         try! CoreFS.atomicWrite(JSONEncoder().encode(receipt), to: receiptURL)
-        let bindingOne = run("credential_target", ["fx_path": .string(fixture.path)])
+        let bindingOne = binding(configuredDisk: missing)
         let configurationBefore = try! ConfigurationService.read()
         _ = try! ConfigurationService.save(patch: .object(["appearance": .object(["language": .string("fr")])]), expectedRevision: configurationBefore.revision)
-        let bindingTwo = run("credential_target", ["fx_path": .string(fixture.path)])
-        ok(bindingOne.result["persistence_identity"]?.text != nil && bindingOne.result["persistence_identity"] == bindingTwo.result["persistence_identity"], "saved credential target ignores unrelated preference revisions")
-        ok(bindingOne.result["identity"] != bindingTwo.result["identity"], "live scope still changes with configuration revision")
+        let bindingTwo = binding(configuredDisk: missing)
+        ok(bindingOne["persistence_identity"]?.text != nil && bindingOne["persistence_identity"] == bindingTwo["persistence_identity"], "saved credential target ignores unrelated preference revisions")
+        ok(bindingOne["identity"] != bindingTwo["identity"], "live scope still changes with configuration revision")
         _ = try! ConfigurationService.save(patch: .object(["ssh": .object(["port": .number(2223)])]), expectedRevision: try! ConfigurationService.read().revision)
-        let bindingThree = run("credential_target", ["fx_path": .string(fixture.path)])
-        ok(bindingThree.result["persistence_identity"] != bindingTwo.result["persistence_identity"], "SSH endpoint change isolates stored credentials")
+        let bindingThree = binding(configuredDisk: missing)
+        ok(bindingThree["persistence_identity"] == bindingTwo["persistence_identity"] && bindingThree["identity"] != bindingTwo["identity"],
+           "SSH port change retains disk password and separates live authorization")
         let moved = disk.appendingPathExtension("retained")
         try! FileManager.default.moveItem(at: disk, to: moved)
         try! Data([1]).write(to: disk)
-        let diskReplaced = run("credential_target", ["fx_path": .string(fixture.path)])
-        ok(diskReplaced.result["persistence_identity"] == nil && diskReplaced.result["identity"] != bindingThree.result["identity"],
+        let diskReplaced = binding(configuredDisk: missing)
+        ok(diskReplaced["persistence_identity"] == nil && diskReplaced["identity"] != bindingThree["identity"],
            "a replacement disk cannot reuse the old persistence identity")
 
         let catalog = run("get_legacy_catalog")

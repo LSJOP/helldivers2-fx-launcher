@@ -267,6 +267,7 @@ import ApplicationServices
                 return args[index + 1]
             }
             state.appearance = captureOption("--capture-appearance", fallback: args.contains("--capture-light") ? "light" : "dark") == "light" ? .light : .dark
+            if args.contains("--capture-manual-credentials") { state.setCredentialMode(.manual) }
             let width = max(850, Double(captureOption("--capture-width", fallback: "1180")) ?? 1180)
             let height = max(560, Double(captureOption("--capture-height", fallback: "850")) ?? 850)
             if ProcessInfo.processInfo.arguments.contains("--capture-update-candidate") {
@@ -349,6 +350,23 @@ import ApplicationServices
                         measurements.append(measurement)
                     }
                     scrollAudit[name] = measurements
+                    if [.setup, .environment, .settings].contains(page),
+                       let scroll = views.filter({ $0.bounds.width > 300 }).max(by: { $0.bounds.width < $1.bounds.width }),
+                       let document = scroll.documentView {
+                        let clip = scroll.contentView
+                        let maximum = max(0, document.bounds.height - clip.bounds.height)
+                        for (fraction, suffix) in [(CGFloat(0.4), "middle"), (CGFloat(1), "bottom")] {
+                            clip.scroll(to: NSPoint(x: clip.bounds.origin.x,
+                                                     y: maximum * (document.isFlipped ? fraction : 1 - fraction)))
+                            scroll.reflectScrolledClipView(clip)
+                            try await Task.sleep(for: .milliseconds(300))
+                            let detail = name + "-" + suffix + ".png"
+                            guard try await capture(window, name: detail, directory: directory, external: true) else {
+                                throw ErrorState("CAPTURE_FAILED")
+                            }
+                            files.append(detail)
+                        }
+                    }
                     if page == .dashboard || page == .logs {
                         let bottom = name + "-bottom.png"
                         guard try await capture(window, name: bottom, directory: directory, external: true) else {

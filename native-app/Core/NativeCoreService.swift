@@ -420,7 +420,7 @@ actor NativeCoreService {
     }
 
     static func credentialTarget(_ params: [String: JSONValue], context: CoreContext,
-                                 includeGuest: Bool = true) throws -> [String: JSONValue] {
+                                 includeGuest: Bool = true, fxSettings: [String: Any]? = nil) throws -> [String: JSONValue] {
         var (configuration, revision) = try ConfigurationService.read()
         configuration.removeValue(forKey: "verified_ssh_image")
         guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
@@ -431,9 +431,18 @@ actor NativeCoreService {
         let processes = rows.values.filter { LaunchService.normalizedCommand($0.command) == executable }
             .sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.ppid):\($0.start)" }.joined(separator: "|")
         let running = !processes.isEmpty
-        let preferences = fxPreferences(fx)
-        let liveDisk = running ? try? GraphicsModeService.observedDisk(fx, rows: rows, context: context) : nil
-        let disk = liveDisk ?? (running ? nil : configuredCredentialDisk(fx, preferences: preferences, context: context))
+        let preferences = fxSettings ?? fxPreferences(fx)
+        let disk: String?
+        if running {
+            disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+        } else if let transaction = try GraphicsModeService.load(),
+                  transaction.fxPath == identity.path, transaction.executable == digest,
+                  (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity {
+            // A launcher-managed graphics transaction owns the disk of its next boot.
+            disk = transaction.disk
+        } else {
+            disk = configuredCredentialDisk(fx, preferences: preferences, context: context)
+        }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
         let guid = disk.flatMap { diskGUID($0, context: context) }
         let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
