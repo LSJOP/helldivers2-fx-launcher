@@ -15,10 +15,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: native-ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   checks:
     name: Route changes and check repository
@@ -58,6 +54,9 @@ jobs:
     needs: checks
     if: needs.checks.outputs.native != 'none'
     runs-on: macos-26
+    concurrency:
+      group: native-build-${{ github.ref }}-${{ inputs.package && 'package' || 'checks' }}
+      cancel-in-progress: true
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}

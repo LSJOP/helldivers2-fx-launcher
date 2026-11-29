@@ -90,7 +90,11 @@ def verify_release():
         arguments = [argument for pattern in required_patterns for argument in ("--pattern", pattern)]
         run("gh", "release", "download", tag, "--repo", REPO, "--dir", temp, *arguments)
         value, build, _ = validate_release(release, directory)
-        verify_inventory(release, directory, commit, strict=publishing)
+        # Today's full releases carry corresponding source. Reuse their inputs to
+        # exercise the draft-only distribution gates without touching publication.
+        has_source = any(asset["name"].endswith("-corresponding-source.tar.xz") for asset in release["assets"])
+        verify_inventory(release, directory, commit, strict=publishing or
+                         (mode == "verify" and (release["draft"] or has_source)))
         if publishing:
             prior = directory / "previous"
             prior.mkdir()
@@ -161,7 +165,7 @@ def verify_distribution(tag, directory, assets, approvals, commit):
     notices = run("git", "show", f"{commit}:THIRD_PARTY_NOTICES.md")
     if (directory / "THIRD_PARTY_NOTICES.md").read_text().strip() != notices:
         raise ValueError("Release notices differ from the tagged source")
-    subprocess.run(["bash", str(ROOT / "script/verify_release_bundle.sh"), str(directory), tag], check=True)
+    subprocess.run(["bash", str(ROOT / "script/verify_release_bundle.sh"), str(directory), tag, commit], check=True)
 
 
 def check_urls(release):

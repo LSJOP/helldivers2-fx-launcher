@@ -4,7 +4,7 @@ import subprocess
 
 
 def scope(paths):
-    native_paths = [p for p in paths if p.startswith("native-app/")]
+    native_paths = [p for p in paths if p.startswith("native-app/") and not p.endswith(".md")]
     shared = any(p.startswith(("script/ci_", ".github/workflows/"))
                  or p in ("THIRD_PARTY_NOTICES.md", ".gitattributes", ".gitmodules")
                  for p in paths)
@@ -13,6 +13,7 @@ def scope(paths):
     native = ("full" if shared or any(not p.startswith(ui_only) for p in native_paths)
               else "ui" if native_paths else "none")
     docs = shared or any(p.startswith(("README", "CHANGELOG", "docs/", "script/check_docs"))
+                         or p.endswith(".md") or p == "native-app/HD2FXNative.xcodeproj/project.pbxproj"
                          for p in paths)
     return native, docs
 

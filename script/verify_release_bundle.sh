@@ -3,6 +3,7 @@
 set -euo pipefail
 directory="${1:?Release asset directory required}"
 tag="${2:?Stable tag required}"
+commit="${3:?Source commit required}"
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 zip="$directory/HD2FXNative-$tag-arm64.zip"
 dmg="$directory/HD2FXNative-$tag-macOS-arm64.dmg"
@@ -19,10 +20,20 @@ bash "$root/native-app/script/package_update_zip.sh" --verify "$zip"
 ditto -x -k "$zip" "$scratch/zip"
 hdiutil verify "$dmg"
 mkdir "$mount"
-hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+if diskutil image attach --help >/dev/null 2>&1; then
+    diskutil image attach --readOnly --nobrowse --mountPoint "$mount" "$dmg"
+else
+    hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+fi
 mounted=1
 for app in "$scratch/zip/HD2FXNative.app" "$mount/HD2FXNative.app"; do
     "$root/native-app/script/check_release_bundle.sh" "$app"
+    python3 - "$app/Contents/Resources/BuildMetadata.json" "$commit" <<'PYMETA'
+import json, sys
+with open(sys.argv[1]) as stream:
+    if json.load(stream)["commit"] != sys.argv[2]:
+        raise SystemExit("App build metadata does not match the tagged source")
+PYMETA
     test -d "$app/Contents/Resources/Deployment/RF-FEX"
     test -d "$app/Contents/Resources/Deployment/Proton-JE"
     signature="$(codesign -dv --verbose=4 "$app" 2>&1)"
