@@ -104,6 +104,12 @@ FX 1.9.12 的历史 DX12 环境另有只读归档。FX 1.9.15 的 DX12 实测使
 
 **FX 音频反馈草稿。** FX 1.9.15 Build `862e991347`，M4 Pro、24 GB、SteamOS 0.4.5、同盘同 Proton-JE、WMTR DRAWABLES 3、TAA 关。历史会话先出现 `capture start exceeded 200 ms`，约 2.7 秒后帧进度停止。仅立体声输出且播放 Monitor 静音时已观察到舰桥和持续游戏声音。BlackHole 的 997 Hz 虚拟信号打通了 CoreAudio 到 Guest 的采集链，并分别观察到游戏绑定录音流。实体麦克风、帧稳定性和语音传输仍待实际对照。请对照 FX 原生实体输入和仅输出两种条件，关联 PCM start/cancel、回调线程及最后可呈现帧，检查超时回调清理是否影响后续帧推进。该方向待证实，草稿待项目负责人审核。
 
+### v1.1.2 舰桥回归 · 2026-11-29
+
+测试使用已有 SteamOS 与游戏的隔离副本、FX 1.9.15 和 arm64 Release 验证构建 `2026112908`（代码提交 `1dc08aa`，正式 Tag 提交 `24180b5671ce6e5982523a8abdca04c6477a5be4`，两者仅有文档差异）。沿用当前 DX11 图形配置及现有兼容组件。从总览一键启动，读回 `--use-d3d11`、`dxmt_loaded`、WMTR drawable 数 3 和零游戏采集流。实际进入舰桥，W 移动及 Esc 菜单均通过。游戏驱动提示选择继续。没有测得 D3D feature level，未重测整套 DX12 游戏流程、声音采样、多人联机及性能。
+
+从游戏菜单正常退出，关闭实验性开关，确认 App 恢复测试前的 DX12 配置且 DX11 事务结束。关闭本轮测试 FX。证据在本机 v1.1.2 验收包的 `dx11-renderer.txt`、`dx11-bridge-before.png`、`dx11-bridge-after.png` 与 `dx11-menu.png`。
+
 ### 长期维护
 
 FX、SteamOS、内核、FEX、Proton、DXMT、WMTR、驱动、音频或启动参数变更，以及 DX11/DX12 切换，先参照两套成功基准。新增实机通过的组合应增量记录版本、配置、实测结果、回归、回退方式、Git 提交和证据索引。保存历史验收和校验历史，使用仓库文档保留非敏感配置及指纹。
