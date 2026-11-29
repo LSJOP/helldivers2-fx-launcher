@@ -10,6 +10,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.1.3 — 2026-11-30
+
+- Dashboard shows FX, Network and Multiplayer. Independent Mac IPv4 and UDP indicators refresh every 15 seconds, including in the background. Hover for the last result, UDP latency and recent success rate.
+- The multiplayer indicator describes basic Mac connectivity. Guest NAT and actual multiplayer have independent evidence, and network indicators never block game launch.
+- Steam, EAC and the explicit SteamOS network diagnostics remain available. Full NAT behavior requires a compatible discovery server. The current app reports unverified mapping and filtering.
+
 ### v1.1.2 — 2026-11-29
 
 - Select FX to connect automatically. Use applied credentials from the official FX interface when available. Keep Settings-based manual password entry and encrypted storage, scoped to the SteamOS image.

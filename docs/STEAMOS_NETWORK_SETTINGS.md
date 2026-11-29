@@ -22,3 +22,12 @@ NOT_TESTED=尚未执行；RUNNING=执行中；PAUSED=缺少会话/游戏未确�
 English: **Environment → SteamOS network settings** owns runtime IPv6 enable/disable and confirmed snapshot recovery. IPv6 is optional and never changed by game startup. **Network diagnostics** runs explicit, cancellable, bounded VM/Steam TLS/PlayFab/UDP probes without sudo or configuration changes. Secrets stay in process memory. PASS is scoped reachability evidence, never multiplayer acceptance. See the parity audit and migration report for source locations and live-test limits.
 
 Primary references: [Linux IPv6 sysctl semantics](https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html), [STUN RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html). In particular, reading conf/all alone is not proof of all-interface IPv6 availability.
+
+
+## macOS 宿主探测
+
+总览由应用级 `HostNetworkMonitor` 提供数据，每 15 秒以原生 Network.framework 并行探测 IPv4 TCP 握手与 UDP STUN。节点各最多 1.4 秒，主节点无结果才尝试备用。连续两轮明确的路由或权限拒绝为失败，服务异常、超时和 DNS 不确定为未验证。系统报告断网立即显示失败。当前网络路径内的有效结果最长保留 40 秒，UDP 近期成功率以最近 20 轮计算。
+
+应用休眠时取消探测，唤醒时立即更新。Network.framework 路径以及系统 IPv4、IPv6 和代理状态变化后清空旧数据，并对连续变化防抖。界面显示自己的状态时间及仅限本地的聚合数据。探测不执行 Guest 命令，不解析或记录 STUN 回送的公网映射地址。首次、路径变化或主动诊断时检查 RFC 5780 能力，当前公共节点的映射、过滤和穿透结果为未验证。
+
+维护探测节点时先核实服务用途、配额及协议，再实测主备、服务故障、路径切换、休眠恢复和窗口后台。复用 `STUNBinding`，以循环和实际数据包测试证明两个独立探测，记录测量时间和运行范围。游戏启动只走已有流程，状态灯不得参与启动门禁。[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)

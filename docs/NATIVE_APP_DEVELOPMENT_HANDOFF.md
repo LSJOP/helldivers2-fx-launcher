@@ -1,5 +1,9 @@
 # HD2FXNative 接续开发交接
 
+## v1.1.3 总览与宿主网络
+
+准备构建 `2026113001`。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
+
 > 2026-11-29 · 候选 `2026112905` 完成回切 DX11、舰桥和前台播放信号验收。保留原 FX 偏好域中的 CPU、内存和窗口尺寸。此前 `2026112904` 同盘恢复后重新进入 DX12 舰桥。实体麦克风及双工仍待测，故障用户样本未复现。[详细证据](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)
 
 > 2026-11-29 · 最终候选 `2026112904` 在隔离 FX 1.9.15 实机进入 DX11 舰桥，移动和菜单通过。完成设置页 SSH 认证、独立 sudo、App 重开后复用及同盘 DX12 恢复，最新渲染比例与其余非 TAA 设置逐字节保留。完整验收范围和未验证事项见[成功环境基准](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)。

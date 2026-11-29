@@ -22,10 +22,12 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
-![Launcher overview](docs/images/en/v1.1.2/dashboard.png)
+![Launcher overview](docs/images/en/v1.1.3/dashboard.png)
 
-### Latest release highlights
+### Release highlights
 
+- Dashboard shows FX, Network and Multiplayer. Independent Mac IPv4 and UDP indicators refresh every 15 seconds, including in the background. Hover for the last result, UDP latency and recent success rate.
+- The multiplayer indicator describes basic Mac connectivity. Guest NAT and actual multiplayer have independent evidence, and network indicators never block game launch.
 - Select FX to connect automatically. The launcher reads applied SteamOS credentials through the official FX interface when available and falls back to this image’s saved manual password.
 - SSH and sudo verify authorization separately and reuse matching live sessions. Settings retains manual entry and encrypted saving.
 - First-Run Setup and Environment show fewer technical panels. Settings puts common controls first, and the first window shows the full right-hand illustration.
@@ -118,10 +120,12 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.1.2/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.1.3/dashboard.png)
 
-### 最新版本亮点
+### 版本亮点
 
+- 总览显示 FX、网络和联机。Mac 的 IPv4 和 UDP 灯独立更新，后台也每 15 秒检测。悬停查看最近结果、UDP 往返时延和近期成功率。
+- 「可联机」表示 Mac 满足基础网络条件。Guest NAT 和实际多人游戏单独记录，网络状态灯不会阻止启动游戏。
 - 选择 FX 后自动连接。官方接口可用时读取已生效的 SteamOS 凭据，否则尝试当前镜像已保存的手动密码。
 - SSH 与 sudo 分别验证授权，并复用匹配的活动连接。设置保留手动输入和加密保存。
 - 首配与运行环境减少技术区域，常用设置前置，首次窗口完整显示右侧插画。
