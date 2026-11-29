@@ -24,6 +24,10 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ![Launcher overview](docs/images/en/v1.1.1/dashboard.png)
 
+### Unreleased development preview
+
+The development candidate uses FX’s official SSH password interface for the selected SteamOS image where available. Settings retains manual password entry and saving. The preview streamlines Setup and Environment, puts frequently used options first in Settings, and adapts the first window to the available screen. Screenshots and quick-start steps below document the published v1.1.1 release. [Development and acceptance status](docs/DEVELOPMENT_STATUS.md#fx-自动凭据与界面精简)
+
 ### Latest release highlights
 
 - Enter the SteamOS password in Settings and resolve authentication failures there. Saved passwords are encrypted and scoped to the selected FX instance, disk and connection.
@@ -120,6 +124,10 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 ### 软件总览
 
 ![启动器总览](docs/images/zh-CN/v1.1.1/dashboard.png)
+
+### 待发布开发候选
+
+开发候选在接口可用时，通过 FX 官方接口获取所选 SteamOS 镜像的 SSH 密码，设置继续提供手动输入与保存。候选精简首配和运行环境，前置常用设置，并根据屏幕布置首次窗口。下方截图及快速开始对应已发布的 v1.1.1。[开发与验收状态](docs/DEVELOPMENT_STATUS.md#fx-自动凭据与界面精简)
 
 ### 最新版本亮点
 

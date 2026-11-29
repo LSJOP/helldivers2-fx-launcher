@@ -103,6 +103,12 @@ import AppKit
 struct HD2FXNativeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state = AppState()
+    private var initialWindowSize: CGSize {
+        let usable = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? CGSize(width: 1320, height: 840)
+        return CGSize(width: max(850, min(1280, usable.width - 40)),
+                      height: max(560, min(900, usable.height - 48)))
+    }
+
     var body: some Scene {
         WindowGroup(state.t("ui.brand.name"), id: "main") {
             Group {
@@ -124,7 +130,8 @@ struct HD2FXNativeApp: App {
             .frame(minWidth: 850, minHeight: 560)
             .preferredColorScheme(state.appearance.scheme)
         }
-        .defaultSize(width: 1060, height: 720)
+        .defaultPosition(.center)
+        .defaultSize(width: initialWindowSize.width, height: initialWindowSize.height)
         .commands {
             NavigationCommands(state: state)
             AppUpdateCommands(state: state, manager: state.updates)
@@ -140,6 +147,7 @@ struct HD2FXNativeApp: App {
     private var regularContent: some View {
         ContentView(state: state, tasks: state.tasks)
             .task {
+                if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(true, forKey: "NativeHasOpenedMainWindow") }
                 NativeLifecycle.cancel = { state.endSession() }
                 Task { await NativeLifecycle.recoverInterruptedUpdate() }
                 if !state.hasLoaded { state.refresh() }

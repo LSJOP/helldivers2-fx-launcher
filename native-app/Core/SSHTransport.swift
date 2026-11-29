@@ -47,6 +47,7 @@ final class SSHTransport {
         var identityFile: String
         var cdpLocalPort: Int
         var socketPath: String
+        var hostKeyAlias: String? = nil
     }
 
     let settings: Settings
@@ -58,24 +59,27 @@ final class SSHTransport {
         self.settings = settings
     }
 
-    private static func configuredSettings(_ configuration: [String: JSONValue]) -> Settings {
+    private static func configuredSettings(_ configuration: [String: JSONValue], image: String? = nil) -> Settings {
         let ssh = configuration["ssh"]?.object ?? [:]
         let host = ssh["host"]?.text ?? "127.0.0.1"
         let port = ssh["port"]?.integer ?? 2222
         let username = ssh["username"]?.text ?? "steamos"
         let configuredCDP = ssh["cdp_local_port"]?.integer ?? 18094
         let cdp = configuredCDP == 18094 ? automaticCDPPort : configuredCDP
+        let hostKeyAlias = (image ?? configuration["verified_ssh_image"]?.text).map { "hd2fx-steamos-" + $0 }
         let encoded = CoreJSON.encode(.object(["branch": .number(2), "host": .string(host),
                                                "port": .number(Double(port)), "user": .string(username),
+                                               "image": hostKeyAlias.map(JSONValue.string) ?? .null,
                                                "cdp": .number(Double(cdp))]))
         let suffix = String(CoreHash.sha256(Data(encoded.utf8)).prefix(14))
         return Settings(host: host, port: port, username: username,
                         auth: ssh["auth"]?.text ?? "password", identityFile: ssh["identity_file"]?.text ?? "",
-                        cdpLocalPort: cdp, socketPath: "/tmp/hd2fx-\(getuid())-\(namespace)-\(suffix).sock")
+                        cdpLocalPort: cdp, socketPath: "/tmp/hd2fx-\(getuid())-\(namespace)-\(suffix).sock",
+                        hostKeyAlias: hostKeyAlias)
     }
 
-    static func make(_ configuration: [String: JSONValue]) -> SSHTransport {
-        let configured = configuredSettings(configuration)
+    static func make(_ configuration: [String: JSONValue], image: String? = nil) -> SSHTransport {
+        let configured = configuredSettings(configuration, image: image)
         ownershipLock.lock(); let active = reconnected[configured.socketPath]; ownershipLock.unlock()
         return SSHTransport(settings: active ?? configured)
     }
@@ -86,6 +90,7 @@ final class SSHTransport {
         let configured = configuredSettings(configuration), actual = transport.settings
         guard actual.host == configured.host, actual.port == configured.port, actual.username == configured.username,
               actual.auth == configured.auth, actual.identityFile == configured.identityFile,
+              actual.hostKeyAlias == configured.hostKeyAlias,
               transport.masterPID(context: context) != nil else { throw CoreError("TARGET_CHANGED") }
         ownershipLock.lock(); defer { ownershipLock.unlock() }
         guard owned.contains(actual.socketPath) else { throw CoreError("TARGET_CHANGED") }
@@ -136,7 +141,35 @@ final class SSHTransport {
     var commandPrefix: [String] {
         ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
          "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new",
-         "-o", "NumberOfPasswordPrompts=1"]
+         "-o", "NumberOfPasswordPrompts=1"] + imageHostKeyOptions
+    }
+
+    private var imageHostKeys: URL {
+        CoreFS.nativeData().appendingPathComponent("steamOS-host-keys", isDirectory: true)
+            .appendingPathComponent("known_hosts")
+    }
+
+    var imageHostKeyOptions: [String] {
+        guard let alias = settings.hostKeyAlias else { return [] }
+        let path = imageHostKeys.path.replacingOccurrences(of: "%", with: "%%")
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+        return ["-o", "HostKeyAlias=" + alias, "-o", "UserKnownHostsFile=\"" + path + "\""]
+    }
+
+    private func prepareImageHostKeys() throws {
+        guard settings.hostKeyAlias != nil else { return }
+        let file = imageHostKeys
+        guard CoreFS.noSymlink(file.deletingLastPathComponent()) else { throw CoreError("UNSAFE_PATH") }
+        try CoreFS.ensurePrivateDirectory(file.deletingLastPathComponent())
+        let fd = open(file.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK, mode_t(0o600))
+        guard fd >= 0 else { throw CoreError("UNSAFE_PATH") }
+        defer { close(fd) }
+        var attributes = stat()
+        guard fstat(fd, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+              attributes.st_uid == getuid(), attributes.st_mode & 0o077 == 0, attributes.st_nlink == 1 else {
+            throw CoreError("UNSAFE_PATH")
+        }
     }
 
     private var authArguments: [String] {
@@ -234,6 +267,7 @@ final class SSHTransport {
             context?.record("ssh_master_reused")
             return
         }
+        try prepareImageHostKeys()
         context?.record("ssh_connection_attempts")
         var arguments = commandPrefix + authArguments
         arguments += ["-M", "-N", "-f", "-o", "ControlMaster=yes", "-o", "ExitOnForwardFailure=yes",
@@ -336,8 +370,9 @@ final class SSHTransport {
 
     /// Runs a command through the existing master with BatchMode (never prompts).
     func run(_ script: String, timeout: TimeInterval = 30, context: CoreContext? = nil) throws -> CoreProcessResult {
-        var arguments = ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
-                         "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", settings.host, "sh", "-s"]
+        let arguments = ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
+                         "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
+            + imageHostKeyOptions + [settings.host, "sh", "-s"]
         let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context)
         if result.timedOut { throw CoreError("TIMEOUT") }
         if result.status == 255 { throw CoreError(Self.failureCode(result.stderr)) }
@@ -352,8 +387,8 @@ final class SSHTransport {
         let escaped = file.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
         let arguments = ["-q", "-b", "-", "-P", String(settings.port),
                          "-o", "ControlPath=" + settings.socketPath, "-o", "ControlMaster=no",
-                         "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes",
-                         settings.username + "@" + settings.host]
+                         "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes"]
+            + imageHostKeyOptions + [settings.username + "@" + settings.host]
         let result = try CoreProcess.run("/usr/bin/sftp", arguments, input: "put \"\(escaped)\" \"\(remote)\"\n",
                                          timeout: 180, context: context)
         guard result.status == 0 else { throw CoreError(result.timedOut ? "TIMEOUT" : "COMPONENT_INSTALL_FAILED") }

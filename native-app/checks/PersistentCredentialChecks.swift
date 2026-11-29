@@ -50,6 +50,32 @@ private final class RetryStore: SavedCredentialStore {
     defer { try? FileManager.default.removeItem(at:root) }
     let folder = root.appendingPathComponent("credentials")
     let store = LocalCredentialStore(root:folder)
+    let modeStore = LocalCredentialStore(root: root.appendingPathComponent("modes"))
+    let automatic = SessionCredentialManager(store: modeStore)
+    try modeStore.save(fixture + "-manual", scope: "image-with-manual", kind: .ssh)
+    await automatic.prepare(for: "selected-fx-first-boot", savedTarget: "image-with-manual", restoreManual: false)
+    try check(automatic.shouldFetchOfficial(for: "selected-fx-first-boot") &&
+              !automatic.shouldFetchOfficial(for: "selected-fx-first-boot"), "official lookup is attempted once for the same target")
+    automatic.useOfficial(fixture)
+    await automatic.authenticated(.ssh, value: fixture, target: "selected-fx-first-boot")
+    await automatic.authenticated(.sudo, value: fixture, target: "selected-fx-first-boot")
+    try check(try modeStore.load(scope: "image-with-manual", kind: .ssh) == fixture + "-manual", "official authentication leaves persisted manual password untouched")
+    await automatic.prepare(for: "same-disk-new-fx-build", savedTarget: "image-with-manual", restoreManual: false)
+    try check(automatic.source == .official && automatic.password == fixture && !automatic.reusable(.ssh),
+              "same disk across FX changes retains the secret but revokes the live authorization")
+    automatic.reject(.ssh)
+    automatic.loadManualIfNeeded()
+    try check(automatic.source == .manual && automatic.password == fixture + "-manual", "rejected official password falls back to the saved manual password")
+    automatic.setMode(.manual)
+    await automatic.prepare(for: "next-boot", savedTarget: "image-with-manual")
+    try check(!automatic.shouldFetchOfficial(for: "next-boot") && automatic.password == fixture + "-manual",
+              "manual mode loads only the saved manual credential")
+    await automatic.prepare(for: "next-boot-image-changed", savedTarget: "different-image")
+    try check(automatic.isEmpty, "different image cannot inherit the current password")
+    await automatic.prepare(for: "legacy-boot", savedTarget: "new-image-scope", legacyTarget: "image-with-manual")
+    await automatic.authenticated(.ssh, value: fixture + "-manual", target: "legacy-boot")
+    try check(try modeStore.load(scope: "new-image-scope", kind: .ssh) == fixture + "-manual",
+              "a successfully revalidated v1.1.1 password migrates to the image scope")
     let manager = SessionCredentialManager(store:store)
     await manager.prepare(for:"process-a", savedTarget:"target-a")
     manager.password = fixture

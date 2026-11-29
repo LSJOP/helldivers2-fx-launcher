@@ -6,6 +6,7 @@ actor NativeCoreService {
     static let protocolVersion = 1
 
     private var inFlight = false
+    private var backgroundInFlight = false
     private var activeDetection: (params: [String: JSONValue], work: Task<CoreReply, Error>)?
     private var logRing: [[String: JSONValue]] = []
 
@@ -65,16 +66,16 @@ actor NativeCoreService {
 
     static let readMethods: Set<String> = ["handshake", "get_launcher_version", "get_system_info",
                                            "get_environment_status", "get_dependencies", "list_fx_versions",
-                                           "get_logs", "inspect_launch_target", "credential_target", "graphics_status"]
+                                           "get_logs", "inspect_launch_target", "credential_target", "fx_credential_secret", "graphics_status"]
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "graphics_mode", "graphics_consent_revision", "graphics_launch", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
-                 params: [String: JSONValue] = [:],
+                 params: [String: JSONValue] = [:], background: Bool = false,
                  onEvent: (@Sendable ([String: JSONValue]) -> Void)? = nil) async throws -> CoreReply {
         if method == "first_run_detect", let activeDetection, activeDetection.params == params {
             let reply = try await activeDetection.work.value
@@ -83,10 +84,15 @@ actor NativeCoreService {
                       "measurements": .object(["requests_coalesced": .number(1)])])
             return reply
         }
+        // A foreground action can wait for a short, read-only connection probe.
+        while inFlight && backgroundInFlight && !background {
+            try await Task.sleep(for: .milliseconds(80))
+        }
         guard !inFlight else { throw ErrorState("BUSY", method: method) }
         guard !Task.isCancelled else { throw ErrorState("CANCELLED", method: method) }
         inFlight = true
-        defer { inFlight = false; activeDetection = nil }
+        backgroundInFlight = background
+        defer { inFlight = false; backgroundInFlight = false; activeDetection = nil }
         let context = CoreContext(timeout: timeout)
         let work = Task.detached(priority: .userInitiated) {
             try Self.perform(method, params: params, context: context, onEvent: onEvent)
@@ -141,8 +147,10 @@ actor NativeCoreService {
                params["confirmed"]?.boolean != true {
                 throw CoreError("CONFIRMATION_REQUIRED")
             }
-            if let expected = params["credential_host_identity"]?.text {
-                guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            if method != "fx_credential_secret", let expected = params["credential_host_identity"]?.text {
+                let binding = try credentialTarget(params, context: context, includeGuest: false)
+                guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                context.verifiedSSHImage = binding["ssh_image_identity"]?.text
             }
             let result = try dispatch(method, params: params, context: context, emit: emit)
             return CoreReply(result: result, observedAt: CoreClock.stamp(), requestID: requestID)
@@ -167,7 +175,8 @@ actor NativeCoreService {
                 throw CoreError("CREDENTIAL_SCOPE_CHANGED")
             }
             return try deployment(method, params: params, context: context, emit: emit)
-        case "credential_target": return try credentialTarget(params, context: context)
+        case "credential_target": return try credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
+        case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),
                     "capabilities": .array((Array(readMethods).sorted() + operations.map(\.method)).map { .string($0) }),
@@ -409,7 +418,8 @@ actor NativeCoreService {
 
     static func credentialTarget(_ params: [String: JSONValue], context: CoreContext,
                                  includeGuest: Bool = true) throws -> [String: JSONValue] {
-        let (configuration, revision) = try ConfigurationService.read()
+        var (configuration, revision) = try ConfigurationService.read()
+        configuration.removeValue(forKey: "verified_ssh_image")
         guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
         let fx = URL(fileURLWithPath: identity.path)
         let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
@@ -417,43 +427,137 @@ actor NativeCoreService {
         let executable = LaunchService.normalizedExecutable(fx)
         let processes = rows.values.filter { LaunchService.normalizedCommand($0.command) == executable }
             .sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.ppid):\($0.start)" }.joined(separator: "|")
-        let diskIdentity: String?
-        if !processes.isEmpty, let disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context) {
-            diskIdentity = try? GraphicsModeService.id(ofDisk: disk)
-        } else if processes.isEmpty, let record = try GraphicsModeService.load(),
-                  record.fxPath == identity.path, record.executable == digest,
-                  (try? GraphicsModeService.id(ofDisk: record.disk)) == record.diskIdentity {
-            diskIdentity = record.diskIdentity
-        } else {
-            diskIdentity = nil
-        }
-        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + (diskIdentity ?? "")).utf8))
+        let running = !processes.isEmpty
+        let preferences = fxPreferences(fx)
+        let liveDisk = running ? try? GraphicsModeService.observedDisk(fx, rows: rows, context: context) : nil
+        let disk = liveDisk ?? (running ? nil : configuredCredentialDisk(fx, preferences: preferences, context: context))
+        let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
+        let guid = disk.flatMap { diskGUID($0, context: context) }
+        let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
+        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + diskIdentity).utf8))
         let ssh = configuration["ssh"]?.object ?? [:]
-        let persistentBinding: [String: JSONValue] = [
-            "fx": .string(LaunchService.normalizedExecutable(fx)), "executable_sha256": .string(digest),
+        let legacyBinding: [String: JSONValue] = [
+            "fx": .string(executable), "executable_sha256": .string(digest),
             "host": ssh["host"] ?? .null, "port": ssh["port"] ?? .null,
             "username": ssh["username"] ?? .null, "auth": ssh["auth"] ?? .null,
-            "identity_file": ssh["identity_file"] ?? .null, "guest_disk": diskIdentity.map(JSONValue.string) ?? .null]
+            "identity_file": ssh["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
         var value: [String: JSONValue] = ["identity": .string(key), "revision": .string(revision),
-                                         "fx_running": .bool(!processes.isEmpty)]
-        if diskIdentity != nil {
-            value["persistence_identity"] = .string(CoreHash.sha256(Data(CoreJSON.encode(.object(persistentBinding)).utf8)))
+                                         "fx_running": .bool(running)]
+        if let disk, let fileIdentity {
+            value["disk"] = .string(disk)
+            value["disk_file_identity"] = .string(fileIdentity)
+            let user = ssh["username"]?.text ?? "steamos"
+            value["persistence_identity"] = .string(CoreHash.sha256(Data(("steamos-image-v2|" + diskIdentity + "|" + user).utf8)))
+            if running, guid != nil {
+                value["ssh_image_identity"] = .string(CoreHash.sha256(Data(diskIdentity.utf8)))
+            }
+            value["legacy_persistence_identity"] = .string(CoreHash.sha256(Data(CoreJSON.encode(.object(legacyBinding)).utf8)))
         }
-        let transport = SSHTransport.make(configuration)
-        if !processes.isEmpty { _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context) }
-        if includeGuest, transport.masterPID(context: context) != nil {
-            _ = try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
+        if let guid { value["disk_guid"] = .string(guid) }
+        let releaseDefaults = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacReleaseDefaults") as? Bool ?? false
+        let enabled = preferences["sshEnabled"] as? Bool ?? !releaseDefaults
+        value["ssh_configured"] = .bool(enabled && (preferences["sshPort"] as? Int) != 0)
+        let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
+        if running && value["ssh_configured"]?.boolean == false && SSHTransport.localHost(transport.settings.host) {
+            value["ssh_listener"] = .bool(transport.reachable())
+        }
+        value["ssh_user"] = .string(transport.settings.username)
+        let observedMaster = running ? transport.masterPID(context: context) : nil
+        if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
+        if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
+            _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+            _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
             value["guest_boot"] = try GuestService.inspect(transport, context: context,
                 allowDXMT: try GraphicsModeService.load() != nil)["boot"]
         }
         return value
     }
 
+    private static func fxPreferences(_ fx: URL) -> [String: Any] {
+        let domain = Bundle(url: fx)?.bundleIdentifier ?? FXDiscoveryService.officialBundleIdentifier
+        return UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
+    }
+
+    private static func configuredCredentialDisk(_ fx: URL, preferences: [String: Any], context: CoreContext) -> String? {
+        if let selected = preferences["diskImage"] as? String, !selected.isEmpty {
+            let path = (selected as NSString).expandingTildeInPath
+            return try? checkedDiskPath(path)
+        }
+        var candidates = [
+            CoreFS.home().appendingPathComponent("Library/Application Support/es.fxgam.steamac/steamos.img").path,
+            fx.deletingLastPathComponent().appendingPathComponent("steamos.img").path
+        ]
+        if let build = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacBuildOut") as? String {
+            candidates.append(URL(fileURLWithPath: build).appendingPathComponent("steamos.img").path)
+        }
+        return candidates.compactMap { try? checkedDiskPath($0) }.first { diskGUID($0, context: context) != nil }
+    }
+
+    private static func checkedDiskPath(_ path: String) throws -> String {
+        guard path.hasPrefix("/") else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        _ = try GraphicsModeService.id(ofDisk: canonical)
+        return canonical
+    }
+
+    /// The official UUID uses the mixed-endian GPT encoding. Read the fixed header
+    /// only and compare it with FX's independently validated GPT result.
+    private static func diskGUID(_ path: String, context: CoreContext) -> String? {
+        // Keep removable-volume authorization or an unresponsive disk from blocking
+        // the actor. This fixed, read-only helper can be stopped at its deadline.
+        guard let result = try? CoreProcess.run("/usr/bin/xxd", ["-p", "-s", "512", "-l", "92", path],
+                                                timeout: 5, context: context), result.status == 0 else { return nil }
+        let hex = Array(result.stdout.filter { !$0.isWhitespace })
+        guard hex.count == 184, String(hex.prefix(16)) == "4546492050415254" else { return nil }
+        let bytes = stride(from: 112, to: 144, by: 2).compactMap { UInt8(String(hex[$0...$0 + 1]), radix: 16) }
+        guard bytes.count == 16, bytes.contains(where: { $0 != 0 }) else { return nil }
+        return UUID(uuid: (bytes[3], bytes[2], bytes[1], bytes[0], bytes[5], bytes[4], bytes[7], bytes[6],
+                           bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]))
+            .uuidString.lowercased()
+    }
+
+    static func parseOfficialCredential(_ output: String, guid: String) -> (state: String, password: String)? {
+        let lines = output.split(whereSeparator: \.isNewline)
+        guard lines.count == 4, lines[0] == "user steamos",
+              lines[1].hasPrefix("password "), lines[2].hasPrefix("state "), lines[3] == "disk " + guid else { return nil }
+        let password = String(lines[1].dropFirst("password ".count))
+        let state = String(lines[2].dropFirst("state ".count))
+        guard ["pending", "applied"].contains(state),
+              password.range(of: #"^[A-Za-z2-9]{20}$"#, options: .regularExpression) != nil else { return nil }
+        return (state, password)
+    }
+
+    private static func officialCredential(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
+        let target = try credentialTarget(params, context: context, includeGuest: false)
+        guard let path = params["fx_path"]?.text, let expected = params["credential_host_identity"]?.text,
+              target["identity"]?.text == expected, let disk = target["disk"]?.text,
+              let guid = target["disk_guid"]?.text, target["ssh_user"]?.text == "steamos" else { return [:] }
+        if target["ssh_configured"]?.boolean == false && target["fx_running"]?.boolean != true {
+            return ["state": .string("disabled")]
+        }
+        let fx = URL(fileURLWithPath: path)
+        let executable = LaunchService.normalizedExecutable(fx)
+        // Only the publisher-sealed executable may access its own credential store.
+        let seal = FXDiscoveryService.integrity(app: fx, context: context)
+        guard seal["trust"]?.text == "fx_publisher_signature", seal["actual_path"]?.text == executable else { return [:] }
+        let environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8",
+                           "STEAMAC_DEFAULTS_DOMAIN": "es.fxgam.steamac.hd2-credential-reader"]
+        let result = try CoreProcess.run(executable, ["--no-crash-reports", "--ssh-password", disk],
+                                         timeout: 8, environment: environment, context: context)
+        try context.check()
+        guard result.status == 0, let parsed = parseOfficialCredential(result.stdout, guid: guid),
+              try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else { return [:] }
+        if parsed.state == "pending" { return ["state": .string("pending")] }
+        return ["state": .string("applied"), "password": .string(parsed.password)]
+    }
+
     static func launchRequest(_ params: [String: JSONValue], context: CoreContext,
                               emit: @escaping (String, String, [String: JSONValue]) -> Void,
                               confirmed: Bool) throws -> LaunchRequest {
         guard !confirmed || params["confirmed"]?.boolean == true else { throw CoreError("CONFIRMATION_REQUIRED") }
-        let (configuration, _) = try ConfigurationService.read()
+        var (configuration, _) = try ConfigurationService.read()
+        configuration.removeValue(forKey: "verified_ssh_image")
+        if let image = context.verifiedSSHImage { configuration["verified_ssh_image"] = .string(image) }
         guard let fxPath = params["fx_path"]?.text ?? UserDefaults.standard.string(forKey: "NativeDefaultFXPath") else {
             throw CoreError("FX_UNAVAILABLE")
         }
@@ -470,8 +574,8 @@ actor NativeCoreService {
         let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
         let fx = try LaunchService.selectedFX(request)
         let transport = SSHTransport.make(request.configuration)
-        // Explicit connection test reauthenticates only this process-owned connection.
-        transport.closeMaster()
+        // Saving newly entered credentials must prove a fresh challenge.
+        if params["fresh_ssh"]?.boolean == true { transport.closeMaster() }
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
         var result: [String: JSONValue] = ["host": .string(transport.settings.host),
             "port": .number(Double(transport.settings.port)), "username": .string(transport.settings.username),
@@ -502,14 +606,14 @@ actor NativeCoreService {
             result["authentication"] = .string("authenticated")
             // A fresh master only counts as password proof if our secret was challenged.
             progress("VerifyingGuestIdentity")
-            let before = try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
-                transport: transport, context: context)
+            let before = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy,
+                transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
             let probe = try transport.run("id -un; cat /proc/sys/kernel/random/boot_id; grep '^ID=' /etc/os-release\n", timeout: 15, context: context)
             let lines = probe.stdout.split(whereSeparator: \.isNewline).map(String.init)
             guard probe.status == 0, lines.count == 3, lines[0] == transport.settings.username,
                   UUID(uuidString: lines[1]) != nil, ["ID=steamos", "ID=\"steamos\""].contains(lines[2]) else { throw CoreError("SSH_GUEST_NOT_READY") }
-            let after = try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
-                transport: transport, context: context)
+            let after = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy,
+                transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
             guard before == after else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
             result["guest_boot"] = .string(lines[1])
             result["guest_identity"] = .string("verified")

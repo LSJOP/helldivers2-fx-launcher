@@ -103,73 +103,6 @@ struct RuntimeTargetPanel: View {
     }
 }
 
-/// Path-bound resource and compatibility evidence for the Environment page.
-struct FXTechnicalDetails: View {
-    @ObservedObject var state: AppState
-    @ObservedObject var tasks: TaskManager
-    private var selected: [String: JSONValue] { state.fxSelection.selected ?? [:] }
-
-    // Use the existing inspection result; hashing bundle resources in body blocks the main thread.
-    private var resourceRows: [JSONValue] {
-        state.targetInspection["resource_files"]?.array ?? []
-    }
-    private var preflightText: String {
-        if let error = state.targetInspectionError { return error.code }
-        if state.targetInspection["archive_files_match"]?.boolean == true { return state.t("ui.190") }
-        if !state.targetInspection.isEmpty { return state.t("ui.fx.statusFailed") }
-        return state.t("ui.208")
-    }
-
-    var body: some View {
-        TacticalPanel(number: "FX", title: state.t("ui.fx.details"), symbol: "info.circle") {
-            TacticalSectionHeader(number: "A", title: state.t("ui.fx.details.basic"), symbol: "shippingbox")
-            if selected.isEmpty {
-                Text(state.t("ui.fx.none")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            } else {
-                TacticalInfoRow(title: state.t("ui.019"), value: selected["name"]?.text ?? state.t("ui.366"))
-                TacticalInfoRow(title: state.t("ui.fx.version"), value: state.fxVersion)
-                TacticalInfoRow(title: state.t("ui.fx.bundleId"), value: selected["bundle_identifier"]?.text ?? state.t("ui.366"))
-                TacticalInfoRow(title: state.t("ui.132"), value: selected["path"]?.text ?? state.t("ui.366"))
-                TacticalInfoRow(title: state.t("ui.102"), value: selected["location"]?.text ?? state.t("ui.366"))
-                TacticalInfoRow(title: state.t("ui.324"),
-                                value: selected["structure"]?.text == "metadata_valid" ? state.t("ui.190") : state.t("ui.368"))
-                TacticalInfoRow(title: state.t("ui.fx.fileState"),
-                                value: selected["identity_valid"]?.boolean == true ? state.t("ui.130") : state.t("ui.209"))
-            }
-            TacticalDivider()
-            TacticalSectionHeader(number: "B", title: state.t("ui.fx.details.resources"), symbol: "shippingbox")
-            if resourceRows.isEmpty {
-                Text(state.t("ui.208")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            }
-            ForEach(Array(resourceRows.enumerated()), id: \.offset) { _, row in
-                let name = row.object["file"]?.text ?? "—"
-                let actual = row.object["actual_sha256"]?.text ?? ""
-                let stateText = row.object["state"]?.text ?? "unknown"
-                TacticalInfoRow(title: name,
-                                value: stateText == "match" || stateText == "ready"
-                                    ? state.t("ui.190")
-                                    : stateText == "hash_mismatch" || stateText == "invalid"
-                                        ? state.t("ui.fx.statusFailed")
-                                        : stateText == "missing" ? state.t("ui.209") : state.t("ui.041"))
-                if !actual.isEmpty {
-                    Text(actual).font(TacticalTypography.log).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1)
-                }
-            }
-            TacticalDivider()
-            TacticalSectionHeader(number: "C", title: state.t("ui.fx.details.compat"), symbol: "checklist")
-            TacticalInfoRow(title: state.t("ui.fx.entryPoint"),
-                            value: state.targetInspection["fx_executable_present"]?.boolean == true ? state.t("ui.130") : state.t("ui.208"))
-            TacticalInfoRow(title: state.t("ui.fx.preflight"), value: preflightText)
-            if let error = state.targetInspectionError {
-                Text(error.message(state.languageCode)).font(TacticalTypography.caption).foregroundStyle(.red)
-            }
-            Text(state.t("ui.ux.scope")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            TacticalButton(title: state.t("ui.262"), symbol: "arrow.clockwise", primary: false,
-                           disabledReason: tasks.busy ? state.t("ui.016") : nil) { state.inspectTargetIfNeeded(force: true) }
-        }
-    }
-}
-
 struct TacticalDivider: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View { Rectangle().fill(TacticalColors(scheme: scheme).line).frame(height: 1) }
@@ -443,8 +376,11 @@ struct TacticalFlowArtwork<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let c = TacticalColors(scheme: scheme)
-        let showArt = availableWidth >= 860
-        let artWidth = min(420, max(320, availableWidth * 0.36))
+        let controlsWidth: CGFloat = 440
+        let minimumArtworkWidth: CGFloat = 168
+        let reservedWidth = controlsWidth + 24 + 36
+        let artWidth = min(420, availableWidth * 0.36, availableWidth - reservedWidth)
+        let showArt = artWidth >= minimumArtworkWidth
         HStack(alignment: .top, spacing: 24) {
             content.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .topLeading)
             if showArt {
@@ -560,7 +496,9 @@ struct TacticalFlowStep: View {
 struct TacticalMetric: View {
     let title: String
     let value: String
+    var detail: String? = nil
     let symbol: String
+    var minimumHeight: CGFloat = 64
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let c = TacticalColors(scheme: scheme)
@@ -569,8 +507,9 @@ struct TacticalMetric: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(TacticalTypography.caption).foregroundStyle(c.muted)
                 Text(value).font(TacticalTypography.body.weight(.semibold)).foregroundStyle(c.text)
+                if let detail { Text(detail).font(TacticalTypography.caption).foregroundStyle(c.muted) }
             }
-        }.padding(14).frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+        }.padding(14).frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
             .background(c.panel, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line, lineWidth: 1))
             .accessibilityElement(children: .combine)
@@ -710,29 +649,18 @@ struct GUIOperationsPanel: View {
             }
             Text(state.t("ui.379")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             TacticalAdaptiveLayout(minimumWidth: 145, maximumColumns: 4) {
-                TacticalMetric(title: "FX Runtime", value: booleanFact("fx_host_running"), symbol: "shippingbox")
-                TacticalMetric(title: state.t("ui.144"), value: booleanFact("ssh_connected"), symbol: "link")
-                TacticalMetric(title: "Steam", value: processFact("steam_process_count"), symbol: "play.circle")
-                TacticalMetric(title: state.t("ui.138"), value: fileFact("game_executable"), symbol: "folder")
+                TacticalMetric(title: "FX Runtime", value: booleanFact("fx_host_running"), symbol: "shippingbox", minimumHeight: 88)
+                TacticalMetric(title: state.t("ui.144"), value: state.t(state.credentialConnectionStatusKey),
+                               detail: state.t("ui.credentials.sudo") + " · " + state.t(state.credentialSudoStatusKey), symbol: "link", minimumHeight: 88)
+                TacticalMetric(title: "Steam", value: processFact("steam_process_count"), symbol: "play.circle", minimumHeight: 88)
+                TacticalMetric(title: state.t("ui.138"), value: fileFact("game_executable"), symbol: "folder", minimumHeight: 88)
             }
             GUIActionFeedback(state: state, methods: methods.map(\.rawValue))
-            DisclosureGroup(state.t("ui.080")) {
-                TacticalInfoRow(title: state.t("ui.302"), value: state.runtimeRoot.isEmpty ? state.t("ui.062") : URL(fileURLWithPath: state.runtimeRoot).lastPathComponent)
-                HStack {
-                    Button(state.t("ui.079")) { state.perform(.connect) }
-                    Button(state.t("ui.048")) { state.perform(.fxState) }
-                }.disabled(tasks.busy)
-                if let os = facts["guest_os"]?.text { TacticalInfoRow(title: state.t("ui.149"), value: os) }
-                ForEach(["steam_files","game_manifest","game_directory","game_executable","proton_files","fex_files"], id: \.self) { key in
-                    TacticalInfoRow(title: component(key), value: fileFact(key))
-                }
-                Text(state.t("ui.172"))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
-            }
         }
     }
     private func booleanFact(_ key: String) -> String {
-        guard let value = facts[key]?.boolean else { return state.t("ui.208") }
+        let observed = key == "fx_host_running" ? state.selectedFXRunning : nil
+        guard let value = observed ?? facts[key]?.boolean else { return state.t("ui.208") }
         return value ? state.t("ui.377") : state.t("ui.214")
     }
     private func processFact(_ key: String) -> String {
@@ -743,16 +671,7 @@ struct GUIOperationsPanel: View {
         guard let value = facts["components"]?.object[key]?.boolean else { return state.t("ui.208") }
         return value ? state.t("ui.130") : state.t("ui.209")
     }
-    private func component(_ key: String) -> String {
-        switch key {
-        case "steam_files": return state.t("ui.321")
-        case "game_manifest": return state.t("ui.139")
-        case "game_directory": return state.t("ui.136")
-        case "game_executable": return state.t("ui.137")
-        case "proton_files": return state.t("ui.238")
-        default: return state.t("ui.115")
-        }
-    }
+
 }
 
 struct GUIActionFeedback: View {

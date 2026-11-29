@@ -8,6 +8,9 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+- Select FX and observe its VM for automatic connection. Use the official applied password where available and keep manual entry and encrypted saving in Settings.
+- Remove the specified First-Run Setup and Environment detail sections, order Settings by common tasks, and size the first window for the right-hand illustration.
+
 - Reorganize the GitHub homepage with v1.1.1 screenshots, scoped DX11/DX12 benchmark results and issue forms. Stable release verification updates the README version and direct DMG link.
 
 ## Releases

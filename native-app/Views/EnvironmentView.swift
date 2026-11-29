@@ -2,7 +2,7 @@ import SwiftUI
 
 struct EnvironmentView: View {
     @ObservedObject var state: AppState
-    @State private var showFXDiagnostics = false
+    @ObservedObject var credentials: SessionCredentialManager
 
     private func snapshotStatus(_ method: String, fact: InspectionStatus = .uncertain) -> InspectionStatus {
         if state.refreshing { return .checking }
@@ -28,16 +28,17 @@ struct EnvironmentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             TacticalPageHeader(title: state.t("ui.108"))
-            TacticalRefreshButton(state: state, tasks: state.tasks)
+            fxSelection
             GUIOperationsPanel(state: state, tasks: state.tasks)
-            TacticalButton(title: state.t("ui.ssh.test"), symbol: "network", disabledReason: state.tasks.busy ? state.t("ui.016") : nil) {
-                state.operationSelection = NativeOperation(method: "test_ssh")
+            TacticalButton(title: state.t("ui.ssh.test"), symbol: "network",
+                           disabledReason: state.tasks.busy || state.fxSelection.selected == nil ? state.t("ui.224") : nil) {
+                state.connectCredential("", keyPassphrase: "")
             }
-            DisclosureGroup(state.t("ui.fx.details"), isExpanded: $showFXDiagnostics) {
-                FXTechnicalDetails(state: state, tasks: state.tasks)
-                LegacyOperationsView(state: state, scope: "fx")
+            if state.fxCredentialState == "disabled" {
+                Text(state.t("ui.credentials.fxDisabled")).font(TacticalTypography.caption).foregroundStyle(.secondary)
+            } else if let error = state.credentialConnectionError, state.credentialIssue == nil {
+                CredentialSettingsLink(state: state, error: error)
             }
-            .accessibilityIdentifier("environment.fx-diagnostics")
             SteamOSNetworkPanel(state: state, tasks: state.tasks)
             TacticalAdaptiveLayout(minimumWidth: 140, maximumColumns: 4) {
                 TacticalMetric(title: "macOS", value: state.value("get_system_info", "os_version"), symbol: "apple.logo")
@@ -85,22 +86,42 @@ struct EnvironmentView: View {
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
         }
-        #if DEBUG
-        .task {
-            let arguments = ProcessInfo.processInfo.arguments
-            if arguments.contains("--readme-screenshots"), arguments.contains("--environment-diagnostics"),
-               Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
-               UserDefaults.standard.bool(forKey: "NativeCredentialAutoLoadDisabled") {
-                showFXDiagnostics = true
+    }
+
+    private var fxSelection: some View {
+        TacticalPanel(number: "", title: state.t("ui.dashboard.fxControl"), symbol: "shippingbox") {
+            if state.fxSelection.candidates.isEmpty {
+                Text(state.fxStatus).foregroundStyle(.secondary)
+                Button(state.t("ui.fx.rescan")) { state.scanFX() }.disabled(state.tasks.busy)
+            } else {
+                Picker(state.t("ui.setup.fx"), selection: Binding(
+                    get: { state.fxSelection.selectedPath ?? "" }, set: { state.selectFX($0) }
+                )) {
+                    if state.fxSelection.selected == nil { Text(state.t("ui.fx.choose")).tag("") }
+                    ForEach(state.fxSelection.candidates, id: \.fxCandidatePath) { row in
+                        if let path = row["path"]?.text {
+                            let name = row["name"]?.text ?? "FX"
+                            let version = row["version"]?.text ?? "—"
+                            Text(verbatim: name + " · " + version).tag(path).help(path)
+                        }
+                    }
+                }
+                .disabled(state.tasks.busy)
+                .accessibilityIdentifier("environment.fx-selection")
+                TacticalInfoRow(title: state.t("ui.credentials.disk"), value: state.credentialDisk.map {
+                    URL(fileURLWithPath: $0).lastPathComponent
+                } ?? state.t("ui.368"))
+                TacticalInfoRow(title: state.t("ui.credentials.source"), value: state.t(credentials.source.titleKey))
             }
         }
-        #endif
     }
+
 }
 
 // The bridge guarantees unique dependency names; use their semantic identity.
 private extension Dictionary where Key == String, Value == JSONValue {
     var selfName: String { self["name"]?.text ?? "unknown" }
+    var fxCandidatePath: String { self["path"]?.text ?? "" }
 }
 
 

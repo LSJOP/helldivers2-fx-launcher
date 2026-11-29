@@ -9,6 +9,20 @@ enum CredentialKind: String, CaseIterable, Sendable {
 }
 
 enum SessionCredentialStatus: String { case notProvided, provided, verified, failed }
+enum CredentialMode: String, CaseIterable {
+    case automatic, manual
+    var titleKey: String { self == .automatic ? "ui.credentials.mode.automatic" : "ui.credentials.mode.manual" }
+}
+enum CredentialSource: String {
+    case none, official, manual
+    var titleKey: String {
+        switch self {
+        case .none: return "ui.credentials.source.none"
+        case .official: return "ui.credentials.source.official"
+        case .manual: return "ui.credentials.source.manual"
+        }
+    }
+}
 
 /// One owner for live credentials; optional installation-local encrypted persistence.
 /// Clearing releases references; Swift String cannot promise physical-memory erasure.
@@ -16,10 +30,38 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
     private let store: SavedCredentialStore?
     private var savedTarget: String?
     var hasPersistenceTarget: Bool { savedTarget != nil }
+    func matchesImage(_ image: String?) -> Bool { image != nil && savedTarget == image }
     private var restored = false
+    private var legacyTarget: String?
+    private var officialAttempt: String?
+    @Published private(set) var source: CredentialSource = .none
+    @Published private(set) var mode: CredentialMode
     @Published private(set) var saved: Set<CredentialKind> = []
     @Published private(set) var storageIssue = false
-    init(store: SavedCredentialStore? = nil) { self.store = store }
+    init(store: SavedCredentialStore? = nil, mode: CredentialMode = .automatic) {
+        self.store = store
+        self.mode = mode
+    }
+
+    func setMode(_ mode: CredentialMode) {
+        guard self.mode != mode else { return }
+        clear()
+        self.mode = mode
+    }
+
+    func shouldFetchOfficial(for target: String) -> Bool {
+        guard mode == .automatic, !reusable(.ssh), officialAttempt != target else { return false }
+        officialAttempt = target
+        return true
+    }
+
+    func useOfficial(_ secret: String) {
+        guard !secret.isEmpty else { return }
+        password = secret
+        source = .official
+    }
+
+    func invalidateLiveAuthorization() { verified = []; guestBoot = nil }
     @Published var password = "" {
         didSet {
             if oldValue != password { verified = []; rejected = []; saved = [] }
@@ -43,14 +85,33 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
         return password.isEmpty && !(kind == .ssh && !passphrase.isEmpty) ? .notProvided : .provided
     }
 
-    func prepare(for target: String, savedTarget: String? = nil) async {
-        if let scope, scope != target || self.savedTarget != savedTarget { clear() }
-        scope = target; self.savedTarget = savedTarget
-        guard !restored, let store, let savedTarget else { return }
+    func prepare(for target: String, savedTarget: String? = nil, legacyTarget: String? = nil, restoreManual: Bool = true) async {
+        if let scope, scope != target || self.savedTarget != savedTarget {
+            if matchesImage(savedTarget) {
+                // A new process gets new authorization. The disk-bound secret can be reused.
+                invalidateLiveAuthorization()
+                rejected = []
+                if source == .official && !password.isEmpty { officialAttempt = target }
+            } else {
+                clear()
+            }
+        }
+        scope = target
+        self.savedTarget = savedTarget
+        self.legacyTarget = legacyTarget
+        if restoreManual { loadManualIfNeeded() }
+    }
+
+    func loadManualIfNeeded() {
+        guard !restored, password.isEmpty, let store, let savedTarget else { return }
         do {
-            if let value = try store.load(scope: savedTarget, kind: .ssh), password.isEmpty {
+            if let value = try store.load(scope: savedTarget, kind: .ssh) {
                 password = value
+                source = .manual
                 saved = [.ssh]
+            } else if let legacyTarget, let value = try store.load(scope: legacyTarget, kind: .ssh) {
+                password = value
+                source = .manual
             }
             restored = true
             storageIssue = false
@@ -95,7 +156,7 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
     func authenticated(_ kind: CredentialKind, value: String, target: String) async {
         guard scope == target, !value.isEmpty, password == value else { return }
         verified.insert(kind); rejected.remove(kind)
-        if !saved.contains(.ssh), let store, let savedTarget {
+        if source != .official, !saved.contains(.ssh), let store, let savedTarget {
             do { try store.save(value, scope: savedTarget, kind: .ssh); saved = [.ssh]; storageIssue = false }
             catch { storageIssue = true }
         }
@@ -104,6 +165,7 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
     func acceptSharedPassword(_ value: String, target: String) async {
         guard scope == target, !value.isEmpty else { return }
         password = value
+        source = .manual
         rejected.remove(.sudo)
         await authenticated(.ssh, value: value, target: target)
     }
@@ -112,11 +174,15 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
 
     func reject(_ kind: CredentialKind) {
         if kind == .ssh {
-            restored = true
-            password = ""; passphrase = ""; verified = []
-            if let store, let savedTarget {
-                do { try store.remove(scope: savedTarget, kind: .ssh); storageIssue = false }
-                catch { storageIssue = true }
+            let previousSource = source
+            restored = previousSource != .official
+            password = ""; passphrase = ""; verified = []; source = .none
+            if previousSource != .official, let store {
+                do {
+                    if let savedTarget { try store.remove(scope: savedTarget, kind: .ssh) }
+                    if let legacyTarget { try store.remove(scope: legacyTarget, kind: .ssh) }
+                    storageIssue = false
+                } catch { storageIssue = true }
             }
         } else {
             verified.remove(.sudo)
@@ -128,7 +194,10 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
         var failed = false
         if let store, let savedTarget {
             for kind in CredentialKind.allCases {
-                do { try store.remove(scope: savedTarget, kind: kind) }
+                do {
+                    try store.remove(scope: savedTarget, kind: kind)
+                    if let legacyTarget { try store.remove(scope: legacyTarget, kind: kind) }
+                }
                 catch { failed = true }
             }
         }
@@ -139,7 +208,7 @@ enum SessionCredentialStatus: String { case notProvided, provided, verified, fai
     func clear() {
         password = ""; passphrase = ""
         verified = []; rejected = []; scope = nil; guestBoot = nil; savedTarget = nil; restored = false; saved = []
-        storageIssue = false
+        storageIssue = false; source = .none; legacyTarget = nil; officialAttempt = nil
     }
 }
 

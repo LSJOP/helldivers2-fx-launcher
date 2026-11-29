@@ -6,7 +6,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             TacticalPageHeader(title: state.t("ui.308"))
-            TacticalPanel(number: "A", title: state.t("ui.166"), symbol: "slider.horizontal.3") {
+            TacticalPanel(number: "1", title: state.t("ui.166"), symbol: "slider.horizontal.3") {
                 Picker(state.t("ui.170"), selection: $state.languageCode) {
                     ForEach(NativeLocalization.languages, id: \.0) { code, title in Text(title).tag(code) }
                 }.accessibilityIdentifier("settings.language")
@@ -16,25 +16,21 @@ struct SettingsView: View {
                 Text(UpdateString.languageRestart.text(state.languageCode))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
-            TacticalPanel(number: "B", title: state.t("ui.native.runtime"), symbol: "cpu") {
+            SSHConnectionSettingsView(state: state, tasks: state.tasks)
+            CredentialManagementView(state: state, credentials: state.credentials, tasks: state.tasks)
+            SoftwareUpdateView(manager: state.updates, language: state.languageCode)
+            TacticalPanel(number: "5", title: state.t("ui.native.runtime"), symbol: "cpu") {
                 TacticalInfoRow(title: state.t("ui.native.engine"), value: state.t("ui.native.bundled"))
-                TacticalInfoRow(title: state.t("ui.035"), value: state.error != nil ? state.t("ui.242") : state.hasLoaded ? state.t("ui.241") : state.t("ui.217"))
+                TacticalInfoRow(title: state.t("ui.035"), value: state.error != nil && state.error?.code != "BUSY" ? state.t("ui.242") : state.hasLoaded ? state.t("ui.241") : state.t("ui.217"))
                 TacticalInfoRow(title: state.t("ui.native.resources"), value: LaunchResourceSummary.text)
                 Text(state.t("ui.native.noPython"))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
                 Text(state.t("ui.270"))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
-            BuildIdentityView(state: state)
             ConfigurationBackupView(state: state)
-            SSHConnectionSettingsView(state: state, tasks: state.tasks)
-            CredentialManagementView(state: state, credentials: state.credentials, tasks: state.tasks)
-            SoftwareUpdateView(manager: state.updates, language: state.languageCode)
             DisclosureGroup(state.t("ui.008")) { LegacyOperationsView(state: state, scope: "settings") }
-            TacticalPanel(number: "", title: state.t("ui.art.creditTitle"), symbol: "paintpalette") {
-                Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
-                Text(state.t("ui.art.permission")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            }
+            BuildIdentityView(state: state)
 
         }
     }
@@ -280,36 +276,56 @@ private struct CredentialManagementView: View {
     @State private var passphrase = ""
 
     var body: some View {
-        TacticalPanel(number: "K", title: state.t("ui.session.title"), symbol: "key") {
-            SecureField(state.t(credentials.saved.contains(.ssh) ? "ui.credentials.savedPlaceholder" : "ui.credentials.passwordPlaceholder"), text: $password)
-            if state.sshConfiguration["configuration"]?.object["ssh"]?.object["auth"]?.text == "key" {
-                SecureField(state.t("ui.168"), text: $passphrase)
-            }
-            HStack {
-                Button(state.t("ui.credentials.connect")) {
-                    state.connectCredential(password, keyPassphrase: passphrase)
+        TacticalPanel(number: "3", title: state.t("ui.session.title"), symbol: "key") {
+            Picker(state.t("ui.credentials.mode"), selection: Binding(get: { credentials.mode }, set: { state.setCredentialMode($0) })) {
+                ForEach(CredentialMode.allCases, id: \.self) { mode in
+                    Text(state.t(mode.titleKey)).tag(mode)
                 }
-                Button(state.t("ui.credentials.clear")) {
-                    state.clearCurrentCredentials()
-                    password = ""
-                    passphrase = ""
-                    state.credentialConnectionStatus = "idle"
-                    state.credentialConnectionError = nil
+            }.accessibilityIdentifier("settings.credential-mode")
+            TacticalInfoRow(title: state.t("ui.credentials.disk"), value: state.credentialDisk.map {
+                URL(fileURLWithPath: $0).lastPathComponent
+            } ?? state.t("ui.368"))
+            if credentials.mode == .automatic {
+                TacticalInfoRow(title: state.t("ui.credentials.source"), value: state.t(credentials.source.titleKey))
+                if credentials.source == .none, let result = state.fxCredentialState {
+                    Text(state.t(result == "disabled" ? "ui.credentials.fxDisabled" : result == "pending" ? "ui.credentials.fxPending" : "ui.credentials.fxUnavailable"))
+                        .font(TacticalTypography.caption).foregroundStyle(.secondary)
+                }
+                Button(state.t("ui.credentials.reload")) { state.reloadOfficialCredential() }.disabled(state.fxSelection.selected == nil)
+            } else {
+                SecureField(state.t(credentials.saved.contains(.ssh) ? "ui.credentials.savedPlaceholder" : "ui.credentials.passwordPlaceholder"), text: $password)
+                    .accessibilityIdentifier("settings.manual-password")
+                if state.sshConfiguration["configuration"]?.object["ssh"]?.object["auth"]?.text == "key" {
+                    SecureField(state.t("ui.168"), text: $passphrase)
+                }
+                HStack {
+                    Button(state.t("ui.credentials.save")) {
+                        state.connectCredential(password, keyPassphrase: passphrase)
+                    }.disabled(password.isEmpty || state.fxSelection.selected == nil)
+                    Button(state.t("ui.credentials.clear")) {
+                        state.clearCurrentCredentials()
+                        password = ""
+                        passphrase = ""
+                    }.disabled(state.fxSelection.selected == nil)
                 }
             }
+            Button(state.t("ui.ssh.test")) { state.connectCredential("", keyPassphrase: passphrase) }
+                .disabled(state.fxSelection.selected == nil)
+            TacticalInfoRow(title: state.t("ui.144"), value: state.t(state.credentialConnectionStatusKey))
+            TacticalInfoRow(title: state.t("ui.credentials.sudo"), value: state.t(state.credentialSudoStatusKey))
             if credentials.storageIssue {
                 TacticalWarningBanner(text: state.t("ui.credentials.storageIssue"), isError: true)
-            } else if state.credentialConnectionStatus == "failed", let error = state.credentialConnectionError {
-                Text(error.code == "FX_NOT_RUNNING" ? state.t("ui.credentials.startFX") : error.message(state.languageCode))
-                    .foregroundStyle(.red)
-            } else {
-                Text(state.t(state.credentialConnectionStatus == "connected" ? "ui.credentials.status.connected" : state.credentialConnectionStatus == "connecting" ? "ui.credentials.status.connecting" : "ui.credentials.status.idle"))
-                    .foregroundStyle(.secondary)
+            }
+            if let error = state.credentialConnectionError {
+                TacticalWarningBanner(text: error.code == "FX_SSH_DISABLED" ? state.t("ui.credentials.fxDisabled") : error.message(state.languageCode),
+                                      isError: state.credentialConnectionStatus == "failed" || state.credentialSudoStatus == "failed")
             }
         }.disabled(tasks.busy)
             .onChange(of: state.credentialConnectionStatus) { status in
-                if status == "connected" { password = ""; passphrase = "" }
+                if status == "connected" && credentials.saved.contains(.ssh) { password = ""; passphrase = "" }
             }
+            .onChange(of: credentials.mode) { _ in password = ""; passphrase = "" }
+            .onChange(of: state.runtimeRoot) { _ in password = ""; passphrase = "" }
     }
 }
 
@@ -327,7 +343,7 @@ private struct ConfigurationBackupView: View {
     init(state: AppState) { self.state = state; self._tasks = ObservedObject(wrappedValue: state.tasks) }
     private var backups: [[String: JSONValue]] { state.operationResult["backups"]?.array.map(\.object) ?? [] }
     var body: some View {
-        TacticalPanel(number: "B2", title: state.t("ui.native.backup"), symbol: "externaldrive") {
+        TacticalPanel(number: "6", title: state.t("ui.native.backup"), symbol: "externaldrive") {
             Text(state.t("ui.native.backupHelp")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             HStack {
                 TacticalButton(title: state.t("ui.native.backupCreate"), symbol: "plus", disabledReason: tasks.busy ? state.t("ui.016") : nil) {
@@ -386,10 +402,14 @@ struct BuildIdentityView: View {
                 ("ui.build.path", Bundle.main.bundleURL.path)]
     }
     var body: some View {
-        TacticalPanel(number: "i", title: state.t("ui.build.about"), symbol: "info.circle") {
+        TacticalPanel(number: "7", title: state.t("ui.build.about"), symbol: "info.circle") {
             ForEach(rows, id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
+            TacticalDivider()
+            Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
+            Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
+            Text(state.t("ui.art.permission")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             Button(state.t("ui.build.copy")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(rows.map { state.t($0.0) + ": " + $0.1 }.joined(separator: "\n"), forType: .string)
@@ -448,7 +468,7 @@ private struct SSHConnectionSettingsView: View {
     }
     private var changed: Bool { patch.map { !$0.isEmpty } ?? true }
     var body: some View {
-        TacticalPanel(number: "S", title: state.t("ui.ssh.settings"), symbol: "network") {
+        TacticalPanel(number: "2", title: state.t("ui.ssh.settings"), symbol: "network") {
             Text(state.t("ui.ssh.settingsHelp")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             LabeledContent(state.t("ui.ssh.host")) {
                 TextField(original["host"]?.text ?? "127.0.0.1", text: $host).accessibilityIdentifier("settings.ssh.host")
@@ -469,11 +489,15 @@ private struct SSHConnectionSettingsView: View {
                     state.runOperation("save_configuration", params: ["configuration": .object(["ssh": .object(patch), "ssh_configured": .bool(true)]),
                         "expected_revision": .string(revision), "confirmed": .bool(true)])
                 }.disabled(tasks.busy || revision.isEmpty || patch == nil || !changed)
+                if tasks.busy && state.guiRecords["read_configuration"]?.status == .running {
+                    ProgressView().controlSize(.small)
+                    Text(state.t("ui.002")).foregroundStyle(.secondary)
+                }
                 Button(state.t("ui.266")) { saved = false; state.runOperation("read_configuration") }.disabled(tasks.busy)
             }
             if saved && !changed { Text(state.t("ui.ssh.settingsSaved")).font(TacticalTypography.caption) }
             if let error = state.operationError, ["read_configuration", "save_configuration"].contains(error.method) {
-                TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
+                TacticalWarningBanner(text: error.message(state.languageCode), isError: error.code != "BUSY")
             }
         }
         .disabled(tasks.busy)

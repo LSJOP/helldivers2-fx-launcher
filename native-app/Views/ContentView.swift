@@ -12,8 +12,8 @@ struct ContentView: View {
         } detail: {
             VStack(alignment: .leading, spacing: 16) {
                 if let error = state.error, state.selection != .dashboard {
-                    Label(error.message(state.languageCode), systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red).textSelection(.enabled)
+                    Label(error.message(state.languageCode), systemImage: error.code == "BUSY" ? "clock" : "exclamationmark.triangle")
+                        .foregroundStyle(error.code == "BUSY" ? Color.secondary : Color.red).textSelection(.enabled)
                         .accessibilityIdentifier("bridge.error")
                     Text("\(error.code) · \(error.method)").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
@@ -29,7 +29,7 @@ struct ContentView: View {
                         switch state.selection ?? .dashboard {
                         case .setup: FirstRunSetupView(state: state, tasks: tasks)
                         case .dashboard: DashboardView(state: state, tasks: tasks)
-                        case .environment: EnvironmentView(state: state)
+                        case .environment: EnvironmentView(state: state, credentials: state.credentials)
                         case .fx: DashboardView(state: state, tasks: tasks)
                         case .performance: GamePerformanceView(state: state)
                         case .logs: LogsView(state: state)
@@ -61,7 +61,7 @@ struct ContentView: View {
             .tint(TacticalColors(scheme: scheme).accent)
 
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < 960 } action: { compactSidebar = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compactSidebar = $0 }
         .task(id: state.targetInspectionIdentity + (tasks.busy ? "|busy" : "|idle")) {
             state.inspectTargetIfNeeded()
         }

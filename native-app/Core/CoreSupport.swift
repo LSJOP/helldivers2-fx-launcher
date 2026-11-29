@@ -33,6 +33,7 @@ final class CoreContext: @unchecked Sendable {
     private var counters: [String: Int] = [:]
     private let started = CoreClock.monotonic
     let deadline: TimeInterval
+    var verifiedSSHImage: String?
     init(timeout: TimeInterval) { deadline = CoreClock.monotonic + max(0.05, timeout) }
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }

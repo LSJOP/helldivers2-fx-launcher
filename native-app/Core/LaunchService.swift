@@ -510,7 +510,8 @@ enum GuestPrivilegedExecutor {
         let options = hasPassword ? "-k -S -p " + quote(challenge) : "-k -n -p ''"
         let remote = "LC_ALL=C sudo " + options + " -- /bin/sh -c " + quote(try script(operation))
         return ["-S", transport.settings.socketPath, "-p", String(transport.settings.port), "-l", transport.settings.username,
-                "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8", transport.settings.host, remote]
+                "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
+            + transport.imageHostKeyOptions + [transport.settings.host, remote]
     }
     static func run(_ transport: SSHTransport, operation: Operation, password: String?, approved: Bool = false,
                     context: CoreContext, verifyTarget: () throws -> Void,

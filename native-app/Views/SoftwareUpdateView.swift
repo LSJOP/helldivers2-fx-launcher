@@ -17,7 +17,7 @@ struct SoftwareUpdateView: View {
         }
     }
     var body: some View {
-        TacticalPanel(number: "U", title: text(.section), symbol: "arrow.down.circle") {
+        TacticalPanel(number: "4", title: text(.section), symbol: "arrow.down.circle") {
             TacticalInfoRow(title: text(.currentVersion), value: manager.version)
             TacticalInfoRow(title: text(.build), value: manager.build)
             Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {

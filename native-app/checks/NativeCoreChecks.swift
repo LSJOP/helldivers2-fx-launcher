@@ -111,6 +111,21 @@ func runChecks() {
     try! FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: small.path)
     check(CoreHash.digestFile(root, relative: "link.txt").1 == "unsafe_path", "symlink rejected")
 
+    let sampleGUID = "a684b582-dead-beef-98fe-f4a9a2a2cfd9"
+    let samplePassword = String(repeating: "A", count: 20)
+    let output = "user steamos\npassword " + samplePassword + "\nstate applied\ndisk " + sampleGUID
+    check(NativeCoreService.parseOfficialCredential(output, guid: sampleGUID)?.state == "applied", "FX credential output matches the expected disk GUID")
+    check(NativeCoreService.parseOfficialCredential(output.replacingOccurrences(of: "applied", with: "pending"), guid: sampleGUID)?.state == "pending",
+          "FX pending and applied passwords are distinct")
+    check(NativeCoreService.parseOfficialCredential(output, guid: UUID().uuidString) == nil, "another disk's FX credential is refused")
+    check(NativeCoreService.parseOfficialCredential("unknown option", guid: sampleGUID) == nil, "unsupported or malformed FX responses are refused")
+    let imageA = SSHTransport.make(ConfigurationService.defaults(), image: String(repeating: "a", count: 64))
+    let imageB = SSHTransport.make(ConfigurationService.defaults(), image: String(repeating: "b", count: 64))
+    check(imageA.settings.socketPath != imageB.settings.socketPath && imageA.settings.hostKeyAlias != imageB.settings.hostKeyAlias,
+          "different images never share a control socket or pinned host key")
+    check(imageA.commandPrefix.contains("StrictHostKeyChecking=accept-new") && imageA.commandPrefix.contains(where: { $0.hasPrefix("UserKnownHostsFile=") }),
+          "image-specific host key pinning preserves first-use and subsequent strict verification")
+
     // MARK: Bundled launch resources
     let resourceState = LaunchResources.gvproxyState()
     check(resourceState.state == "ready", "bundled gvproxy hash")

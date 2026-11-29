@@ -66,13 +66,11 @@ enum GraphicsModeService {
     }
 
     static func id(ofDisk path: String) throws -> String {
-        let attributes = try FileManager.default.attributesOfItem(atPath: path)
-        guard attributes[.type] as? FileAttributeType == .typeRegular,
-              let device = attributes[.systemNumber] as? NSNumber,
-              let inode = attributes[.systemFileNumber] as? NSNumber else {
+        var attributes = stat()
+        guard lstat(path, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG else {
             throw CoreError("GRAPHICS_DISK_UNVERIFIED")
         }
-        return "\(device):\(inode)"
+        return "\(attributes.st_dev):\(attributes.st_ino)"
     }
 
     static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext) throws -> String {
@@ -92,9 +90,10 @@ enum GraphicsModeService {
             case "t": type = String(line.dropFirst())
             case "n":
                 let path = String(line.dropFirst())
+                var attributes = stat()
                 if type == "REG", access == "u", !path.hasPrefix(fx.path + "/"),
-                   let length = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? NSNumber,
-                   length.int64Value >= 4 * 1_024 * 1_024 * 1_024 {
+                   lstat(path, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+                   attributes.st_size >= 4 * 1_024 * 1_024 * 1_024 {
                     paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
                 }
             default: break
