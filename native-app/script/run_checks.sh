@@ -47,6 +47,12 @@ fi
 ./build/PrivilegedExecutorChecks >evidence/privileged-checks.txt 2>&1
 /usr/bin/python3 -I -B script/check_memory_only.py >evidence/memory-only-audit.json
 
+# Host reachability policy and real loopback STUN, independent of Guest and public endpoints.
+/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
+ -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/HostNetworkProbe.swift Core/STUNBinding.swift Services/HostNetworkMonitor.swift checks/HostNetworkChecks.swift \
+ -o build/HostNetworkChecks >evidence/host-network-compile.txt 2>&1
+./build/HostNetworkChecks >evidence/host-network-checks.txt 2>&1
+
 # Runtime network transactions and actual diagnostic protocol validation, isolated.
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
  -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/NetworkChecks.swift \

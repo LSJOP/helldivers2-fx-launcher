@@ -128,12 +128,12 @@ import Foundation
    _ = try GuestPrivilegedExecutor.run(t,operation:.networkIPv6(boot:boot,before:current.values,after:after),password:synthetic,approved:true,context:CoreContext(timeout:5),verifyTarget:{},process:runner)
   }
   let nonce = Array<UInt8>(0..<12)
-  var response = NetworkDiagnosticsService.requestBytes(transaction: nonce); response[0] = 1; response[1] = 1
-  check(NetworkDiagnosticsService.validSTUN(Data(response), transaction: nonce), "STUN response transaction matched")
+  var response = STUNBinding.requestBytes(transaction: nonce); response[0] = 1; response[1] = 1
+  check(STUNBinding.matchesSuccess(Data(response), transaction: nonce), "STUN response transaction matched")
   var wrong = response; wrong[8] = 100
-  check(!NetworkDiagnosticsService.validSTUN(Data(wrong), transaction: nonce), "wrong STUN transaction rejected")
+  check(!STUNBinding.matchesSuccess(Data(wrong), transaction: nonce), "wrong STUN transaction rejected")
   wrong = response; wrong[3] = 8
-  check(!NetworkDiagnosticsService.validSTUN(Data(wrong), transaction: nonce), "truncated STUN attributes rejected")
+  check(!STUNBinding.matchesSuccess(Data(wrong), transaction: nonce), "truncated STUN attributes rejected")
   let curl = NetworkDiagnosticsService.curlArgs(host: "store.steampowered.com", proxy: "http://127.0.0.1:7890")
   check(!curl.contains("--insecure") && curl.contains("--disable") && curl.contains("--max-time"), "TLS certificate checks retained with bounded timeout")
   let tlsPass = CoreProcessResult(status: 0, stdout: "0.025", stderr: "", timedOut: false)

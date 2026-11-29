@@ -1,0 +1,147 @@
+import Foundation
+import Network
+
+@main struct HostNetworkChecks {
+    static func main() async throws {
+        checkStateMatrix()
+        checkObservationHistory()
+        try await checkFallback()
+        try await checkUDP()
+        print("PASS host network matrix, failure confirmation, expiry, rate, fallback and native UDP")
+    }
+
+    static func checkStateMatrix() {
+        let blocked = HostNetworkObservation.offline(at: Date())
+        let idle = HostNetworkObservation()
+        let working = HostNetworkObservation.checking
+        var passed = HostNetworkObservation()
+        passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
+        let inputs = [passed, blocked, working, idle]
+        let expected: [[HostNetworkSnapshot.Multiplayer]] = [
+            [.available, .limited, .checking, .unverified],
+            [.limited, .unavailable, .limited, .limited],
+            [.checking, .limited, .checking, .checking],
+            [.unverified, .limited, .checking, .unverified]
+        ]
+        for (i, ipv4) in inputs.enumerated() {
+            for (j, udp) in inputs.enumerated() {
+                precondition(HostNetworkSnapshot(ipv4: ipv4, udp: udp).multiplayer == expected[i][j])
+            }
+        }
+    }
+
+    static func checkObservationHistory() {
+        var item = HostNetworkObservation.checking
+        let start = ContinuousClock.now
+        let date = Date()
+        item.record(.passed(rtt: 20), kind: .udp, now: start, date: date)
+        precondition(item.status == .passed && item.rtt == 20 && item.recentSuccessRate == 1)
+        item.record(.rejected(.denied), kind: .udp, now: start + .seconds(15), date: date)
+        precondition(item.status == .passed && item.reason == .confirming && item.recentSuccessRate == 0.5)
+        item.record(.rejected(.denied), kind: .udp, now: start + .seconds(30), date: date)
+        precondition(item.status == .failed && item.reason == .denied)
+        item.record(.passed(rtt: 45), kind: .udp, now: start + .seconds(45), date: date)
+        precondition(item.status == .passed && item.rtt == 45 && item.recentSuccessRate == 0.5)
+        item.record(.inconclusive(.noReply), kind: .udp, now: start + .seconds(60), date: date)
+        precondition(item.status == .unverified && item.reason == .noReply && item.rtt == nil)
+        item.record(.rejected(.noRoute), kind: .udp, now: start + .seconds(75), date: date)
+        precondition(item.status == .unverified && item.reason == .confirming)
+        for _ in 0..<20 { item.record(.passed(rtt: 1), kind: .udp, now: start, date: date) }
+        precondition(item.recentSuccessRate == 1)
+        item.expire(at: start + .seconds(39))
+        precondition(item.status == .passed)
+        item.expire(at: start + .seconds(40))
+        precondition(item.status == .unverified && item.reason == .expired)
+        let expired = item
+        item.record(.cancelled, kind: .udp, now: .now, date: Date())
+        precondition(item == expired)
+    }
+
+    static func checkFallback() async throws {
+        var calls: [Bool] = []
+        let success = await HostNetworkProbe.run { backup in
+            calls.append(backup)
+            return .passed(rtt: 11)
+        }
+        precondition(success == .passed(rtt: 11) && calls == [false])
+
+        calls.removeAll()
+        let fallback = await HostNetworkProbe.run { backup in
+            calls.append(backup)
+            return backup ? .passed(rtt: 22) : .inconclusive(.noReply)
+        }
+        precondition(fallback == .passed(rtt: 22) && calls == [false, true])
+        precondition(HostProbeOutcome.combine(.inconclusive(.dns), .rejected(.denied)) == .inconclusive(.dns))
+        precondition(HostProbeOutcome.combine(.rejected(.noRoute), .rejected(.noRoute)) == .rejected(.noRoute))
+        precondition(HostProbeOutcome.combine(.inconclusive(.noReply), .inconclusive(.noReply)) == .inconclusive(.noReply))
+    }
+
+    static func checkUDP() async throws {
+        let server = try UDPFixture()
+        let port = try await server.start()
+        defer { server.listener.cancel() }
+        let endpoint: HostNetworkProbe.Endpoint = ("127.0.0.1", port)
+        let successful = await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: true)
+        guard case .passed(let rtt?, behaviorAttributes: true) = successful else {
+            preconditionFailure("Expected a nonce-matched response with RFC 5780 attributes")
+        }
+        precondition(rtt >= 0)
+        let timeout = await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: false)
+        precondition(timeout == .inconclusive(.noReply), "The second request receives an invalid nonce")
+        let pending = Task { await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: false) }
+        pending.cancel()
+        let cancelled = await pending.value
+        precondition(cancelled == .cancelled)
+    }
+}
+
+private final class UDPFixture: @unchecked Sendable {
+    let listener: NWListener
+    private let queue = DispatchQueue(label: "host-network-udp-fixture")
+    private var requests = 0
+
+    init() throws {
+        let parameters = NWParameters.udp
+        parameters.requiredInterfaceType = .loopback
+        listener = try NWListener(using: parameters)
+    }
+
+    func start() async throws -> UInt16 {
+        try await withCheckedThrowingContinuation { continuation in
+            listener.newConnectionHandler = { [weak self] connection in
+                guard let self else { connection.cancel(); return }
+                connection.start(queue: self.queue)
+                connection.receiveMessage { data, _, _, _ in
+                    defer { self.requests += 1 }
+                    guard let data, data.count == 20 else { connection.cancel(); return }
+                    var unrelated = Array(data)
+                    unrelated[0] = 1
+                    unrelated[19] ^= 1
+                    var response = Array(data)
+                    response[0] = 1
+                    response[3] = 24
+                    response += [0x80, 0x2b, 0, 8, 0, 1, 0x0d, 0x96, 192, 0, 2, 1]
+                    response += [0x80, 0x2c, 0, 8, 0, 1, 0x0d, 0x97, 192, 0, 2, 2]
+                    let sendValid = self.requests == 0
+                    connection.send(content: Data(unrelated), completion: .contentProcessed { _ in
+                        guard sendValid else { connection.cancel(); return }
+                        connection.send(content: Data(response), completion: .contentProcessed { _ in connection.cancel() })
+                    })
+                }
+            }
+            listener.stateUpdateHandler = { [weak self] state in
+                guard let self else { return }
+                switch state {
+                case .ready:
+                    self.listener.stateUpdateHandler = nil
+                    continuation.resume(returning: self.listener.port!.rawValue)
+                case .failed(let error):
+                    self.listener.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+    }
+}

@@ -47,12 +47,8 @@ struct DashboardView: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
-            TacticalAdaptiveLayout(minimumWidth: 154, maximumColumns: 4, compactColumns: 2) {
-                statusCard("FX", "shippingbox", "fx_host_running", .startingFX)
-                statusCard("Steam", "play.circle", "steam_running", .startingSteam)
-                statusCard("EAC", "shield.lefthalf.filled", "eac", .checkingEAC)
-                statusCard(state.t("ui.191"), "person.2", "multiplayer", nil)
-            }
+            DashboardNetworkCards(network: state.hostNetwork, language: state.languageCode, compact: compactOverview,
+                                  fx: statusCard("FX", "shippingbox", "fx_host_running", .startingFX))
             VStack(alignment: .leading, spacing: 12) {
                 TacticalInfoRow(title: state.t("ui.graphics.mode"), value: state.t(state.graphicsChoiceKey))
                     .accessibilityIdentifier("dashboard.graphics-mode")
@@ -325,35 +321,181 @@ private struct FXCandidateStyle: ButtonStyle {
     }
 }
 
+private struct DashboardNetworkCards<FX: View>: View {
+    @ObservedObject var network: HostNetworkMonitor
+    let language: String
+    let compact: Bool
+    let fx: FX
+
+    var body: some View {
+        let snapshot = network.snapshot
+        let multiplayer = snapshot.multiplayer
+        let title = t("ui.191")
+        let value = t(multiplayer.textKey)
+        let help = value + "\n" + t("ui.hostNet.scope")
+        TacticalAdaptiveLayout(minimumWidth: 160, maximumColumns: 3, fillsPartialRows: false) {
+            fx
+            DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact) {
+                HStack(spacing: compact ? 9 : 14) {
+                    probe("IPv4", snapshot.ipv4)
+                    probe("UDP", snapshot.udp)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("dashboard.host-network")
+
+            DashboardStatusCard(title: title, value: value, symbol: "person.2", tone: tone(multiplayer),
+                                compact: compact, tooltip: help)
+                .accessibilityIdentifier("dashboard.multiplayer")
+        }
+    }
+
+    private func probe(_ label: String, _ item: HostNetworkObservation) -> some View {
+        let result = t(item.status.textKey)
+        let time = item.checkedAt.map { $0.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: language))) }
+        let latency = item.rtt.map { $0.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: language))) + " ms" }
+        let rate = item.recentSuccessRate.map { $0.formatted(.percent.precision(.fractionLength(0)).locale(Locale(identifier: language))) }
+        var lines = [label + " · " + result, t("ui.hostNet.checkedAt") + " · " + (time ?? "—")]
+        if label == "UDP" {
+            lines.append(t("ui.hostNet.rtt") + " · " + (latency ?? "—"))
+            lines.append(t("ui.hostNet.successRate") + " · " + (rate ?? "—"))
+        }
+        if let reason = item.reason { lines.append(t(reason.textKey)) }
+        return HStack(spacing: 5) {
+            DashboardLED(tone: tone(item.status))
+            Text(verbatim: label).font(TacticalTypography.caption.weight(.semibold)).fixedSize()
+        }
+        .help(lines.joined(separator: "\n"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: result))
+        .accessibilityIdentifier("dashboard.network." + label.lowercased())
+    }
+
+    private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
+
+    private func tone(_ status: HostNetworkStatus) -> DashboardStatus.Tone {
+        switch status {
+        case .passed: return .success
+        case .failed: return .failed
+        case .checking: return .working
+        case .unverified: return .unknown
+        }
+    }
+
+    private func tone(_ status: HostNetworkSnapshot.Multiplayer) -> DashboardStatus.Tone {
+        switch status {
+        case .available: return .success
+        case .limited, .unavailable: return .failed
+        case .checking: return .working
+        case .unverified: return .unknown
+        }
+    }
+}
+
+private extension HostNetworkStatus {
+    var textKey: String {
+        switch self {
+        case .passed: return "ui.hostNet.status.passed"
+        case .failed: return "ui.hostNet.status.failed"
+        case .checking: return "ui.hostNet.status.checking"
+        case .unverified: return "ui.hostNet.status.unverified"
+        }
+    }
+}
+
+private extension HostNetworkSnapshot.Multiplayer {
+    var textKey: String {
+        switch self {
+        case .available: return "ui.hostNet.multiplayer.available"
+        case .limited: return "ui.hostNet.multiplayer.limited"
+        case .unavailable: return "ui.hostNet.multiplayer.unavailable"
+        case .checking: return "ui.hostNet.multiplayer.checking"
+        case .unverified: return "ui.hostNet.multiplayer.unverified"
+        }
+    }
+}
+
+private extension HostProbeReason {
+    var textKey: String {
+        switch self {
+        case .offline: return "ui.hostNet.reason.offline"
+        case .noRoute: return "ui.hostNet.reason.noRoute"
+        case .denied: return "ui.hostNet.reason.denied"
+        case .dns: return "ui.hostNet.reason.dns"
+        case .noReply: return "ui.hostNet.reason.noReply"
+        case .endpoint: return "ui.hostNet.reason.endpoint"
+        case .confirming: return "ui.hostNet.reason.confirming"
+        case .expired: return "ui.hostNet.reason.expired"
+        }
+    }
+}
+
 private struct DashboardStatusCard: View {
     let title: String
     let value: String
     let symbol: String
     let tone: DashboardStatus.Tone
     let compact: Bool
+    var tooltip: String? = nil
+
+    var body: some View {
+        let card = DashboardCard(title: title, symbol: symbol, compact: compact) {
+            Text(value).font(TacticalTypography.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+        } trailing: {
+            DashboardLED(tone: tone)
+        }
+        .accessibilityElement(children: .combine)
+
+        if let tooltip { card.help(tooltip) } else { card }
+    }
+}
+
+private struct DashboardCard<Content: View, Trailing: View>: View {
+    let title: String
+    let symbol: String
+    let compact: Bool
+    let content: Content
+    let trailing: Trailing
+    init(title: String, symbol: String, compact: Bool, @ViewBuilder content: () -> Content,
+         @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.symbol = symbol
+        self.compact = compact
+        self.content = content()
+        self.trailing = trailing()
+    }
     @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         let c = TacticalColors(scheme: scheme)
         let iconSize: CGFloat = compact ? 22 : 28
         HStack(spacing: 8) {
             if title == "FX" {
-                Image("OverviewFXCube").renderingMode(.template).resizable().scaledToFit().frame(width: iconSize, height: iconSize)
-                    .foregroundStyle(c.accent).accessibilityHidden(true)
+                Image("OverviewFXCube").renderingMode(.template).resizable().scaledToFit()
+                    .frame(width: iconSize, height: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
             } else {
-                Image(systemName: symbol).font(.system(size: compact ? 17 : 22)).frame(width: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
+                Image(systemName: symbol).font(.system(size: compact ? 17 : 22))
+                    .frame(width: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(title).font(TacticalTypography.caption).foregroundStyle(c.muted).lineLimit(2).minimumScaleFactor(0.8)
-                Text(value).font(TacticalTypography.caption.weight(.semibold)).foregroundStyle(c.text).lineLimit(2).minimumScaleFactor(0.8)
+                content.foregroundStyle(c.text)
             }
             Spacer(minLength: 0)
-            DashboardLED(tone: tone)
-        }.padding(.horizontal, 12).padding(.vertical, compact ? 6 : 12)
-            .frame(maxWidth: .infinity, minHeight: compact ? 52 : 72, alignment: .leading)
-            .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
-            .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
-                .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
-            .accessibilityElement(children: .combine)
+            trailing
+        }
+        .padding(.horizontal, 12).padding(.vertical, compact ? 6 : 12)
+        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 72, alignment: .leading)
+        .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
+        .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
+            .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
+    }
+}
+
+private extension DashboardCard where Trailing == EmptyView {
+    init(title: String, symbol: String, compact: Bool, @ViewBuilder content: () -> Content) {
+        self.init(title: title, symbol: symbol, compact: compact, content: content, trailing: { EmptyView() })
     }
 }
 

@@ -149,6 +149,7 @@ struct HD2FXNativeApp: App {
             .task {
                 if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(true, forKey: "NativeHasOpenedMainWindow") }
                 NativeLifecycle.cancel = { state.endSession() }
+                if !NativeLocalization.isolatedUXSmoke { state.hostNetwork.start() }
                 Task { await NativeLifecycle.recoverInterruptedUpdate() }
                 if !state.hasLoaded { state.refresh() }
                 await NativeLifecycle.confirmUpdateStartup()

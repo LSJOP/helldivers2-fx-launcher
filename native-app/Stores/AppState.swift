@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor
 final class AppState: ObservableObject {
+    let hostNetwork = HostNetworkMonitor()
     @Published var selection: Page? = {
         guard !NativeLocalization.isolatedUXSmoke else { return .dashboard }
         let defaults = UserDefaults.standard
@@ -527,7 +528,11 @@ final class AppState: ObservableObject {
         let selectedRoot = runtimeRoot
         let launchParameters = fxSelection.launchParameters(runtimeRoot: selectedRoot)
         var redactor = credentials.redactor
-        if method == "run_network_diagnostics" { networkRows = []; networkDiagnosticError = nil }
+        if method == "run_network_diagnostics" {
+            networkRows = []
+            networkDiagnosticError = nil
+            hostNetwork.requestNATInspection()
+        }
         if method.hasSuffix("steamos_ipv6") { networkError = nil; if method != "apply_steamos_ipv6" { networkPlan = [:] } }
         if method == "launch_game" { launchSession.begin(root: selectedRoot, taskID: generation); recordLaunch() }
         if method == "observe_launch", selectedRoot != launchSession.root { launchSession.begin(root: selectedRoot) }
@@ -1438,6 +1443,8 @@ final class AppState: ObservableObject {
         Game process state: \(launchSession.processDetected ? "observed" : "unverified")
         Game main menu: \(launchSession.mainMenuConfirmedAt == nil ? "unverified" : "user_confirmed")
         Ship bridge: unverified by the launcher
+        Host network (advisory):
+        \(hostNetwork.diagnosticSummary)
         Environment evidence:
         \(environment)
         Component checks:
@@ -1454,7 +1461,7 @@ final class AppState: ObservableObject {
     func confirmSinglePlayer() { launchSession.confirmSinglePlayer(); recordLaunch() }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
-    func endSession() { networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
+    func endSession() { hostNetwork.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {

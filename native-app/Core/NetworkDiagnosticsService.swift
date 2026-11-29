@@ -25,17 +25,9 @@ enum NetworkDiagnosticsService {
         args += ["--proxy", proxy ?? "", "--noproxy", proxy == nil ? "*" : ""]
         return args + ["https://" + host + "/"]
     }
-    static func requestBytes(transaction: [UInt8]) -> [UInt8] { [0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42] + transaction }
-    static func validSTUN(_ data: Data, transaction: [UInt8]) -> Bool {
-        let b = Array(data)
-        guard transaction.count == 12, b.count >= 20, b[0] == 1, b[1] == 1,
-              Array(b[4..<8]) == [0x21, 0x12, 0xa4, 0x42], Array(b[8..<20]) == transaction else { return false }
-        let length = Int(b[2]) * 256 + Int(b[3])
-        return length % 4 == 0 && length + 20 == b.count
-    }
     static func udpScript(host: String, port: Int, transaction: [UInt8]) -> String {
-        guard [("stun.cloudflare.com", 3478), ("stun.l.google.com", 19302)].contains(where: { $0.0 == host && $0.1 == port }), transaction.count == 12 else { return "exit 64\n" }
-        let octal = requestBytes(transaction: transaction).map { String(format: "\\%03o", $0) }.joined()
+        guard [STUNBinding.primary, STUNBinding.backup].contains(where: { $0.host == host && Int($0.port) == port }), transaction.count == 12 else { return "exit 64\n" }
+        let octal = STUNBinding.requestBytes(transaction: transaction).map { String(format: "\\%03o", $0) }.joined()
         let body = "exec 3<>/dev/udp/" + host + "/" + String(port) + "; printf '%b' '" + octal + "' >&3; dd bs=2048 count=1 <&3 2>/dev/null | base64"
         return "command -v timeout >/dev/null && command -v base64 >/dev/null && command -v dd >/dev/null && [ -x /bin/bash ] || exit 127\ntimeout 2 /bin/bash -c " + shellQuote(body) + "\n"
     }
@@ -119,14 +111,15 @@ if sockets=$(ss -uanp 2>/dev/null); then printf '%s\n' "$sockets" | awk '/helldi
         let countersBefore = counters()
         var samples: [JSONValue] = []; var statuses: [NetworkDiagnosticStatus] = []; var latencies: [String: [Double]] = [:]
         for _ in 0..<2 {
-            for (host, port) in [("stun.cloudflare.com", 3478), ("stun.l.google.com", 19302)] {
+            for endpoint in [STUNBinding.primary, STUNBinding.backup] {
+                let (host, port) = (endpoint.host, Int(endpoint.port))
                 try context.check()
                 let nonce = (0..<12).map { _ in UInt8.random(in: 0...255) }
                 let before = CoreClock.monotonic
                 do {
                     let r = try guest(udpScript(host: host, port: port, transaction: nonce), 5)
                     let data = Data(base64Encoded: r.stdout.filter { !$0.isWhitespace }) ?? Data()
-                    let status: NetworkDiagnosticStatus = r.status == 127 ? .unsupported : (r.status == 124 || r.timedOut) ? .timeout : r.status == 0 && validSTUN(data, transaction: nonce) ? .pass : .fail
+                    let status: NetworkDiagnosticStatus = r.status == 127 ? .unsupported : (r.status == 124 || r.timedOut) ? .timeout : r.status == 0 && STUNBinding.matchesSuccess(data, transaction: nonce) ? .pass : .fail
                     statuses.append(status)
                     let ms = (CoreClock.monotonic - before) * 1000
                     if status == .pass { latencies[host, default: []].append(ms) }
