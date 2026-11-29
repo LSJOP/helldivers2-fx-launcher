@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import Security
 
 enum HostProbeKind: String, CaseIterable, Sendable {
     case ipv4, udp
@@ -38,7 +39,8 @@ enum HostNetworkProbe {
         }
         return await run { backup in
             let endpoint = backup ? endpoints.1 : endpoints.0
-            return await probe(kind, endpoint, inspectNAT: inspectNAT)
+            let serverName = kind == .ipv4 ? (backup ? "dns.quad9.net" : "cloudflare-dns.com") : nil
+            return await probe(kind, endpoint, serverName: serverName, inspectNAT: inspectNAT)
         }
     }
 
@@ -52,9 +54,9 @@ enum HostNetworkProbe {
 
     private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
 
-    static func probe(_ kind: HostProbeKind, _ endpoint: Endpoint, inspectNAT: Bool) async -> HostProbeOutcome {
+    static func probe(_ kind: HostProbeKind, _ endpoint: Endpoint, serverName: String? = nil, inspectNAT: Bool) async -> HostProbeOutcome {
         guard !Task.isCancelled else { return .cancelled }
-        let probe = Attempt(kind: kind, endpoint: endpoint, inspectNAT: inspectNAT)
+        let probe = Attempt(kind: kind, endpoint: endpoint, serverName: serverName, inspectNAT: inspectNAT)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async { probe.start(continuation) }
@@ -75,10 +77,20 @@ enum HostNetworkProbe {
         private var completed = false
         private var sentAt: DispatchTime?
 
-        init(kind: HostProbeKind, endpoint: Endpoint, inspectNAT: Bool) {
+        init(kind: HostProbeKind, endpoint: Endpoint, serverName: String?, inspectNAT: Bool) {
             self.kind = kind
             self.inspectNAT = inspectNAT
-            let parameters: NWParameters = kind == .ipv4 ? .tcp : .udp
+            let parameters: NWParameters
+            switch kind {
+            case .ipv4:
+                // A captive portal or VPN can accept a TCP SYN for an unreachable destination.
+                let tls = NWProtocolTLS.Options()
+                sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, serverName ?? endpoint.host)
+                sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+                parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+            case .udp:
+                parameters = .udp
+            }
             (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
             connection = NWConnection(host: NWEndpoint.Host(endpoint.host),
                                       port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)

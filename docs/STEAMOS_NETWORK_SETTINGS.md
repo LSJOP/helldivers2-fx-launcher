@@ -26,7 +26,7 @@ Primary references: [Linux IPv6 sysctl semantics](https://www.kernel.org/doc/htm
 
 ## macOS 宿主探测
 
-总览由应用级 `HostNetworkMonitor` 提供数据，每 15 秒以原生 Network.framework 并行探测 IPv4 TCP 握手与 UDP STUN。节点各最多 1.4 秒，主节点无结果才尝试备用。连续两轮明确的路由或权限拒绝为失败，服务异常、超时和 DNS 不确定为未验证。系统报告断网立即显示失败。当前网络路径内的有效结果最长保留 40 秒，UDP 近期成功率以最近 20 轮计算。
+总览由应用级 `HostNetworkMonitor` 提供数据，每 15 秒以原生 Network.framework 并行探测 IPv4 TLS 握手与 UDP STUN。节点各最多 1.4 秒，主节点无结果才尝试备用。IPv4 使用外网 IPv4 地址和系统 TLS 域名证书验证，避免透明代理或门户提前接受 TCP 连接导致误报。连续两轮明确的路由或权限拒绝为失败，服务异常、超时和 DNS 不确定为未验证。系统报告断网立即显示失败。当前网络路径内的有效结果最长保留 40 秒，UDP 近期成功率以最近 20 轮计算。
 
 应用休眠时取消探测，唤醒时立即更新。Network.framework 路径以及系统 IPv4、IPv6 和代理状态变化后清空旧数据，并对连续变化防抖。界面显示自己的状态时间及仅限本地的聚合数据。探测不执行 Guest 命令，不解析或记录 STUN 回送的公网映射地址。首次、路径变化或主动诊断时检查 RFC 5780 能力，当前公共节点的映射、过滤和穿透结果为未验证。
 

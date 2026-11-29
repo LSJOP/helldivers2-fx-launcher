@@ -29,10 +29,10 @@
 
 | 探测 | 主节点 | 备用节点 | 判定依据 |
 | --- | --- | --- | --- |
-| 宿主 IPv4 | Cloudflare `1.1.1.1:443` | Quad9 `9.9.9.9:443` | 固定外网 IPv4 地址上的 TCP 握手，纯连接，无 HTTP 请求、代理配置读取或游戏 API。 |
+| 宿主 IPv4 | Cloudflare `1.1.1.1:443` | Quad9 `9.9.9.9:443` | 固定外网 IPv4 地址上的 TLS 握手，验证公开服务名与证书。无 HTTP 请求或游戏 API。 |
 | 宿主与 Guest UDP | `stun.cloudflare.com:3478` | `stun.l.google.com:19302` | IPv4 宿主使用 UDP 和 RFC 8489 Binding Request。响应必须匹配事务 ID、类型、cookie 和长度；Guest 复用协议检查。 |
 
-Cloudflare 将 STUN 标为公开、免费且不限量。Google 在 WebRTC 的公开源码中使用该节点，本次未找到针对第三方探测的可用性承诺或配额，因此仅作备用。IPv4 节点来自服务商列出的公共 IPv4 DNS 服务，探测只建立 443 连接。一次本机抽测两个历史 STUN 节点分别在 117.6 ms 和 243.1 ms 返回匹配事务的响应，二者均只有 XOR-MAPPED-ADDRESS。Twilio 的公开 STUN 样本同样没有 RFC 5780 行为标记，未纳入 App。[Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/) · [Google WebRTC](https://webrtc.googlesource.com/src/+/31f1596c7cbc92f648599d5cba4d8e9f02d43219/examples/peerconnection/client/defaults.cc) · [IPv4 服务地址](https://docs.quad9.net/Setup_Guides/Miscellaneous/Cloudflared_and_Quad9/) · [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html)
+Cloudflare 将 STUN 标为公开、免费且不限量。Google 在 WebRTC 的公开源码中使用该节点，本次未找到针对第三方探测的可用性承诺或配额，因此仅作备用。IPv4 节点来自服务商列出的公共 IPv4 DNS 服务，探测只建立 443 TLS 连接。透明代理下无效域名一度收到 TCP 握手成功，正式实现以系统 TLS 信任与服务名验证排除这类误报。一次本机抽测两个历史 STUN 节点分别在 117.6 ms 和 243.1 ms 返回匹配事务的响应，二者均只有 XOR-MAPPED-ADDRESS。Twilio 的公开 STUN 样本同样没有 RFC 5780 行为标记，未纳入 App。[Cloudflare STUN](https://developers.cloudflare.com/realtime/turn/faq/) · [Google WebRTC](https://webrtc.googlesource.com/src/+/31f1596c7cbc92f648599d5cba4d8e9f02d43219/examples/peerconnection/client/defaults.cc) · [IPv4 服务地址](https://docs.quad9.net/Setup_Guides/Miscellaneous/Cloudflared_and_Quad9/) · [RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html)
 
 发布 App 内的 NAT 映射和过滤均为 **未验证**。单次维护测量使用公开 Stuntman 服务器，以经核对的两个服务地址、绑定事务 ID 和同一 UDP 套接字测得此 Mac 当时路径为端点无关映射和过滤。该服务器面向个人使用和演示，维护者记录过规模化请求带来的成本和限流，因此发行版不自动使用它。这次宿主测量不会给任意 Guest 或游戏会话赋值。[服务说明](https://www.stunprotocol.org/) · [维护者的使用说明](https://github.com/jselbie/stunserver/issues/50#issuecomment-1428416301)
 

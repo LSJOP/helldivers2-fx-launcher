@@ -7,7 +7,8 @@ import Network
         checkObservationHistory()
         try await checkFallback()
         try await checkUDP()
-        print("PASS host network matrix, failure confirmation, expiry, rate, fallback and native UDP")
+        try await checkPlainTCPIsInsufficient()
+        print("PASS host network matrix, failure confirmation, expiry, rate, fallback, native UDP and authenticated IPv4")
     }
 
     static func checkStateMatrix() {
@@ -74,6 +75,37 @@ import Network
         precondition(HostProbeOutcome.combine(.inconclusive(.dns), .rejected(.denied)) == .inconclusive(.dns))
         precondition(HostProbeOutcome.combine(.rejected(.noRoute), .rejected(.noRoute)) == .rejected(.noRoute))
         precondition(HostProbeOutcome.combine(.inconclusive(.noReply), .inconclusive(.noReply)) == .inconclusive(.noReply))
+    }
+
+    static func checkPlainTCPIsInsufficient() async throws {
+        let options = NWParameters.tcp
+        options.requiredInterfaceType = .loopback
+        let listener = try NWListener(using: options)
+        let queue = DispatchQueue(label: "host-network-plain-tcp-fixture")
+        defer { listener.cancel() }
+        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
+            listener.newConnectionHandler = { connection in
+                connection.start(queue: queue)
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { _, _, _, _ in
+                    connection.send(content: Data("HTTP/1.0 200 OK\r\n\r\n".utf8),
+                                    completion: .contentProcessed { _ in connection.cancel() })
+                }
+            }
+            listener.stateUpdateHandler = { state in
+                switch state {
+                case .ready:
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(returning: listener.port!.rawValue)
+                case .failed(let error):
+                    listener.stateUpdateHandler = nil
+                    continuation.resume(throwing: error)
+                default: break
+                }
+            }
+            listener.start(queue: queue)
+        }
+        let result = await HostNetworkProbe.probe(.ipv4, ("127.0.0.1", port), inspectNAT: false)
+        if case .passed = result { preconditionFailure("A plain TCP server must not verify IPv4 reachability") }
     }
 
     static func checkUDP() async throws {
