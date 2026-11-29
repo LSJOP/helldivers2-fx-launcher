@@ -365,10 +365,11 @@ private struct DashboardNetworkCards<FX: View>: View {
             DashboardLED(tone: tone(item.status))
             Text(verbatim: label).font(TacticalTypography.caption.weight(.semibold)).fixedSize()
         }
-        .help(lines.joined(separator: "\n"))
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(Text(verbatim: label))
         .accessibilityValue(Text(verbatim: result))
+        .help(lines.joined(separator: "\n"))
         .accessibilityIdentifier("dashboard.network." + label.lowercased())
     }
 
