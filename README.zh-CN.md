@@ -22,7 +22,7 @@
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.1.1/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.1.2/dashboard.png)
 
 ### 最新版本亮点
 
@@ -51,11 +51,11 @@
 | 配置与诊断 | 启动器控制 |
 | --- | --- |
 | 首次运行环境配置 | 运行环境 |
-| ![首次运行环境配置](docs/images/zh-CN/v1.1.1/first-run-setup.png) | ![运行环境](docs/images/zh-CN/v1.1.1/environment.png) |
+| ![首次运行环境配置](docs/images/zh-CN/v1.1.2/first-run-setup.png) | ![运行环境](docs/images/zh-CN/v1.1.2/environment.png) |
 | 游戏性能配置 | 日志 |
-| ![游戏性能配置](docs/images/zh-CN/v1.1.1/performance.png) | ![日志](docs/images/zh-CN/v1.1.1/logs.png) |
+| ![游戏性能配置](docs/images/zh-CN/v1.1.2/performance.png) | ![日志](docs/images/zh-CN/v1.1.2/logs.png) |
 | 设置 | |
-| ![设置](docs/images/zh-CN/v1.1.1/settings.png) | |
+| ![设置](docs/images/zh-CN/v1.1.2/settings.png) | |
 
 ### 系统要求与兼容性
 
@@ -65,7 +65,7 @@
 | 功能 | 状态 |
 | --- | --- |
 | DX12（默认） | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
-| DX11 + DXMT | 实验性。较早候选版在 FX 1.9.15 上已实测进入舰桥，音频仅播放 |
+| DX11 + DXMT | 实验性。v1.1.2 在 FX 1.9.15 上实测进入舰桥，移动和菜单通过。音频仅播放 |
 | 实际任务、公开联机、实体麦克风及双向语音 | 本次发布及配置下尚未验证 |
 | 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
 | Intel Mac 和低于 macOS 14 的系统 | 不支持 |

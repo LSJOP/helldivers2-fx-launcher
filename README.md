@@ -22,7 +22,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
-![Launcher overview](docs/images/en/v1.1.1/dashboard.png)
+![Launcher overview](docs/images/en/v1.1.2/dashboard.png)
 
 ### Latest release highlights
 
@@ -51,11 +51,11 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 | Setup and diagnostics | Launcher controls |
 | --- | --- |
 | First-Run Setup | Environment |
-| ![First-Run Setup](docs/images/en/v1.1.1/first-run-setup.png) | ![Environment](docs/images/en/v1.1.1/environment.png) |
+| ![First-Run Setup](docs/images/en/v1.1.2/first-run-setup.png) | ![Environment](docs/images/en/v1.1.2/environment.png) |
 | Game Performance | Logs |
-| ![Game Performance](docs/images/en/v1.1.1/performance.png) | ![Logs](docs/images/en/v1.1.1/logs.png) |
+| ![Game Performance](docs/images/en/v1.1.2/performance.png) | ![Logs](docs/images/en/v1.1.2/logs.png) |
 | Settings | |
-| ![Settings](docs/images/en/v1.1.1/settings.png) | |
+| ![Settings](docs/images/en/v1.1.2/settings.png) | |
 
 ### System requirements and compatibility
 
@@ -65,7 +65,7 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 | Feature | Status |
 | --- | --- |
 | DX12, default | Earlier v1.1.1 candidate reached the ship bridge on FX 1.9.15 |
-| DX11 + DXMT | Experimental. Earlier candidate reached the bridge on FX 1.9.15. Playback-only audio |
+| DX11 + DXMT | Experimental. v1.1.2 reached the bridge on FX 1.9.15 with movement and menu input verified. Playback-only audio |
 | Missions, public multiplayer, physical microphone and two-way voice | Unverified for this release and configuration |
 | Clean SteamOS installation and production update failure recovery | Outside this release’s live test scope |
 | Intel Macs and macOS below 14 | Unsupported |
@@ -118,7 +118,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.1.1/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.1.2/dashboard.png)
 
 ### 最新版本亮点
 
@@ -147,11 +147,11 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 | 配置与诊断 | 启动器控制 |
 | --- | --- |
 | 首次运行环境配置 | 运行环境 |
-| ![首次运行环境配置](docs/images/zh-CN/v1.1.1/first-run-setup.png) | ![运行环境](docs/images/zh-CN/v1.1.1/environment.png) |
+| ![首次运行环境配置](docs/images/zh-CN/v1.1.2/first-run-setup.png) | ![运行环境](docs/images/zh-CN/v1.1.2/environment.png) |
 | 游戏性能配置 | 日志 |
-| ![游戏性能配置](docs/images/zh-CN/v1.1.1/performance.png) | ![日志](docs/images/zh-CN/v1.1.1/logs.png) |
+| ![游戏性能配置](docs/images/zh-CN/v1.1.2/performance.png) | ![日志](docs/images/zh-CN/v1.1.2/logs.png) |
 | 设置 | |
-| ![设置](docs/images/zh-CN/v1.1.1/settings.png) | |
+| ![设置](docs/images/zh-CN/v1.1.2/settings.png) | |
 
 ### 系统要求与兼容性
 
@@ -161,7 +161,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 | 功能 | 状态 |
 | --- | --- |
 | DX12（默认） | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
-| DX11 + DXMT | 实验性。较早候选版在 FX 1.9.15 上已实测进入舰桥，音频仅播放 |
+| DX11 + DXMT | 实验性。v1.1.2 在 FX 1.9.15 上实测进入舰桥，移动和菜单通过。音频仅播放 |
 | 实际任务、公开联机、实体麦克风及双向语音 | 本次发布及配置下尚未验证 |
 | 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
 | Intel Mac 和低于 macOS 14 的系统 | 不支持 |
