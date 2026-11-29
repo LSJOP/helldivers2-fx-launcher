@@ -119,6 +119,21 @@ func runChecks() {
           "FX pending and applied passwords are distinct")
     check(NativeCoreService.parseOfficialCredential(output, guid: UUID().uuidString) == nil, "another disk's FX credential is refused")
     check(NativeCoreService.parseOfficialCredential("unknown option", guid: sampleGUID) == nil, "unsupported or malformed FX responses are refused")
+    for (stdout, stderr, status, timedOut) in [
+        ("", "unknown option", Int32(1), false),
+        ("", "no generated SSH password", Int32(1), false),
+        ("", "Permission denied", Int32(1), false),
+        (output + "\nextra output", "", Int32(0), false),
+        (output, "", Int32(-1), true),
+    ] {
+        let denied = CoreProcessResult(status: status, stdout: stdout, stderr: stderr, timedOut: timedOut)
+        let resolved = NativeCoreService.officialCredentialResult(denied, guid: sampleGUID)
+        check(resolved == ["state": .string("unavailable")], "FX failure is generic and carries no password or subprocess output")
+    }
+    let pendingOutput = output.replacingOccurrences(of: "state applied", with: "state pending")
+    let pending = CoreProcessResult(status: 0, stdout: pendingOutput, stderr: "", timedOut: false)
+    check(NativeCoreService.officialCredentialResult(pending, guid: sampleGUID) == ["state": .string("pending")],
+          "pending FX password is never forwarded")
     let imageA = SSHTransport.make(ConfigurationService.defaults(), image: String(repeating: "a", count: 64))
     let imageB = SSHTransport.make(ConfigurationService.defaults(), image: String(repeating: "b", count: 64))
     check(imageA.settings.socketPath != imageB.settings.socketPath && imageA.settings.hostKeyAlias != imageB.settings.hostKeyAlias,

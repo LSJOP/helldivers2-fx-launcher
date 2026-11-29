@@ -117,6 +117,18 @@ enum CredentialSource: String {
             storageIssue = false
         } catch { storageIssue = true }
     }
+    /// One fallback after official authentication fails. Reading a saved password
+    /// never grants authorization or evicts the record on behalf of the FX provider.
+    func useSavedPasswordAfterOfficialRejection() -> Bool {
+        guard mode == .automatic, source == .official else { return false }
+        let rejectedPassword = password
+        password = ""
+        source = .none
+        restored = false
+        loadManualIfNeeded()
+        return source == .manual && password != rejectedPassword
+    }
+
     func bindGuest(_ boot: String?) throws {
         if let guestBoot, boot != guestBoot {
             clear(); throw ErrorState("CREDENTIAL_SCOPE_CHANGED")

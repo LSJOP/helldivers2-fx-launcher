@@ -63,9 +63,13 @@ private final class RetryStore: SavedCredentialStore {
     await automatic.prepare(for: "same-disk-new-fx-build", savedTarget: "image-with-manual", restoreManual: false)
     try check(automatic.source == .official && automatic.password == fixture && !automatic.reusable(.ssh),
               "same disk across FX changes retains the secret but revokes the live authorization")
-    automatic.reject(.ssh)
-    automatic.loadManualIfNeeded()
+    try check(automatic.useSavedPasswordAfterOfficialRejection(), "rejected official candidate allows one distinct manual fallback")
+    try check(!automatic.useSavedPasswordAfterOfficialRejection(), "manual fallback cannot loop")
     try check(automatic.source == .manual && automatic.password == fixture + "-manual", "rejected official password falls back to the saved manual password")
+    automatic.useOfficial(fixture + "-manual")
+    try check(!automatic.useSavedPasswordAfterOfficialRejection(), "same password is never submitted a second time")
+    try check(try modeStore.load(scope: "image-with-manual", kind: .ssh) == fixture + "-manual",
+              "a failed automatic attempt does not erase the matching saved password")
     automatic.setMode(.manual)
     await automatic.prepare(for: "next-boot", savedTarget: "image-with-manual")
     try check(!automatic.shouldFetchOfficial(for: "next-boot") && automatic.password == fixture + "-manual",

@@ -883,9 +883,8 @@ final class AppState: ObservableObject {
                     do {
                         detected = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
                     } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && self.credentials.source == .official {
-                        self.credentials.reject(.ssh)
+                        guard self.credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
                         connection = try await self.credentialInput(launch, knownBinding: connection.binding)
-                        guard self.credentials.source == .manual else { throw error }
                         input.merge(connection.parameters) { _, value in value }
                         detected = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
                     }
@@ -1097,6 +1096,8 @@ final class AppState: ObservableObject {
     private var lastConnectionKey: String?
     private var connectedMaster: Int?
     private var lastFailureKey: String?
+    private var retryIdentity: String?
+    private var connectionRetryDeadline: TimeInterval?
 
     private struct CredentialInput {
         let parameters: [String: JSONValue]
@@ -1168,6 +1169,8 @@ final class AppState: ObservableObject {
         connectedMaster = nil
         lastConnectionKey = nil
         lastFailureKey = nil
+        retryIdentity = nil
+        connectionRetryDeadline = nil
     }
 
     private func observeFXConnection() {
@@ -1190,6 +1193,7 @@ final class AppState: ObservableObject {
         let background = !explicit
         var key: String?
         var sshConnected = false
+        var checkedManualPassword = false
         do {
             var query = launch
             query["observe_only"] = .bool(true)
@@ -1203,6 +1207,18 @@ final class AppState: ObservableObject {
             key = binding["identity"]?.text
             if !explicit && key == lastConnectionKey && master != nil && master == connectedMaster { return }
             if !explicit && key == lastFailureKey { return }
+            if key != retryIdentity || (running && lastConnectionKey == key && connectedMaster != nil && master == nil) {
+                retryIdentity = key
+                connectionRetryDeadline = ProcessInfo.processInfo.systemUptime + 120
+                if master == nil { connectedMaster = nil }
+            }
+            if !explicit && running, let deadline = connectionRetryDeadline,
+               ProcessInfo.processInfo.systemUptime >= deadline {
+                lastFailureKey = key
+                credentialConnectionStatus = "failed"
+                credentialConnectionError = ErrorState("SSH_CONNECTION_TIMEOUT")
+                return
+            }
             if key != lastConnectionKey || master != connectedMaster {
                 credentials.invalidateLiveAuthorization()
                 credentialSudoStatus = "idle"
@@ -1242,13 +1258,14 @@ final class AppState: ObservableObject {
                 input["passphrase"] = .string(keyPassphrase)
                 input["fresh_ssh"] = .bool(true)
             }
+            checkedManualPassword = candidate.isEmpty && credentials.source == .manual
             let ssh: CoreReply
             do {
                 ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
             } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && candidate.isEmpty && credentials.source == .official {
-                credentials.reject(.ssh)
+                guard credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
+                checkedManualPassword = true
                 connection = try await credentialInput(launch, knownBinding: binding, background: background)
-                guard credentials.source == .manual else { throw error }
                 input.merge(connection.parameters) { _, value in value }
                 ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
             }
@@ -1265,7 +1282,14 @@ final class AppState: ObservableObject {
             credentialConnectionStatus = "connected"
             input["credential_guest_boot"] = .string(boot)
             credentialSudoStatus = "connecting"
-            let sudo = try await core.request("test_guest_sudo", timeout: 45, params: input, background: background)
+            let sudo: CoreReply
+            do {
+                sudo = try await core.request("test_guest_sudo", timeout: 45, params: input, background: background)
+            } catch let error as ErrorState where error.code == "SUDO_AUTH_FAILED" && candidate.isEmpty && credentials.source == .official {
+                guard credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
+                input["sudo_password"] = .string(credentials.password)
+                sudo = try await core.request("test_guest_sudo", timeout: 45, params: input, background: background)
+            }
             try Task.checkCancellation()
             if sudo.result["sudo_password_verified"]?.boolean == true, let secret = input["sudo_password"]?.text {
                 if !candidate.isEmpty && credentials.password != secret { await credentials.acceptSharedPassword(secret, target: connection.scope) }
@@ -1287,7 +1311,7 @@ final class AppState: ObservableObject {
                 if explicit { credentialConnectionError = failure }
                 return
             }
-            if !sshConnected && failure.code == "SSH_AUTH_FAILED" && candidate.isEmpty && credentials.source != .none {
+            if !sshConnected && failure.code == "SSH_AUTH_FAILED" && checkedManualPassword {
                 credentials.reject(.ssh)
             }
             if sshConnected {
@@ -1300,7 +1324,9 @@ final class AppState: ObservableObject {
             credentialConnectionError = failure
             appendLog("FX connection: " + failure.code)
             let transient = ["SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY"]
-            if !transient.contains(failure.code) { lastFailureKey = key }
+            if !transient.contains(failure.code) || failure.details["before_credentials"]?.boolean == false {
+                lastFailureKey = key
+            }
         }
     }
 

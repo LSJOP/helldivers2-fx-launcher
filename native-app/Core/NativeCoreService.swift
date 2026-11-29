@@ -539,6 +539,17 @@ actor NativeCoreService {
         return (state, password)
     }
 
+    static func officialCredentialResult(_ result: CoreProcessResult, guid: String) -> [String: JSONValue] {
+        // FX groups missing and inaccessible Keychain items in the same CLI error.
+        // Never forward subprocess stderr or malformed stdout to callers.
+        guard !result.timedOut, result.status == 0,
+              let parsed = parseOfficialCredential(result.stdout, guid: guid) else {
+            return ["state": .string("unavailable")]
+        }
+        if parsed.state == "pending" { return ["state": .string("pending")] }
+        return ["state": .string("applied"), "password": .string(parsed.password)]
+    }
+
     private static func officialCredential(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
         let target = try credentialTarget(params, context: context, includeGuest: false)
         guard let path = params["fx_path"]?.text, let expected = params["credential_host_identity"]?.text,
@@ -557,10 +568,12 @@ actor NativeCoreService {
         let result = try CoreProcess.run(executable, ["--no-crash-reports", "--ssh-password", disk],
                                          timeout: 8, environment: environment, context: context)
         try context.check()
-        guard result.status == 0, let parsed = parseOfficialCredential(result.stdout, guid: guid),
-              try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else { return [:] }
-        if parsed.state == "pending" { return ["state": .string("pending")] }
-        return ["state": .string("applied"), "password": .string(parsed.password)]
+        let resolved = officialCredentialResult(result, guid: guid)
+        guard resolved["password"] != nil else { return resolved }
+        guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else {
+            throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+        }
+        return resolved
     }
 
     static func launchRequest(_ params: [String: JSONValue], context: CoreContext,

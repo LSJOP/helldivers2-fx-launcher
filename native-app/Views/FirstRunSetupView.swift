@@ -105,18 +105,6 @@ struct FirstRunSetupView: View {
             } else {
                 TacticalFlowArtwork(asset: "MOTR7Democracy") { welcomeContent }
             }
-            TacticalPanel(number: "2", title: state.t("ui.setup.connect"), symbol: "key") {
-                TacticalButton(title: state.t("ui.credentials.openSettings"), symbol: "gearshape") {
-                    state.openCredentialSettings()
-                }
-                HStack {
-                    Button(state.t("ui.setup.detect")) { state.firstRunAction("first_run_detect") }
-                    Button(state.t("ui.setup.sudo")) { state.operationSelection = NativeOperation(method: "test_guest_sudo") }
-                }
-                if let snapshot = plan?.snapshot {
-                    Text(state.t("ui.setup.identity") + " · " + String(snapshot.boot.prefix(8)) + " · " + snapshot.architecture)
-                }
-            }
         }
     }
 }
