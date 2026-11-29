@@ -1,6 +1,6 @@
 # HD2FXNative development rules
 
-Instruction version: **v1.2.46** · Updated: **2026-11-29**.
+Instruction version: **v1.2.46** · Updated: **2026-11-30**.
 Change: define path-scoped Native CI and verified local-signing handoff for Stable releases.
 
 ## Authority and task lifecycle

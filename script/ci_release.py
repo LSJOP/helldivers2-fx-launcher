@@ -61,7 +61,11 @@ def verify_release():
     commit = pinned_commit(tag)
     if os.environ.get("TAG_EVENT_SHA") and run("git", "rev-parse", os.environ["TAG_EVENT_SHA"] + "^{commit}") != commit:
         raise ValueError("Tag changed after dispatch")
-    release = release_for(tag)
+    try:
+        release = release_for(tag)
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"Stable release data for {tag} is unavailable. If its signed draft was not ready "
+                         "at tag push, dispatch publish on main after the upload.") from error
     if release["tag_name"] != tag or release["prerelease"]:
         raise ValueError("Expected the requested Stable release")
     latest = release_for(None)
@@ -192,8 +196,9 @@ def apply_release():
         if (os.environ["RELEASE_MODE"] != "publish" or latest != receipt["latest"]
                 or version_order(tag) <= version_order(latest)):
             raise ValueError("Stable publication prerequisites changed")
-        run("gh", "release", "edit", tag, "--repo", REPO, "--draft=false", "--latest")
-        release = release_for(tag)
+        release_id = snapshot["id"]
+        release = json.loads(run("gh", "api", "--method", "PATCH", f"repos/{REPO}/releases/{release_id}",
+                                 "-F", "draft=false", "-f", "make_latest=true"))
         if release["draft"] or release_snapshot(release)["assets"] != snapshot["assets"]:
             raise ValueError("Published assets differ from verified draft")
     if release_for(None)["tag_name"] != tag:

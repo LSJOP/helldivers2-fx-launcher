@@ -23,9 +23,17 @@ def run(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 def release_for(tag):
-    if tag:
-        return json.loads(run("gh", "api", f"repos/{REPO}/releases/tags/{tag}"))
-    return json.loads(run("gh", "api", f"repos/{REPO}/releases/latest"))
+    endpoint = f"repos/{REPO}/releases"
+    if not tag:
+        return json.loads(run("gh", "api", f"{endpoint}/latest"))
+    if not TAG.fullmatch(tag):
+        raise ValueError("A stable vMAJOR.MINOR.PATCH tag is required")
+    # REST's by-tag endpoint only handles published releases. GitHub CLI can
+    # also resolve the database ID of a draft with the requested pending tag.
+    release_id = run("gh", "release", "view", tag, "--repo", REPO, "--json", "databaseId", "--jq", ".databaseId")
+    if not release_id.isascii() or not release_id.isdecimal():
+        raise ValueError("GitHub did not return a release ID")
+    return json.loads(run("gh", "api", f"{endpoint}/{release_id}"))
 
 def sha256_file(path):
     with path.open("rb") as stream:

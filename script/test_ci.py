@@ -1,9 +1,11 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
 from ci_scope import scope
+from sync_stable_release import release_for, REPO
 
 
 class CIScopeTests(unittest.TestCase):
@@ -23,6 +25,11 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertGreater(version_order("v1.10.0"), version_order("v1.9.9"))
         with self.assertRaises(ValueError):
             version_order("v1.10.0-preview")
+
+    @patch("sync_stable_release.run", side_effect=["123", '{"id": 123, "draft": true}'])
+    def test_resolve_draft_by_release_id(self, run):
+        self.assertTrue(release_for("v1.2.3")["draft"])
+        run.assert_called_with("gh", "api", f"repos/{REPO}/releases/123")
 
     def test_assets_cannot_change_after_verification(self):
         asset = dict(id=1, name="native.zip", state="uploaded", size=2,
