@@ -1,5 +1,14 @@
 # Native development / Native 开发指南
 
+## GitHub Actions
+
+Push the fixed development branch and check **Native CI** before integration. Its Linux job checks whitespace, tracked secret patterns and repository tooling. Changes to docs check both READMEs, both changelogs and screenshot provenance. Native changes check all ten localization catalogs. Views, artwork and localization alone run the dashboard fixture and arm64 Release build. Shared App, services, core, packaging and workflow changes run the full isolated Swift/Python fixtures and arm64 build. Pull requests check the proposed merge result. Superseded runs on the same ref are canceled.
+
+Use **Native CI** manual dispatch with `package=true` for a hosted arm64 internal DMG, ZIP and SHA-256 inventory. The App has updates disabled. The runner validates the installer mount/copy, bundle signature and archive paths. Official embedded components and update signing remain part of the [Stable release handoff](NATIVE_UPDATES.md#stable-readme-synchronization). Sparkle is cached by exact package lock and Xcode version. Failed-run logs and manually requested internal packages expire after three days. CI uses standard public Linux and arm64 macOS runners.
+
+Real FX setup and login, DX11/DX12 bridge, performance, audio, screenshots and installed updater behavior require local Mac evidence. Ordinary CI results are isolated checks.
+
+
 先读根 AGENTS.md，再查 [功能索引](FEATURE_REGISTRY.md)、[开发状态](DEVELOPMENT_STATUS.md) 和 [交接](NATIVE_APP_DEVELOPMENT_HANDOFF.md)，核对当前代码和相关固定分支；以下历史说明不应覆盖当前源码。
 
 ## Source and build

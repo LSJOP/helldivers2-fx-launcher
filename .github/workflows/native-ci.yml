@@ -1,0 +1,119 @@
+name: Native CI
+
+on:
+  push:
+    branches: [main, 'dev/**']
+  pull_request:
+    branches: [main, 'dev/**']
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Build and verify an internal arm64 DMG and ZIP
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Route changes and check repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      native: ${{ steps.scope.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select checks from changed paths
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: python3 script/ci_scope.py
+      - name: Check documentation and screenshot manifests
+        if: steps.scope.outputs.docs == 'true'
+        run: |
+          python3 script/check_docs.py --allow-pending-tag
+          python3 native-app/script/check_readme_screenshots.py
+          python3 native-app/checks/readme_screenshot_checks.py
+      - name: Check all ten localization catalogs
+        if: steps.scope.outputs.native != 'none'
+        run: |
+          python3 native-app/script/check_localization.py
+          python3 native-app/checks/localization_checks.py
+      - name: Check development tooling and scan tracked files
+        run: |
+          python3 -m unittest discover -s script -p 'test_*.py'
+          python3 native-app/script/check_release_secrets.py --tracked
+
+  macos:
+    name: arm64 build and fixtures
+    needs: checks
+    if: needs.checks.outputs.native != 'none'
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
+      HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Identify toolchain
+        id: xcode
+        run: |
+          test "$(uname -m)" = arm64
+          toolchain="$(xcodebuild -version | shasum -a 256 | cut -d' ' -f1)"
+          echo "id=$toolchain" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: native-app/build/DerivedData/SourcePackages
+          key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.id }}-${{ hashFiles('native-app/**/Package.resolved') }}
+      - name: Resolve pinned dependencies
+        run: |
+          xcodebuild -resolvePackageDependencies -project native-app/HD2FXNative.xcodeproj \
+            -scheme HD2FXNative -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" \
+            -onlyUsePackageVersionsFromResolvedFile
+      - name: Run affected fixtures
+        run: |
+          if [[ "$NATIVE_SCOPE" == full ]]; then
+            bash native-app/script/run_checks.sh
+            bash native-app/script/run_update_checks.sh
+            python3 native-app/checks/update_signing_checks.py
+          else
+            python3 native-app/checks/dashboard_led_checks.py
+          fi
+      - name: Build arm64 Release and validate bundle
+        if: inputs.package != true
+        run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
+      - name: Build and verify internal DMG, ZIP and SHA-256
+        if: inputs.package == true
+        run: bash script/ci_package.sh "$RUNNER_TEMP/hd2-package"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: native-check-logs
+          path: |
+            native-app/evidence/
+            ${{ runner.temp }}/hd2-release/*.txt
+            ${{ runner.temp }}/hd2-package/*.log
+          retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: inputs.package == true && success()
+        with:
+          name: internal-arm64-package
+          path: |
+            ${{ runner.temp }}/hd2-package/*.dmg
+            ${{ runner.temp }}/hd2-package/*.zip
+            ${{ runner.temp }}/hd2-package/SHA256SUMS.txt
+            ${{ runner.temp }}/hd2-package/SOURCE-COMMIT.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3

@@ -1,7 +1,7 @@
 # HD2FXNative development rules
 
-Instruction version: **v1.2.45** · Updated: **2026-11-29**.
-Change: codify final setup and Environment panel removals and one bounded, image-scoped credential fallback.
+Instruction version: **v1.2.46** · Updated: **2026-11-29**.
+Change: define path-scoped Native CI and verified local-signing handoff for Stable releases.
 
 ## Authority and task lifecycle
 
@@ -60,6 +60,9 @@ Change: codify final setup and Environment panel removals and one bounded, image
 - Actual screenshots only: English under docs/images/en, Chinese under docs/images/zh-CN, with source/build/time/hash provenance. Recapture affected UI and review language, clipping and secrets. Never update a fingerprint or PASS marker without review. Mark unavailable captures pending; do not present old captures as current.
 
 ## Versioning and releases
+
+- Use Native CI on the fixed branch before merging, and confirm the main run after integration. Route documentation to Linux, UI-only changes to the arm64 build and dashboard/localization checks, and shared Native or build changes to the full isolated Swift/Python suite. Use the explicit internal-package dispatch for a DMG/ZIP without production update eligibility.
+- Create an authorized Stable tag from main. The Stable workflow verifies an operator-signed draft and publishes it without replacing assets, then checks public downloads and updates both READMEs. The tag run needs the signed draft to be ready. If it arrives later, dispatch publish on main for the same tag. Keep approved RF FEX/Proton staging, corresponding source and Ed25519 signing on the operator Mac. See [release handoff](docs/NATIVE_UPDATES.md#stable-readme-synchronization).
 
 - Use MAJOR.MINOR.PATCH: PATCH for fixes, UI or small compatibility changes; MINOR for backward-compatible features; MAJOR for breaking changes. Group changes as appropriate and never reuse a published tag.
 - Ordinary delivery is development, necessary tests, push and, when eligible, merge to main. Automatically create/update PRs and merge ordinary PRs only after required checks and repository rules pass. Preserve other work; high-risk or unaccepted changes remain separate.

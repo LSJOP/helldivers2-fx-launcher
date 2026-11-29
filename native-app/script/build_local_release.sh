@@ -7,10 +7,14 @@ OUTPUT_DIR="${1:?usage: build_local_release.sh <new-absolute-output-directory>}"
 [[ -z "$(git -C "$ROOT_DIR" status --porcelain)" ]] || { echo 'Clean committed snapshot required' >&2; exit 2; }
 mkdir "$OUTPUT_DIR" # Never reuse another build or its DerivedData.
 git -C "$ROOT_DIR" rev-parse HEAD > "$OUTPUT_DIR/SOURCE-COMMIT.txt"
+package_settings=()
+if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
+    package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
+fi
 /usr/bin/xcodebuild -project "$ROOT_DIR/HD2FXNative.xcodeproj" -scheme HD2FXNative \
   -configuration Release -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$OUTPUT_DIR/DerivedData" CONFIGURATION_BUILD_DIR="$OUTPUT_DIR/Products" \
-  CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1
+  ${package_settings[@]+"${package_settings[@]}"} CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1
 APP="$OUTPUT_DIR/Products/HD2FXNative.app"
 # No credentials, entitlements, or hardened-runtime exceptions are invented here.
 # Formal Developer ID distribution remains a separate workflow.

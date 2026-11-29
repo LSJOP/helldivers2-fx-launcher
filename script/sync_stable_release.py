@@ -200,6 +200,16 @@ def updated_readme(text, version, build, dmg, commit):
     return text
 
 
+def verify_public_asset(url):
+    request = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "HD2FXNative-release-check"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        destination = urllib.parse.urlparse(response.geturl())
+        if (response.status not in (200, 206) or destination.scheme != "https"
+                or destination.hostname not in ("github.com", "release-assets.githubusercontent.com")
+                or not response.read(1)):
+            raise ValueError("Public download URL is unavailable")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag", help="Stable release tag, including an unpublished draft")
@@ -217,13 +227,7 @@ def main():
             run("gh", "release", "download", release["tag_name"], "--repo", REPO, "--dir", str(directory))
         version, build, dmg = validate_release(release, directory)
     if not release["draft"]:
-        request = urllib.request.Request(f"{BASE}/download/{release['tag_name']}/{dmg}",
-                                         headers={"Range": "bytes=0-0", "User-Agent": "HD2FXNative-release-check"})
-        with urllib.request.urlopen(request, timeout=30) as response:
-            destination = urllib.parse.urlparse(response.geturl())
-            if response.status not in (200, 206) or destination.scheme != "https" or destination.hostname not in ("github.com", "release-assets.githubusercontent.com"):
-                raise ValueError("Public DMG download URL is unavailable")
-            response.read(1)
+        verify_public_asset(f"{BASE}/download/{release['tag_name']}/{dmg}")
     subprocess.run(["python3", "native-app/script/check_localization.py"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     commit = run("git", "rev-parse", f"{release['tag_name']}^{{commit}}")
     changes = {}

@@ -87,6 +87,11 @@ hdiutil detach "$mount_point" >> "$output/install-test.log" 2>&1
 mount_point=""
 log 'DMG checksum, mount, Applications link, install copy, signature and executable resources verified.'
 
+if [[ "${HD2_SKIP_INTERNAL_LAUNCH:-}" == 1 ]]; then
+    log 'Installer checked without a GUI launch.'
+    exit 0
+fi
+
 # Launch the installed copy after unmounting. A fresh instance distinguishes it
 # from any existing launcher. Check its full executable path, not just its name.
 open -n "$installed"

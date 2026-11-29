@@ -1,17 +1,24 @@
 name: Native stable release verification and README sync
 
 on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release tag to verify before publishing
+        description: Existing stable tag
         required: true
         type: string
+      mode:
+        description: Verify assets read-only or publish the verified local-signed draft
+        type: choice
+        options: [verify, publish]
+        default: verify
   release:
-    types: [published, released]
+    types: [published]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: native-stable-release-sync
@@ -19,53 +26,57 @@ concurrency:
 
 jobs:
   verify:
-    if: github.event_name == 'workflow_dispatch' || (github.event.release.prerelease == false && github.event.release.draft == false)
-    runs-on: macos-15
-    timeout-minutes: 30
+    if: >-
+      github.repository == 'LSJOP/helldivers2-fx-launcher' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'push' && !github.event.deleted) ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
+    runs-on: macos-26
+    timeout-minutes: 25
+    outputs:
+      receipt: ${{ steps.verify.outputs.receipt }}
     env:
-      GH_TOKEN: ${{ github.token }}
-      REQUESTED_TAG: ${{ inputs.tag || github.event.release.tag_name }}
-      EVENT_NAME: ${{ github.event_name }}
+      RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+      RELEASE_MODE: ${{ github.event_name == 'push' && 'publish' || github.event_name == 'release' && 'sync' || inputs.mode }}
+      TAG_EVENT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-      - name: Check whether the published release is Latest
-        if: github.event_name == 'release'
+          persist-credentials: false
+      - name: Verify stable release assets and signatures
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 script/ci_release.py verify
+
+  publish-and-sync:
+    needs: verify
+    if: needs.verify.outputs.receipt != '' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'publish')
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      RELEASE_MODE: ${{ github.event_name == 'release' && 'sync' || 'publish' }}
+      RECEIPT: ${{ needs.verify.outputs.receipt }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish verified draft and synchronize README
         run: |
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          if [[ "$latest" != "$REQUESTED_TAG" ]]; then
-            echo "This release is not Latest; no README update is needed." >> "$GITHUB_STEP_SUMMARY"
-            echo 'SKIP_SYNC=1' >> "$GITHUB_ENV"
-          fi
-      - name: Check release synchronization safeguards
-        if: env.SKIP_SYNC != '1'
-        run: python3 script/test_sync_stable_release.py
-      - name: Verify release assets, signatures, version and localizations
-        if: env.SKIP_SYNC != '1'
-        run: |
-          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
-            python3 script/sync_stable_release.py --tag "$REQUESTED_TAG"
-          else
-            python3 script/sync_stable_release.py --tag "$REQUESTED_TAG" --write
-          fi
-      - name: Commit and push stable README changes
-        if: github.event_name == 'release' && env.SKIP_SYNC != '1'
-        run: |
-          set -euo pipefail
+          python3 script/ci_release.py apply
           if git diff --quiet -- README.md README.zh-CN.md; then
-            echo "README files already match $REQUESTED_TAG." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$REQUESTED_TAG"
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add README.md README.zh-CN.md
-          git commit -m "docs: sync stable release $REQUESTED_TAG"
-          if git push origin HEAD:main; then
-            echo "Synchronized both README files to $REQUESTED_TAG." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          echo "Direct push failed. Inspect main and use an existing fixed development branch to synchronize the README files; no branch was created." >&2
-          exit 1
+          git commit -m 'docs: sync verified stable release'
+          gh auth setup-git
+          git push origin HEAD:main

@@ -11,6 +11,7 @@ Checks (HD2_README_CHANGELOG_POLICY_V1):
 
 Exit 0 when all checks pass, 1 otherwise. Semantic consistency still needs human review.
 """
+import argparse
 from html.parser import HTMLParser
 import re
 import subprocess
@@ -18,7 +19,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from sync_stable_release import BASE, updated_readme
+from sync_stable_release import BASE, TAG, updated_readme
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -163,6 +164,10 @@ def chinese_body(source):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--allow-pending-tag", action="store_true",
+                        help="Allow the sole next project version to await its release tag")
+    args = parser.parse_args()
     checks = []
 
     def check(name, ok, detail=""):
@@ -206,6 +211,15 @@ def main():
                 # Accept a tag named exactly vX.Y.Z or X.Y.Z.
                 if f"v{version}" not in tags and version not in tags:
                     missing.append(version)
+        if args.allow_pending_tag and len(missing) == 1 and en_rel and missing[0] == en_rel[0][0]:
+            project = (ROOT / "native-app/HD2FXNative.xcodeproj/project.pbxproj").read_text()
+            order = lambda version: tuple(map(int, version.split(".")))
+            tagged = [order(tag.removeprefix("v")) for tag in tags
+                      if TAG.fullmatch("v" + tag.removeprefix("v"))]
+            if set(re.findall(r'MARKETING_VERSION = "([^"]+)"', project)) == set(missing) \
+                    and order(missing[0]) > max(tagged, default=(0, 0, 0)):
+                print(f"PENDING v{missing[0]} awaits its release tag")
+                missing.clear()
         check("Every released version has a matching Git tag", not missing,
               "missing tags for: " + ", ".join(missing) if missing else "")
 
