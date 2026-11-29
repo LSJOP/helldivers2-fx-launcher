@@ -23,7 +23,7 @@ jobs:
     outputs:
       native: ${{ steps.scope.outputs.native }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -62,7 +62,7 @@ jobs:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Identify toolchain
@@ -71,10 +71,14 @@ jobs:
           test "$(uname -m)" = arm64
           toolchain="$(xcodebuild -version | shasum -a 256 | cut -d' ' -f1)"
           echo "id=$toolchain" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: native-app/build/DerivedData/SourcePackages
           key: sparkle-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.id }}-${{ hashFiles('native-app/**/Package.resolved') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: native-app/build/ModuleCache
+          key: swift-module-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.id }}
       - name: Resolve pinned dependencies
         run: |
           xcodebuild -resolvePackageDependencies -project native-app/HD2FXNative.xcodeproj \
@@ -95,7 +99,7 @@ jobs:
       - name: Build and verify internal DMG, ZIP and SHA-256
         if: inputs.package == true
         run: bash script/ci_package.sh "$RUNNER_TEMP/hd2-package"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: native-check-logs
@@ -104,7 +108,7 @@ jobs:
             ${{ runner.temp }}/hd2-release/*.txt
             ${{ runner.temp }}/hd2-package/*.log
           retention-days: 3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.package == true && success()
         with:
           name: internal-arm64-package

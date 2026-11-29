@@ -40,7 +40,7 @@ jobs:
       RELEASE_MODE: ${{ github.event_name == 'push' && 'publish' || github.event_name == 'release' && 'sync' || inputs.mode }}
       TAG_EVENT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
@@ -63,7 +63,7 @@ jobs:
       RECEIPT: ${{ needs.verify.outputs.receipt }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
