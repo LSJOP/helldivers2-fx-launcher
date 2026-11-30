@@ -13,7 +13,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "061ed5fff284d0f85c610ec555eaec367584987ef8f0136dfe246092b489b804",
+  "reviewed_ui_source_sha256": "80a173512e5449c7ded852ca9eac85e20025bba337ff74021f1c472f6aa671c5",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -962,10 +962,42 @@
       "app_build": "2026113002",
       "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
       "guest_actions": "none"
+    },
+    {
+      "path": "docs/images/en/v1.2.3/dashboard.png",
+      "language": "en",
+      "sha256": "43433dd4821548d1e38eb5d2f100595f834756586e98b68995cb345e59e3aab0",
+      "width": 2560,
+      "height": 1800,
+      "visual_review": "PASS",
+      "source_base_commit": "24083c7ae2d3ef55f8c9df56c14c42394136fca1",
+      "source_dirty": false,
+      "capture_scope": "Native window on Mac from isolated ad-hoc signed Debug build. DX11 enabled, FX stopped, real host probes. No game evidence.",
+      "captured_at": "2026-12-01T01:15:03+08:00",
+      "app_version": "1.2.3",
+      "app_build": "2026120101",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v123-en",
+      "guest_actions": "none"
+    },
+    {
+      "path": "docs/images/zh-CN/v1.2.3/dashboard.png",
+      "language": "zh-CN",
+      "sha256": "a2b26fe08e1290fcbc08f0dafa164d7868712fc81f5f3fe9d6c25773e285c1ad",
+      "width": 2560,
+      "height": 1800,
+      "visual_review": "PASS",
+      "source_base_commit": "24083c7ae2d3ef55f8c9df56c14c42394136fca1",
+      "source_dirty": false,
+      "capture_scope": "Native window on Mac from isolated ad-hoc signed Debug build. DX11 enabled, FX stopped, real host probes. No game evidence.",
+      "captured_at": "2026-12-01T01:14:57+08:00",
+      "app_version": "1.2.3",
+      "app_build": "2026120101",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v123-zh-Hans",
+      "guest_actions": "none"
     }
   ],
   "review_scope": "2026-11-15: zh-CN/en seven real idle viewports reviewed for updated navigation; welcome final status layout recaptured. Completion and launch are separately labeled fixture previews. Follow-up cancellation text and duplicate-retry correction apply only outside the captured idle state; real idle screenshots retained with original provenance.",
-  "dashboard_update_note": "v1.2.0 live host status and overview reviewed in English and Simplified Chinese. Six Chinese pages and a narrow overview were reviewed from the actual Release build.",
+  "dashboard_update_note": "v1.2.3 overview recaptured in two localized native windows, with separate minimum-width light and dark previews. The captures do not establish game rendering.",
   "ssh_settings_update_note": "2026-11-05: SSH settings screenshots from reviewed original dirty Debug build 2026110501; Dashboard remains build 2026110503. Entries retain individual source provenance.",
   "local_copy_review_note": "FX Manager zh-CN/en build2026110505 recaptured: both official and local test copy shown, metadata-only; other page layouts unchanged.",
   "version_policy_review_note": "2026-11-05: setup status presentation and performance capability error changed. Removed first-run screenshots from current README display; recapture pending. Other page layouts unchanged; retained captures keep their original provenance. No live Guest capture or acceptance.",

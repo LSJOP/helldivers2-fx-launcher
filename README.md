@@ -22,12 +22,13 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
-![Launcher overview](docs/images/en/v1.2.0/dashboard.png)
+![Launcher overview](docs/images/en/v1.2.3/dashboard.png)
 
 ### Release highlights
 
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
-- Dashboard checks public IPv4 egress and native UDP every five seconds. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
+- The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
+- Dashboard checks public IPv4 egress and native UDP. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
 - Software Update checks Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
 - All six pages use focused player-facing controls and progress. Detailed diagnostics are available in Logs.
 
@@ -119,12 +120,13 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.2.0/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.2.3/dashboard.png)
 
 ### 版本亮点
 
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
-- 总览每 5 秒检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
+- 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
+- 总览检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
 - 六个页面聚焦常用操作和进度。完整诊断保留在日志。
 

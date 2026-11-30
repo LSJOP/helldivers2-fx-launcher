@@ -10,6 +10,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.3 — 2026-12-01
+
+- Add a dedicated DX11 card between FX and Network. Remove the separate graphics mode row from the launcher overview.
+- Bind the active state to the current Guest boot and game process. Reuse the existing game-lifecycle request without a separate polling loop or background process.
+- Keep the approved Proton-JE release. The Wine thread-stack repair remains experimental.
+
 ### v1.2.2 — 2026-11-30
 
 - Restore saved DX11 + DXMT after an FX restart. The launcher verifies the selected FX, disk, Guest, Steam settings, and DXMT files before dispatching the game.

@@ -1,5 +1,12 @@
 # HD2FXNative 开发状态
 
+## 2026-12-01 · v1.2.3 DX11 dashboard and Wine experiment
+
+The Dashboard presents FX, DX11, Network and Multiplayer in one row at default and minimum windows. Both localized native idle windows and the two minimum-size fixture windows were visually reviewed. The card reuses the existing game observation SSH call. Once the launch verifies DXMT/WineMetal, D3D11 and WMTR, its boot/PID/start-time key is compared against the process observed over the existing connection. Missing, exited or replaced processes lose the green state. The game performance preference still controls the selected mode.
+
+The pinned Proton-JE Wine experiment is in `script/labs/build_wine_thread_reclaim.sh`. GitHub rejected adding a separate lab workflow because the current OAuth credential lacks workflow scope. The current host had approximately 14.4 GiB swap at preflight. No new game performance or A/B memory measurements were taken under that condition. Stable uses the existing approved Proton-JE.
+
+
 ## FX 重启图形配置与内存调查
 
 已在 FX 1.9.17 实际复现普通 FX 启动后 Guest 为 Vulkan，以及 v1.2.1 首页接管失败。修复候选在同一测试镜像恢复 DXMT，验证 WineMetal、D3D11 设备初始化、舰桥、移动、菜单和游戏播放。Proton-JE 样本显示 Wine 线程栈映射持续累积。v1.2.2（2026113004）已由正式工作流发布为 Stable / Latest，继续使用既有的已核准 JE。[实机与内存记录](environment/HD2_DX11_PERSISTENCE_AND_MEMORY_20261130.md)
