@@ -1,5 +1,9 @@
 # HD2FXNative 开发状态
 
+## FX 重启图形配置与内存调查
+
+已在 FX 1.9.17 实际复现普通 FX 启动后 Guest 为 Vulkan，以及 v1.2.1 首页接管失败。修复候选在同一测试镜像恢复 DXMT，验证 WineMetal、D3D11 设备初始化、舰桥、移动、菜单和游戏播放。Proton-JE 样本显示 Wine 线程栈映射持续累积。已发布功能与实验结论见专项记录。[实机与内存记录](environment/HD2_DX11_PERSISTENCE_AND_MEMORY_20261130.md)
+
 ## v1.2.1 DX11 兼容配置与公网出口
 
 - Revision 1 独立于 App 版本。按 FX 路径、镜像文件身份和 SteamOS Guest 绑定实际配置，核对启动参数、应用专属的 DXMT 工具与双工音频。迁移保留个人画质和 Steam 选项。没有明确图形选择时默认 DX11 + DXMT，首次使用仍需确认 FX 的 DXMT 权限。
