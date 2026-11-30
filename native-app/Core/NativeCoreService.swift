@@ -437,12 +437,13 @@ actor NativeCoreService {
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
         } else if let transaction = try GraphicsModeService.load(),
-                  transaction.fxPath == identity.path, transaction.revision == revision,
+                  transaction.fxPath == identity.path,
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
-            // A launcher-managed graphics transaction owns the disk of its next boot.
+            // Image-scoped saved credentials survive unrelated preference edits.
+            // A stopped transaction can supply a live SSH key scope only for its authorized revision.
             disk = transaction.disk
-            graphicsOwnsDisk = true
+            graphicsOwnsDisk = transaction.revision == revision
         } else {
             disk = configuredCredentialDisk(fx, preferences: preferences, context: context)
         }
