@@ -46,6 +46,15 @@ replacement = """        TEB *next;
 if source.count(old) != 1:
     raise SystemExit("Unexpected killed-thread queue implementation")
 path.write_text(source.replace(old, replacement))
+
+# The protocol generator spells the same value as 0x01. Match its token
+# here so GCC accepts the repeated definition under the pinned -Werror.
+header = Path("wine/include/ntuser.h")
+source = header.read_text()
+old = "#define SEND_HWMSG_INJECTED 1\n"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected SEND_HWMSG_INJECTED definition")
+header.write_text(source.replace(old, "#define SEND_HWMSG_INJECTED 0x01\n"))
 PY
 git -C wine diff --check
 git -C wine diff > "$workspace/wine-thread-reclaim.diff"
