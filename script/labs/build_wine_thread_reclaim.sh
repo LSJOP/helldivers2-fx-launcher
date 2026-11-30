@@ -69,7 +69,20 @@ make get-steamrt-image
 # Compile the patched Unix module in Proton's pinned SteamRT SDK. Build
 # dependency packages are unnecessary for this ntdll-only target. The test
 # overlay will preserve the entire remainder of the original Proton tool.
+# Upstream's module64 rule skips the request generator used by the full
+# Wine build. On this pinned tree the tracked header lags protocol.def.
+python3 - <<'PYTHON'
+from pathlib import Path
+
+path = Path("../Makefile.in")
+source = path.read_text()
+old = "module64: | all-source wine-x86_64-configure"
+if source.count(old) != 1:
+    raise SystemExit("Unexpected Proton module64 rule")
+path.write_text(source.replace(old, "module64: $(OBJ)/.wine-wine-requests | all-source wine-x86_64-configure"))
+PYTHON
 make -j2 module64 module=ntdll WINE_DEPENDS= WINE_x86_64_DEPENDS=
+grep -E '^#define SERVER_PROTOCOL_VERSION ' src-wine/include/wine/server_protocol.h >> "$workspace/sources.txt"
 module="$PWD/obj-wine-x86_64/dlls/ntdll/ntdll.so"
 test -f "$module"
 
