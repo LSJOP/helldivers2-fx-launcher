@@ -298,7 +298,20 @@ enum CoreProcess {
             _ = fcntl(fd, F_SETNOSIGPIPE, 1)
         } else { try? stdin.fileHandleForWriting.close() }
         defer { if inputOpen { try? stdin.fileHandleForWriting.close() } }
-        var handles = [output.fileHandleForReading, errors.fileHandleForReading]
+        func stopAndReap() {
+            if process.isRunning {
+                process.terminate()
+                let grace = CoreClock.monotonic + 1
+                while process.isRunning && CoreClock.monotonic < grace { Thread.sleep(forTimeInterval: 0.01) }
+                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            }
+            process.waitUntilExit()
+        }
+        let handles = [output.fileHandleForReading, errors.fileHandleForReading]
+        defer {
+            for handle in handles { try? handle.close() }
+            if process.isRunning { stopAndReap() }
+        }
         for handle in handles {
             let flags = fcntl(handle.fileDescriptor, F_GETFL)
             _ = fcntl(handle.fileDescriptor, F_SETFL, flags | O_NONBLOCK)
@@ -321,8 +334,8 @@ enum CoreProcess {
             }
         }
         while true {
-            if context?.isCancelled == true { process.terminate(); throw CoreError("CANCELLED") }
-            if CoreClock.monotonic >= deadline { timedOut = true; process.terminate(); break }
+            if context?.isCancelled == true { throw CoreError("CANCELLED") }
+            if CoreClock.monotonic >= deadline { timedOut = true; stopAndReap(); break }
             if inputOpen {
                 if inputOffset < inputData.count {
                     let written = inputData.withUnsafeBytes { raw in
@@ -347,14 +360,7 @@ enum CoreProcess {
             if !process.isRunning { break }
             Thread.sleep(forTimeInterval: 0.01)
         }
-        if timedOut {
-            let grace = CoreClock.monotonic + 1.0
-            while process.isRunning && CoreClock.monotonic < grace { Thread.sleep(forTimeInterval: 0.01) }
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-        }
         process.waitUntilExit()
-        for handle in handles { try? handle.close() }
-        handles.removeAll()
         return CoreProcessResult(status: timedOut ? -1 : process.terminationStatus,
                                  stdout: String(decoding: out, as: UTF8.self),
                                  stderr: String(decoding: err, as: UTF8.self), timedOut: timedOut)
