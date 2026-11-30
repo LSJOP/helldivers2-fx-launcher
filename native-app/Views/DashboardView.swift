@@ -153,10 +153,6 @@ struct DashboardView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .help(state.fxSelection.selectedPath ?? "")
                 .accessibilityIdentifier("dashboard.fx-target")
-            if state.fxSelection.candidates.count > 1, let path = state.fxSelection.selected?["path"]?.text {
-                Text(path).font(TacticalTypography.caption).foregroundStyle(c.muted)
-                    .lineLimit(1).truncationMode(.middle).help(path)
-            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { fxActions }.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 8) { fxActions }
@@ -219,8 +215,6 @@ struct DashboardView: View {
                     DashboardLED(tone: status.tone)
                     Text(state.t(status.textKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
                 }
-                Text((path as NSString).abbreviatingWithTildeInPath).font(TacticalTypography.caption).foregroundStyle(c.muted)
-                    .lineLimit(1).truncationMode(.middle).help(path)
                 Text(state.t("ui.dashboard.selected")).font(TacticalTypography.caption.weight(.semibold))
                     .foregroundStyle(c.ink)
                     .padding(.horizontal, 7).padding(.vertical, 2)

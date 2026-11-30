@@ -433,6 +433,7 @@ actor NativeCoreService {
         let running = !processes.isEmpty
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
+        var graphicsOwnsDisk = false
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
         } else if let transaction = try GraphicsModeService.load(),
@@ -441,6 +442,7 @@ actor NativeCoreService {
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
             // A launcher-managed graphics transaction owns the disk of its next boot.
             disk = transaction.disk
+            graphicsOwnsDisk = true
         } else {
             disk = configuredCredentialDisk(fx, preferences: preferences, context: context)
         }
@@ -461,7 +463,7 @@ actor NativeCoreService {
             value["disk_file_identity"] = .string(fileIdentity)
             let user = ssh["username"]?.text ?? "steamos"
             value["persistence_identity"] = .string(CoreHash.sha256(Data(("steamos-image-v2|" + diskIdentity + "|" + user).utf8)))
-            if running, guid != nil {
+            if running || graphicsOwnsDisk, guid != nil {
                 value["ssh_image_identity"] = .string(CoreHash.sha256(Data(diskIdentity.utf8)))
             }
             value["legacy_persistence_identity"] = .string(CoreHash.sha256(Data(CoreJSON.encode(.object(legacyBinding)).utf8)))
