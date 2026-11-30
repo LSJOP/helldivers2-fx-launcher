@@ -5,8 +5,8 @@
   "bundled": [
     {
       "name": "environment-profile-v1.json",
-      "bytes": 3213,
-      "sha256": "475e0782308efc50973096d324a7581a5c28794ce52dcf72110af762f32662fe",
+      "bytes": 3247,
+      "sha256": "095631b485a18cd7fc6325036e82fe34c9aca8b03bc37058dbba4fd4d422e8a7",
       "bundled": true
     },
     {
