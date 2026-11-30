@@ -17,6 +17,18 @@ class GraphicsChecks(unittest.TestCase):
             with self.assertRaises(MODULE["Refused"]):
                 MODULE["dx11_options"](invalid)
 
+    def test_select_vdf_accepts_optional_upstream_block_key_offsets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            steam = Path(tmp)
+            path = steam / "userdata/fixture/config/localconfig.vdf"
+            path.parent.mkdir(parents=True)
+            path.write_text("fixture")
+            block = ("steam", "apps", "553850")
+            key = (*block, "launchoptions")
+            parsed = ({key: ("%command%", 3, 12, 23)}, {block: 24})
+            for inputs in (parsed, (*parsed, {block: 2})):
+                self.assertEqual(MODULE["select_vdf"](steam, lambda _: inputs), (path, key, "%command%"))
+
     def test_taa_edit_is_scoped(self):
         original = ("resolution = [1920 1080]\r\nrender_settings = {\r\n\tupscaling_method = 2\r\n"
                     "\trender_resolution_factor_index = 3\r\n}\r\nv_sync = false\r\n")

@@ -86,7 +86,8 @@ def tool_source(steam):
 def select_vdf(steam, parse):
     choices = []
     for path in (steam / "userdata").glob("*/config/localconfig.vdf"):
-        values, blocks = parse(path.read_text())
+        # New FX helpers also return the opening offsets of block keys.
+        values, blocks, *_ = parse(path.read_text())
         matches = [key for key in blocks if key[-3:] == ("steam", "apps", GAME)]
         for parent in matches:
             key = (*parent, "launchoptions")
