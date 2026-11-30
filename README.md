@@ -26,7 +26,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Release highlights
 
-- DX11 + DXMT is the default for new users. The launcher checks and repairs its compatibility settings at setup and launch. Saved graphics choices are preserved.
+- DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - Dashboard checks public IPv4 egress and native UDP every five seconds. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
 - Software Update checks Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
 - All six pages use focused player-facing controls and progress. Detailed diagnostics are available in Logs.
@@ -123,7 +123,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 版本亮点
 
-- 新用户默认使用 DX11 + DXMT。启动器会在配置及启动时检查并修复兼容设置，保留已保存的图形选择。
+- 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览每 5 秒检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
 - 六个页面聚焦常用操作和进度。完整诊断保留在日志。

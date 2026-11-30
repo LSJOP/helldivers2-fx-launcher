@@ -10,6 +10,13 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.2 — 2026-11-30
+
+- Restore saved DX11 + DXMT after an FX restart. The launcher verifies the selected FX, disk, Guest, Steam settings, and DXMT files before dispatching the game.
+- Repair overwritten DXMT files in the game's dedicated prefix. Report confirmed rendering only when the running game's modules, D3D11 device initialization, and WMTR connection agree.
+- Preserve the current audio configuration during DX11 setup and repair. Reap native helpers when operations are interrupted or exceed output limits.
+- Keep the approved Proton-JE tool. The ongoing Wine thread-stack issue and experimental compatibility tools are tracked in the [test report](docs/environment/HD2_DX11_PERSISTENCE_AND_MEMORY_20261130.md).
+
 ### v1.2.1 — 2026-11-30
 
 - Default to DX11 + DXMT while preserving saved graphics choices and the DX12 fallback.
