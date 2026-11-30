@@ -46,6 +46,11 @@ final class AppState: ObservableObject {
         graphicsHasTransaction = present
         return present
     }
+    var dx11DashboardStatus: DashboardStatus {
+        .dx11(enabled: graphicsChoice == .dx11, checking: graphicsStage != nil,
+              active: false, invalid: false)
+    }
+
     var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.experimental" : "ui.graphics.stable" }
     var graphicsStatusKey: String {
         if graphicsConfigured == graphicsChoice {

@@ -48,14 +48,8 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardNetworkCards(network: state.hostNetwork, language: state.languageCode, compact: compactOverview,
-                                  fx: statusCard("FX", "shippingbox", "fx_host_running", .startingFX))
-            VStack(alignment: .leading, spacing: 12) {
-                TacticalInfoRow(title: state.t("ui.graphics.mode"), value: state.t(state.graphicsChoiceKey))
-                    .accessibilityIdentifier("dashboard.graphics-mode")
-                if state.graphicsChoice == .dx11 || state.graphicsHasTransaction {
-                    TacticalStatusBadge(text: state.t(state.graphicsStatusKey), tone: .neutral)
-                }
-            }
+                                  fx: statusCard("FX", "shippingbox", "fx_host_running", .startingFX),
+                                  dx11: dx11Card)
             if state.environmentWorkflow.showsDashboardLaunchControls {
                 VStack(alignment: .leading, spacing: 12) {
                     ViewThatFits(in: .horizontal) {
@@ -88,6 +82,12 @@ struct DashboardView: View {
                                              workflow: statusWorkflow, evidence: statusEvidence,
                                              stale: state.stale)
         return DashboardStatusCard(title: title, value: state.t(status.textKey), symbol: symbol, tone: status.tone, compact: compactOverview)
+    }
+    private var dx11Card: some View {
+        let status = state.dx11DashboardStatus
+        return DashboardStatusCard(title: "DX11", value: state.t(status.textKey), symbol: "cpu", tone: status.tone,
+                                   compact: compactOverview)
+            .accessibilityIdentifier("dashboard.dx11")
     }
     private var statusInputs: (LaunchSession, EnvironmentWorkflow, [String: JSONValue]) {
         DashboardStatus.boundInputs(root: state.runtimeRoot, session: state.launchSession,
@@ -315,11 +315,12 @@ private struct FXCandidateStyle: ButtonStyle {
     }
 }
 
-private struct DashboardNetworkCards<FX: View>: View {
+private struct DashboardNetworkCards<FX: View, DX11: View>: View {
     @ObservedObject var network: HostNetworkMonitor
     let language: String
     let compact: Bool
     let fx: FX
+    let dx11: DX11
 
     var body: some View {
         let snapshot = network.snapshot
@@ -327,10 +328,11 @@ private struct DashboardNetworkCards<FX: View>: View {
         let title = t("ui.191")
         let value = t(multiplayer.textKey)
         let help = value + "\n" + t("ui.hostNet.scope")
-        TacticalAdaptiveLayout(minimumWidth: 160, maximumColumns: 3, fillsPartialRows: false) {
+        TacticalAdaptiveLayout(minimumWidth: 135, maximumColumns: 4, fillsPartialRows: false) {
             fx
+            dx11
             DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact) {
-                HStack(spacing: 16) {
+                HStack(spacing: compact ? 5 : 12) {
                     probe("IPv4", snapshot.ipv4)
                     probe("UDP", snapshot.udp)
                 }
@@ -355,9 +357,9 @@ private struct DashboardNetworkCards<FX: View>: View {
             lines.append(t("ui.hostNet.successRate") + " · " + (rate ?? "—"))
         }
         if let reason = item.reason { lines.append(t(reason.textKey)) }
-        return HStack(spacing: 8) {
+        return HStack(spacing: compact ? 2 : 5) {
             DashboardLED(tone: tone(item.status))
-            Text(verbatim: label).font(.system(size: 13, weight: .medium)).fixedSize()
+            Text(verbatim: label).font(.system(size: compact ? 11 : 13, weight: .medium)).fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
@@ -475,7 +477,7 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
                     .frame(width: iconSize, height: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
             } else {
                 Image(systemName: symbol).font(.system(size: compact ? 17 : 22))
-                    .frame(width: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
+                    .frame(width: iconSize).foregroundStyle(title == "DX11" ? c.yellow : c.accent).accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(title).font(TacticalTypography.caption).foregroundStyle(c.muted).lineLimit(2).minimumScaleFactor(0.8)
@@ -485,7 +487,8 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
             trailing
         }
         .padding(.horizontal, 12).padding(.vertical, compact ? 6 : 12)
-        .frame(maxWidth: .infinity, minHeight: compact ? 52 : 72, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: compact ? 56 : 72, alignment: .leading)
         .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
         .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
             .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
@@ -514,14 +517,16 @@ private struct DashboardLED: View {
         }
     }
 
+    private var animated: Bool { !reduceMotion && appearsActive && (tone == .failed || tone == .working) }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !appearsActive || tone == .unknown)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !animated)) { context in
             let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
             let wave = (1 - cos(phase * .pi)) / 2
             let strength = tone == .failed ? wave * wave : wave
             ZStack {
                 if tone != .unknown {
-                    Circle().fill(color.opacity(0.12 + (reduceMotion || !appearsActive ? 0 : strength * 0.32)))
+                    Circle().fill(color.opacity(0.12 + (animated ? strength * 0.32 : 0)))
                         .frame(width: 20, height: 20)
                 }
                 Circle().fill(color).frame(width: 12, height: 12)
