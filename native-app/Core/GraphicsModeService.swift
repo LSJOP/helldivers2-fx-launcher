@@ -48,10 +48,14 @@ enum GraphicsModeService {
         fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib")
     }
 
+    private static func layer(_ fx: URL) -> URL {
+        fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
+    }
+
     static func capability(_ fx: URL, context: CoreContext? = nil) throws {
         let integrity = FXDiscoveryService.integrity(app: fx, context: context)
         guard integrity["state"]?.text == "verified" else { throw CoreError("FX_INTEGRITY_UNVERIFIED") }
-        let layer = fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
+        let layer = layer(fx)
         let library = wmtr(fx)
         guard [layer, library].allSatisfy({ url in
             CoreFS.noSymlink(url) &&
@@ -109,7 +113,8 @@ enum GraphicsModeService {
         return "\(attributes.st_dev):\(attributes.st_ino)"
     }
 
-    static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext) throws -> String {
+    static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext,
+                             requireSignedLayer: Bool = false) throws -> String {
         let executable = LaunchService.normalizedExecutable(fx)
         let pid = try LaunchService.fxSupervisorPID(rows: table, executable: executable)
         let children = table.values.filter { $0.ppid == pid && LaunchService.normalizedCommand($0.command) == executable }
@@ -118,6 +123,8 @@ enum GraphicsModeService {
         // opened read/write by that exact child, and exclude the application's own resources.
         let result = try CoreProcess.run("/usr/sbin/lsof", ["-nP", "-p", String(children[0].pid), "-Ffant"], timeout: 10, context: context)
         var access = "", type = ""
+        let layerPath = layer(fx).path
+        var layerOpenReadOnly = false
         var paths = Set<String>()
         for line in result.stdout.split(separator: "\n") {
             switch line.first {
@@ -126,6 +133,7 @@ enum GraphicsModeService {
             case "t": type = String(line.dropFirst())
             case "n":
                 let path = String(line.dropFirst())
+                if type == "REG", access == "r", path == layerPath { layerOpenReadOnly = true }
                 var attributes = stat()
                 if type == "REG", access == "u", !path.hasPrefix(fx.path + "/"),
                    lstat(path, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
@@ -135,12 +143,13 @@ enum GraphicsModeService {
             default: break
             }
         }
+        if requireSignedLayer && !layerOpenReadOnly { throw CoreError("GRAPHICS_FX_UNSUPPORTED") }
         guard paths.count == 1, let path = paths.first else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
         return path
     }
 
     private static func observedDisk(_ fx: URL, context: CoreContext) throws -> String {
-        try observedDisk(fx, rows: LaunchService.processTable(context: context), context: context)
+        try observedDisk(fx, rows: LaunchService.processTable(context: context), context: context, requireSignedLayer: true)
     }
 
     private static func observedLaunch(_ fx: URL, context: CoreContext) throws -> (overrides: [String], domain: String?, drawables: String?) {
@@ -249,7 +258,7 @@ enum GraphicsModeService {
         } else {
             arguments.append("--no-wmtr")
         }
-        arguments += ["--disk", record.disk, "--disk", fx.appendingPathComponent("Contents/Resources/steamac-layer.img").path + ":ro"]
+        arguments += ["--disk", record.disk, "--disk", layer(fx).path + ":ro"]
         var environment: [String] = []
         if mode == .dx11 {
             environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(profileDomain)", "--env", "WMTR_DRAWABLES=3"]
@@ -321,12 +330,12 @@ enum GraphicsModeService {
             guard record.fxPath == fx.path, record.revision == revision,
                   try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
         }
-        if let record, record.executable != executable, mode == .dx12 {
+        if mode == .dx12 {
+            guard record != nil else { return ["state": .string("restored")] }
             guard FXDiscoveryService.integrity(app: fx, context: request.context)["state"]?.text == "verified" else {
-                throw CoreError("TARGET_CHANGED")
+                throw CoreError("FX_INTEGRITY_UNVERIFIED")
             }
         }
-        if mode == .dx12, record == nil { return ["state": .string("restored")] }
         let transport = SSHTransport.make(request.configuration)
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
 
@@ -334,7 +343,8 @@ enum GraphicsModeService {
             request.emit("INFO", message, ["graphics_stage": .string(message)])
         }
         func connect() throws -> (GuestSession, String, GraphicsMode) {
-            if let record, try observedDisk(fx, context: request.context) != record.disk {
+            let openedDisk = try observedDisk(fx, context: request.context)
+            if let record, openedDisk != record.disk {
                 throw CoreError("TARGET_CHANGED")
             }
             let endpoint = {
