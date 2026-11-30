@@ -395,10 +395,10 @@ func runChecks() {
     let catalogURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/native-locales.json")
     let catalogs = (try? JSONSerialization.jsonObject(with: Data(contentsOf: catalogURL)) as? [String: [String: String]]) ?? [:]
     check(catalogs.count == 10, "ten language catalogs")
-    let nativeKeys = ["ui.native.runtime", "ui.native.engine", "ui.native.noPython", "ui.native.resources",
-                      "ui.native.bundled", "ui.native.backup", "ui.native.backupHelp",
-                      "ui.native.backupCreate", "ui.native.backupNone", "ui.native.backupRestore",
-                      "ui.native.backupDone", "ui.native.restoreDone"]
+    let nativeKeys = ["ui.native.backup", "ui.native.backupHelp", "ui.native.backupCreate",
+                      "ui.native.backupNone", "ui.native.backupRestore", "ui.native.backupDone",
+                      "ui.native.restoreDone", "ui.update.frequency", "ui.update.skipVersion",
+                      "ui.hostNet.reason.proxyUnverified"]
     check(catalogs.allSatisfy { pair in nativeKeys.allSatisfy { pair.value[$0] != nil } }, "native keys complete")
 
     print("TOTAL \(passed) passed, \(failed) failed")
