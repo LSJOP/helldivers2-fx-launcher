@@ -138,14 +138,11 @@ func runChecks() {
     check(CoreHash.digestFile(root, relative: "digest.txt").0 == CoreHash.sha256(Data("payload".utf8)), "digestFile")
     let streamed = root.appendingPathComponent("streamed.txt")
     let streamSize = (1 << 20) + 1
-    try Data(repeating: 0x61, count: streamSize).write(to: streamed)
-    let streamedHash = try CoreHash.sha256File(streamed, limit: streamSize)
+    try! Data(repeating: 0x61, count: streamSize).write(to: streamed)
+    let streamedHash = try! CoreHash.sha256File(streamed, limit: streamSize)
     check(streamedHash == "4a3f0c0c213adea174f9a3d4c13177315b588bdb2e9c1012d3d0bf0453ca0f6a", "streamed SHA-256 crosses chunk boundary")
-    do {
+    checkThrows("OUTPUT_LIMIT", "streamed SHA-256 rejects over-limit input") {
         _ = try CoreHash.sha256File(streamed, limit: streamSize - 1)
-        check(false, "streamed SHA-256 rejects over-limit input")
-    } catch let error as CoreError {
-        check(error.code == "OUTPUT_LIMIT", "streamed SHA-256 rejects over-limit input")
     }
     let link = root.appendingPathComponent("link.txt")
     try! FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: small.path)
