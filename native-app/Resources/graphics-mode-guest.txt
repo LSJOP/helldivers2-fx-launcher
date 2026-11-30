@@ -248,7 +248,7 @@ def proton_log_signals(pid, home):
         if log.is_symlink() or not log.is_file() or log.stat().st_mtime < booted_at:
             return {}
         with log.open("rb") as file:
-            window = 2 * 1024 * 1024
+            window = 4 * 1024 * 1024
             evidence = file.read(window)
             if log.stat().st_size > window:
                 file.seek(max(window, log.stat().st_size - 131_072))
