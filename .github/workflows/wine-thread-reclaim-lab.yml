@@ -1,0 +1,47 @@
+name: Wine thread reclaim lab
+
+on:
+  push:
+    branches: [dev/core]
+    paths:
+      - .github/workflows/wine-thread-reclaim-lab.yml
+      - script/labs/build_wine_thread_reclaim.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Reclaim unused toolchain space on the hosted runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h .
+      - name: Build pinned Proton-JE with the Wine thread cleanup
+        run: bash script/labs/build_wine_thread_reclaim.sh "$RUNNER_TEMP/wine-lab"
+      - name: Preserve build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: wine-thread-reclaim-build-evidence
+          path: |
+            ${{ runner.temp }}/wine-lab/sources.txt
+            ${{ runner.temp }}/wine-lab/wine-thread-reclaim.diff
+            ${{ runner.temp }}/wine-lab/binary-inventory.txt
+          retention-days: 7
+      - name: Upload isolated test tool
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: proton-je-thread-reclaim-lab
+          path: |
+            ${{ runner.temp }}/wine-lab/*.tar.xz
+            ${{ runner.temp }}/wine-lab/*.sha512sum
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
