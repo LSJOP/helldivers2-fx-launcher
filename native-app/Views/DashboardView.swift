@@ -328,11 +328,11 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
         let title = t("ui.191")
         let value = t(multiplayer.textKey)
         let help = value + "\n" + t("ui.hostNet.scope")
-        TacticalAdaptiveLayout(minimumWidth: 135, maximumColumns: 4, fillsPartialRows: false) {
+        TacticalAdaptiveLayout(minimumWidth: 125, maximumColumns: 4, fillsPartialRows: false) {
             fx
             dx11
             DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact) {
-                HStack(spacing: compact ? 5 : 12) {
+                HStack(spacing: compact ? 2 : 12) {
                     probe("IPv4", snapshot.ipv4)
                     probe("UDP", snapshot.udp)
                 }
@@ -357,9 +357,9 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
             lines.append(t("ui.hostNet.successRate") + " · " + (rate ?? "—"))
         }
         if let reason = item.reason { lines.append(t(reason.textKey)) }
-        return HStack(spacing: compact ? 2 : 5) {
+        return HStack(spacing: compact ? 0 : 5) {
             DashboardLED(tone: tone(item.status))
-            Text(verbatim: label).font(.system(size: compact ? 11 : 13, weight: .medium)).fixedSize()
+            Text(verbatim: label).font(.system(size: compact ? 10 : 13, weight: .medium)).fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
@@ -471,7 +471,7 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
     var body: some View {
         let c = TacticalColors(scheme: scheme)
         let iconSize: CGFloat = compact ? 22 : 28
-        HStack(spacing: 8) {
+        HStack(spacing: compact ? 5 : 8) {
             if title == "FX" {
                 Image("OverviewFXCube").renderingMode(.template).resizable().scaledToFit()
                     .frame(width: iconSize, height: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
@@ -486,7 +486,7 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
             Spacer(minLength: 0)
             trailing
         }
-        .padding(.horizontal, 12).padding(.vertical, compact ? 6 : 12)
+        .padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 6 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: compact ? 56 : 72, alignment: .leading)
         .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
