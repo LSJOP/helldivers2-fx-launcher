@@ -497,7 +497,7 @@ enum GraphicsModeService {
             return restored
         }
 
-        if launch {
+        func waitForSteam() throws {
             stage("StartingSteam")
             do {
                 try SetupVMReboot.wait(context: request.context, seconds: 100) {
@@ -507,6 +507,7 @@ enum GraphicsModeService {
                 throw CoreError("GAME_START_FAILED", ["reason": .string("steam_login_not_observed")])
             }
         }
+        if launch { try waitForSteam() }
         // Steam can apply cloud configuration while signing in. Check the
         // effective settings after that step and before dispatching the game.
         stage("VerifyingDXMT")
@@ -514,8 +515,18 @@ enum GraphicsModeService {
         if result["state"]?.text == "configuration_update_required" {
             stage("UpdatingDX11Configuration")
             result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+            if launch {
+                try waitForSteam()
+                stage("VerifyingDXMT")
+                let checked = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                                         transport: transport, context: request.context)
+                guard checked["state"]?.text == "configured", checked["machine"]?.text == active.machine else {
+                    throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("dxmt_configuration_changed_after_steam_start")])
+                }
+            }
         }
         guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
+        guard result["state"]?.text == "configured" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
         result["wmtr_drawables"] = .number(3)
         if let digest = try? CoreHash.sha256File(wmtr(fx)) { result["wmtr_sha256"] = .string(digest) }
