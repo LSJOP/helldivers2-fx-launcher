@@ -1077,6 +1077,13 @@ final class AppState: ObservableObject {
     @Published private(set) var credentialConnectionError: ErrorState?
     @Published private(set) var credentialDisk: String?
     @Published private(set) var selectedFXRunning: Bool?
+    @Published private(set) var gameRunningForUpdate: Bool?
+
+    var updateReminderBlocked: Bool {
+        if tasks.busy || environmentWorkflow.active { return true }
+        if fxSelection.selected == nil || selectedFXRunning == false { return false }
+        return gameRunningForUpdate != false
+    }
     @Published private(set) var fxCredentialState: String?
     @Published private(set) var credentialSudoStatus = "idle"
     var credentialConnectionStatusKey: String {
@@ -1169,6 +1176,7 @@ final class AppState: ObservableObject {
         credentialConnectionError = nil
         credentialDisk = nil
         selectedFXRunning = nil
+        gameRunningForUpdate = nil
         fxCredentialState = nil
         credentialSudoStatus = "idle"
         connectedMaster = nil
@@ -1202,12 +1210,19 @@ final class AppState: ObservableObject {
         do {
             var query = launch
             query["observe_only"] = .bool(true)
+            query["observe_game"] = .bool(updates.awaitingReminder || gameRunningForUpdate == true)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }
             credentialDisk = binding["disk"]?.text
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
+            let currentGame = running ? binding["game_running"]?.boolean : false
+            if query["observe_game"]?.boolean == true || !running, gameRunningForUpdate != currentGame {
+                gameRunningForUpdate = currentGame
+            } else if running && query["observe_game"]?.boolean != true, gameRunningForUpdate != nil {
+                gameRunningForUpdate = nil
+            }
             let master = binding["ssh_master"]?.integer
             key = binding["identity"]?.text
             if !explicit && key == lastConnectionKey && master != nil && master == connectedMaster { return }
@@ -1382,6 +1397,7 @@ final class AppState: ObservableObject {
     }
 
     private func recordLaunch() {
+        if launchSession.processDetected { gameRunningForUpdate = true }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
         let record = launchSession.diagnostic(appVersion: version + " (" + build + ")")
@@ -1461,7 +1477,7 @@ final class AppState: ObservableObject {
     func confirmSinglePlayer() { launchSession.confirmSinglePlayer(); recordLaunch() }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
-    func endSession() { hostNetwork.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
+    func endSession() { hostNetwork.stop(); updates.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {

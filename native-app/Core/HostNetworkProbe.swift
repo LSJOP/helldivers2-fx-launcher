@@ -1,3 +1,5 @@
+import CFNetwork
+import Darwin
 import Foundation
 import Network
 import Security
@@ -7,7 +9,7 @@ enum HostProbeKind: String, CaseIterable, Sendable {
 }
 
 enum HostProbeReason: String, Sendable {
-    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired
+    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired, proxyUnverified
 }
 
 enum HostProbeOutcome: Equatable, Sendable {
@@ -37,11 +39,63 @@ enum HostNetworkProbe {
         case .udp:
             endpoints = (STUNBinding.primary, STUNBinding.backup)
         }
+        let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue()
         return await run { backup in
             let endpoint = backup ? endpoints.1 : endpoints.0
             let serverName = kind == .ipv4 ? (backup ? "dns.quad9.net" : "cloudflare-dns.com") : nil
-            return await probe(kind, endpoint, serverName: serverName, inspectNAT: inspectNAT)
+            guard let settings else { return .inconclusive(.proxyUnverified) }
+            if kind == .udp {
+                return await probe(kind, endpoint, inspectNAT: inspectNAT,
+                                   requireTunnel: hasSystemProxy(settings))
+            }
+            guard let destination = URL(string: "https://" + endpoint.host),
+                  let rules = CFNetworkCopyProxiesForURL(destination as CFURL, settings)
+                    .takeRetainedValue() as? [[String: Any]],
+                  let proxy = rules.first, let type = proxy[kCFProxyTypeKey as String] as? String else {
+                return .inconclusive(.proxyUnverified)
+            }
+            if type == kCFProxyTypeNone as String {
+                return await probe(kind, endpoint, serverName: serverName, inspectNAT: false)
+            }
+            guard [kCFProxyTypeHTTPS as String, kCFProxyTypeHTTP as String, kCFProxyTypeSOCKS as String].contains(type),
+                  let host = proxy[kCFProxyHostNameKey as String] as? String, !host.isEmpty,
+                  let number = proxy[kCFProxyPortNumberKey as String] as? Int,
+                  let rawPort = UInt16(exactly: number), let port = NWEndpoint.Port(rawValue: rawPort) else {
+                // PAC and per-app routes require evidence from the operating system.
+                return .inconclusive(.proxyUnverified)
+            }
+            let proxyEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: port)
+            var configuration = type == kCFProxyTypeSOCKS as String
+                ? ProxyConfiguration(socksv5Proxy: proxyEndpoint)
+                : ProxyConfiguration(httpCONNECTProxy: proxyEndpoint)
+            configuration.allowFailover = false
+            return await probe(kind, endpoint, serverName: serverName, inspectNAT: false, proxy: configuration)
         }
+    }
+
+    private static func hasSystemProxy(_ settings: CFDictionary) -> Bool {
+        let values = settings as NSDictionary
+        let flags = ["HTTPEnable", "HTTPSEnable", "SOCKSEnable", "ProxyAutoConfigEnable", "ProxyAutoDiscoveryEnable"]
+        return flags.contains { (values[$0] as? NSNumber)?.boolValue == true }
+    }
+
+    private static func usesIPv4Tunnel(_ path: NWPath?) -> Bool {
+        guard let path, case .hostPort(let host, _) = path.localEndpoint, case .ipv4(let address) = host else { return false }
+        var interfaces: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&interfaces) == 0, let interfaces else { return false }
+        defer { freeifaddrs(interfaces) }
+        var next: UnsafeMutablePointer<ifaddrs>? = interfaces
+        while let item = next {
+            next = item.pointee.ifa_next
+            guard let name = item.pointee.ifa_name, let source = item.pointee.ifa_addr,
+                  source.pointee.sa_family == AF_INET else { continue }
+            let interface = String(cString: name)
+            guard interface.hasPrefix("utun") || interface.hasPrefix("tun") || interface.hasPrefix("ipsec") ||
+                  interface.hasPrefix("ppp") else { continue }
+            let ipv4 = source.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+            if withUnsafeBytes(of: ipv4, { Data($0) }) == address.rawValue { return true }
+        }
+        return false
     }
 
     static func run(attempt: (Bool) async -> HostProbeOutcome) async -> HostProbeOutcome {
@@ -54,9 +108,11 @@ enum HostNetworkProbe {
 
     private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
 
-    static func probe(_ kind: HostProbeKind, _ endpoint: Endpoint, serverName: String? = nil, inspectNAT: Bool) async -> HostProbeOutcome {
+    static func probe(_ kind: HostProbeKind, _ endpoint: Endpoint, serverName: String? = nil, inspectNAT: Bool,
+                      proxy: ProxyConfiguration? = nil, requireTunnel: Bool = false) async -> HostProbeOutcome {
         guard !Task.isCancelled else { return .cancelled }
-        let probe = Attempt(kind: kind, endpoint: endpoint, serverName: serverName, inspectNAT: inspectNAT)
+        let probe = Attempt(kind: kind, endpoint: endpoint, serverName: serverName, inspectNAT: inspectNAT,
+                            proxy: proxy, requireTunnel: requireTunnel)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async { probe.start(continuation) }
@@ -71,15 +127,20 @@ enum HostNetworkProbe {
         private let kind: HostProbeKind
         private let connection: NWConnection
         private let inspectNAT: Bool
+        private let requireTunnel: Bool
+        private let explicitProxy: Bool
         private let nonce = (0..<12).map { _ in UInt8.random(in: .min ... .max) }
         private var continuation: CheckedContinuation<HostProbeOutcome, Never>?
         private var timeout: DispatchWorkItem?
         private var completed = false
         private var sentAt: DispatchTime?
 
-        init(kind: HostProbeKind, endpoint: Endpoint, serverName: String?, inspectNAT: Bool) {
+        init(kind: HostProbeKind, endpoint: Endpoint, serverName: String?, inspectNAT: Bool,
+             proxy: ProxyConfiguration?, requireTunnel: Bool) {
             self.kind = kind
             self.inspectNAT = inspectNAT
+            self.requireTunnel = requireTunnel
+            explicitProxy = proxy != nil
             let parameters: NWParameters
             switch kind {
             case .ipv4:
@@ -92,6 +153,11 @@ enum HostNetworkProbe {
                 parameters = .udp
             }
             (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+            if let proxy {
+                let privacy = NWParameters.PrivacyContext(description: "Host IPv4 TLS")
+                privacy.proxyConfigurations = [proxy]
+                parameters.setPrivacyContext(privacy)
+            }
             connection = NWConnection(host: NWEndpoint.Host(endpoint.host),
                                       port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)
         }
@@ -99,7 +165,10 @@ enum HostNetworkProbe {
         func start(_ continuation: CheckedContinuation<HostProbeOutcome, Never>) {
             guard !completed else { continuation.resume(returning: .cancelled); return }
             self.continuation = continuation
-            let timeout = DispatchWorkItem { [weak self] in self?.finish(.inconclusive(.noReply)) }
+            let timeout = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.finish(.inconclusive(self.requireTunnel && self.sentAt == nil ? .proxyUnverified : .noReply))
+            }
             self.timeout = timeout
             queue.asyncAfter(deadline: .now() + .milliseconds(1400), execute: timeout)
             connection.stateUpdateHandler = { [weak self] state in self?.observe(state) }
@@ -113,6 +182,10 @@ enum HostNetworkProbe {
                 finish(.passed())
             case .ready:
                 guard sentAt == nil else { return }
+                guard !requireTunnel || HostNetworkProbe.usesIPv4Tunnel(connection.currentPath) else {
+                    finish(.inconclusive(.proxyUnverified))
+                    return
+                }
                 sentAt = .now()
                 connection.send(content: Data(STUNBinding.requestBytes(transaction: nonce)),
                                 completion: .contentProcessed { [weak self] error in
@@ -120,7 +193,9 @@ enum HostNetworkProbe {
                 })
                 receive()
             case .failed(let error), .waiting(let error):
-                finish(Self.classify(error))
+                if requireTunnel && sentAt == nil { finish(.inconclusive(.proxyUnverified)) }
+                else if explicitProxy { finish(.inconclusive(.endpoint)) }
+                else { finish(Self.classify(error)) }
             case .cancelled:
                 finish(.cancelled)
             default:
@@ -135,6 +210,8 @@ enum HostNetworkProbe {
                     let elapsed = DispatchTime.now().uptimeNanoseconds - sentAt.uptimeNanoseconds
                     self.finish(.passed(rtt: Double(elapsed) / 1_000_000,
                                         behaviorAttributes: self.inspectNAT && STUNBinding.hasBehaviorAttributes(data)))
+                } else if let data, STUNBinding.matchesError(data, transaction: self.nonce) {
+                    self.finish(.inconclusive(.endpoint))
                 } else if let error {
                     self.finish(Self.classify(error))
                 } else {

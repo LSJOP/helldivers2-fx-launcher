@@ -50,13 +50,6 @@ struct FirstRunSetupView: View {
                     Text(state.t(setupStatusKey)).font(.caption).foregroundStyle(.secondary)
                 }
             }.padding(.vertical, 4)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(state.t("ui.workflow.configure")).font(.headline).padding(.bottom, 8)
-                TacticalFlowStep(number: "01", title: state.t("ui.setup.fx"), symbol: "shippingbox")
-                TacticalFlowStep(number: "02", title: state.t("ui.setup.detect"), symbol: "magnifyingglass")
-                TacticalFlowStep(number: "03", title: state.t("ui.setup.deploy"), symbol: "wrench.and.screwdriver")
-                TacticalFlowStep(number: "04", title: state.t("ui.workflow.result"), symbol: "checkmark.shield")
-            }
             if state.environmentWorkflow.phase == .idle || state.environmentWorkflow.launchesGame {
                 TacticalButton(title: state.t("ui.workflow.begin"), symbol: "play.fill", primary: true, disabledReason: tasks.busy ? state.t("ui.014") : nil, fillsWidth: true) {
                     state.startEnvironmentWorkflow(launchGame: false)
@@ -77,9 +70,8 @@ struct FirstRunSetupView: View {
             Text(state.t("ui.setup.acceptance")).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 0) {
                 Text(state.t("ui.workflow.environment")).font(.headline).padding(.bottom, 9)
-                ForEach(Array(plan.operations.enumerated()), id: \.element.id) { index, operation in
+                ForEach(plan.operations.filter { !$0.advisory }, id: \.id) { operation in
                     HStack(spacing: 10) {
-                        Text(String(format: "%02d", index + 1)).font(TacticalTypography.log).foregroundStyle(TacticalColors(scheme: scheme).accent).accessibilityHidden(true)
                         Text(state.t("ui.setup.component." + operation.component)).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 8)
                         Text(state.t(statusKey(operation))).font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
@@ -124,29 +116,11 @@ struct EnvironmentWorkflowProgressView: View {
             let done = index < workflow.completedSteps
             let current = workflow.active && phase == workflow.phase
             HStack(spacing: 10) {
-                Text(String(format: "%02d", index + 1)).font(TacticalTypography.log).foregroundStyle(.secondary).accessibilityHidden(true)
                 Label(state.t(stepKeys[index]), systemImage: done ? "checkmark.circle.fill" : current ? "arrow.right.circle.fill" : "circle.dashed")
                     .foregroundStyle(done ? TacticalColors(scheme: scheme).success : current ? TacticalColors(scheme: scheme).accent : Color.secondary)
                     .font(TacticalTypography.caption.weight(current ? .bold : .regular))
                 Spacer(minLength: 0)
             }.padding(.vertical, 5)
-        }
-    }
-    private var stepDetails: some View {
-        Group {
-            if workflow.active && workflow.phase == .deploying {
-                Text(state.t("ui.fx.installing"))
-            } else if workflow.failure != nil,
-                      state.environmentWorkflow.evidence["fx_runtime_repair_attempted"]?.boolean == true {
-                Text(state.t("ui.fx.repairFailed"))
-            } else if workflow.failure == nil, !workflow.active,
-                      state.environmentWorkflow.evidence["fx_runtime_repair_attempted"]?.boolean == true {
-                Text(state.t("ui.fx.repaired"))
-            }
-            if let status = state.firstRunPlan?.snapshot.facts["fex_status"] {
-                Text(state.t(status == "unverified" ? "ui.fex.integrated" : status == "normal" ? "ui.fex.normal" : status == "compatible" ? "ui.fex.compatible" : "ui.fex.repair"))
-            }
-            Text(verbatim: "ID: " + workflow.taskID.uuidString).font(.caption.monospaced()).textSelection(.enabled)
         }
     }
     private var workflowContent: some View {
@@ -158,7 +132,7 @@ struct EnvironmentWorkflowProgressView: View {
                         if component == "steam-runtime" {
                             Text(state.steamRuntimePhaseTitle(phase))
                         } else {
-                            Text(verbatim: component + " · " + (phase == "sftp" ? "SFTP" : state.t("ui.workflow.deploying")))
+                            Text(state.t("ui.workflow.deploying"))
                         }
                     } else if !showStepsInline || workflow.phase == .launching {
                         Text(workflow.phase == .launching ? state.launchSession.current.title(state.languageCode) :
@@ -166,12 +140,6 @@ struct EnvironmentWorkflowProgressView: View {
                     }
                     Spacer()
                     if workflow.showsProgress && workflow.archivePhase == nil { Text(workflow.fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit() }
-                }
-                if workflow.active {
-                    TimelineView(.periodic(from: workflow.startedAt, by: 1)) { context in
-                        Text(state.t("ui.logs.elapsed") + " \(max(0, Int(context.date.timeIntervalSince(workflow.startedAt))))s")
-                            .font(TacticalTypography.caption).monospacedDigit()
-                    }
                 }
                 if workflow.active {
                     if workflow.archivePhase != nil {
@@ -186,10 +154,6 @@ struct EnvironmentWorkflowProgressView: View {
                              ? "FX · " + state.t("ui.setup.artifactUnavailable")
                              : failure.message(state.languageCode))
                             .foregroundStyle(.orange)
-                    }
-                    DisclosureGroup(state.t("ui.setup.details")) {
-                        Text(failure.code).font(.caption.monospaced())
-                        Text(CoreJSON.encode(.object(failure.details))).font(.caption.monospaced()).textSelection(.enabled)
                     }
                     HStack {
                         Button(state.t("ui.workflow.retry")) { state.startEnvironmentWorkflow(launchGame: workflow.launchesGame) }.disabled(tasks.busy)
@@ -206,17 +170,9 @@ struct EnvironmentWorkflowProgressView: View {
                         }
                     }
                 }
-                if showStepsInline {
-                    stepRows
-                    DisclosureGroup(state.t("ui.setup.details")) { stepDetails }
-                } else {
-                    DisclosureGroup(state.t("ui.workflow.stepProgress")) {
-                        stepDetails
-                        stepRows
-                    }
-                }
-                if workflow.launchesGame && state.launchSession.current != .idle {
-                    DisclosureGroup(state.t("ui.094")) { LaunchProgressView(state: state, tasks: tasks) }
+                if workflow.active { stepRows }
+                if workflow.launchesGame && state.launchSession.current != .idle && !workflow.active {
+                    LaunchProgressView(state: state, tasks: tasks)
                 }
                 if workflow.active {
                     Button(state.t("ui.038")) { tasks.cancel() }

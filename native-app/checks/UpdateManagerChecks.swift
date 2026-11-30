@@ -31,6 +31,25 @@ import Foundation
             try check(!UpdateConfiguration(info:valid.merging(["SUFeedURL":feed]) { _,new in new }).isValid,"unsafe feed rejected")
         }
         try check(!UpdateConfiguration.trustedDistribution(),"standalone test executable is not the signed launcher bundle")
+        let last = Date(timeIntervalSince1970: 123_456)
+        try check(AppUpdateManager.delay(untilNextCheck: nil, interval: .six, now: last) == 0, "missing last check is due")
+        for interval in UpdateCheckInterval.allCases {
+            let due = last.addingTimeInterval(interval.seconds)
+            try check(AppUpdateManager.delay(untilNextCheck: last, interval: interval, now: due.addingTimeInterval(-1)) == 1,
+                      "checks use the configured schedule")
+            try check(AppUpdateManager.delay(untilNextCheck: last, interval: interval, now: due) == 0, "wake after the deadline is due")
+        }
+        let snooze = UpdateReminderPreference(version: "1.2.0", remindAfter: last.addingTimeInterval(6 * 3600))
+        try check(!snooze.allows("1.2.0", now: last) && snooze.allows("1.2.0", now: last.addingTimeInterval(6 * 3600))
+                  && snooze.allows("1.3.0", now: last), "six-hour snooze and next-version reminder")
+        let skip = UpdateReminderPreference(version: "1.2.0", remindAfter: nil)
+        let restored = try JSONDecoder().decode(UpdateReminderPreference.self, from: JSONEncoder().encode(skip))
+        try check(!restored.allows("1.2.0", now: last) && restored.allows("1.3.0", now: last),
+                  "skip survives persistence and applies to one version")
+        let notes = "## English\nEnglish notes\n## 简体中文\n中文说明"
+        try check(NativeUpdateCandidate.localizedNotes(notes, language: "zh-CN") == "中文说明"
+                  && NativeUpdateCandidate.localizedNotes(notes, language: "de") == "English notes",
+                  "notes match the current language, with English fallback")
         print("\(passed) update manager checks PASS")
     }
 }

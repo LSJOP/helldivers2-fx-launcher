@@ -19,17 +19,7 @@ struct SettingsView: View {
             SSHConnectionSettingsView(state: state, tasks: state.tasks)
             CredentialManagementView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode)
-            TacticalPanel(number: "5", title: state.t("ui.native.runtime"), symbol: "cpu") {
-                TacticalInfoRow(title: state.t("ui.native.engine"), value: state.t("ui.native.bundled"))
-                TacticalInfoRow(title: state.t("ui.035"), value: state.error != nil && state.error?.code != "BUSY" ? state.t("ui.242") : state.hasLoaded ? state.t("ui.241") : state.t("ui.217"))
-                TacticalInfoRow(title: state.t("ui.native.resources"), value: LaunchResourceSummary.text)
-                Text(state.t("ui.native.noPython"))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
-                Text(state.t("ui.270"))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
-            }
             ConfigurationBackupView(state: state)
-            DisclosureGroup(state.t("ui.008")) { LegacyOperationsView(state: state, scope: "settings") }
             BuildIdentityView(state: state)
 
         }
@@ -330,13 +320,6 @@ private struct CredentialManagementView: View {
 }
 
 
-enum LaunchResourceSummary {
-    static var text: String {
-        guard let url = Bundle.main.resourceURL?.appendingPathComponent("launch/gvproxy-eim") else { return "—" }
-        return FileManager.default.fileExists(atPath: url.path) ? "gvproxy-eim · SHA-256" : "gvproxy-eim · missing"
-    }
-}
-
 private struct ConfigurationBackupView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var tasks: TaskManager
@@ -403,13 +386,12 @@ struct BuildIdentityView: View {
     }
     var body: some View {
         TacticalPanel(number: "7", title: state.t("ui.build.about"), symbol: "info.circle") {
-            ForEach(rows, id: \.0) { row in
+            ForEach(rows.prefix(2), id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
             TacticalDivider()
             Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
             Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
-            Text(state.t("ui.art.permission")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             Button(state.t("ui.build.copy")) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(rows.map { state.t($0.0) + ": " + $0.1 }.joined(separator: "\n"), forType: .string)

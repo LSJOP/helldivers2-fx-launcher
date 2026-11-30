@@ -26,11 +26,10 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Release highlights
 
-- Dashboard shows FX, Network and Multiplayer. Independent Mac IPv4 and UDP indicators refresh every 15 seconds, including in the background. Hover for the last result, UDP latency and recent success rate.
-- The multiplayer indicator describes basic Mac connectivity. Guest NAT and actual multiplayer have independent evidence, and network indicators never block game launch.
-- Select FX to connect automatically. The launcher reads applied SteamOS credentials through the official FX interface when available and falls back to this image’s saved manual password.
-- SSH and sudo verify authorization separately and reuse matching live sessions. Settings retains manual entry and encrypted saving.
-- First-Run Setup and Environment show fewer technical panels. Settings puts common controls first, and the first window shows the full right-hand illustration.
+- Experimental DX11 checks the required components in a publisher-signed FX build. New FX versions can be tried in the launcher. DX12 remains the default.
+- Dashboard refreshes Mac IPv4 and UDP every five seconds. The network and multiplayer indicators follow actual probe results and remain advisory.
+- Software Update checks Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
+- All six pages use focused player-facing controls and progress. Detailed diagnostics are available in Logs.
 
 ### Core features
 
@@ -124,11 +123,10 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 版本亮点
 
-- 总览显示 FX、网络和联机。Mac 的 IPv4 和 UDP 灯独立更新，后台也每 15 秒检测。悬停查看最近结果、UDP 往返时延和近期成功率。
-- 「可联机」表示 Mac 满足基础网络条件。Guest NAT 和实际多人游戏单独记录，网络状态灯不会阻止启动游戏。
-- 选择 FX 后自动连接。官方接口可用时读取已生效的 SteamOS 凭据，否则尝试当前镜像已保存的手动密码。
-- SSH 与 sudo 分别验证授权，并复用匹配的活动连接。设置保留手动输入和加密保存。
-- 首配与运行环境减少技术区域，常用设置前置，首次窗口完整显示右侧插画。
+- 实验性 DX11 核验具备官方签名的 FX 及必要组件，新版 FX 可在启动器尝试运行。默认使用 DX12。
+- 总览每 5 秒检测 Mac 的 IPv4 和 UDP。网络及联机灯随实际探测结果更新，结果仅供参考。
+- 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
+- 六个页面聚焦常用操作和进度。完整诊断保留在日志。
 
 ### 核心功能
 

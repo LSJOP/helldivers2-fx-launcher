@@ -94,30 +94,11 @@ The slash escaping prevents xcconfig treating `//` as a comment. Never insert a 
 
 Stable feed: `https://lsjop.github.io/helldivers2-fx-launcher/updates/stable/appcast.xml`. Preview feed: corresponding `/preview/appcast.xml`, selected only after Preview readiness. These are planned endpoints, **not verified live services**. Do not enable flags merely because a URL/key has the right shape.
 
-## Release preparation and approval gates
+## Automatic checks and reminders
 
-Three independent requirements remain: a real Sparkle Ed25519 key, Apple Developer ID Application identity/team, and a notarization Keychain profile. On a trusted signing Mac, deliberately run official `generate_keys` once; it retains the private key in the login Keychain. Keep a protected off-repo backup. Only the public key goes into App config. This task generates no real release key and touches no existing signing/SSH Keychain items.
+Automatic checks use the existing verified Stable release service. The App persists the selected interval, last check and version-specific reminder choice. Checks can run in the background. Reminders wait for gameplay and critical tasks to finish and for the App to be active. Manual checks remain available with automatic checks disabled, and can find versions skipped by the reminder. The download and installation action remains explicit.
 
-The existing operator-only script is extended, rather than replaced:
-
-```sh
-native-app/script/prepare_native_release.sh \
-  "$NEXT_VERSION" "$NEXT_BUILD" "$CHANNEL" "$TEAM_ID" \
-  "$DEVELOPER_ID_APPLICATION" "$NOTARY_PROFILE" \
-  "$RELEASE_NOTES_MD" "$NEW_STAGING_DIRECTORY" "$CURRENT_PUBLISHED_APPCAST"
-```
-
-It requires explicit version/global positive build and stable vs prerelease consistency, builds a Developer ID Release archive, checks the actual Bundle identity/feed/key, verifies code signatures, notarizes/staples/assesses, creates the symlink-preserving ZIP, generates/signs the manifest and uses pinned official `sign_update` / `generate_appcast`. It freezes the supplied historical Appcast into staging and verifies that snapshot with the matching Sparkle signing identity before reusing or re-signing any history. Unsigned/tampered/wrong-key history, mixed channels, duplicate/non-increasing builds, foreign or mismatched archive URLs, package installers and missing archive signatures stop preparation. Even an initial empty bootstrap Appcast must be explicitly signed by the trusted key. The final enclosure URL must exactly match the requested version and ZIP. It verifies archive/feed/manifest signatures, sizes and retained monotonically increasing feed history. Delta generation is disabled. Initial feed bootstrapping also requires a signed, verified service; local empty feed scaffolding is not an online update source. The script has been syntax/helper tested; full preparation remains blocked by missing signing/notarization/service credentials.
-
-The former manual readiness template was moved to `.github/workflows/native-release-check.yml` and extended for Stable release synchronization. It verifies artifacts and can update README documentation. See Stable README synchronization below for its limits. The Developer ID and Appcast preparation procedure in this historical section is separate from the current ad-hoc release workflow.
-
-Publication order after explicit owner approval:
-
-1. Validate the signing keys, Developer ID/notarization, HTTPS Pages service and existing feed history.
-2. Prepare and review the final signed/notarized ZIP, signed JSON manifest and signed Appcast. Preserve artifact bytes and never overwrite an existing build.
-3. Create a `native-v<version>` **draft Release** titled `HD2 FX Launcher v<version>`, attach ZIP + manifest + detached signature and reviewed English and Simplified Chinese notes, and mark preview as prerelease. The display title does not change the tag, signed archive name, App bundle filename or identity. Obtain explicit publication approval. This task creates no Release/tag and does not alter historical releases.
-4. Publish approved assets, verify public URLs/size/signatures, then publish the signed Appcast to its channel. Never reference drafts/missing assets in the stable feed. Repository Pages/settings remain unchanged here.
-5. In an isolated App/data environment, verify check/consent/download/signature rejection/installation/restart/current Bundle version and retained settings/logs; test failure recovery before calling auto-update production-ready.
+Use the [current release policy](#current-release-policy--发布规则) and [Stable workflow](#stable-readme-synchronization) to publish. Developer ID, notarization and historical Sparkle release tooling are outside the current Stable path.
 
 ## Localization, tests and data
 
@@ -125,7 +106,7 @@ All update settings/status/error/notes/channel labels use the existing ten-langu
 
 Tests use mock GitHub responses, ephemeral in-memory Ed25519 keys, fake archive bytes and unique temporary preferences/cache directories. They cover version/build checks, available/up-to-date/empty releases, network/metadata/resource/signature/platform errors, cancellation, verified cache, corruption, Sparkle download/install/permission errors, disabled trust/channel/automatic gates and language coverage. No real App is replaced. Original performance V2 checks remain independent. Human interactive UI and a real production upgrade remain NOT_TESTED.
 
-Secret gates retain index/Release App/ZIP/feed scanning via `check_release_secrets.py`. No private key, token, password, user configuration or raw sensitive log belongs in Git or release artifacts. Existing credentials remain owned by SessionCredentialManager in the separate Native Keychain namespace; update code never reads them. Logs/configuration and FX runtime remain external and untouched.
+Secret gates retain index/Release App/ZIP/feed scanning via `check_release_secrets.py`. No private key, token, password, user configuration or raw sensitive log belongs in Git or release artifacts. SessionCredentialManager owns the separate credential store. The updater does not access it. Logs/configuration and FX runtime remain external and untouched.
 
 ## 简体中文
 

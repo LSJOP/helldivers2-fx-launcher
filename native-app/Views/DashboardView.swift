@@ -40,7 +40,7 @@ struct DashboardView: View {
                     TacticalFlowFooter()
                 }
             }
-            if let error = state.error { TacticalWarningBanner(text: error.message(state.languageCode) + " · " + error.code, isError: true) }
+            if let error = state.error { TacticalWarningBanner(text: error.message(state.languageCode), isError: true) }
             if state.stale { TacticalWarningBanner(text: state.t("ui.309")) }
         }
     }
@@ -76,7 +76,7 @@ struct DashboardView: View {
                 Color.clear.frame(height: 0).accessibilityHidden(true)
             }
             if let error = state.error {
-                TacticalWarningBanner(text: error.message(state.languageCode) + " · " + error.code, isError: true)
+                TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("bridge.error")
             }
             if state.stale { TacticalWarningBanner(text: state.t("ui.309")) }
@@ -336,7 +336,7 @@ private struct DashboardNetworkCards<FX: View>: View {
         TacticalAdaptiveLayout(minimumWidth: 160, maximumColumns: 3, fillsPartialRows: false) {
             fx
             DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact) {
-                HStack(spacing: compact ? 9 : 14) {
+                HStack(spacing: 16) {
                     probe("IPv4", snapshot.ipv4)
                     probe("UDP", snapshot.udp)
                 }
@@ -361,9 +361,9 @@ private struct DashboardNetworkCards<FX: View>: View {
             lines.append(t("ui.hostNet.successRate") + " · " + (rate ?? "—"))
         }
         if let reason = item.reason { lines.append(t(reason.textKey)) }
-        return HStack(spacing: 5) {
+        return HStack(spacing: 8) {
             DashboardLED(tone: tone(item.status))
-            Text(verbatim: label).font(TacticalTypography.caption.weight(.semibold)).fixedSize()
+            Text(verbatim: label).font(.system(size: 13, weight: .medium)).fixedSize()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isStaticText)
@@ -428,6 +428,7 @@ private extension HostProbeReason {
         case .endpoint: return "ui.hostNet.reason.endpoint"
         case .confirming: return "ui.hostNet.reason.confirming"
         case .expired: return "ui.hostNet.reason.expired"
+        case .proxyUnverified: return "ui.hostNet.reason.proxyUnverified"
         }
     }
 }
@@ -442,7 +443,7 @@ private struct DashboardStatusCard: View {
 
     var body: some View {
         let card = DashboardCard(title: title, symbol: symbol, compact: compact) {
-            Text(value).font(TacticalTypography.caption.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.8)
+            Text(value).font(.system(size: 13, weight: .medium)).lineLimit(2).minimumScaleFactor(0.8)
         } trailing: {
             DashboardLED(tone: tone)
         }
@@ -503,19 +504,34 @@ private extension DashboardCard where Trailing == EmptyView {
 private struct DashboardLED: View {
     let tone: DashboardStatus.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var scheme
-    @State private var pulse = false
+
     private var color: Color {
         let c = TacticalColors(scheme: scheme)
-        switch tone { case .success: return c.success; case .working: return c.accent; case .failed: return c.error; case .unknown: return c.unknown }
+        switch tone {
+        case .success: return c.success
+        case .working: return c.accent
+        case .failed: return c.error
+        case .unknown: return c.unknown
+        }
     }
+
     var body: some View {
-        Circle().fill(color).frame(width: 8, height: 8)
-            .opacity(tone == .working && pulse && !reduceMotion ? 0.45 : 1)
-            .animation(tone == .working && !reduceMotion ? .easeInOut(duration: 1.3).repeatForever(autoreverses: true) : .default, value: pulse)
-            .onAppear { pulse = tone == .working && !reduceMotion }
-            .onChange(of: tone) { _, value in pulse = value == .working && !reduceMotion }
-            .onChange(of: reduceMotion) { _, value in pulse = tone == .working && !value }
-            .accessibilityHidden(true)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || !appearsActive || tone == .unknown)) { context in
+            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
+            let wave = (1 - cos(phase * .pi)) / 2
+            let strength = tone == .failed ? wave * wave : wave
+            ZStack {
+                if tone != .unknown {
+                    Circle().fill(color.opacity(0.12 + (reduceMotion || !appearsActive ? 0 : strength * 0.32)))
+                        .frame(width: 20, height: 20)
+                }
+                Circle().fill(color).frame(width: 12, height: 12)
+            }
+            .frame(width: 20, height: 20)
+            .animation(.easeInOut(duration: 0.3), value: tone)
+        }
+        .accessibilityHidden(true)
     }
 }

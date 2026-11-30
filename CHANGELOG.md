@@ -10,6 +10,14 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.0 — 2026-11-30
+
+- Allow publisher-signed FX releases to attempt experimental DX11 when the bundled DXMT host library and Guest layer are present. Remove fixed version and library-fingerprint requirements.
+- Stop forcing playback-only audio in DX11. Restore settings owned by earlier launcher transactions when they still match. Physical microphone and restart results depend on live verification.
+- Check host IPv4 over authenticated TLS and UDP over transaction-verified IPv4 STUN, following the active proxy or tunnel policy. Dashboard lights refresh every five seconds and reflect the current FX, network and multiplayer evidence.
+- Check Stable updates automatically at a selectable interval. Reminders can be deferred for six hours or skipped per version. Downloads and installation are initiated by the user.
+- Remove technical presentation from ordinary pages, keep operational controls and preserve the existing artwork, themes and ten languages.
+
 ### v1.1.3 — 2026-11-30
 
 - Dashboard shows FX, Network and Multiplayer. Independent Mac IPv4 and UDP indicators refresh every 15 seconds, including in the background. Hover for the last result, UDP latency and recent success rate.

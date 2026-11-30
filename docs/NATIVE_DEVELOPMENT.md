@@ -37,7 +37,7 @@ FX selection observes the installed executable, configured or actually opened St
 - Configuration: `~/Library/Application Support/Helldivers2FXLauncher/settings.json`. The editor records the revision, preserves existing unknown fields and backs up before atomic replacement.
 - Native diagnostics/reports: `~/Library/Application Support/Helldivers2FXLauncher/native`. Original Core recovery records can also be stored below the selected old launcher directory.
 - Enter the shared SteamOS password only in Settings. SSH and sudo authenticate separately using controlled stdin or PTY. An optional SSH key passphrase stays in session memory. Keep secrets out of arguments, environment, reports and screenshots.
-- The existing AES-GCM store saves one verified password under Application Support, bound to the FX executable digest, selected disk and SSH endpoint. Existing entries without a disk binding remain archived and require a fresh Settings entry for the disk-scoped record.
+- The existing AES-GCM store saves a verified manual password per SteamOS image under Application Support. SSH host identity and live authorization are verified independently.
 - Rejected or forgotten values are not silently reused; storage errors remain visible. Neither old script credentials nor signing keys are migrated or deleted. Restoring saved data does not prove a live authenticated session.
 - Preferences contain non-secret options/metadata. Language and appearance preferences persist; standard macOS menu language may require restart.
 - Cancellation does not force-stop already started FX/Steam/game processes and cannot prove that an in-flight transaction was unwritten. Inspect actual state and retained recovery records before retry/restore. Never restore Guest changes while gameplay is active.
@@ -52,7 +52,7 @@ The ten locale resources are zh-CN, en, ja, ko, ru, es, de, fr, pt-BR and zh-TW.
 
 ## Documentation and resume
 
-Maintain equivalent `README.md` / `README.zh-CN.md` with relative language links, per HD2_NATIVE_APP_UNIFIED_TASK_QUEUE v1.0.0. Homepage organization takes inspiration from [FlClash](https://github.com/chen08209/FlClash); no FlClash brand assets or copy are used.
+Maintain paired English and Simplified Chinese READMEs with relative language links and equivalent release information.
 
 Current screenshots reuse `docs/images/en/` and `docs/images/zh-CN/`, with actual Native Debug window captures for all six pages plus performance actions/software update. English/Chinese READMEs reference only their own language directory. Source/build/date, hashes, privacy scope and visual review are recorded in [image provenance](images/README.md) and `docs/images/manifest.json`. Legacy flat files are historical and are never referenced as current screenshots.
 

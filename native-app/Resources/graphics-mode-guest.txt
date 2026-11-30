@@ -211,23 +211,6 @@ def audio_card():
     return name, card["active_profile"], profiles[0], monitor, sources[0]["mute"]
 
 
-def apply_output_audio(record):
-    card, current, output, monitor, muted = audio_card()
-    require(card == record["card"] and output == record["output"] and monitor == record["monitor"] and
-            current in (record["audio"], output), "audio_profile_changed")
-    if current != output:
-        run("pactl", "set-card-profile", card, output)
-        card, current, output, monitor, muted = audio_card()
-        require(card == record["card"] and current == record["output"] and monitor == record["monitor"],
-                "audio_profile_not_applied")
-    # PipeWire may reset the playback monitor's mute on guest reboot. Wine
-    # can select that monitor when the hardware capture profile is inactive.
-    if not muted:
-        run("pactl", "set-source-mute", monitor, "1")
-        require(audio_card()[4], "audio_monitor_not_muted")
-    return {"audio_profile": output, "playback_monitor_muted": True, **capture_metrics()}
-
-
 def capture_metrics():
     try:
         sources = json.loads(run("pactl", "-f", "json", "list", "sources"))
@@ -279,6 +262,8 @@ def proton_log_signals(pid, home):
 
 
 def restore_audio(record):
+    if "audio" not in record:
+        return "user_audio_preserved"
     card, current, _output, monitor, muted = audio_card()
     if card != record["card"] or monitor != record["monitor"] or current not in (record["audio"], record["output"]):
         return "user_audio_preserved"
@@ -462,10 +447,9 @@ def main(action, expected_boot):
         require(not live.exists() or (live / "pfx").is_dir(), "steam_prefix_unverified")
         require(not saved.exists() and not prefix_owned(live), "prefix_recovery_required")
         require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
-        card, original_audio, output, monitor, muted = audio_card()
         record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
                       mapping=mapping, launch=original_options, launch_dxmt=options_dx11,
-                      audio=original_audio, output=output, card=card, monitor=monitor, monitor_mute=muted, original_prefix=live.exists(), phase="prepared")
+                      original_prefix=live.exists(), phase="prepared")
         write(receipt, json.dumps(record))
 
     if action == "prepare":
@@ -518,7 +502,6 @@ def main(action, expected_boot):
         link(shadow / "steamapps/compatdata" / GAME / "pfx", live / "pfx")
         (shadow / "steamapps/common").mkdir(mode=0o700, exist_ok=True)
         dropins(True)
-        apply_output_audio(record)
         steam_set(path, key, record["launch_dxmt"], expected_mapping)
         record["phase"] = "armed"
         write(receipt, json.dumps(record))
@@ -604,8 +587,18 @@ def main(action, expected_boot):
         require(hit is not None and hit.group(2) == "0", "taa_enabled")
     else:
         enforce_taa(config)
-    audio = apply_output_audio(record)
-    return {"state": "configured", "boot": boot, "machine": machine, "taa": "disabled", **audio}
+    # Older launchers configured playback-only and muted the monitor. Recover
+    # their owned changes once. New transactions leave audio under user control.
+    if "audio" in record:
+        try:
+            restore_audio(record)
+            for key in ("audio", "output", "card", "monitor", "monitor_mute"):
+                record.pop(key, None)
+            write(receipt, json.dumps(record))
+        except (OSError, Refused, ValueError, KeyError, subprocess.SubprocessError):
+            return {"state": "configured", "boot": boot, "machine": machine,
+                    "taa": "disabled", "audio_restore": "unverified", **capture_metrics()}
+    return {"state": "configured", "boot": boot, "machine": machine, "taa": "disabled", **capture_metrics()}
 
 
 if __name__ == "__main__":

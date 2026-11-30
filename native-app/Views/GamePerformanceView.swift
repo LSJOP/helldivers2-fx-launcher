@@ -53,7 +53,6 @@ struct GamePerformanceView: View {
                 if state.graphicsChoice == .dx11 {
                     TacticalInfoRow(title: l("ui.graphics.backend"), value: "DXMT")
                 }
-                Text(l("ui.graphics.help")).foregroundStyle(.secondary).font(TacticalTypography.caption)
                 if state.graphicsError != nil {
                     TacticalWarningBanner(text: l("ui.graphics.failure"), isError: true)
                 }
@@ -82,25 +81,16 @@ struct GamePerformanceView: View {
                     TacticalMetric(title: state.t("ui.365"), value: memory, symbol: "memorychip")
                 }
                 TacticalInfoRow(title: "macOS", value: hardware["os_version"]?.text ?? unknown)
-                Text(state.t("ui.250"))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
             TacticalPanel(number: "B", title: state.t("ui.086"), symbol: "slider.horizontal.3") {
-                Text(state.t("ui.256"))
                 ForEach(keys, id: \.self) { key in TacticalInfoRow(title: label(key), value: GamePerformanceInferenceService.render(current[key])) }
                 if !(snapshot["read_errors"]?.array.isEmpty ?? true) { TacticalWarningBanner(text: state.t("ui.313")) }
             }
             TacticalPanel(number: "C", title: state.t("ui.260"), symbol: "lightbulb") {
                 TacticalStatusBadge(text: plan.kind == .localBaseline ? state.t("ui.184") : state.t("ui.204"), tone: .warning)
-                Text(state.t("ui.337"))
-                DisclosureGroup(l("ui.integrated.007")) {
-                    ForEach(keys, id: \.self) { key in TacticalInfoRow(title: label(key), value: GamePerformanceInferenceService.render(plan.reference[key])) }
-                }
                 if plan.kind == .experimental {
                     TacticalWarningBanner(text: state.t("ui.111"))
                 }
-                Text(state.t("ui.277"))
-                    .font(TacticalTypography.caption)
             }
             TacticalPanel(number: "D", title: l("ui.integrated.001"), symbol: "slider.horizontal.3") {
                 TacticalButton(title: l("ui.integrated.002"), symbol: "arrow.clockwise", disabledReason: state.tasks.busy ? l("ui.224") : nil) {
@@ -118,26 +108,10 @@ struct GamePerformanceView: View {
                     }
                     Toggle(label("metalHUD"), isOn: flag("metalHUD"))
                     Toggle(label("superResolution"), isOn: flag("superResolution")).disabled(true)
-                    Text(l("ui.integrated.003"))
-                    ForEach(keys, id: \.self) { key in
-                        TacticalInfoRow(title: label(key), value: GamePerformanceInferenceService.render(current[key]) + " → " + GamePerformanceInferenceService.render(state.editedPerformance[key]))
-                    }
-                    Text(l("ui.integrated.004"))
-                    Text(l("ui.integrated.005"))
-                    Text(l("ui.integrated.006"))
-                    DisclosureGroup(l("ui.integrated.007")) {
-                        ForEach(keys, id: \.self) { key in Text(key + ": " + GamePerformanceInferenceService.render(current[key])).font(TacticalTypography.log) }
-                        Text(verbatim: "CPU: 1–" + String(rules["cpu_max"]?.integer ?? 0))
-                        Text(verbatim: "MiB: 4096–" + String(rules["memory_max"]?.integer ?? 0) + " / 256")
-                    }
                 }
             }
             TacticalPanel(number: "E", title: l("ui.021"), symbol: "arrow.uturn.backward") {
-                Text(l("ui.integrated.009"))
-                TacticalWarningBanner(text: l("ui.integrated.010"))
                 TacticalWarningBanner(text: l("ui.integrated.011"))
-                Text(l("ui.integrated.036"))
-                Text(l("ui.integrated.012"))
                 Text(changed ? l("ui.integrated.013") : l("ui.integrated.014"))
                 if let status = configuration["status"]?.text {
                     Text(status == "restored" ? l("ui.integrated.015") : l("ui.integrated.016"))
@@ -146,7 +120,6 @@ struct GamePerformanceView: View {
                     if record.status == .running { ProgressView(phase) }
                     if let error = record.error {
                         TacticalWarningBanner(text: failureMessage(error.code), isError: true)
-                        DisclosureGroup(l("ui.integrated.018")) { Text(error.code).font(TacticalTypography.log) }
                     }
                 }
                 HStack {
@@ -165,7 +138,6 @@ struct GamePerformanceView: View {
                 }
                 Text(l("ui.integrated.024"))
                 Text(l("ui.integrated.011"))
-                Text(l("ui.integrated.036"))
                 HStack {
                     Button(l("ui.037")) { state.discardPerformancePreview() }
                     Button(l("ui.integrated.025")) { state.confirmPerformance() }.keyboardShortcut(.defaultAction)
@@ -177,10 +149,6 @@ struct GamePerformanceView: View {
     private var unknown: String { state.t("ui.367") }
     private func number(_ key: String) -> String { hardware[key]?.integer.map(String.init) ?? unknown }
     private var memory: String { guard let bytes = hardware["memory_bytes"]?.integer else { return unknown }; return String(format: "%g GiB", Double(bytes) / pow(1024, 3)) }
-    private func difference(_ key: String) -> String {
-        guard let differs = GamePerformanceInferenceService.differs(current[key], plan.reference[key]) else { return state.t("ui.040") }
-        return differs ? state.t("ui.098") : state.t("ui.294")
-    }
     private func label(_ key: String) -> String {
         switch key {
         case "cpus": return state.t("ui.382")

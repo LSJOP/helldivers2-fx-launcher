@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct SoftwareUpdateView: View {
@@ -19,20 +20,27 @@ struct SoftwareUpdateView: View {
     var body: some View {
         TacticalPanel(number: "4", title: text(.section), symbol: "arrow.down.circle") {
             TacticalInfoRow(title: text(.currentVersion), value: manager.version)
-            TacticalInfoRow(title: text(.build), value: manager.build)
-            Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
-                if manager.channel == NativeReleaseService.testChannel {
-                    Text(text(.preview)).tag(NativeReleaseService.testChannel)
-                } else {
-                    Text(text(.stable)).tag("stable")
-                    if manager.isConfigured && manager.configuration.previewEnabled { Text(text(.preview)).tag("preview") }
-                }
-            }.disabled(!manager.canCheck)
-            if !manager.configuration.previewEnabled { Text(text(.previewBlocked)).font(TacticalTypography.caption).foregroundStyle(.secondary) }
-            TacticalInfoRow(title: text(.lastCheck), value: manager.lastCheck?.formatted(date: .abbreviated, time: .shortened) ?? text(.never))
+            if manager.configuration.previewEnabled {
+                Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
+                    if manager.channel == NativeReleaseService.testChannel {
+                        Text(text(.preview)).tag(NativeReleaseService.testChannel)
+                    } else {
+                        Text(text(.stable)).tag("stable")
+                        Text(text(.preview)).tag("preview")
+                    }
+                }.disabled(!manager.canCheck)
+            }
             Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { manager.setAutomaticChecks($0) }))
                 .disabled(!manager.isConfigured).accessibilityIdentifier("updates.automatic")
-            Text(text(manager.automaticChecks ? .automaticOn : .automaticOff)).font(TacticalTypography.caption).foregroundStyle(.secondary)
+            Picker(NativeStrings.text("ui.update.frequency", language: language), selection: Binding(
+                get: { manager.interval }, set: { manager.setInterval($0) }
+            )) {
+                ForEach(UpdateCheckInterval.allCases, id: \.self) { interval in
+                    Text(NativeStrings.text(interval.titleKey, language: language)).tag(interval)
+                }
+            }
+            .disabled(!manager.automaticChecks)
+            .accessibilityIdentifier("updates.frequency")
             HStack {
                 TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise", disabledReason: manager.canCheck ? nil : text(.checking)) { manager.checkForUpdates() }
                     .accessibilityIdentifier("updates.check")
@@ -41,7 +49,6 @@ struct SoftwareUpdateView: View {
             Text(text(manager.status)).accessibilityIdentifier("updates.status")
             if let candidate = manager.candidate {
                 Text(candidate.manifest.version + " (" + String(candidate.manifest.build) + ")").font(.headline)
-                DisclosureGroup(text(.releaseNotes)) { Text(String((candidate.release.body ?? "").prefix(16000))).textSelection(.enabled) }
                 Link(text(.releaseNotes), destination: candidate.release.html_url)
                 TacticalButton(title: installTitle, symbol: "arrow.down.app", primary: true,
                                disabledReason: manager.canStartInstall ? nil : text(manager.canCheck ? .trustBlocked : manager.status)) {
@@ -53,8 +60,76 @@ struct SoftwareUpdateView: View {
             }
             if manager.cachedArchive != nil { Text(text(.downloaded)) }
             if !manager.isConfigured { TacticalWarningBanner(text: text(.trustBlocked)) }
-            if let code = manager.errorCode { DisclosureGroup(text(.details)) { Text(code).font(TacticalTypography.log) } }
-            Text(text(.scope)).font(TacticalTypography.caption).foregroundStyle(.secondary)
         }
+    }
+}
+
+
+struct UpdateReminderPresenter: View {
+    @ObservedObject var manager: AppUpdateManager
+    let language: String
+    let blocked: Bool
+    @State private var appIsActive = false
+
+    var body: some View {
+        Color.clear
+            .onAppear { appIsActive = NSApp.isActive; updateAvailability() }
+            .onChange(of: blocked) { _, _ in updateAvailability() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                appIsActive = true
+                updateAvailability()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                appIsActive = false
+                updateAvailability()
+            }
+            .sheet(isPresented: Binding(get: { manager.reminder != nil }, set: { showing in
+                if !showing { manager.deferReminder(skip: false) }
+            })) {
+                if let reminder = manager.reminder {
+                    reminderView(reminder)
+                }
+            }
+    }
+
+    private func updateAvailability() {
+        manager.setReminderBlocked(blocked || !appIsActive)
+    }
+
+    private func reminderView(_ reminder: NativeUpdateCandidate) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(UpdateString.available.text(language)).font(.title2.bold())
+            TacticalInfoRow(title: UpdateString.currentVersion.text(language), value: manager.version)
+            TacticalInfoRow(title: NativeStrings.text("ui.update.latestVersion", language: language),
+                            value: reminder.manifest.version)
+            if let bytes = reminder.fullDownloadBytes {
+                let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
+                TacticalInfoRow(title: NativeStrings.text("ui.update.fullSize", language: language), value: size)
+            }
+            let notes = reminder.notes(language: language)
+            if !notes.isEmpty {
+                ScrollView {
+                    Text(notes).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+                .tacticalHiddenScrollIndicators()
+                .frame(maxHeight: 220)
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions }
+                VStack(alignment: .leading, spacing: 8) { actions }
+            }
+        }
+        .padding(24)
+        .frame(width: 550)
+        .accessibilityIdentifier("updates.reminder")
+    }
+
+    @ViewBuilder private var actions: some View {
+        TacticalButton(title: UpdateString.downloadInstall.text(language), symbol: "arrow.down.app", primary: true,
+                       disabledReason: manager.isConfigured ? nil : UpdateString.trustBlocked.text(language)) {
+            manager.installFromReminder()
+        }
+        Button(UpdateString.remindLater.text(language)) { manager.deferReminder(skip: false) }
+        Button(NativeStrings.text("ui.update.skipVersion", language: language)) { manager.deferReminder(skip: true) }
     }
 }

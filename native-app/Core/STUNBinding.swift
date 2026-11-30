@@ -6,8 +6,16 @@ enum STUNBinding {
 
     static func requestBytes(transaction: [UInt8]) -> [UInt8] { [0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42] + transaction }
     static func matchesSuccess(_ data: Data, transaction: [UInt8]) -> Bool {
+        matches(data, transaction: transaction, type: 1)
+    }
+
+    static func matchesError(_ data: Data, transaction: [UInt8]) -> Bool {
+        matches(data, transaction: transaction, type: 0x11)
+    }
+
+    private static func matches(_ data: Data, transaction: [UInt8], type: UInt8) -> Bool {
         let b = Array(data)
-        guard transaction.count == 12, b.count >= 20, b[0] == 1, b[1] == 1,
+        guard transaction.count == 12, b.count >= 20, b[0] == 1, b[1] == type,
               Array(b[4..<8]) == [0x21, 0x12, 0xa4, 0x42], Array(b[8..<20]) == transaction else { return false }
         let length = Int(b[2]) * 256 + Int(b[3])
         return length % 4 == 0 && length + 20 == b.count

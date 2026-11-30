@@ -55,12 +55,6 @@ private struct ScrollIndicatorPolicy: NSViewRepresentable {
 struct RuntimeTargetPanel: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
-    private var resourceDiagnostics: String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(JSONValue.array(state.targetInspection["resource_files"]?.array ?? [])) else { return "" }
-        return String(data: data, encoding: .utf8) ?? ""
-    }
     private var status: String {
         if state.fxSelection.selectedPath == nil { return state.t("ui.fx.choose") }
         if state.inspectingTarget { return state.t("ui.053") }
@@ -72,35 +66,18 @@ struct RuntimeTargetPanel: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let path = state.fxSelection.selectedPath {
+            if state.fxSelection.selectedPath != nil {
                 Text(state.fxVersion + " · " + state.fxStatus).font(TacticalTypography.body)
-                Text(path).font(TacticalTypography.caption).textSelection(.enabled)
             }
-            summary
-            DisclosureGroup(state.t("ui.ux.details")) {
-                Text(state.t("ui.native.noPython")).font(TacticalTypography.caption)
-                Text(LaunchResourceSummary.text).textSelection(.enabled)
-                if let path = state.targetInspection["fx_path"]?.text { Text(path).textSelection(.enabled) }
-                if state.targetInspection["archive_files_match"]?.boolean == false {
-                    Text(state.t("ui.178")).foregroundStyle(.orange)
-                    Text(resourceDiagnostics)
-                        .font(TacticalTypography.log).textSelection(.enabled)
-                }
-                if let error = state.targetInspectionError { Text(error.message(state.languageCode)) }
-                Text(state.t("ui.ux.scope")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-                Button(state.t("ui.262")) { state.inspectTargetIfNeeded(force: true) }.disabled(tasks.busy || state.fxSelection.selectedPath == nil)
-            }.font(TacticalTypography.caption)
+            Text(status).font(TacticalTypography.caption)
+            if let error = state.targetInspectionError { Text(error.message(state.languageCode)) }
+            Button(state.t("ui.262")) { state.inspectTargetIfNeeded(force: true) }
+                .disabled(tasks.busy || state.fxSelection.selectedPath == nil)
         }
         .padding(10).background(.primary.opacity(0.035))
         .accessibilityIdentifier("runtime.target")
     }
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(state.t("ui.fx.resources")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            Text(LaunchResourceSummary.text).font(TacticalTypography.body).lineLimit(1).truncationMode(.middle)
-            Text(status).font(TacticalTypography.caption)
-        }
-    }
+
 }
 
 struct TacticalDivider: View {
@@ -647,7 +624,6 @@ struct GUIOperationsPanel: View {
                                disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.perform(.inspect) }
                 Spacer()
             }
-            Text(state.t("ui.379")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             TacticalAdaptiveLayout(minimumWidth: 145, maximumColumns: 4) {
                 TacticalMetric(title: "FX Runtime", value: booleanFact("fx_host_running"), symbol: "shippingbox", minimumHeight: 88)
                 TacticalMetric(title: state.t("ui.144"), value: state.t(state.credentialConnectionStatusKey),
@@ -690,19 +666,9 @@ struct GUIActionFeedback: View {
                 }
                 if let error = record.error {
                     Text(error.message(state.languageCode)).font(TacticalTypography.body)
-                    DisclosureGroup(state.t("ui.381")) {
-                        Text(error.code + " · " + (error.details["summary"]?.text ?? "")).font(TacticalTypography.log).textSelection(.enabled)
-                        Button(state.t("ui.271")) { state.operationSelection = NativeOperation(method: record.method) }
-                    }
-                } else if record.status == .succeeded {
-                    Text(state.t("ui.004"))
-                        .font(TacticalTypography.caption)
+                    Button(state.t("ui.271")) { state.operationSelection = NativeOperation(method: record.method) }
                 }
-                DisclosureGroup(state.t("ui.005")) {
-                    TacticalInfoRow(title: state.t("ui.319"), value: record.startedAt.formatted(date: .omitted, time: .standard))
-                    if let end = record.endedAt { TacticalInfoRow(title: state.t("ui.128"), value: end.formatted(date: .omitted, time: .standard)) }
-                    Button(state.t("ui.380")) { state.selection = .logs }
-                }
+                Button(state.t("ui.380")) { state.selection = .logs }
             }.padding(14).background(.primary.opacity(0.035))
         }
     }

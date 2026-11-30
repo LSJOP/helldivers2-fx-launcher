@@ -65,6 +65,37 @@ struct NativeUpdateCandidate {
     let signatureVerified: Bool
     let manifestBytes: Data
     let manifestSignature: Data
+
+    var fullDownloadBytes: Int64? {
+        guard manifest.length > 0, archive.size == manifest.length else { return nil }
+        return manifest.length
+    }
+
+    func notes(language: String) -> String {
+        Self.localizedNotes(release.body, language: language)
+    }
+
+    static func localizedNotes(_ body: String?, language: String) -> String {
+        let titles: [String: [String]] = [
+            "en": ["English"], "zh-CN": ["简体中文", "zh-Hans"], "zh-TW": ["繁體中文", "zh-Hant"],
+            "ja": ["日本語"], "ko": ["한국어"], "ru": ["Русский"], "es": ["Español"],
+            "de": ["Deutsch"], "fr": ["Français"], "pt-BR": ["Português (Brasil)", "Português"]
+        ]
+        var sections: [String: [String]] = [:]
+        var active: String?
+        let text = String((body ?? "").prefix(24_000))
+        for line in text.components(separatedBy: .newlines) {
+            if line.hasPrefix("## ") {
+                let title = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                active = titles.first { $0.value.contains(title) || $0.key == title }?.key
+            } else if let active {
+                sections[active, default: []].append(line)
+            }
+        }
+        let fallback = sections.isEmpty ? text : ""
+        return (sections[language]?.joined(separator: "\n") ?? sections["en"]?.joined(separator: "\n") ?? fallback)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }
 
 enum NativeReleaseResult {

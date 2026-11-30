@@ -48,11 +48,12 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         switch code {
         case "FEX_KNOWN_LAUNCH_INCOMPATIBILITY": return NativeStrings.text("ui.fex.knownLaunchIncompatibility", language: language)
         case "FEX_CONFIRMATION_REQUIRED": return NativeStrings.text("ui.fex.unverified", language: language)
+        case "GRAPHICS_FX_UNSUPPORTED": return NativeStrings.text("ui.fx.componentMissing", language: language)
         case "FEX_MISSING": return NativeStrings.text("ui.fx.componentMissing", language: language)
         case "FEX_PERMISSION_DENIED": return NativeStrings.text("ui.fx.permissionDenied", language: language)
         case "FEX_NOT_EXECUTABLE": return NativeStrings.text("ui.fx.notExecutable", language: language)
         case "FEX_ARCHITECTURE": return NativeStrings.text("ui.fx.architectureMismatch", language: language)
-        case "FEX_CHANGED", "FEX_INTEGRITY_FAILED": return NativeStrings.text("ui.fx.integrityFailed", language: language)
+        case "FX_INTEGRITY_UNVERIFIED", "FEX_CHANGED", "FEX_INTEGRITY_FAILED": return NativeStrings.text("ui.fx.integrityFailed", language: language)
         case "FEX_INTEGRATION_MISSING", "FEX_ROOTFS_UNAVAILABLE", "FEX_RUNTIME_FAILED", "FEX_DEPENDENCY_FAILED", "FEX_TIMEOUT":
             return NativeStrings.text("ui.fx.checkFailed", language: language)
         case "TIMEOUT": return NativeStrings.text("ui.344", language: language)

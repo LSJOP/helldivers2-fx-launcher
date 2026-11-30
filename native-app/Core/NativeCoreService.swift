@@ -436,8 +436,9 @@ actor NativeCoreService {
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
         } else if let transaction = try GraphicsModeService.load(),
-                  transaction.fxPath == identity.path, transaction.executable == digest,
-                  (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity {
+                  transaction.fxPath == identity.path, transaction.revision == revision,
+                  (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
+                  (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
             // A launcher-managed graphics transaction owns the disk of its next boot.
             disk = transaction.disk
         } else {
@@ -476,6 +477,13 @@ actor NativeCoreService {
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
+        if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
+           (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil,
+           let game = try? transport.run("command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe >/dev/null",
+                                         timeout: 3, context: context),
+           [0, 1].contains(game.status) {
+            value["game_running"] = .bool(game.status == 0)
+        }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
             _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
@@ -681,11 +689,10 @@ actor NativeCoreService {
         if let graphics, graphics.stage == .armed, graphics.fxPath == fx.path {
             let rows = try LaunchService.processTable(context: context)
             let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
-            guard disk == graphics.disk, try GraphicsModeService.id(ofDisk: disk) == graphics.diskIdentity,
-                  try CoreHash.sha256File(URL(fileURLWithPath: LaunchService.normalizedExecutable(fx))) == graphics.executable else {
+            guard disk == graphics.disk, try GraphicsModeService.id(ofDisk: disk) == graphics.diskIdentity else {
                 throw CoreError("TARGET_CHANGED")
             }
-            try GraphicsModeService.capability(fx)
+            try GraphicsModeService.capability(fx, context: context)
             allowDXMT = true
         } else {
             allowDXMT = false

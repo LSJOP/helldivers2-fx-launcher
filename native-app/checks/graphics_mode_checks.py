@@ -107,29 +107,29 @@ class GraphicsChecks(unittest.TestCase):
             MODULE["write"](real, "safe")
             self.assertEqual(real.read_text(), "safe")
 
-    def test_reapplies_only_the_verified_monitor_mute_after_reboot(self):
-        record = {"card": "virtio", "audio": "duplex", "output": "output:stereo", "monitor": "analog.monitor"}
-        mute = False
+    def test_legacy_audio_is_restored_without_muting_hardware_capture(self):
+        record = {"card": "virtio", "audio": "duplex", "output": "output:stereo",
+                  "monitor": "analog.monitor", "monitor_mute": False}
+        profile, muted = "output:stereo", True
         commands = []
         original = SCOPE["run"], SCOPE["audio_card"]
         try:
-            def set_mute(*args):
-                nonlocal mute
-                if args[-1] == "sources":
-                    return json.dumps([{"name": "analog.monitor", "index": 1}])
-                if args[-1] == "source-outputs":
-                    return json.dumps([{"source": 1}])
+            def apply(*args):
+                nonlocal profile, muted
                 commands.append(args)
-                mute = True
+                if args[1] == "set-card-profile":
+                    profile = args[-1]
+                elif args[1] == "set-source-mute":
+                    muted = args[-1] == "1"
 
-            SCOPE["run"] = set_mute
-            SCOPE["audio_card"] = lambda: ("virtio", "output:stereo", "output:stereo", "analog.monitor", mute)
-            MODULE["apply_output_audio"](record)
-            MODULE["apply_output_audio"](record)
-            self.assertEqual(commands, [("pactl", "set-source-mute", "analog.monitor", "1")])
-            with self.assertRaises(MODULE["Refused"]):
-                MODULE["apply_output_audio"]({**record, "monitor": "unrelated.monitor"})
-            self.assertEqual(len(commands), 1)
+            SCOPE["run"] = apply
+            SCOPE["audio_card"] = lambda: ("virtio", profile, "output:stereo", "analog.monitor", muted)
+            self.assertEqual(MODULE["restore_audio"](record), "restored")
+            self.assertEqual(MODULE["restore_audio"](record), "restored")
+            self.assertEqual(MODULE["restore_audio"]({}), "user_audio_preserved")
+            self.assertEqual(MODULE["restore_audio"]({**record, "monitor": "foreign"}), "user_audio_preserved")
+            self.assertEqual(commands, [("pactl", "set-card-profile", "virtio", "duplex"),
+                                        ("pactl", "set-source-mute", "analog.monitor", "0")])
         finally:
             SCOPE["run"], SCOPE["audio_card"] = original
 

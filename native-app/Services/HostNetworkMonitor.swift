@@ -24,7 +24,6 @@ struct HostNetworkObservation: Equatable {
     mutating func record(_ outcome: HostProbeOutcome, kind: HostProbeKind, now: ContinuousClock.Instant, date: Date) {
         guard outcome != .cancelled else { return }
         checkedAt = date
-        rtt = nil
         switch outcome {
         case .passed(let rtt, _):
             status = .passed
@@ -36,6 +35,7 @@ struct HostNetworkObservation: Equatable {
             confirmedFailures = min(2, confirmedFailures + 1)
             if confirmedFailures == 2 {
                 status = .failed
+                rtt = nil
                 reason = failure
                 validSince = now
             } else {
@@ -43,10 +43,13 @@ struct HostNetworkObservation: Equatable {
                 reason = .confirming
             }
         case .inconclusive(let failure):
-            status = .unverified
+            if failure == .proxyUnverified || validSince == nil || reason == failure {
+                status = .unverified
+                rtt = nil
+                validSince = nil
+            }
             reason = failure
             confirmedFailures = 0
-            validSince = nil
         case .cancelled:
             return
         }
@@ -56,6 +59,10 @@ struct HostNetworkObservation: Equatable {
             if recent.count > 20 { recent.removeFirst() }
             recentSuccessRate = Double(recent.count(where: { $0 })) / Double(recent.count)
         }
+    }
+
+    mutating func beginRound() {
+        if status == .unverified && (checkedAt == nil || reason == .expired) { status = .checking }
     }
 
     mutating func expire(at now: ContinuousClock.Instant) {
@@ -93,6 +100,8 @@ struct HostNetworkSnapshot: Equatable {
 
 @MainActor
 final class HostNetworkMonitor: ObservableObject {
+    private static let interval: Duration = .seconds(5)
+
     private enum NATCapability: String {
         case unverified, noBehaviorAttributes, behaviorAttributesObserved
     }
@@ -233,8 +242,8 @@ final class HostNetworkMonitor: ObservableObject {
                 while !Task.isCancelled {
                     do { try await clock.sleep(until: next, tolerance: .milliseconds(100)) } catch { return }
                     guard await self?.runRound(epoch: id) == true else { return }
-                    next += .seconds(15)
-                    if next < clock.now { next = clock.now + .seconds(15) }
+                    next += Self.interval
+                    if next < clock.now { next = clock.now + Self.interval }
                 }
             }
         default:
@@ -248,6 +257,8 @@ final class HostNetworkMonitor: ObservableObject {
         let now = ContinuousClock.now
         current.ipv4.expire(at: now)
         current.udp.expire(at: now)
+        current.ipv4.beginRound()
+        current.udp.beginRound()
         publish(current)
 
         let inspectNAT = needsNATCheck

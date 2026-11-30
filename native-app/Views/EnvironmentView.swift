@@ -19,15 +19,6 @@ struct EnvironmentView: View {
                 CredentialSettingsLink(state: state, error: error)
             }
             SteamOSNetworkPanel(state: state, tasks: state.tasks)
-            TacticalAdaptiveLayout(minimumWidth: 140, maximumColumns: 4) {
-                TacticalMetric(title: "macOS", value: state.value("get_system_info", "os_version"), symbol: "apple.logo")
-                TacticalMetric(title: state.t("ui.026"), value: state.value("get_system_info", "arch"), symbol: "cpu")
-                TacticalMetric(title: state.t("ui.native.runtime"), value: state.value("get_system_info", "native_runtime"), symbol: "swift")
-                TacticalMetric(title: state.t("ui.164"), value: state.t("ui.152"), symbol: "square.stack.3d.up")
-            }
-            DisclosureGroup(state.t("ui.009")) {
-                LegacyOperationsView(state: state, scope: "environment")
-            }
         }
     }
 
@@ -68,7 +59,6 @@ private extension Dictionary where Key == String, Value == JSONValue {
 private struct SteamOSNetworkPanel: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
-    @State private var details = false
     private var applying: Bool { tasks.busy && state.guiRecords["apply_steamos_ipv6"]?.status == .running }
     private var reading: Bool { tasks.busy && state.guiRecords["read_steamos_ipv6"]?.status == .running }
     private var status: String { state.networkIPv6["status"]?.text ?? "unknown" }
@@ -112,8 +102,6 @@ private struct SteamOSNetworkPanel: View {
                         Button(state.t("ui.net.disableAction")) { state.previewIPv6(false) }
                     }.disabled(tasks.busy || state.networkIPv6["can_modify"]?.boolean != true)
                 }
-                Text(state.t("ui.net.runtime")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-                Text(state.t("ui.net.optional")).font(TacticalTypography.caption).foregroundStyle(.secondary)
                 if state.networkIPv6["changed"]?.boolean == true { Text(state.t("ui.net.applied")).font(TacticalTypography.caption).foregroundStyle(.green) }
                 HStack {
                     Button(state.t("ui.net.read")) { state.runOperation("read_steamos_ipv6") }.disabled(tasks.busy)
@@ -127,14 +115,8 @@ private struct SteamOSNetworkPanel: View {
                         }
                     }.disabled(tasks.busy)
                 }
-                DisclosureGroup(state.t("ui.net.configDetails")) {
-                    Text(state.t("ui.net.meaning")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-                    ForEach((state.networkIPv6["values"]?.object ?? [:]).keys.sorted(), id: \.self) { key in
-                        TacticalInfoRow(title: key, value: state.networkIPv6["values"]?.object[key]?.text ?? "—")
-                    }
-                }
                 if let error = state.networkError {
-                    TacticalWarningBanner(text: error.message(state.languageCode) + " · " + error.code)
+                    TacticalWarningBanner(text: error.message(state.languageCode))
                     if let recovery = error.details["recovery_status"]?.text {
                         Text(state.t(recovery == "rolled_back" ? "ui.net.recovered" : "ui.net.recoveryNeeded")).font(TacticalTypography.caption)
                     }
@@ -148,29 +130,12 @@ private struct SteamOSNetworkPanel: View {
                         Text(label).font(TacticalTypography.body)
                         Spacer()
                         Text(diagnosticStatus(row["status"]?.text ?? "NOT_TESTED")).font(TacticalTypography.caption)
-                        if let successes = row["successes"]?.integer, let samples = row["samples"]?.integer { Text("\(successes)/\(samples)").font(TacticalTypography.log) }
-                        if case let .number(ms)? = row["ms"] { Text(String(format: "%.0f ms", ms)).font(TacticalTypography.log) }
                     }
                 }
-                if let error = state.networkDiagnosticError { TacticalWarningBanner(text: error.message(state.languageCode) + " · " + error.code) }
-                Text(state.t("ui.net.limits")).font(TacticalTypography.caption).foregroundStyle(.secondary)
+                if let error = state.networkDiagnosticError { TacticalWarningBanner(text: error.message(state.languageCode)) }
                 HStack {
                     Button(state.t(state.networkRows.isEmpty ? "ui.net.start" : "ui.net.retest")) { state.runOperation("run_network_diagnostics") }.disabled(tasks.busy)
-                    Button(state.t("ui.net.details")) { details.toggle() }
                     if tasks.busy && state.guiRecords["run_network_diagnostics"]?.status == .running { Button(state.t("ui.net.cancel")) { tasks.cancel() } }
-                }
-                if details {
-                    ForEach(state.networkRows, id: \.networkName) { row in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(row["target"]?.text ?? "—").font(TacticalTypography.caption)
-                            Text(row["at"]?.text ?? "—").font(TacticalTypography.log)
-                            Text(state.t("ui.net.technical") + ": " + (row["reason"]?.text ?? "—")).font(TacticalTypography.log)
-                            Text(state.t(row["advice"]?.text == "scope_only" ? "ui.net.scopeAdvice" : row["advice"]?.text == "connect_or_idle" ? "ui.net.pauseAdvice" : "ui.net.retryAdvice")).font(TacticalTypography.caption)
-                            if let data = try? JSONEncoder().encode(row["details"] ?? .array([])), let text = String(data: data, encoding: .utf8) {
-                                Text(text).font(TacticalTypography.log).textSelection(.enabled)
-                            }
-                        }.padding(.vertical, 4)
-                    }
                 }
             }
         }
@@ -178,9 +143,6 @@ private struct SteamOSNetworkPanel: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(state.t("ui.net.confirm")).font(.headline)
                 Text(state.t("ui.net.impact"))
-                ForEach((state.networkPlan["before"]?.object ?? [:]).keys.sorted(), id: \.self) { key in
-                    TacticalInfoRow(title: key, value: (state.networkPlan["before"]?.object[key]?.text ?? "?") + " → " + (state.networkPlan["after"]?.object[key]?.text ?? "?"))
-                }
                 HStack {
                     Button(state.t("ui.net.cancel")) { state.networkPlan = [:]; state.networkShowConfirmation = false }
                     Button(state.t("ui.net.apply")) { state.applyIPv6Plan() }.disabled(tasks.busy)
@@ -191,5 +153,4 @@ private struct SteamOSNetworkPanel: View {
 }
 private extension Dictionary where Key == String, Value == JSONValue {
     var backupName: String { self["path"]?.text ?? "unknown" }
-    var networkName: String { self["name"]?.text ?? "unknown" }
 }

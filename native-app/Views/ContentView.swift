@@ -15,7 +15,6 @@ struct ContentView: View {
                     Label(error.message(state.languageCode), systemImage: error.code == "BUSY" ? "clock" : "exclamationmark.triangle")
                         .foregroundStyle(error.code == "BUSY" ? Color.secondary : Color.red).textSelection(.enabled)
                         .accessibilityIdentifier("bridge.error")
-                    Text("\(error.code) · \(error.method)").font(.caption.monospaced()).foregroundStyle(.secondary)
                 }
                 if state.stale && state.selection != .dashboard {
                     Label(state.t("ui.309"), systemImage: "clock.badge.exclamationmark")
@@ -49,10 +48,6 @@ struct ContentView: View {
                         Button(state.t("ui.038")) { tasks.cancel() }
                     }
                 }
-                if let time = state.observedAt, state.selection != .dashboard {
-                    Text(state.t("ui.311") + LogTimestamp.display(time))
-                        .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                }
             }
             .padding(TacticalSpacing.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -72,6 +67,11 @@ struct ContentView: View {
             Button(state.t("ui.037"), role: .cancel) { state.pendingAction = nil }
         } message: {
             Text(state.t(state.pendingAction == .startFX ? "ui.dashboard.confirmFX" : "ui.358"))
+        }
+        .background {
+            UpdateReminderPresenter(manager: state.updates, language: state.languageCode,
+                                    blocked: state.updateReminderBlocked ||
+                                             state.pendingAction != nil || state.operationSelection != nil)
         }
         .sheet(item: $state.operationSelection) { item in
             LegacyOperationSheet(state: state, operation: item.method)

@@ -110,10 +110,35 @@ struct UpdateConfiguration {
     }
 }
 
+enum UpdateCheckInterval: Int, CaseIterable {
+    case six = 6, twelve = 12, daily = 24
+
+    var titleKey: String {
+        switch self {
+        case .six: return "ui.update.frequency.6"
+        case .twelve: return "ui.update.frequency.12"
+        case .daily: return "ui.update.frequency.24"
+        }
+    }
+    var seconds: TimeInterval { TimeInterval(rawValue * 3600) }
+}
+
+struct UpdateReminderPreference: Codable {
+    let version: String
+    let remindAfter: Date?
+
+    func allows(_ version: String, now: Date) -> Bool {
+        self.version != version || remindAfter.map { $0 <= now } == true
+    }
+}
+
 // Updates only the current Launcher. No Python/Core/FX or Guest update calls.
 @MainActor final class AppUpdateManager: NSObject, ObservableObject {
     @Published private(set) var canCheck = true
     @Published private(set) var automaticChecks = false
+    @Published private(set) var interval: UpdateCheckInterval = .six
+    @Published private(set) var reminder: NativeUpdateCandidate?
+    @Published private(set) var awaitingReminder = false
     @Published private(set) var status: UpdateString = .unconfigured
     @Published private(set) var errorCode: String?
     @Published private(set) var lastCheck: Date?
@@ -125,6 +150,17 @@ struct UpdateConfiguration {
     private var operation: Task<Void, Never>?
     var canCancelOperation: Bool { operation != nil }
     private var automaticTask: Task<Void, Never>?
+    private var reminderTimer: Task<Void, Never>?
+    private var stableCandidate: NativeUpdateCandidate?
+    private var reminderPreference: UpdateReminderPreference?
+    private var lastStableCheck: Date?
+    private var wakeObserver: NSObjectProtocol?
+    private var automaticOperation = false
+    private var running = false
+    private var reminderBlocked = true
+    private var reminderIsPresentable: Bool {
+        automaticChecks && !reminderBlocked && !CoreWorkerStatus.isActive && canCheck
+    }
     private let preferences: UserDefaults
     var isConfigured: Bool { configuration.isValid && configuration.distributionReady && UpdateConfiguration.trustedDistribution() }
     var canDownload: Bool { candidate?.signatureVerified == true && cachedArchive == nil && canCheck }
@@ -160,16 +196,66 @@ struct UpdateConfiguration {
         lastCheck = preferences.object(forKey: "NativeUpdateLastCheck") as? Date
         guard isConfigured else { return }
         status = .ready
-        setAutomaticChecks(preferences.bool(forKey: "NativeAutomaticUpdateChecks"))
+        automaticChecks = preferences.object(forKey: "NativeAutomaticUpdateChecks") as? Bool ?? true
+        interval = UpdateCheckInterval(rawValue: preferences.integer(forKey: "NativeUpdateCheckHours")) ?? .six
+        lastStableCheck = preferences.object(forKey: "NativeStableUpdateLastCheck") as? Date ?? lastCheck
+        if let data = preferences.data(forKey: "NativeUpdateReminder") {
+            reminderPreference = try? JSONDecoder().decode(UpdateReminderPreference.self, from: data)
+        }
     }
+
+    func start() {
+        guard !running, isConfigured, channel != NativeReleaseService.testChannel else { return }
+        running = true
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
+            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.scheduleCheck()
+                self?.refreshReminder()
+            }
+        }
+        scheduleCheck(firstLaunchDelay: lastStableCheck == nil ? 5 : 0)
+    }
+
+    func stop() {
+        running = false
+        automaticTask?.cancel()
+        automaticTask = nil
+        reminderTimer?.cancel()
+        reminderTimer = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+        operation?.cancel()
+    }
+
     func checkForUpdates() {
+        check(automatic: false)
+    }
+
+    private func check(automatic: Bool) {
         guard canCheck, operation == nil else { return }
-        candidate = nil; cachedArchive = nil; errorCode = nil; status = .checking
-        lastCheck = Date(); preferences.set(lastCheck, forKey: "NativeUpdateLastCheck")
+        let requestedChannel = automatic ? "stable" : channel
+        if !automatic {
+            errorCode = nil
+            status = .checking
+        }
+        lastCheck = Date()
+        preferences.set(lastCheck, forKey: "NativeUpdateLastCheck")
+        if requestedChannel == "stable" {
+            lastStableCheck = lastCheck
+            preferences.set(lastCheck, forKey: "NativeStableUpdateLastCheck")
+        }
         canCheck = false
+        automaticOperation = automatic
         operation = Task { [weak self] in
             guard let self else { return }
-            defer { self.operation = nil; self.canCheck = true }
+            defer {
+                self.operation = nil
+                self.automaticOperation = false
+                self.canCheck = true
+                self.refreshReminder()
+                self.scheduleCheck()
+            }
             do {
                 let os = ProcessInfo.processInfo.operatingSystemVersion
                 #if arch(arm64)
@@ -177,37 +263,129 @@ struct UpdateConfiguration {
                 #else
                 let architecture = "x86_64"
                 #endif
-                let result = try await self.service.check(version: self.version, build: Int(self.build) ?? 0, channel: self.channel,
-                    osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)", architecture: architecture)
+                let result = try await self.service.check(version: self.version, build: Int(self.build) ?? 0,
+                    channel: requestedChannel, osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+                    architecture: architecture)
                 try Task.checkCancellation()
-                switch result {
-                case .noReleases: self.status = .noReleases
-                case .upToDate: self.status = .upToDate
-                case .available(let candidate): self.candidate = candidate; self.status = .available
+                if requestedChannel == "stable" {
+                    if case .available(let found) = result { self.stableCandidate = found }
+                    else { self.stableCandidate = nil }
                 }
-            } catch { self.record(error) }
+                if !automatic || self.channel == "stable" {
+                    switch result {
+                    case .noReleases: self.candidate = nil; self.cachedArchive = nil; self.status = .noReleases
+                    case .upToDate: self.candidate = nil; self.cachedArchive = nil; self.status = .upToDate
+                    case .available(let found): self.selectCandidate(found)
+                    }
+                }
+            } catch {
+                if !automatic { self.record(error) }
+            }
         }
     }
+
+    private func selectCandidate(_ found: NativeUpdateCandidate) {
+        if candidate?.manifestBytes != found.manifestBytes { cachedArchive = nil }
+        candidate = found
+        status = cachedArchive == nil ? .available : .downloaded
+    }
+
     func selectChannel(_ channel: String) {
         guard self.channel != NativeReleaseService.testChannel, operation == nil, canCheck, channel == "stable" || (channel == "preview" && isConfigured && configuration.previewEnabled) else { return }
         self.channel = channel; candidate = nil; cachedArchive = nil; status = isConfigured ? .ready : .unconfigured
     }
+
     func setAutomaticChecks(_ enabled: Bool) {
         guard isConfigured else { return }
         automaticChecks = enabled
         preferences.set(enabled, forKey: "NativeAutomaticUpdateChecks")
+        if !enabled && automaticOperation { operation?.cancel() }
+        scheduleCheck()
+        refreshReminder()
+    }
+
+    func setInterval(_ interval: UpdateCheckInterval) {
+        self.interval = interval
+        preferences.set(interval.rawValue, forKey: "NativeUpdateCheckHours")
+        scheduleCheck()
+    }
+
+    static func delay(untilNextCheck last: Date?, interval: UpdateCheckInterval, now: Date) -> TimeInterval {
+        guard let last else { return 0 }
+        return min(interval.seconds, max(0, last.addingTimeInterval(interval.seconds).timeIntervalSince(now)))
+    }
+
+    private func scheduleCheck(firstLaunchDelay: TimeInterval = 0) {
         automaticTask?.cancel()
         automaticTask = nil
-        guard enabled else { return }
+        guard running, automaticChecks else { return }
+        let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastStableCheck, interval: interval, now: Date()))
         automaticTask = Task { [weak self] in
-            while !Task.isCancelled {
-                self?.checkForUpdates()
-                do { try await Task.sleep(nanoseconds: 21_600_000_000_000) }
-                catch { return }
-                if self == nil { return }
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, self.running, self.automaticChecks else { return }
+            if !self.canCheck || self.operation != nil {
+                // Keep this due check pending while another updater action ends.
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                self.scheduleCheck()
+                return
             }
+            self.check(automatic: true)
         }
     }
+
+    func setReminderBlocked(_ blocked: Bool) {
+        guard reminderBlocked != blocked else { return }
+        reminderBlocked = blocked
+        refreshReminder()
+    }
+
+    private func refreshReminder() {
+        reminderTimer?.cancel()
+        reminderTimer = nil
+        guard automaticChecks, let candidate = stableCandidate else {
+            awaitingReminder = false
+            reminder = nil
+            return
+        }
+        let now = Date()
+        let version = candidate.manifest.version
+        if reminderPreference?.allows(version, now: now) == false {
+            awaitingReminder = false
+            reminder = nil
+            if let date = reminderPreference?.remindAfter {
+                reminderTimer = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSince(now)))) } catch { return }
+                    self?.refreshReminder()
+                }
+            }
+            return
+        }
+        awaitingReminder = true
+        if reminderIsPresentable {
+            if reminder?.manifestBytes != candidate.manifestBytes { reminder = candidate }
+        } else if reminder != nil {
+            reminder = nil
+        }
+    }
+
+    func deferReminder(skip: Bool) {
+        guard let reminder else { return }
+        let preference = UpdateReminderPreference(version: reminder.manifest.version,
+            remindAfter: skip ? nil : Date().addingTimeInterval(UpdateCheckInterval.six.seconds))
+        reminderPreference = preference
+        preferences.set(try? JSONEncoder().encode(preference), forKey: "NativeUpdateReminder")
+        refreshReminder()
+    }
+
+    func installFromReminder() {
+        guard let reminder, reminderIsPresentable else { return }
+        if channel != "stable" { selectChannel("stable") }
+        selectCandidate(reminder)
+        guard canStartInstall else { return }
+        deferReminder(skip: false)
+        downloadAndInstall()
+    }
+
     func downloadVerifiedArchive(installAfterDownload: Bool = false) {
         guard canDownload, let candidate, operation == nil else { return }
         canCheck = false; status = .checking; errorCode = nil; downloadProgress = nil
@@ -236,6 +414,7 @@ struct UpdateConfiguration {
             } catch { self.record(error) }
             self.operation = nil; self.canCheck = true
             if readyToInstall { self.handoffInstallation() }
+            self.refreshReminder()
         }
     }
     func downloadAndInstall() {

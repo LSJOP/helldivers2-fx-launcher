@@ -1,6 +1,7 @@
 import Darwin
 import CoreFoundation
 import Foundation
+import MachO
 
 enum GraphicsMode: String, Codable {
     case dx12, dx11
@@ -9,8 +10,6 @@ enum GraphicsMode: String, Codable {
 enum GraphicsModeService {
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
     static let consentRevision = 1
-    private static let verifiedFX = "1.9.15"
-    private static let wmtHash = "8aadb3969286411b035278ac748c2ad177d3323267b4cd0e1f323bc7e61fc92b"
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
 
@@ -19,7 +18,7 @@ enum GraphicsModeService {
         let disk: String
         let diskIdentity: String
         let machine: String
-        let executable: String
+        var executable: String
         let revision: String
         var stage: Stage
         var shutdownIdentity: String?
@@ -40,10 +39,7 @@ enum GraphicsModeService {
 
     static func report(fx: URL?) throws -> [String: JSONValue] {
         let state = try load()
-        let support: String
-        if let fx, (try? capability(fx)) != nil { support = "verified_version" }
-        else if let fx, FileManager.default.fileExists(atPath: wmtr(fx).path) { support = "unverified_version" }
-        else { support = "unsupported" }
+        let support = fx.map { (try? capability($0)) != nil ? "available" : "unsupported" } ?? "unverified"
         return ["transaction": .bool(state != nil), "phase": .string(state?.stage.rawValue ?? "stable"),
                 "capability": .string(support)]
     }
@@ -52,13 +48,53 @@ enum GraphicsModeService {
         fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib")
     }
 
-    static func capability(_ fx: URL) throws {
-        let integrity = FXDiscoveryService.integrity(app: fx)
-        guard integrity["publisher_signature"]?.boolean == true,
-              LaunchService.fxVersion(fx) == verifiedFX,
-              try CoreHash.sha256File(wmtr(fx)) == wmtHash else {
+    static func capability(_ fx: URL, context: CoreContext? = nil) throws {
+        let integrity = FXDiscoveryService.integrity(app: fx, context: context)
+        guard integrity["state"]?.text == "verified" else { throw CoreError("FX_INTEGRITY_UNVERIFIED") }
+        let layer = fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
+        let library = wmtr(fx)
+        guard [layer, library].allSatisfy({ url in
+            CoreFS.noSymlink(url) &&
+            (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true &&
+            FileManager.default.isReadableFile(atPath: url.path)
+        }), (try? layer.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0).map({ $0 > 0 }) == true,
+              isARM64Dylib(library) else {
             throw CoreError("GRAPHICS_FX_UNSUPPORTED")
         }
+    }
+
+    static func isARM64Dylib(_ url: URL) -> Bool {
+        guard let file = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? file.close() }
+        do {
+            guard let header = try file.read(upToCount: 8), header.count == 8 else { return false }
+            var offset: UInt64 = 0
+            let magic = header.withUnsafeBytes { UInt32(bigEndian: $0.loadUnaligned(as: UInt32.self)) }
+            if magic == FAT_MAGIC || magic == FAT_MAGIC_64 {
+                let count = header.withUnsafeBytes { UInt32(bigEndian: $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self)) }
+                guard count > 0, count <= 64 else { return false }
+                let wide = magic == FAT_MAGIC_64
+                let size = wide ? 32 : 20
+                for _ in 0..<count {
+                    guard let slice = try file.read(upToCount: size), slice.count == size else { return false }
+                    let cpu = slice.withUnsafeBytes { Int32(bigEndian: $0.loadUnaligned(as: Int32.self)) }
+                    guard cpu == CPU_TYPE_ARM64 else { continue }
+                    offset = slice.withUnsafeBytes {
+                        wide ? UInt64(bigEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt64.self))
+                            : UInt64(UInt32(bigEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self)))
+                    }
+                    break
+                }
+                guard offset >= 8 + UInt64(count) * UInt64(size) else { return false }
+            }
+            try file.seek(toOffset: offset)
+            guard let data = try file.read(upToCount: 32), data.count == 32 else { return false }
+            return data.withUnsafeBytes {
+                $0.loadUnaligned(as: UInt32.self) == MH_MAGIC_64 &&
+                $0.loadUnaligned(fromByteOffset: 4, as: Int32.self) == CPU_TYPE_ARM64 &&
+                $0.loadUnaligned(fromByteOffset: 12, as: UInt32.self) == MH_DYLIB
+            }
+        } catch { return false }
     }
 
     private static func save(_ state: Transaction) throws {
@@ -204,7 +240,7 @@ enum GraphicsModeService {
         var arguments = ["--gvproxy", wrapper.path, "--ssh-port", String(transport.settings.port)]
         arguments += record.launchOverrides ?? []
         if mode == .dx11 {
-            try capability(fx)
+            try capability(fx, context: request.context)
             let source = record.launchOverrides.map { _ in record.originalPreferenceDomain ?? PerformanceDomain.name }
             try configureProfile(inheriting: source)
             arguments.removeAll { $0 == "--no-sound" }
@@ -270,7 +306,7 @@ enum GraphicsModeService {
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL) throws -> [String: JSONValue] {
-        if mode == .dx11 { try capability(fx) }
+        if mode == .dx11 { try capability(fx, context: request.context) }
         _ = try LaunchResources.verifiedForLaunch()
         guard let network = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         try CoreFS.ensurePrivateDirectory(directory)
@@ -282,8 +318,13 @@ enum GraphicsModeService {
         let revision = try ConfigurationService.read().revision
         let executable = try CoreHash.sha256File(URL(fileURLWithPath: LaunchService.normalizedExecutable(fx)))
         if let record {
-            guard record.fxPath == fx.path, record.revision == revision, record.executable == executable,
+            guard record.fxPath == fx.path, record.revision == revision,
                   try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
+        }
+        if let record, record.executable != executable, mode == .dx12 {
+            guard FXDiscoveryService.integrity(app: fx, context: request.context)["state"]?.text == "verified" else {
+                throw CoreError("TARGET_CHANGED")
+            }
         }
         if mode == .dx12, record == nil { return ["state": .string("restored")] }
         let transport = SSHTransport.make(request.configuration)
@@ -337,6 +378,12 @@ enum GraphicsModeService {
             try save(record!)
         }
         guard var active = record else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+        // A publisher-signed in-place update may change the executable. Only
+        // rebind after observing the original disk and authenticated Guest.
+        if active.executable != executable {
+            active.executable = executable
+            try save(active)
+        }
 
         if mode == .dx11, runningMode == .dx12 {
             guard active.stage != .restoring else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
@@ -407,7 +454,7 @@ enum GraphicsModeService {
         guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
         result["wmtr_drawables"] = .number(3)
-        result["wmtr_sha256"] = .string(wmtHash)
+        if let digest = try? CoreHash.sha256File(wmtr(fx)) { result["wmtr_sha256"] = .string(digest) }
         if launch {
             _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true) {
                 try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context)
