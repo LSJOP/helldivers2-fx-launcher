@@ -63,6 +63,16 @@ import Foundation
                                               workflow: input.1, evidence: input.2, stale: false),
                       expected, expected == .success ? "ui.dashboard.process" : "ui.368", "workflow evidence: \(label)")
         }
+        try check(.dx11(enabled: false, checking: true, active: true, invalid: true),
+                  .unknown, "ui.dashboard.dx11.disabled", "DX11 selection takes precedence")
+        try check(.dx11(enabled: true, checking: true, active: false, invalid: true),
+                  .working, "ui.dashboard.dx11.checking", "DXMT repair supersedes known invalid configuration")
+        try check(.dx11(enabled: true, checking: false, active: true, invalid: true),
+                  .failed, "ui.dashboard.dx11.inactive", "Known backend mismatch supersedes renderer evidence")
+        try check(.dx11(enabled: true, checking: false, active: true, invalid: false),
+                  .success, "ui.dashboard.dx11.active", "Verified DXMT process is green")
+        try check(.dx11(enabled: true, checking: false, active: false, invalid: false),
+                  .unknown, "ui.368", "No live renderer evidence is unverified")
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

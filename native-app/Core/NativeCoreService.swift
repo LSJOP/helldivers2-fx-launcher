@@ -499,10 +499,13 @@ actor NativeCoreService {
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
         if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
            (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil,
-           let game = try? transport.run("command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe >/dev/null",
-                                         timeout: 3, context: context),
+           let game = try? transport.run(Self.gameObservationScript, timeout: 3, context: context),
            [0, 1].contains(game.status) {
             value["game_running"] = .bool(game.status == 0)
+            let lines = game.stdout.split(separator: "\n").map(String.init)
+            value["game_renderer_processes"] = .array(lines.filter { $0.contains(":") }.map(JSONValue.string))
+            value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
+                .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
@@ -512,6 +515,25 @@ actor NativeCoreService {
         }
         return value
     }
+
+    // Reuse the updater's existing SSH observation. Read only the proc entries
+    // returned by its existing pgrep, never the prefix, maps or Proton logs.
+    private static let gameObservationScript = #"""
+        command -v pgrep >/dev/null || exit 3
+        if read -r commandline < /proc/cmdline; then
+            for arg in $commandline; do
+                case "$arg" in steamac.gfx=*) printf '%s\n' "$arg"; break ;; esac
+            done
+        fi
+        pids=$(pgrep -x helldivers2.exe) || exit "$?"
+        read -r boot < /proc/sys/kernel/random/boot_id || exit 0
+        for pid in $pids; do
+            read -r stat < "/proc/$pid/stat" 2>/dev/null || continue
+            set -- ${stat##*) }
+            [ "$#" -ge 20 ] && printf '%s:%s:%s\n' "$boot" "$pid" "${20}"
+        done
+        exit 0
+        """#
 
     private static func graphicsDisk(_ fx: URL, context: CoreContext) throws -> String? {
         let rows = try LaunchService.processTable(context: context)

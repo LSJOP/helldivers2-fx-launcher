@@ -230,12 +230,21 @@ def capture_metrics():
         return {}
 
 
+def game_start_ticks(pid):
+    try:
+        # Linux /proc stat field 22 is the start time since boot in clock ticks.
+        return int((Path("/proc") / pid / "stat").read_text().rsplit(")", 1)[1].split()[19])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def proton_log_signals(pid, home):
     """Return fixed classifications from this game process's recent Proton log."""
     process = Path("/proc") / pid
     try:
-        # Linux /proc stat field 22 is the start time since boot in clock ticks.
-        ticks = int((process / "stat").read_text().rsplit(")", 1)[1].split()[19])
+        ticks = game_start_ticks(pid)
+        if ticks is None:
+            return {}
         boot_epoch = time.time() - float(Path("/proc/uptime").read_text().split()[0])
         booted_at = boot_epoch + ticks / os.sysconf("SC_CLK_TCK")
         entries = (process / "environ").read_bytes().split(b"\0")
@@ -686,17 +695,24 @@ def main(action, expected_boot, revision, scope):
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
             pids = run("pgrep", "-u", str(os.getuid()), "-x", "helldivers2.exe", optional=True).split()
-            pid = next((pid for pid in pids if pid.isdecimal() and dxmt_loaded(pid, metal, prefix_dll)), None)
-            if pid is not None:
+            for pid in pids:
+                if not pid.isdecimal():
+                    continue
+                ticks = game_start_ticks(pid)
+                if ticks is None or not dxmt_loaded(pid, metal, prefix_dll):
+                    continue
                 verified = native_d3d11_matches(payload_dll, prefix_dll)
                 runtime = {"actual_graphics_argument": "--use-d3d11", "dxmt_d3d11_sha256": sha(prefix_dll),
                            "dxmt_winemetal_sha256": sha(metal), **proton_log_signals(pid, home)}
                 if verified and runtime.get("d3d_feature_level") and runtime.get("wmtr_connection_observed"):
-                    break
+                    if ticks == game_start_ticks(pid):
+                        runtime["renderer_process"] = f"{boot}:{pid}:{ticks}"
+                        break
+            if runtime.get("renderer_process"):
+                break
             time.sleep(0.5)
         return {"state": "configured", "boot": boot, "machine": machine,
-                "renderer": "dxmt_confirmed" if verified and runtime.get("d3d_feature_level") and
-                runtime.get("wmtr_connection_observed") else "unverified",
+                "renderer": "dxmt_confirmed" if runtime.get("renderer_process") else "unverified",
                 "dxmt_modules_loaded": verified, **capture_metrics(), **runtime}
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, **fields}

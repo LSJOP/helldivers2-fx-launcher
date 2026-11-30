@@ -541,7 +541,7 @@ enum GraphicsModeService {
             result["game_process_count"] = .number(Double(count))
             let runtime = try? worker("runtime", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             try request.context.check()
-            let fields = ["renderer", "dxmt_modules_loaded", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
+            let fields = ["renderer", "renderer_process", "dxmt_modules_loaded", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
                           "d3d_feature_level", "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms",
                           "out_of_memory", "wine_exception", "fex_assertion", "shader_failure",
                           "capture_streams", "non_monitor_capture_streams", "game_capture_streams"]

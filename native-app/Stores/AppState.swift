@@ -23,6 +23,14 @@ final class AppState: ObservableObject {
     @Published private(set) var graphicsHasTransaction = false
     @Published var graphicsRiskPrompt = false
     private var graphicsConsentWorkflow: Bool?
+    private var dxmtProcess: String?
+    @Published private var dxmtBackendMismatch = false
+
+    private func resetGraphicsObservation() {
+        dxmtProcess = nil
+        if graphicsRuntimeVerified { graphicsRuntimeVerified = false }
+        if dxmtBackendMismatch { dxmtBackendMismatch = false }
+    }
 
     var graphicsProgressKey: String? {
         switch graphicsStage {
@@ -47,8 +55,12 @@ final class AppState: ObservableObject {
         return present
     }
     var dx11DashboardStatus: DashboardStatus {
-        .dx11(enabled: graphicsChoice == .dx11, checking: graphicsStage != nil,
-              active: false, invalid: false)
+        let confirmedError = ["GRAPHICS_RECOVERY_REQUIRED", "GRAPHICS_PROFILE_CONFLICT"].contains(graphicsError?.code ?? "")
+            || ["graphics_mode_not_active", "dxmt_injection_unverified", "dxmt_configuration_changed_after_steam_start"]
+                .contains(graphicsError?.details["reason"]?.text ?? "")
+        return .dx11(enabled: graphicsChoice == .dx11,
+                     checking: environmentWorkflow.active && graphicsStage != nil,
+                     active: !stale && graphicsRuntimeVerified, invalid: dxmtBackendMismatch || confirmedError)
     }
 
     var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.experimental" : "ui.graphics.stable" }
@@ -91,7 +103,7 @@ final class AppState: ObservableObject {
     private func setGraphicsChoice(_ choice: GraphicsMode) {
         guard !tasks.busy else { return }
         graphicsChoice = choice
-        graphicsRuntimeVerified = false
+        resetGraphicsObservation()
         graphicsError = nil
         graphicsStage = nil
         UserDefaults.standard.set(choice == .dx11, forKey: "DXMTRequested")
@@ -142,7 +154,8 @@ final class AppState: ObservableObject {
             workflowLog(taskID, "DX11 configuration revision \(revision): \(reply.result["configuration_action"]?.text ?? "verified")")
         }
         if launch {
-            graphicsRuntimeVerified = reply.result["renderer"]?.text == "dxmt_confirmed"
+            dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
+            graphicsRuntimeVerified = dxmtProcess != nil
             launchSession.complete(reply.result, at: reply.observedAt)
             recordLaunch()
             guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
@@ -880,8 +893,9 @@ final class AppState: ObservableObject {
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
         let requestedMode = graphicsChoice
+        graphicsError = nil
         graphicsConfigured = nil
-        graphicsRuntimeVerified = false
+        resetGraphicsObservation()
         tasks.start { [weak self] in
             guard let self else { return }
             var resumeGraphics = self.graphicsHasTransaction
@@ -1260,8 +1274,9 @@ final class AppState: ObservableObject {
         credentialDisk = nil
         selectedFXRunning = nil
         graphicsHasTransaction = false
+        graphicsError = nil
         graphicsConfigured = nil
-        graphicsRuntimeVerified = false
+        resetGraphicsObservation()
         guestNetworkTask?.cancel()
         guestNetworkKey = nil
         hostNetwork.recordGuest(nil)
@@ -1308,6 +1323,13 @@ final class AppState: ObservableObject {
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
             refreshGuestNetwork(launch: launch, binding: binding)
+            if let process = dxmtProcess,
+               !running || binding["game_renderer_processes"]?.array.contains(.string(process)) != true {
+                resetGraphicsObservation()
+            }
+            let backend = binding["guest_graphics_backend"]?.text
+            let mismatch = graphicsChoice == .dx11 && running && backend == "vulkan"
+            if dxmtBackendMismatch != mismatch { dxmtBackendMismatch = mismatch }
             let currentGame = running ? binding["game_running"]?.boolean : false
             if query["observe_game"]?.boolean == true || !running, gameRunningForUpdate != currentGame {
                 gameRunningForUpdate = currentGame
@@ -1417,7 +1439,9 @@ final class AppState: ObservableObject {
         } catch {
             guard !Task.isCancelled, root == runtimeRoot else { return }
             let failure = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
-            if ["BUSY", "CANCELLED", "CREDENTIAL_SCOPE_CHANGED"].contains(failure.code) { return }
+            if ["BUSY", "CANCELLED"].contains(failure.code) { return }
+            resetGraphicsObservation()
+            if failure.code == "CREDENTIAL_SCOPE_CHANGED" { return }
             if !sshConnected && ["ssh_listener_not_ready", "network_not_ready", "selected_fx_not_running"].contains(failure.details["reason"]?.text ?? "") {
                 credentialConnectionStatus = "waiting"
                 if explicit { credentialConnectionError = failure }
