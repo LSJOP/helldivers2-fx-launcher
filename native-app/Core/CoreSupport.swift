@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Darwin
 
 /// A bounded, redaction-safe failure surfaced to the UI by stable code.
@@ -88,39 +89,21 @@ enum CoreJSON {
 
 enum CoreHash {
     static func sha256(_ data: Data) -> String {
-        var digest = [UInt8](repeating: 0, count: 32)
-        data.withUnsafeBytes { raw in
-            if #available(macOS 10.15, *) {
-                var context = SHA256Context()
-                sha256_init(&context)
-                sha256_update(&context, raw.bindMemory(to: UInt8.self).baseAddress, data.count)
-                sha256_final(&context, &digest)
-            }
-        }
-        return digest.map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     /// Streams the file so a large FX executable is never loaded whole.
     static func sha256File(_ url: URL, limit: Int = CoreLimits.maxBundleExecutable) throws -> String {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
-        var context = SHA256Context()
-        sha256_init(&context)
+        var hash = SHA256()
         var total = 0
-        while true {
-            let chunk = handle.readData(ofLength: 1 << 20)
-            if chunk.isEmpty { break }
+        while let chunk = try handle.read(upToCount: 1 << 20), !chunk.isEmpty {
             total += chunk.count
             if total > limit { throw CoreError("OUTPUT_LIMIT") }
-            chunk.withUnsafeBytes { raw in
-                if let base = raw.bindMemory(to: UInt8.self).baseAddress {
-                    sha256_update(&context, base, chunk.count)
-                }
-            }
+            hash.update(data: chunk)
         }
-        var digest = [UInt8](repeating: 0, count: 32)
-        sha256_final(&context, &digest)
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     static func digestFile(_ base: URL, relative: String, limit: Int = CoreLimits.maxResourceFile) -> (String?, String) {
@@ -414,115 +397,6 @@ enum CoreRedaction {
 }
 
 func localizedTechnical(_ value: String) -> String { value.isEmpty ? "unknown" : value }
-
-// MARK: - SHA-256 (CommonCrypto-free, stable on macOS 14+)
-
-struct SHA256Context {
-    var state: [UInt32] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                           0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
-    var buffer = [UInt8]()
-    var length: UInt64 = 0
-}
-
-private let sha256K: [UInt32] = [
-    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-]
-
-func sha256_init(_ context: inout SHA256Context) {
-    context.state = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                     0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
-    context.buffer.removeAll(keepingCapacity: true)
-    context.length = 0
-}
-
-private func sha256Compress(_ context: inout SHA256Context, _ block: [UInt8]) {
-    var w = [UInt32](repeating: 0, count: 64)
-    for i in 0..<16 {
-        let j = i * 4
-        w[i] = (UInt32(block[j]) << 24) | (UInt32(block[j + 1]) << 16) | (UInt32(block[j + 2]) << 8) | UInt32(block[j + 3])
-    }
-    for i in 16..<64 {
-        let s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3)
-        let s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10)
-        w[i] = w[i - 16] &+ s0 &+ w[i - 7] &+ s1
-    }
-    var a = context.state[0], b = context.state[1], c = context.state[2], d = context.state[3]
-    var e = context.state[4], f = context.state[5], g = context.state[6], h = context.state[7]
-    for i in 0..<64 {
-        let s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)
-        let ch = (e & f) ^ (~e & g)
-        let temp1 = h &+ s1 &+ ch &+ sha256K[i] &+ w[i]
-        let s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)
-        let maj = (a & b) ^ (a & c) ^ (b & c)
-        let temp2 = s0 &+ maj
-        h = g; g = f; f = e; e = d &+ temp1
-        d = c; c = b; b = a; a = temp1 &+ temp2
-    }
-    context.state[0] = context.state[0] &+ a
-    context.state[1] = context.state[1] &+ b
-    context.state[2] = context.state[2] &+ c
-    context.state[3] = context.state[3] &+ d
-    context.state[4] = context.state[4] &+ e
-    context.state[5] = context.state[5] &+ f
-    context.state[6] = context.state[6] &+ g
-    context.state[7] = context.state[7] &+ h
-}
-
-private func rotr(_ value: UInt32, _ amount: UInt32) -> UInt32 {
-    (value >> amount) | (value << (32 - amount))
-}
-
-func sha256_update(_ context: inout SHA256Context, _ bytes: UnsafePointer<UInt8>?, _ count: Int) {
-    guard let bytes, count > 0 else { return }
-    context.length &+= UInt64(count)
-    var offset = 0
-    if !context.buffer.isEmpty {
-        let needed = min(64 - context.buffer.count, count)
-        context.buffer.append(contentsOf: UnsafeBufferPointer(start: bytes, count: needed))
-        offset += needed
-        if context.buffer.count == 64 {
-            sha256Compress(&context, context.buffer)
-            context.buffer.removeAll(keepingCapacity: true)
-        }
-    }
-    while offset + 64 <= count {
-        let block = Array(UnsafeBufferPointer(start: bytes + offset, count: 64))
-        sha256Compress(&context, block)
-        offset += 64
-    }
-    if offset < count {
-        context.buffer.append(contentsOf: UnsafeBufferPointer(start: bytes + offset, count: count - offset))
-    }
-}
-
-func sha256_final(_ context: inout SHA256Context, _ digest: inout [UInt8]) {
-    let bitLength = context.length &* 8
-    context.buffer.append(0x80)
-    while context.buffer.count % 64 != 56 { context.buffer.append(0) }
-    for shift in stride(from: 56, through: 0, by: -8) {
-        context.buffer.append(UInt8((bitLength >> UInt64(shift)) & 0xff))
-    }
-    var index = 0
-    while index < context.buffer.count {
-        sha256Compress(&context, Array(context.buffer[index..<index + 64]))
-        index += 64
-    }
-    digest = [UInt8](repeating: 0, count: 32)
-    for (i, value) in context.state.enumerated() {
-        digest[i * 4] = UInt8((value >> 24) & 0xff)
-        digest[i * 4 + 1] = UInt8((value >> 16) & 0xff)
-        digest[i * 4 + 2] = UInt8((value >> 8) & 0xff)
-        digest[i * 4 + 3] = UInt8(value & 0xff)
-    }
-}
-
 
 // Tracks owned native workers during AppKit's nested termination loop.
 enum CoreWorkerStatus {
