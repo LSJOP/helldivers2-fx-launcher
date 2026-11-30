@@ -54,6 +54,39 @@ class GraphicsChecks(unittest.TestCase):
             with self.assertRaises(MODULE["Refused"]):
                 MODULE["dx11_options"](invalid)
 
+    def test_dx11_rearm_preserves_later_user_options(self):
+        custom = 'PROTON_LOG=1 %command% --use-d3d11 --custom "two words"'
+        self.assertTrue(MODULE["has_dx11_argument"](custom))
+        self.assertFalse(MODULE["has_dx11_argument"](custom.replace(" --use-d3d11", "")))
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_settings_changed"):
+            MODULE["has_dx11_argument"](custom + " --use-d3d11")
+
+    def test_overwritten_prefix_dll_is_repaired_once_with_verified_native_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            payload = root / "payload"
+            tool = root / "tool"
+            prefix = root / "prefix"
+            foreign = root / "original-proton"
+            builtin = b"a" * 64 + b"Wine builtin DLL" + b"b" * 32
+            native = builtin[:64] + bytes(16) + builtin[80:]
+            payload.write_bytes(builtin)
+            tool.write_bytes(b"wrong tool")
+            foreign.write_bytes(b"stock DLL")
+            prefix.symlink_to(foreign)
+            restore = MODULE["restore_dxmt_d3d11"]
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_injection_unverified"):
+                restore(tool, prefix, payload)
+            self.assertTrue(prefix.is_symlink())
+            tool.write_bytes(native)
+            restore(tool, prefix, payload)
+            self.assertFalse(prefix.is_symlink())
+            self.assertEqual(prefix.read_bytes(), native)
+            identity = prefix.stat().st_ino
+            restore(tool, prefix, payload)
+            self.assertEqual(prefix.stat().st_ino, identity)
+            self.assertEqual(foreign.read_bytes(), b"stock DLL")
+
     def test_select_vdf_accepts_optional_upstream_block_key_offsets(self):
         with tempfile.TemporaryDirectory() as tmp:
             steam = Path(tmp)

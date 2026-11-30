@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // Isolated native-core checks. Uses a temporary Application Support root and a
@@ -24,6 +25,27 @@ func runChecks() {
     let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/launch")
     setenv("HD2FX_LAUNCH_RESOURCES", resources.path, 1)
     defer { try? FileManager.default.removeItem(at: root) }
+
+    let helperPID = root.appendingPathComponent("overflow-helper.pid")
+    let overflowScript = """
+    import os, pathlib, signal, sys, time
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    pathlib.Path(sys.argv[1]).write_text(str(os.getpid()))
+    sys.stdout.buffer.write(b"x" * 2097152)
+    sys.stdout.flush()
+    time.sleep(30)
+    """
+    checkThrows("OUTPUT_LIMIT", "subprocess output overflow reports its own failure") {
+        _ = try CoreProcess.run("/usr/bin/python3", ["-c", overflowScript, helperPID.path], timeout: 8)
+    }
+    let helper = (try? String(contentsOf: helperPID, encoding: .utf8)).flatMap(Int32.init)
+    if let helper {
+        let alive = kill(helper, 0) == 0
+        if alive { kill(helper, SIGKILL) }
+        check(!alive, "subprocess output overflow reaps its helper")
+    } else {
+        check(false, "subprocess output overflow fixture recorded a PID")
+    }
 
     checkThrows("FX_UNAVAILABLE", "optional game observation uses the existing credential probe") {
         _ = try NativeCoreService.perform("credential_target",
