@@ -248,8 +248,12 @@ def proton_log_signals(pid, home):
         if log.is_symlink() or not log.is_file() or log.stat().st_mtime < booted_at:
             return {}
         with log.open("rb") as file:
-            file.seek(max(0, log.stat().st_size - 131_072))
-            tail = file.read(131_072).decode("utf-8", errors="replace")
+            window = 2 * 1024 * 1024
+            evidence = file.read(window)
+            if log.stat().st_size > window:
+                file.seek(max(window, log.stat().st_size - 131_072))
+                evidence += b"\n" + file.read(131_072)
+            text = evidence.decode("utf-8", errors="replace")
     except (OSError, ValueError, IndexError):
         return {}
     patterns = {
@@ -261,8 +265,8 @@ def proton_log_signals(pid, home):
         "fex_assertion": r"FEX[^\n]{0,80}assert",
         "shader_failure": r"shader[^\n]{0,80}(?:compilation failed|timed out)",
     }
-    results = {key: len(re.findall(pattern, tail, re.IGNORECASE)) for key, pattern in patterns.items()}
-    if match := re.search(r"Using feature level D3D_FEATURE_LEVEL_(11_[01]|12_[012])\b", tail):
+    results = {key: len(re.findall(pattern, text, re.IGNORECASE)) for key, pattern in patterns.items()}
+    if match := re.search(r"Using feature level D3D_FEATURE_LEVEL_(11_[01]|12_[012])\b", text):
         results["d3d_feature_level"] = match.group(1).replace("_", ".")
     return results
 
