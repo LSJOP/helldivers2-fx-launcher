@@ -313,6 +313,15 @@ def recover_duplex_audio(backup):
         require(audio_card()[1] == backup["before"], "audio_rollback_unverified")
 
 
+def configuration_status(record, revision, scope):
+    installed = record.get("configuration_revision", 0)
+    require(type(installed) is int and 0 <= installed <= revision, "newer_graphics_configuration")
+    pending = record.get("configuration_pending")
+    if pending:
+        require(pending["scope"] == scope and pending["revision"] <= revision, "graphics_recovery_required")
+    return installed == revision and record.get("configuration_scope") == scope and not pending
+
+
 def dxmt_loaded(pid, metal, dll):
     try:
         process = Path("/proc") / pid
@@ -499,12 +508,8 @@ def main(action, expected_boot, revision, scope):
     if record:
         require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
 
-    if record:
-        installed = record.get("configuration_revision", 0)
-        require(type(installed) is int and 0 <= installed <= revision, "newer_graphics_configuration")
-        pending = record.get("configuration_pending")
-        if pending:
-            require(pending["scope"] == scope and pending["revision"] <= revision, "graphics_recovery_required")
+    recorded_configuration = configuration_status(record, revision, scope) if record else False
+    pending = record.get("configuration_pending") if record else None
 
     if action == "prepare" and record is None:
         require(gfx == "vulkan", "prepare_requires_vulkan_boot")
@@ -648,8 +653,7 @@ def main(action, expected_boot, revision, scope):
         return {"state": state, "boot": boot, "machine": machine, **fields}
 
     card, profile, target, capture = duplex_audio()
-    update = (record.get("configuration_revision") != revision or record.get("configuration_scope") != scope or
-              record.get("configuration_pending") is not None or not launch_complete() or not graphics_complete() or
+    update = (not recorded_configuration or not launch_complete() or not graphics_complete() or
               profile != target or not capture or "audio" in record)
     if not update:
         return result("configured", configuration_revision=revision, configuration_action="verified")

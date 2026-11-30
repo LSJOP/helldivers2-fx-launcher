@@ -161,6 +161,7 @@ enum HostNetworkProbe {
         guard proxyResult != .cancelled, socketResult != .cancelled else { return .cancelled }
         if case .passed = proxyResult, case .passed = socketResult { return socketResult }
         if proxyResult == .rejected(.ipv6Only), socketResult == .rejected(.ipv6Only) { return socketResult }
+        if socketResult == .rejected(.noRoute) { return socketResult }
         return .inconclusive(.proxyUnverified)
     }
 
@@ -225,6 +226,7 @@ enum HostNetworkProbe {
         private let inspectNAT: Bool
         private let requireTunnel: Bool
         private let explicitProxy: Bool
+        private let boundTunnel: Bool
         private let exit: ExitEndpoint?
         private var response = Data()
         private let nonce = (0..<12).map { _ in UInt8.random(in: .min ... .max) }
@@ -239,6 +241,7 @@ enum HostNetworkProbe {
             self.inspectNAT = inspectNAT
             self.requireTunnel = requireTunnel
             explicitProxy = proxy != nil
+            boundTunnel = localSource != nil
             self.exit = exit
             let parameters: NWParameters
             switch kind {
@@ -304,7 +307,7 @@ enum HostNetworkProbe {
                 })
                 receive()
             case .failed(let error), .waiting(let error):
-                if requireTunnel && sentAt == nil { finish(.inconclusive(.proxyUnverified)) }
+                if requireTunnel && sentAt == nil && !boundTunnel { finish(.inconclusive(.proxyUnverified)) }
                 else if explicitProxy { finish(.inconclusive(.endpoint)) }
                 else { finish(Self.classify(error)) }
             case .cancelled:

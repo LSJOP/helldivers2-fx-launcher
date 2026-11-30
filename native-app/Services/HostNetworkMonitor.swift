@@ -174,6 +174,17 @@ final class HostNetworkMonitor: ObservableObject {
         workspaceObservers.removeAll()
     }
 
+    #if DEBUG
+    func configureProbeFixture(ipv6Only: Bool) {
+        var sample = HostNetworkSnapshot()
+        for _ in 0..<2 {
+            sample.ipv4.record(ipv6Only ? .rejected(.ipv6Only) : .passed(), kind: .ipv4, now: .now, date: Date())
+            sample.udp.record(.passed(rtt: 100), kind: .udp, now: .now, date: Date())
+        }
+        publish(sample, log: false)
+    }
+    #endif
+
     func requestNATInspection() {
         // The next ordinary UDP round also checks RFC 5780 capability.
         needsNATCheck = true

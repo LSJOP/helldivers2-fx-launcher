@@ -21,7 +21,7 @@ enum GraphicsModeService {
         let diskIdentity: String
         let machine: String
         var executable: String
-        let revision: String
+        var revision: String
         var stage: Stage
         var shutdownIdentity: String?
         var launchOverrides: [String]?
@@ -358,7 +358,7 @@ enum GraphicsModeService {
         let revision = try ConfigurationService.read().revision
         let executable = try CoreHash.sha256File(URL(fileURLWithPath: LaunchService.normalizedExecutable(fx)))
         if let record {
-            guard record.fxPath == fx.path, record.revision == revision,
+            guard record.fxPath == fx.path,
                   try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
         }
         if mode == .dx12 {
@@ -421,9 +421,10 @@ enum GraphicsModeService {
         guard var active = record else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
         // A publisher-signed in-place update may change the executable. Only
         // rebind after observing the original disk and authenticated Guest.
-        if active.executable != executable { active.executable = executable }
+        active.executable = executable
+        active.revision = revision
         let activeReceipt = scopedReceipt(fx: fx, diskID: active.diskIdentity)
-        if !FileManager.default.fileExists(atPath: activeReceipt.path) || record?.executable != executable {
+        if !FileManager.default.fileExists(atPath: activeReceipt.path) || record?.executable != executable || record?.revision != revision {
             try save(active)
         }
 

@@ -10,6 +10,43 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    def test_configuration_receipt_requires_revision_scope_and_completion(self):
+        status = MODULE["configuration_status"]
+        receipt = {"configuration_revision": 1, "configuration_scope": "original"}
+        self.assertFalse(status({}, 1, "original"))
+        self.assertFalse(status(receipt, 2, "original"))
+        self.assertFalse(status(receipt, 1, "clone"))
+        self.assertTrue(status(receipt, 1, "original"))
+        pending = {**receipt, "configuration_pending": {"scope": "original", "revision": 1}}
+        self.assertFalse(status(pending, 1, "original"))
+        with self.assertRaisesRegex(MODULE["Refused"], "graphics_recovery_required"):
+            status(pending, 1, "clone")
+        with self.assertRaisesRegex(MODULE["Refused"], "newer_graphics_configuration"):
+            status({"configuration_revision": 2}, 1, "original")
+
+    def test_duplex_rollback_is_scoped_to_observed_profile(self):
+        before = {"card": "virtio", "before": "output:stereo-fallback", "after": MODULE["DUPLEX_PROFILE"]}
+        active = before["after"]
+        changes = []
+        original = SCOPE["run"], SCOPE["audio_card"], SCOPE["duplex_audio"]
+        try:
+            def apply(*args):
+                nonlocal active
+                changes.append(args)
+                active = args[-1]
+            SCOPE["run"] = apply
+            SCOPE["audio_card"] = lambda: ("virtio", active)
+            SCOPE["duplex_audio"] = lambda: ("virtio", active, before["after"], True)
+            MODULE["recover_duplex_audio"](before)
+            MODULE["recover_duplex_audio"](before)
+            self.assertEqual(changes, [("pactl", "set-card-profile", "virtio", before["before"])])
+            active = "new-user-profile"
+            with self.assertRaisesRegex(MODULE["Refused"], "audio_changed_during_migration"):
+                MODULE["recover_duplex_audio"](before)
+            self.assertEqual(active, "new-user-profile")
+        finally:
+            SCOPE["run"], SCOPE["audio_card"], SCOPE["duplex_audio"] = original
+
     def test_launch_options_preserve_the_command(self):
         original = 'FEX_DISKCACHE=0 PROTON_LOG_DIR="/path with space" %command%'
         self.assertEqual(MODULE["dx11_options"](original), original + " --use-d3d11")

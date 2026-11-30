@@ -151,7 +151,15 @@ final class AppState: ObservableObject {
         guard NativeLocalization.artworkPreviewAllowed else { return }
         languageCode = language == "zh-CN" ? "zh-CN" : "en"
         self.appearance = appearance
-        if scenario == "completion" || scenario == "failure" {
+        if scenario == "network-ipv4" || scenario == "network-ipv6" {
+            graphicsChoice = .dx11
+            hostNetwork.configureProbeFixture(ipv6Only: scenario == "network-ipv6")
+            selection = .dashboard
+        } else if scenario == "dx11-migration" {
+            graphicsStage = "UpdatingDX11Configuration"
+            environmentWorkflow = EnvironmentWorkflow(phase: .deploying, completedSteps: 3, launchesGame: true)
+            selection = .dashboard
+        } else if scenario == "completion" || scenario == "failure" {
             let root = "/ui-preview-fixture/FX.app"
             let boot = "ui-preview-fixture-boot"
             fxSelection.reconcile([["path": .string(root), "identity_valid": .bool(true), "structure": .string("metadata_valid")]], incomplete: false)
@@ -1140,7 +1148,8 @@ final class AppState: ObservableObject {
         let key = identity + "|" + epoch.uuidString
         guard guestNetworkKey != key else { return }
         guard binding["ssh_master"]?.integer != nil,
-              hostNetwork.snapshot.ipv4.status == .passed, hostNetwork.snapshot.udp.status == .passed else {
+              hostNetwork.snapshot.ipv4.status == .passed,
+              hostNetwork.snapshot.udp.status == .passed || hostNetwork.snapshot.udp.reason == .udpUnreachable else {
             hostNetwork.recordGuest(.unverified)
             return
         }

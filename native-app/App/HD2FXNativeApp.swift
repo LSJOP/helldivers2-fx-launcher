@@ -235,7 +235,7 @@ struct NavigationCommands: Commands {
                 SidebarView(state: state).frame(width: 240)
                 ScrollView {
                     Group {
-                        if option("--artwork-fixture-preview", fallback: "") == "failure" {
+                        if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
                             EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
                         } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
                             FirstRunSetupView(state: state, tasks: state.tasks)

@@ -13,7 +13,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "fbafb32175d2d754bcccfcf15abeea4262e2917c6c53ca536047345f19e10428",
+  "reviewed_ui_source_sha256": "061ed5fff284d0f85c610ec555eaec367584987ef8f0136dfe246092b489b804",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -985,5 +985,10 @@
     "capture_source_commit": "24180b5671ce6e5982523a8abdca04c6477a5be4",
     "app_build": "2026112908",
     "scope": "Six Simplified Chinese and six English arm64 Release windows visually reviewed. Exact release executable and original signed bundle. Isolated App storage, no connected guest in README captures."
+  },
+  "compatibility_network_review": {
+    "reviewed_at": "2026-11-30T13:59:13+08:00",
+    "base_candidate": "4dc5762e16512a39a96da7298483fd32e5e87952",
+    "scope": "v1.2.1: Reviewed the real arm64 candidate overview on the active system proxy and TUN and isolated Debug previews of compatibility progress, verified IPv4/UDP and IPv6-only outcome. Each fixture is labelled on screen. Existing README images retain their original capture provenance."
   }
 }
