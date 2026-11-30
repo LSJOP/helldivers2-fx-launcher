@@ -137,7 +137,7 @@ final class AppState: ObservableObject {
             workflowLog(taskID, "DX11 configuration revision \(revision): \(reply.result["configuration_action"]?.text ?? "verified")")
         }
         if launch {
-            graphicsRuntimeVerified = reply.result["renderer"]?.text == "dxmt_loaded"
+            graphicsRuntimeVerified = reply.result["renderer"]?.text == "dxmt_confirmed"
             launchSession.complete(reply.result, at: reply.observedAt)
             recordLaunch()
             guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
@@ -572,6 +572,10 @@ final class AppState: ObservableObject {
                 if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
                 }
+                if method == "start_fx" {
+                    input["graphics_mode"] = .string(self.graphicsChoice.rawValue)
+                    input["graphics_consent_revision"] = .number(Double(UserDefaults.standard.integer(forKey: "DXMTConsentRevision")))
+                }
                 if let note = input["note"]?.text { input["note"] = .string(redactor.text(note)) }
                 if method == "save_configuration", let value = input["configuration"], redactor.containsSecret(value) { throw ErrorState("SENSITIVE_CONFIGURATION") }
                 if ["launch_game","test_ssh","test_guest_sudo","restore_guest_ipv6","connect_fx","inspect_guest_environment","start_steam","inspect_guest","apply_performance","save_network_snapshot","apply_steamos_ipv6"].contains(method) {
@@ -871,7 +875,8 @@ final class AppState: ObservableObject {
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
         let requestedMode = graphicsChoice
-        if launchGame { graphicsRuntimeVerified = false }
+        graphicsConfigured = nil
+        graphicsRuntimeVerified = false
         tasks.start { [weak self] in
             guard let self else { return }
             var resumeGraphics = self.graphicsHasTransaction
@@ -892,7 +897,9 @@ final class AppState: ObservableObject {
                 try Task.checkCancellation()
                 self.environmentWorkflow.completedSteps = 1
                 self.workflowPhase(.connecting)
-                var connection = try await self.credentialInput(launch)
+                var credentialQuery = launch
+                if resumeGraphics { credentialQuery["observe_only"] = .bool(true) }
+                var connection = try await self.credentialInput(credentialQuery)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
                 if resumeGraphics {
@@ -1247,6 +1254,9 @@ final class AppState: ObservableObject {
         credentialConnectionError = nil
         credentialDisk = nil
         selectedFXRunning = nil
+        graphicsHasTransaction = false
+        graphicsConfigured = nil
+        graphicsRuntimeVerified = false
         guestNetworkTask?.cancel()
         guestNetworkKey = nil
         hostNetwork.recordGuest(nil)
@@ -1498,7 +1508,7 @@ final class AppState: ObservableObject {
         }.joined(separator: "\n") ?? "- unavailable"
         let evidence = environmentWorkflow.evidence
         let allowedEvidence = [
-            "renderer", "actual_graphics_argument", "d3d_feature_level", "wmtr_drawables", "wmtr_sha256",
+            "renderer", "dxmt_modules_loaded", "actual_graphics_argument", "d3d_feature_level", "wmtr_drawables", "wmtr_sha256",
             "dxmt_d3d11_sha256", "dxmt_winemetal_sha256", "taa", "audio_profile", "audio_restore",
             "capture_streams", "non_monitor_capture_streams", "game_capture_streams", "playback_monitor_muted",
             "game_process_detected", "game_process_count", "steam_running", "ssh_connected", "guest_ready",

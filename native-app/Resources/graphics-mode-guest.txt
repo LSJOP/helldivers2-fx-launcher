@@ -113,6 +113,15 @@ def dx11_options(options):
     return options.rstrip() + " --use-d3d11"
 
 
+def has_dx11_argument(options):
+    words = launch_words(options)
+    if "--use-d3d11" not in words:
+        return False
+    require(words.count("--use-d3d11") == 1 and
+            words.index("--use-d3d11") > words.index("%command%"), "steam_settings_changed")
+    return True
+
+
 def restore_options(options, record):
     if options == record["launch_dxmt"]:
         return record["launch"]
@@ -342,6 +351,18 @@ def native_d3d11_matches(payload, dll):
     return dll.is_file() and hashlib.sha256(native).hexdigest() == sha(dll)
 
 
+def restore_dxmt_d3d11(source, destination, payload):
+    require(native_d3d11_matches(payload, source), "dxmt_injection_unverified")
+    if native_d3d11_matches(payload, destination):
+        return
+    require(not destination.exists() or destination.is_file(), "dxmt_prefix_dll_unverified")
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+        copy = Path(temporary) / "d3d11.dll"
+        shutil.copyfile(source, copy)
+        require(native_d3d11_matches(payload, copy), "dxmt_prefix_dll_unverified")
+        os.replace(copy, destination)
+
+
 def ensure_idle():
     reapers = run("pgrep", "-a", "-x", "reaper", optional=True).splitlines()
     require(not run("pgrep", "-ix", "helldivers2.exe", optional=True).strip() and
@@ -392,6 +413,9 @@ def main(action, expected_boot, revision, scope):
     require(gfx in {"dxmt", "vulkan"}, "guest_graphics_unverified")
     machine = Path("/etc/machine-id").read_text().strip()
     require(re.fullmatch(r"[0-9a-f]{32}", machine), "guest_identity_unverified")
+    if action == "idle":
+        ensure_idle()
+        return {"state": "idle", "boot": boot, "machine": machine}
     compat, title = layer_helpers()
     payload = FX / "dxmt"
 
@@ -399,7 +423,6 @@ def main(action, expected_boot, revision, scope):
     steam = (home / ".local/share/Steam").resolve(strict=True)
     require(steam.is_relative_to(home), "steam_root_unverified")
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
-    base = mutable_path(tool_source(steam), home)
     conf = mutable_path(steam / "config/config.vdf", home)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
@@ -452,6 +475,21 @@ def main(action, expected_boot, revision, scope):
                 require("STEAMAC_STEAM_ROOT=" + str(shadow) in env and "STEAMAC_COMPAT_DEFAULT=/usr/bin/true" in env,
                         "graphics_service_scope_unverified")
 
+    shadow_links = {
+        shadow / "compatibilitytools.d" / TOOL: tool,
+        shadow / "steamapps/compatdata" / GAME / "pfx": live / "pfx",
+    }
+
+    def scope_present():
+        return (all(path.is_file() and path.read_text() == dropin_value for path in dropin_paths)
+                and all(path.is_symlink() and path.readlink() == target for path, target in shadow_links.items()))
+
+    def scope_services():
+        for path, target in shadow_links.items():
+            link(path, target)
+        (shadow / "steamapps/common").mkdir(mode=0o700, exist_ok=True)
+        dropins(True)
+
     def steam_values():
         path, key, options = select_vdf(steam, title["vdf_entries"])
         return mutable_path(path, home), key, options, compat["mappings"](conf.read_text()).get(GAME)
@@ -484,6 +522,7 @@ def main(action, expected_boot, revision, scope):
 
     def ensure_tool():
         if not tool.exists():
+            base = mutable_path(tool_source(steam), home)
             with tempfile.TemporaryDirectory(dir=tool.parent) as root:
                 clone = Path(root) / "proton"
                 run("cp", "-a", "--reflink=auto", str(base), str(clone))
@@ -536,12 +575,16 @@ def main(action, expected_boot, revision, scope):
                 write(fresh / ".hd2fx-dx11", "1\n")
                 fresh.rename(parked)
 
-        stop_services()
         path, key, options, mapping = steam_values()
         expected_mapping = {**record["mapping"], "name": TOOL}
         require(str(path) == record["local"] and list(key) == record["key"] and
-                options in (record["launch"], record["launch_dxmt"]) and
                 mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
+        expected_options = options if has_dx11_argument(options) else dx11_options(options)
+        if (record["phase"] == "armed" and prefix_owned(live) and mapping == expected_mapping
+                and options == expected_options and scope_present()):
+            return {"state": "armed", "boot": boot, "machine": machine}
+        stop_services()
+        require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
         if not prefix_owned(live):
             require(prefix_owned(parked), "prefix_recovery_required")
             if record["original_prefix"]:
@@ -553,11 +596,9 @@ def main(action, expected_boot, revision, scope):
         if not prefix_owned(live):
             require(not live.exists() and prefix_owned(parked), "prefix_recovery_required")
             parked.rename(live)
-        link(shadow / "compatibilitytools.d" / TOOL, tool)
-        link(shadow / "steamapps/compatdata" / GAME / "pfx", live / "pfx")
-        (shadow / "steamapps/common").mkdir(mode=0o700, exist_ok=True)
-        dropins(True)
-        steam_set(path, key, record["launch_dxmt"], expected_mapping)
+        scope_services()
+        steam_set(path, key, expected_options, expected_mapping)
+        require(steam_values()[2:] == (expected_options, expected_mapping), "dxmt_configuration_unverified")
         record["phase"] = "armed"
         write(receipt, json.dumps(record))
         return {"state": "armed", "boot": boot, "machine": machine}
@@ -577,7 +618,7 @@ def main(action, expected_boot, revision, scope):
             record["phase"] = "restoring"
             write(receipt, json.dumps(record))
             return {"state": "restoring", "boot": boot, "machine": machine}
-        if pending:
+        if pending and "audio" in pending:
             recover_duplex_audio(pending["audio"])
         try:
             audio = restore_audio(record)
@@ -614,56 +655,58 @@ def main(action, expected_boot, revision, scope):
     require(gfx == "dxmt" and record and record["phase"] == "armed" and prefix_owned(live),
             "graphics_mode_not_active")
     path, key, options, mapping = steam_values()
-    arguments = launch_words(options)
     require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
     expected_mapping = {**record["mapping"], "name": TOOL}
     marker = tool / "files/lib/wine/.steamac-dxmt"
     metal = tool / "files/lib/wine/x86_64-unix/winemetal.so"
 
+    tool_dll = tool / "files/lib/wine/dxvk/x86_64-windows/d3d11.dll"
+    payload_dll = payload / "x86_64-windows/d3d11.dll"
+    prefix_dll = live / "pfx/drive_c/windows/system32/d3d11.dll"
+
     def graphics_complete():
-        if not all(path.is_file() and path.read_text() == dropin_value for path in dropin_paths):
-            return False
-        dll = tool / "files/lib/wine/dxvk/x86_64-windows/d3d11.dll"
-        return (marker.is_file() and metal.is_file() and dll.is_file() and
+        return (scope_present() and marker.is_file() and metal.is_file() and
                 sha(metal) == sha(payload / "x86_64-unix/winemetal.so") and
-                native_d3d11_matches(payload / "x86_64-windows/d3d11.dll", dll))
+                native_d3d11_matches(payload_dll, tool_dll))
+
+    def prefix_needs_repair():
+        return prefix_dll.parent.is_dir() and not native_d3d11_matches(payload_dll, prefix_dll)
 
     def launch_complete():
-        return (mapping == expected_mapping and arguments.count("--use-d3d11") == 1 and
-                arguments.index("--use-d3d11") > arguments.index("%command%"))
+        return mapping == expected_mapping and has_dx11_argument(options)
 
     if action == "runtime":
         require(launch_complete() and graphics_complete(), "dxmt_injection_unverified")
-        dll = live / "pfx/drive_c/windows/system32/d3d11.dll"
         verified = False
         runtime = {}
         deadline = time.monotonic() + 18
         while time.monotonic() < deadline:
             pids = run("pgrep", "-u", str(os.getuid()), "-x", "helldivers2.exe", optional=True).split()
-            pid = next((pid for pid in pids if pid.isdecimal() and dxmt_loaded(pid, metal, dll)), None)
+            pid = next((pid for pid in pids if pid.isdecimal() and dxmt_loaded(pid, metal, prefix_dll)), None)
             if pid is not None:
-                verified = native_d3d11_matches(payload / "x86_64-windows/d3d11.dll", dll)
-                runtime = {"actual_graphics_argument": "--use-d3d11", "dxmt_d3d11_sha256": sha(dll),
+                verified = native_d3d11_matches(payload_dll, prefix_dll)
+                runtime = {"actual_graphics_argument": "--use-d3d11", "dxmt_d3d11_sha256": sha(prefix_dll),
                            "dxmt_winemetal_sha256": sha(metal), **proton_log_signals(pid, home)}
-                break
+                if verified and runtime.get("d3d_feature_level") and runtime.get("wmtr_connection_observed"):
+                    break
             time.sleep(0.5)
         return {"state": "configured", "boot": boot, "machine": machine,
-                "renderer": "dxmt_loaded" if verified else "unverified", **capture_metrics(), **runtime}
+                "renderer": "dxmt_confirmed" if verified and runtime.get("d3d_feature_level") and
+                runtime.get("wmtr_connection_observed") else "unverified",
+                "dxmt_modules_loaded": verified, **capture_metrics(), **runtime}
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, **fields}
 
-    card, profile, target, capture = duplex_audio()
-    update = (not recorded_configuration or not launch_complete() or not graphics_complete() or
-              profile != target or not capture or "audio" in record)
+    update = not recorded_configuration or not launch_complete() or not graphics_complete() or prefix_needs_repair()
     if not update:
         return result("configured", configuration_revision=revision, configuration_action="verified")
     if action == "verify":
         return result("configuration_update_required")
 
     ensure_idle()
-    pending = record.get("configuration_pending")
     if pending:
-        recover_duplex_audio(pending["audio"])
+        if "audio" in pending:
+            recover_duplex_audio(pending["audio"])
         before = pending["steam"]
         if (options, mapping) == (before["target_options"], expected_mapping) and before["changed"]:
             stop_services()
@@ -672,56 +715,35 @@ def main(action, expected_boot, revision, scope):
             require(options == before["options"] and mapping in (before["mapping"], expected_mapping),
                     "steam_changed_during_migration")
         path, key, options, mapping = steam_values()
-        arguments = launch_words(options)
-        card, profile, target, capture = duplex_audio()
 
     require(mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
-    new_options = options
-    if "--use-d3d11" not in arguments:
-        new_options = dx11_options(options)
-    else:
-        require(arguments.count("--use-d3d11") == 1 and
-                arguments.index("--use-d3d11") > arguments.index("%command%"), "steam_settings_changed")
+    new_options = options if has_dx11_argument(options) else dx11_options(options)
     changed = (options, mapping) != (new_options, expected_mapping)
     before = dict(options=options, mapping=mapping, target_options=new_options, changed=changed)
-    pending = dict(scope=scope, revision=revision, steam=before, audio=dict(card=card, before=profile, after=target))
+    pending = dict(scope=scope, revision=revision, steam=before)
     record["configuration_pending"] = pending
     write(receipt, json.dumps(record))
     services_stopped = False
     try:
-        if changed or not graphics_complete():
+        if changed or not graphics_complete() or prefix_needs_repair():
             stop_services()
             services_stopped = True
             ensure_tool()
-            link(shadow / "compatibilitytools.d" / TOOL, tool)
-            dropins(True)
+            scope_services()
             if changed:
                 steam_set(path, key, new_options, expected_mapping)
             run("systemctl", "--user", "start", "steamac-gfx-path.service")
-            require(graphics_complete() and steam_values()[2:] == (new_options, expected_mapping),
-                    "dxmt_configuration_unverified")
+            if prefix_needs_repair():
+                require(prefix_dll.parent.resolve().is_relative_to(live / "pfx"), "dxmt_prefix_dll_unverified")
+                restore_dxmt_d3d11(tool_dll, prefix_dll, payload_dll)
+            require(graphics_complete() and not prefix_needs_repair() and
+                    steam_values()[2:] == (new_options, expected_mapping), "dxmt_configuration_unverified")
             run("systemctl", "--user", "start", "--no-block", "steam.service")
             services_stopped = False
-        if profile != target:
-            run("pactl", "set-card-profile", card, target)
-        for _ in range(20):
-            current_card, current_profile, current_target, capture = duplex_audio()
-            if current_card == card and current_profile == current_target == target and capture:
-                break
-            time.sleep(0.2)
-        else:
-            raise Refused("duplex_audio_unverified")
-        if "audio" in record:
-            _, _, _, monitor, muted = audio_card()
-            if record["card"] == card and record["monitor"] == monitor and muted and not record["monitor_mute"]:
-                run("pactl", "set-source-mute", monitor, "0")
-                require(not audio_card()[4], "audio_monitor_not_restored")
-        for key in ("audio", "output", "card", "monitor", "monitor_mute", "configuration_pending"):
-            record.pop(key, None)
+        record.pop("configuration_pending", None)
         record.update(configuration_revision=revision, configuration_scope=scope)
         write(receipt, json.dumps(record))
     except Exception:
-        recover_duplex_audio(pending["audio"])
         if changed:
             if not services_stopped:
                 stop_services()

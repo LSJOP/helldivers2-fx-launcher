@@ -350,7 +350,9 @@ actor NativeCoreService {
                 _ = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: true)
                 var value = state; value["already_running"] = .bool(true); return value
             }
-            try LaunchService.startFX(request: request, fx: fx)
+            let mode = params["graphics_mode"]?.text.flatMap(GraphicsMode.init(rawValue:))
+            let approvedMode = params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision ? mode : nil
+            try LaunchService.startFX(request: request, fx: fx, graphicsMode: approvedMode)
             let current = try LaunchService.fxState(request: request, fx: fx)
             var value = current; value["already_running"] = .bool(false); return value
         case "connect_fx", "inspect_guest_environment", "inspect_guest", "start_steam",
@@ -455,10 +457,10 @@ actor NativeCoreService {
         } else if let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
-            // Image-scoped saved credentials survive unrelated preference edits.
-            // A stopped transaction can supply a live SSH key scope only for its authorized revision.
+            // The host key identifies the verified image. Live authorization is
+            // separately bound to the current settings revision and FX process.
             disk = transaction.disk
-            graphicsOwnsDisk = transaction.revision == revision
+            graphicsOwnsDisk = true
         } else {
             disk = configured
         }

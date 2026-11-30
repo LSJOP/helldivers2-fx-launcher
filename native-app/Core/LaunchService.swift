@@ -303,7 +303,7 @@ enum LaunchService {
                 "--cmdline", "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--perf-stats"]
     }
 
-    static func startFX(request: LaunchRequest, fx: URL) throws {
+    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         let current = try fxState(request: request, fx: fx)
@@ -317,6 +317,12 @@ enum LaunchService {
         }
         _ = try LaunchResources.verifiedForLaunch()
         let transport = SSHTransport.make(request.configuration)
+        if graphicsMode == .dx11,
+           let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context),
+           let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            return
+        }
         let arguments = launchArguments(transport: transport)
         guard !arguments.isEmpty else { throw CoreError("GVPROXY_UNAVAILABLE") }
         request.emit("StartingFX", "running", [:])

@@ -263,7 +263,7 @@ enum GraphicsModeService {
         }
     }
 
-    private static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL, transport: SSHTransport) throws {
+    static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL, transport: SSHTransport) throws {
         guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
@@ -300,7 +300,9 @@ enum GraphicsModeService {
 
     private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest) throws {
         let executable = LaunchService.normalizedExecutable(fx)
-        let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: true)
+        let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+        guard try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true) == record.disk,
+              try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
         let supervisor = try LaunchService.fxSupervisorPID(rows: rows, executable: executable)
         let children = rows.values.filter { $0.ppid == supervisor && LaunchService.normalizedCommand($0.command) == executable }
         guard children.count == 1, let child = children.first else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
@@ -322,7 +324,7 @@ enum GraphicsModeService {
     }
 
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -337,6 +339,12 @@ enum GraphicsModeService {
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
         return state
+    }
+
+    private static func needsDXMTRestart(runningMode: GraphicsMode, fx: URL, context: CoreContext) throws -> Bool {
+        if runningMode != .dx11 { return true }
+        let observed = try observedLaunch(fx, context: context)
+        return observed.domain != profileDomain || observed.drawables != "3"
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL) throws -> [String: JSONValue] {
@@ -373,7 +381,12 @@ enum GraphicsModeService {
         func stage(_ message: String) {
             request.emit("INFO", message, ["graphics_stage": .string(message)])
         }
+        func hostIdentity() throws -> String {
+            try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context,
+                                           requireCDP: false, allowPublisherNetwork: true)
+        }
         func connect() throws -> (GuestSession, String, GraphicsMode) {
+            guard try ConfigurationService.read().revision == revision else { throw CoreError("CONFIG_CHANGED") }
             let openedDisk = try observedDisk(fx, context: request.context)
             if let record, openedDisk != record.disk {
                 throw CoreError("TARGET_CHANGED")
@@ -384,9 +397,7 @@ enum GraphicsModeService {
             transport.setSecret(password: request.password, passphrase: request.passphrase)
             try transport.connectWhileGuestStarts(context: request.context, endpointIdentity: endpoint)
             let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
-                                                   context: request.context, allowDXMT: true) {
-                try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context)
-            }
+                                                   context: request.context, allowDXMT: true, hostIdentity: hostIdentity)
             let result = try transport.run("cat /etc/machine-id", timeout: 10, context: request.context)
             let machine = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             guard result.status == 0, machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
@@ -435,7 +446,7 @@ enum GraphicsModeService {
             do {
                 prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             } catch {
-                if !request.context.isCancelled {
+                if active.stage == .preparing, !request.context.isCancelled {
                     stage("RestoringDX12")
                     let rollback = try? worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
                     if rollback?["state"]?.text == "restored" { try? FileManager.default.removeItem(at: activeReceipt) }
@@ -445,13 +456,23 @@ enum GraphicsModeService {
             guard prepared["machine"]?.text == active.machine, prepared["state"]?.text == "armed" else { throw CoreError("TARGET_CHANGED") }
             active.stage = .armed
             try save(active)
+        }
+        if mode == .dx11, try needsDXMTRestart(runningMode: runningMode, fx: fx, context: request.context) {
+            guard active.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            _ = try worker("idle", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                           transport: transport, context: request.context)
+            _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
+                                        hostIdentity: hostIdentity)
             stage("RestartingFX")
             transport.closeMaster()
             try stop(&active, fx: fx, request: request)
             try start(.dx11, record: active, request: request, fx: fx, transport: transport)
             let previousBoot = session.boot
             (session, machine, runningMode) = try connect()
-            guard session.boot != previousBoot, machine == active.machine, runningMode == .dx11 else { throw CoreError("TARGET_CHANGED") }
+            guard session.boot != previousBoot, machine == active.machine,
+                  try !needsDXMTRestart(runningMode: runningMode, fx: fx, context: request.context) else {
+                throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+            }
         }
         if mode == .dx12 {
             stage("RestoringDX12")
@@ -489,10 +510,6 @@ enum GraphicsModeService {
         // Steam can apply cloud configuration while signing in. Check the
         // effective settings after that step and before dispatching the game.
         stage("VerifyingDXMT")
-        let hostGraphics = try observedLaunch(fx, context: request.context)
-        guard hostGraphics.domain == profileDomain, hostGraphics.drawables == "3" else {
-            throw CoreError("GRAPHICS_PROFILE_CONFLICT")
-        }
         var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
         if result["state"]?.text == "configuration_update_required" {
             stage("UpdatingDX11Configuration")
@@ -503,9 +520,8 @@ enum GraphicsModeService {
         result["wmtr_drawables"] = .number(3)
         if let digest = try? CoreHash.sha256File(wmtr(fx)) { result["wmtr_sha256"] = .string(digest) }
         if launch {
-            _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true) {
-                try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context)
-            }
+            _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
+                                        hostIdentity: hostIdentity)
             stage("LaunchingGame")
             let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
             let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 120, context: request.context) {}
@@ -514,7 +530,7 @@ enum GraphicsModeService {
             result["game_process_count"] = .number(Double(count))
             let runtime = try? worker("runtime", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             try request.context.check()
-            let fields = ["renderer", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
+            let fields = ["renderer", "dxmt_modules_loaded", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
                           "d3d_feature_level", "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms",
                           "out_of_memory", "wine_exception", "fex_assertion", "shader_failure",
                           "capture_streams", "non_monitor_capture_streams", "game_capture_streams"]
