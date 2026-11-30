@@ -22,6 +22,10 @@
 | DXMT / WineMetal | 来自 FX 签名只读层。D3D11 原始载荷摘要前缀 `c6e454aede67`，原生化后 `139a2752b292`，WineMetal `187eb37633f1` |
 | JE 内置 DXVK / VKD3D-Proton | `a78a467cadb2`（v3.1.1-97）和 `0bb64c56c8f0`（vkd3d-1.1-5656） |
 
+## GE 对照
+
+[GE-Proton 11-15 x86_64 实验](GE_PROTON_11_15_FX_1917_EXPERIMENT.md) 记录了与 11-14 一致的早期 Wine 断言和 fsync 单变量复验。
+
 ## 内存诊断
 
 10 秒采样按不同计量边界保留进程占用、系统压缩与交换、Guest PSS/RSS/VSZ、线程、描述符和映射。macOS VM footprint、Guest 内存和图形分类可能重叠，数据不相加。FX 中 IOAccelerator、IOSurface 和未映射图形分配是 macOS 公开进程分类，专属 Metal 实际物理占用未取得。
