@@ -2,13 +2,19 @@
 
 ## v1.2.0 FX 兼容、宿主网络和自动更新
 
-启动器以 FX 发布者签名、实际 ARM64 WMTR 库及 Guest 运行层判定 DX11 所需能力。恢复既有图形事务时，继续以实际镜像和已认证 Guest 验证目标。在 FX 1.9.17 同盘冷启动中发现续接途径未带镜像作用域的 SSH 主机密钥，候选已修正。DX11 停止主动改为仅播放，旧收据可在同一镜像恢复其原有音频设置。实体麦克风和重启结果按实机证据记录。
+正式构建为 `2026113002`。测试 Mac 为 M4 Pro、24 GB，在既有 SteamOS 隔离工作镜像上完成 FX 1.9.17 的 DX11 + DXMT 舰桥移动测试（实机候选 `71f80e3`）。新版 FX 通过发布者签名、绑定的只读运行层、ARM64 WMTR、实际 Guest 辅助接口和有效载荷检查。镜像的主机密钥作用域跨 FX 冷启动保留，已保存凭据不因无关偏好修订而丢失。
 
-Mac 的 IPv4 TLS 与匹配事务的 UDP STUN 在开启系统代理和 TUN、FX 完全关闭时已通过。普通检测以 5 秒为周期，路径无法确认显示灰色。Stable 自动检查使用既有签名更新服务。中英文总览取自实际 arm64 Release。三种性能预设以及获准的 RF FEX 和 Proton-JE 保持现行选择。[兼容组件审计](environment/ENVIRONMENT_COMPONENT_MANIFEST.md#v120-兼容组件审计)
+FX 1.9.16 修复采集停止与启动竞争及冷播放初始化，1.9.17 继承该修复。启动器取消强制仅输出。测试盘旧记录的原配置也是仅输出，实测前在 SteamOS 选回双工，App 随后保留了该设置。舰桥同一窗口采得播放和实体 DualSense 麦克风信号，PipeWire 播放及采集流均与游戏 PID 匹配。冷重启后双工继续有效，FX 再次成功打开同一物理设备，重启后的游戏进程同时产生播放和采集。未做双向多人语音。[FX 1.9.16 音频修复](https://github.com/fxgl/steamac/releases/tag/v1.9.16)
+
+系统代理与 TUN 同时开启时，FX 完全关闭也可验证宿主 IPv4 TLS 和 IPv4 UDP STUN。独立服务实测四轮 0.17、5.21、10.27、15.27 秒，停止后无后续结果。模拟睡眠和唤醒验证任务暂停、旧观察清除和立即刷新。联机灯只反映宿主基础条件。双语总览、简中六页和窄窗均从实际 arm64 Release 复核。
+
+Steam Runtime 4 使用 Steam 管理的 Build 26116036。继续使用现有获准 RF FEX、Proton-JE 和 FX 内置图形载荷。新增上游版本的相关性与保留决定见[兼容组件审计](environment/ENVIRONMENT_COMPONENT_MANIFEST.md#v120-兼容组件审计)。本次没有替换性能组件或比较帧率，三种预设继续保留。
+
+自动更新复用 GitHub Stable 和签名安装助手。实机切换 12 和 24 小时并重开确认设置保留。隔离副本用真实签名 Stable 元数据验证自动、手动检查，模拟到期后重新提醒，跳过后手动仍可发现，并验证关键任务期间延迟提醒。未改动的 v1.1.3 正式 App 副本从公网发现 v1.2.0，实际下载、安装及重启通过，Helper 事务确认构建由 `2026113001` 升至 `2026113002`。公开查询曾遭出口的匿名限流，配额恢复后重试通过。正式 Release 用现有 arm64、SHA-256、Ed25519 双格式和 Actions 流程。GitHub Latest、双语下载入口及十项发行资源的 URL、字节数和摘要已核对。[Stable](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.2.0) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46339090485)
 
 ## v1.1.3 总览与宿主网络
 
-正式 Stable v1.1.3 构建 `2026113001`，已设为 GitHub Latest。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
+v1.1.3 正式构建为 `2026113001`。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
 
 正式 DMG 实装、公开 URL、SHA-256、Schema 2/3 Ed25519 签名及 v1.1.2 实机更新发现均已验证。FX 1.9.17 的新版 DX11 启动在既有版本校验处停止。FX 1.9.15 仍为已验证图形基线，当前修订的全套图形冷启动、物理路径切换、Guest NAT 与实际多人未复验。[正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.1.3) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46290257824)
 

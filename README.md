@@ -47,7 +47,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
-### App screenshots
+### App screenshots · v1.1.2 archive
 
 | Setup and diagnostics | Launcher controls |
 | --- | --- |
@@ -66,8 +66,8 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 | Feature | Status |
 | --- | --- |
 | DX12, default | Earlier v1.1.1 candidate reached the ship bridge on FX 1.9.15 |
-| DX11 + DXMT | Experimental. v1.1.2 reached the bridge on FX 1.9.15 with movement and menu input verified. Playback-only audio |
-| Missions, public multiplayer, physical microphone and two-way voice | Unverified for this release and configuration |
+| DX11 + DXMT | Experimental. FX 1.9.17 is the recommended DX11 test baseline. v1.2.0 reached the ship bridge, verified movement and measured playback and physical DualSense input together with SteamOS duplex enabled. |
+| Missions, public multiplayer and two-way voice | Outside this release’s live test scope |
 | Clean SteamOS installation and production update failure recovery | Outside this release’s live test scope |
 | Intel Macs and macOS below 14 | Unsupported |
 
@@ -144,7 +144,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 在这次短时舰桥测试中，DX11 + DXMT 的帧率中位数约为 DX12 的 **2.33 倍**。测试环境为 M4 Pro、24 GB 统一内存、FX 1.9.15、1280×800。两组的音频配置和宿主内存压力不同。结果仅适用于这台 Mac 和这个测试场景。实际任务、多人联机及双向语音在此配置下尚未验证。[测试报告和证据索引](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
-### 软件截图
+### 软件截图 · v1.1.2 归档
 
 | 配置与诊断 | 启动器控制 |
 | --- | --- |
@@ -163,8 +163,8 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 | 功能 | 状态 |
 | --- | --- |
 | DX12（默认） | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
-| DX11 + DXMT | 实验性。v1.1.2 在 FX 1.9.15 上实测进入舰桥，移动和菜单通过。音频仅播放 |
-| 实际任务、公开联机、实体麦克风及双向语音 | 本次发布及配置下尚未验证 |
+| DX11 + DXMT | 实验性。推荐以 FX 1.9.17 为 DX11 测试基线。v1.2.0 实测进入舰桥并移动，在 SteamOS 双工配置中同时采到播放与 DualSense 实体麦克风输入。 |
+| 实际任务、公开联机和双向语音 | 本轮实机验收范围未覆盖 |
 | 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
 | Intel Mac 和低于 macOS 14 的系统 | 不支持 |
 

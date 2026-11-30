@@ -1,8 +1,12 @@
 # HD2FXNative 接续开发交接
 
+## v1.2.0 正式版
+
+正式构建 `2026113002`。保留 FX 版本推荐与启动资格的独立判断。FX 1.9.17 是实测 DX11 基线，DX12 继续使用历史验证记录。实体 DualSense 与播放、5 秒宿主探测和发布验收见[开发状态](DEVELOPMENT_STATUS.md#v120-fx-兼容宿主网络和自动更新)。继续工作以当前 main、已同步的 dev/core 和正式标签为准。
+
 ## v1.1.3 总览与宿主网络
 
-正式 Stable v1.1.3 构建 `2026113001`，已设为 GitHub Latest。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
+v1.1.3 正式构建为 `2026113001`。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。
 
 正式 DMG 实装、公开 URL、SHA-256、Schema 2/3 Ed25519 签名及 v1.1.2 实机更新发现均已验证。FX 1.9.17 的新版 DX11 启动在既有版本校验处停止。FX 1.9.15 仍为已验证图形基线，当前修订的全套图形冷启动、物理路径切换、Guest NAT 与实际多人未复验。[正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.1.3) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46290257824)
 
