@@ -36,3 +36,13 @@ No alternate FEX, Proton, renderer, or network proxy is an approved substitute.
 - FEX 上游及固定 fork 提交的根许可证为 MIT，但这不足以证明历史完整二进制、辅助文件、子模块及依赖的可复现来源和公开再分发资格。PR 20 仍未形成已审核发布归档。因此不得把历史测试盘文件加入公开包。
 - 受控 Debug 优先校验固定清单和所有文件，再使用既有备份、切换及回滚事务。已经安装的 App 管理树只有在与受控 Bundle 文件树精确匹配并通过运行探针后，才可跳过重新部署。
 - 公开 `APP_BUNDLE` 与 `VERIFIED_DOWNLOAD` 均待批准。无已批准来源时报告 `RF_BUNDLE_PAYLOAD_UNAVAILABLE`。
+
+
+## v1.2.0 兼容组件审计
+
+FX 1.9.17 的签名安装含 ARM64 WMTR、Guest 运行层和 KosmicKrisp。其 DXMT 仍固定到与 1.9.15 相同的 DXMT `e94c312f` 和 FX 补丁 `17896acc`。1.9.16 重试麦克风时合并停止指令，启动时预先创建播放单元。1.9.17 继承这些修复，并修复 KosmicKrisp 不支持的查询池导致 VM 崩溃的情况。这项 Vulkan 修复本身不证明 DXMT 帧率提高。[FX 1.9.16](https://github.com/fxgl/steamac/releases/tag/v1.9.16) · [FX 1.9.17](https://github.com/fxgl/steamac/releases/tag/v1.9.17) · [DXMT 固定源码](https://github.com/fxgl/steamac/blob/v1.9.17/host/dxmt/pin.env)
+
+- RF FEX `eac-2611.1` 导入上游改进、变更磁盘缓存版本，并有其他游戏的测试证据。缺少本项目在当前 FX 和磁盘的对照。保留已批准的 RF。[RF FEX 上游发布](https://github.com/StonkGuy/FEX/releases/tag/eac-2611.1)
+- Proton-JE `11.0-20261027b-2` 报告修复 HELLDIVERS 2 的 Wine 线程资源累积。可作为后续同场景长时内存对照候选，需另行核验与 DXMT/RF 的组合及再分发依据。现有包仍沿用批准版本。[Proton-JE 上游发布](https://github.com/jegglest/proton-je/releases/tag/proton-je-11.0-20261027b-2)
+- GE-Proton 11-15 含 Wine 与 DXVK 3.2 更新，已报告的着色器修复来自另一游戏。DXVK 走 Vulkan，FX 的 DXMT 走 Metal。DXMT 上游版本无法直接替代 FX 随包的 WMTR/Guest 组合。保留 FX 拥有的图形载荷。[GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-15) · [DXVK](https://github.com/doitsujin/dxvk/releases/tag/v3.2) · [DXMT](https://github.com/3Shain/dxmt/releases/tag/v0.80)
+- Steam 管理 Runtime 4 和原厂 ARM64 Proton/FEX。启动器沿用 Proton/Runtime 的既有体系和作用域，在实际 Guest 验证版本与容器运行。当前发布没有要求用未验证的 Runtime 或缓存策略替换现行组合。[Valve Steam Linux Runtime](https://github.com/ValveSoftware/steam-runtime)

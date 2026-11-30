@@ -1,5 +1,11 @@
 # HD2FXNative 开发状态
 
+## v1.2.0 FX 兼容、宿主网络和自动更新
+
+启动器以 FX 发布者签名、实际 ARM64 WMTR 库及 Guest 运行层判定 DX11 所需能力。恢复既有图形事务时，继续以实际镜像和已认证 Guest 验证目标。在 FX 1.9.17 同盘冷启动中发现续接途径未带镜像作用域的 SSH 主机密钥，候选已修正。DX11 停止主动改为仅播放，旧收据可在同一镜像恢复其原有音频设置。实体麦克风和重启结果按实机证据记录。
+
+Mac 的 IPv4 TLS 与匹配事务的 UDP STUN 在开启系统代理和 TUN、FX 完全关闭时已通过。普通检测以 5 秒为周期，路径无法确认显示灰色。Stable 自动检查使用既有签名更新服务。中英文总览取自实际 arm64 Release。三种性能预设以及获准的 RF FEX 和 Proton-JE 保持现行选择。[兼容组件审计](environment/ENVIRONMENT_COMPONENT_MANIFEST.md#v120-兼容组件审计)
+
 ## v1.1.3 总览与宿主网络
 
 正式 Stable v1.1.3 构建 `2026113001`，已设为 GitHub Latest。总览使用应用级并行检测及同一 STUN 编解码，保留 Guest 诊断独立运行。中英文实拍在 1280×900 与 850×612 点窗口核对。联机卡片的绿色表示 Mac 基础网络通过。检查记录、上游 FX 版本及 NAT 边界见[历史网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)。

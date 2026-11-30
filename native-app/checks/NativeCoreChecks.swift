@@ -25,6 +25,13 @@ func runChecks() {
     setenv("HD2FX_LAUNCH_RESOURCES", resources.path, 1)
     defer { try? FileManager.default.removeItem(at: root) }
 
+    checkThrows("FX_UNAVAILABLE", "optional game observation uses the existing credential probe") {
+        _ = try NativeCoreService.perform("credential_target",
+            params: ["fx_path": .string(root.appendingPathComponent("missing.app").path),
+                     "observe_only": .bool(true), "observe_game": .bool(true)],
+            context: CoreContext(timeout: 1), onEvent: nil)
+    }
+
     let diagnosticFixture = """
     username: deck-user
     SteamID: 76561199012345678

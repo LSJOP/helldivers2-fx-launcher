@@ -22,7 +22,7 @@
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.1.3/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.2.0/dashboard.png)
 
 ### 版本亮点
 
