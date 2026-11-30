@@ -73,7 +73,7 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_dxmt", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "graphics_mode", "graphics_consent_revision", "graphics_launch", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
@@ -497,15 +497,20 @@ actor NativeCoreService {
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
+        let observeDXMT = params["observe_dxmt"]?.boolean == true
+        let gameProbe = observeDXMT ? Self.gameObservationScript
+            : "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe >/dev/null"
         if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
            (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil,
-           let game = try? transport.run(Self.gameObservationScript, timeout: 3, context: context),
+           let game = try? transport.run(gameProbe, timeout: 3, context: context),
            [0, 1].contains(game.status) {
             value["game_running"] = .bool(game.status == 0)
-            let lines = game.stdout.split(separator: "\n").map(String.init)
-            value["game_renderer_processes"] = .array(lines.filter { $0.contains(":") }.map(JSONValue.string))
-            value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
-                .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
+            if observeDXMT {
+                let lines = game.stdout.split(separator: "\n").map(String.init)
+                value["game_renderer_processes"] = .array(lines.filter { $0.contains(":") }.map(JSONValue.string))
+                value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
+                    .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
+            }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)

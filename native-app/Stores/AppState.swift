@@ -1316,6 +1316,7 @@ final class AppState: ObservableObject {
             var query = launch
             query["observe_only"] = .bool(true)
             query["observe_game"] = .bool(updates.awaitingReminder || gameRunningForUpdate == true)
+            query["observe_dxmt"] = .bool(graphicsChoice == .dx11)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }
