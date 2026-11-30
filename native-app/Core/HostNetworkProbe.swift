@@ -9,7 +9,7 @@ enum HostProbeKind: String, CaseIterable, Sendable {
 }
 
 enum HostProbeReason: String, Sendable {
-    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired, proxyUnverified
+    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired, proxyUnverified, ipv6Only, invalidMapping, exitUnverified, udpUnreachable
 }
 
 enum HostProbeOutcome: Equatable, Sendable {
@@ -30,47 +30,138 @@ enum HostProbeOutcome: Equatable, Sendable {
 
 enum HostNetworkProbe {
     typealias Endpoint = (host: String, port: UInt16)
+    private static let ipv4RouteAnchor = IPv4Address("1.1.1.1")!
+
+    struct ExitEndpoint: Sendable {
+        let host: String
+        let path: String
+        let trace: Bool
+
+        func outcome(_ response: Data) -> HostProbeOutcome {
+            guard let text = String(data: response, encoding: .utf8),
+                  let boundary = text.range(of: "\r\n\r\n"),
+                  let status = text[..<boundary.lowerBound].split(separator: "\n").first,
+                  status.split(separator: " ").dropFirst().first == "200" else {
+                return .inconclusive(.endpoint)
+            }
+            let body = text[boundary.upperBound...]
+            let address: String
+            if trace {
+                let fields = body.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("ip=") }
+                guard fields.count == 1 else { return .inconclusive(.exitUnverified) }
+                address = String(fields[0].dropFirst(3))
+            } else {
+                address = body.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            if let ipv4 = IPv4Address(address), PublicNetworkAddress.isIPv4(ipv4) { return .passed() }
+            if let ipv6 = IPv6Address(address), PublicNetworkAddress.isIPv6(ipv6) { return .rejected(.ipv6Only) }
+            return .inconclusive(.exitUnverified)
+        }
+    }
 
     static func run(_ kind: HostProbeKind, inspectNAT: Bool = false) async -> HostProbeOutcome {
-        let endpoints: (Endpoint, Endpoint)
-        switch kind {
-        case .ipv4:
-            endpoints = ((host: "1.1.1.1", port: 443), (host: "9.9.9.9", port: 443))
-        case .udp:
-            endpoints = (STUNBinding.primary, STUNBinding.backup)
+        guard let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue() else {
+            return .inconclusive(.proxyUnverified)
         }
-        let settings = CFNetworkCopySystemProxySettings()?.takeRetainedValue()
-        return await run { backup in
-            let endpoint = backup ? endpoints.1 : endpoints.0
-            let serverName = kind == .ipv4 ? (backup ? "dns.quad9.net" : "cloudflare-dns.com") : nil
-            guard let settings else { return .inconclusive(.proxyUnverified) }
-            if kind == .udp {
-                return await probe(kind, endpoint, inspectNAT: inspectNAT,
-                                   requireTunnel: hasSystemProxy(settings))
+        let hasProxy = hasSystemProxy(settings)
+        if kind == .udp {
+            let primary = await probe(.udp, STUNBinding.primary, inspectNAT: inspectNAT, requireTunnel: hasProxy)
+            if case .passed = primary { return primary }
+            guard primary != .cancelled, !Task.isCancelled else { return .cancelled }
+            let backup = await probe(.udp, STUNBinding.backup, inspectNAT: inspectNAT, requireTunnel: hasProxy)
+            if primary == .inconclusive(.noReply) && backup == .inconclusive(.noReply) {
+                return .rejected(.udpUnreachable)
             }
-            guard let destination = URL(string: "https://" + endpoint.host),
-                  let rules = CFNetworkCopyProxiesForURL(destination as CFURL, settings)
-                    .takeRetainedValue() as? [[String: Any]],
-                  let proxy = rules.first, let type = proxy[kCFProxyTypeKey as String] as? String else {
-                return .inconclusive(.proxyUnverified)
-            }
-            if type == kCFProxyTypeNone as String {
-                return await probe(kind, endpoint, serverName: serverName, inspectNAT: false)
-            }
-            guard [kCFProxyTypeHTTPS as String, kCFProxyTypeHTTP as String, kCFProxyTypeSOCKS as String].contains(type),
-                  let host = proxy[kCFProxyHostNameKey as String] as? String, !host.isEmpty,
-                  let number = proxy[kCFProxyPortNumberKey as String] as? Int,
-                  let rawPort = UInt16(exactly: number), let port = NWEndpoint.Port(rawValue: rawPort) else {
-                // PAC and per-app routes require evidence from the operating system.
-                return .inconclusive(.proxyUnverified)
-            }
-            let proxyEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: port)
-            var configuration = type == kCFProxyTypeSOCKS as String
-                ? ProxyConfiguration(socksv5Proxy: proxyEndpoint)
-                : ProxyConfiguration(httpCONNECTProxy: proxyEndpoint)
-            configuration.allowFailover = false
-            return await probe(kind, endpoint, serverName: serverName, inspectNAT: false, proxy: configuration)
+            return .combine(primary, backup)
         }
+        let primary = ExitEndpoint(host: "1.1.1.1", path: "/cdn-cgi/trace", trace: true)
+        let backup = ExitEndpoint(host: "api.ipify.org", path: "/", trace: false)
+        let ipv4 = await run { isBackup in
+            await probeExit(isBackup ? backup : primary, settings: settings, forceIPv4: true)
+        }
+        if ipv4 == .rejected(.noRoute) {
+            let dual = await probeExit(.init(host: "api64.ipify.org", path: "/", trace: false),
+                                       settings: settings, forceIPv4: false)
+            if dual == .rejected(.ipv6Only) { return dual }
+        }
+        return ipv4
+    }
+
+    private static func probeExit(_ endpoint: ExitEndpoint, settings: CFDictionary, forceIPv4: Bool) async -> HostProbeOutcome {
+        guard let destination = URL(string: "https://" + endpoint.host + endpoint.path),
+              let rules = CFNetworkCopyProxiesForURL(destination as CFURL, settings)
+                .takeRetainedValue() as? [[String: Any]],
+              let proxy = rules.first, let type = proxy[kCFProxyTypeKey as String] as? String else {
+            return .inconclusive(.proxyUnverified)
+        }
+        if type == kCFProxyTypeNone as String {
+            if hasSystemProxy(settings) { return await probeTunnelExit(endpoint) }
+            return await probe(.ipv4, (endpoint.host, 443), inspectNAT: false, exit: endpoint, forceIPv4: forceIPv4)
+        }
+        guard [kCFProxyTypeHTTP as String, kCFProxyTypeHTTPS as String, kCFProxyTypeSOCKS as String].contains(type),
+              let host = proxy[kCFProxyHostNameKey as String] as? String, !host.isEmpty,
+              let number = proxy[kCFProxyPortNumberKey as String] as? Int,
+              let rawPort = UInt16(exactly: number), let port = NWEndpoint.Port(rawValue: rawPort) else {
+            return .inconclusive(.proxyUnverified)
+        }
+        let proxyEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: port)
+        var configuration = type == kCFProxyTypeSOCKS as String
+            ? ProxyConfiguration(socksv5Proxy: proxyEndpoint)
+            : ProxyConfiguration(httpCONNECTProxy: proxyEndpoint)
+        configuration.allowFailover = false
+        if !forceIPv4 {
+            return await probe(.ipv4, (endpoint.host, 443), inspectNAT: false, proxy: configuration,
+                               exit: endpoint, forceIPv4: false)
+        }
+        let requiredProxy = configuration
+        async let proxied = probe(.ipv4, (endpoint.host, 443), inspectNAT: false, proxy: requiredProxy,
+                                  exit: endpoint, forceIPv4: false)
+        // FX forwards game traffic over sockets. An explicit proxy alone cannot
+        // establish the path used by those sockets. Send the second request
+        // only after Network.framework confirms it selected the active tunnel.
+        async let socket = probeTunnelExit(endpoint)
+        let (proxyResult, socketResult) = await (proxied, socket)
+        return alignProxyExit(proxyResult, socketResult: socketResult)
+    }
+
+    private static func probeTunnelExit(_ endpoint: ExitEndpoint) async -> HostProbeOutcome {
+        // The UDP route lookup does not transmit application data. Bind the TLS
+        // source to the same tunnel address before Network.framework dials.
+        guard let source = tunnelSource(toward: IPv4Address(endpoint.host) ?? Self.ipv4RouteAnchor) else {
+            return .inconclusive(.proxyUnverified)
+        }
+        return await probe(.ipv4, (endpoint.host, 443), inspectNAT: false, requireTunnel: true,
+                           exit: endpoint, localSource: source)
+    }
+
+    private static func tunnelSource(toward destination: IPv4Address) -> IPv4Address? {
+        let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var remote = sockaddr_in()
+        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        remote.sin_family = sa_family_t(AF_INET)
+        remote.sin_port = UInt16(443).bigEndian
+        remote.sin_addr = destination.rawValue.withUnsafeBytes { $0.loadUnaligned(as: in_addr.self) }
+        let connected = withUnsafePointer(to: &remote) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard connected == 0 else { return nil }
+        var local = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let result = withUnsafeMutablePointer(to: &local) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        guard result == 0, let source = withUnsafeBytes(of: &local.sin_addr, { IPv4Address(Data($0)) }),
+              isTunnelAddress(source) else { return nil }
+        return source
+    }
+
+    static func alignProxyExit(_ proxyResult: HostProbeOutcome, socketResult: HostProbeOutcome) -> HostProbeOutcome {
+        guard proxyResult != .cancelled, socketResult != .cancelled else { return .cancelled }
+        if case .passed = proxyResult, case .passed = socketResult { return socketResult }
+        if proxyResult == .rejected(.ipv6Only), socketResult == .rejected(.ipv6Only) { return socketResult }
+        return .inconclusive(.proxyUnverified)
     }
 
     private static func hasSystemProxy(_ settings: CFDictionary) -> Bool {
@@ -81,6 +172,10 @@ enum HostNetworkProbe {
 
     private static func usesIPv4Tunnel(_ path: NWPath?) -> Bool {
         guard let path, case .hostPort(let host, _) = path.localEndpoint, case .ipv4(let address) = host else { return false }
+        return isTunnelAddress(address)
+    }
+
+    private static func isTunnelAddress(_ address: IPv4Address) -> Bool {
         var interfaces: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&interfaces) == 0, let interfaces else { return false }
         defer { freeifaddrs(interfaces) }
@@ -109,10 +204,11 @@ enum HostNetworkProbe {
     private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
 
     static func probe(_ kind: HostProbeKind, _ endpoint: Endpoint, serverName: String? = nil, inspectNAT: Bool,
-                      proxy: ProxyConfiguration? = nil, requireTunnel: Bool = false) async -> HostProbeOutcome {
+                      proxy: ProxyConfiguration? = nil, requireTunnel: Bool = false,
+                      exit: ExitEndpoint? = nil, forceIPv4: Bool = true, localSource: IPv4Address? = nil) async -> HostProbeOutcome {
         guard !Task.isCancelled else { return .cancelled }
         let probe = Attempt(kind: kind, endpoint: endpoint, serverName: serverName, inspectNAT: inspectNAT,
-                            proxy: proxy, requireTunnel: requireTunnel)
+                            proxy: proxy, requireTunnel: requireTunnel, exit: exit, forceIPv4: forceIPv4, localSource: localSource)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 queue.async { probe.start(continuation) }
@@ -129,6 +225,8 @@ enum HostNetworkProbe {
         private let inspectNAT: Bool
         private let requireTunnel: Bool
         private let explicitProxy: Bool
+        private let exit: ExitEndpoint?
+        private var response = Data()
         private let nonce = (0..<12).map { _ in UInt8.random(in: .min ... .max) }
         private var continuation: CheckedContinuation<HostProbeOutcome, Never>?
         private var timeout: DispatchWorkItem?
@@ -136,11 +234,12 @@ enum HostNetworkProbe {
         private var sentAt: DispatchTime?
 
         init(kind: HostProbeKind, endpoint: Endpoint, serverName: String?, inspectNAT: Bool,
-             proxy: ProxyConfiguration?, requireTunnel: Bool) {
+             proxy: ProxyConfiguration?, requireTunnel: Bool, exit: ExitEndpoint?, forceIPv4: Bool, localSource: IPv4Address?) {
             self.kind = kind
             self.inspectNAT = inspectNAT
             self.requireTunnel = requireTunnel
             explicitProxy = proxy != nil
+            self.exit = exit
             let parameters: NWParameters
             switch kind {
             case .ipv4:
@@ -152,7 +251,12 @@ enum HostNetworkProbe {
             case .udp:
                 parameters = .udp
             }
-            (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+            if let localSource {
+                parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(localSource), port: .any)
+            }
+            if forceIPv4 {
+                (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+            }
             if let proxy {
                 let privacy = NWParameters.PrivacyContext(description: "Host IPv4 TLS")
                 privacy.proxyConfigurations = [proxy]
@@ -178,8 +282,6 @@ enum HostNetworkProbe {
         private func observe(_ state: NWConnection.State) {
             guard !completed else { return }
             switch state {
-            case .ready where kind == .ipv4:
-                finish(.passed())
             case .ready:
                 guard sentAt == nil else { return }
                 guard !requireTunnel || HostNetworkProbe.usesIPv4Tunnel(connection.currentPath) else {
@@ -187,6 +289,15 @@ enum HostNetworkProbe {
                     return
                 }
                 sentAt = .now()
+                if kind == .ipv4 {
+                    guard let exit else { finish(.inconclusive(.exitUnverified)); return }
+                    let request = "GET \(exit.path) HTTP/1.0\r\nHost: \(exit.host)\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
+                    connection.send(content: Data(request.utf8), completion: .contentProcessed { [weak self] error in
+                        if let error { self?.finish(Self.classify(error)) }
+                        else { self?.receiveExit(exit) }
+                    })
+                    return
+                }
                 connection.send(content: Data(STUNBinding.requestBytes(transaction: nonce)),
                                 completion: .contentProcessed { [weak self] error in
                     if let error { self?.finish(Self.classify(error)) }
@@ -203,10 +314,27 @@ enum HostNetworkProbe {
             }
         }
 
+        private func receiveExit(_ exit: ExitEndpoint) {
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, complete, error in
+                guard let self, !self.completed else { return }
+                if let data { self.response.append(data) }
+                guard self.response.count <= 8_192, error == nil else {
+                    self.finish(.inconclusive(.endpoint))
+                    return
+                }
+                if complete { self.finish(exit.outcome(self.response)) }
+                else { self.receiveExit(exit) }
+            }
+        }
+
         private func receive() {
             connection.receiveMessage { [weak self] data, _, _, error in
                 guard let self, !self.completed else { return }
                 if let data, let sentAt = self.sentAt, STUNBinding.matchesSuccess(data, transaction: self.nonce) {
+                    guard STUNBinding.publicMapping(data, transaction: self.nonce) else {
+                        self.finish(.inconclusive(.invalidMapping))
+                        return
+                    }
                     let elapsed = DispatchTime.now().uptimeNanoseconds - sentAt.uptimeNanoseconds
                     self.finish(.passed(rtt: Double(elapsed) / 1_000_000,
                                         behaviorAttributes: self.inspectNAT && STUNBinding.hasBehaviorAttributes(data)))

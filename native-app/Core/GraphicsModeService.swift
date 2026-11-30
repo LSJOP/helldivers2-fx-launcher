@@ -5,6 +5,8 @@ import MachO
 
 enum GraphicsMode: String, Codable {
     case dx12, dx11
+
+    static func savedChoice(_ requested: Bool?) -> Self { requested == false ? .dx12 : .dx11 }
 }
 
 enum GraphicsModeService {
@@ -28,17 +30,35 @@ enum GraphicsModeService {
 
     enum Stage: String, Codable { case preparing, armed, restoring }
 
-    static func load() throws -> Transaction? {
-        guard FileManager.default.fileExists(atPath: receipt.path) else { return nil }
-        guard CoreFS.noSymlink(receipt), let data = try? Data(contentsOf: receipt), data.count < 65_536,
+    private static func load(_ url: URL) throws -> Transaction? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard CoreFS.noSymlink(url), let data = try? Data(contentsOf: url), data.count < 65_536,
               let state = try? JSONDecoder().decode(Transaction.self, from: data) else {
             throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
         }
         return state
     }
 
-    static func report(fx: URL?) throws -> [String: JSONValue] {
-        let state = try load()
+    private static func scopedReceipt(fx: URL, diskID: String) -> URL {
+        let scope = CoreHash.sha256(Data((fx.path + "|" + diskID).utf8))
+        return directory.appendingPathComponent(scope + ".json")
+    }
+
+    static func load(fx: URL, disk: String?) throws -> Transaction? {
+        guard let disk, let diskID = try? id(ofDisk: disk) else { return nil }
+        if let scoped = try load(scopedReceipt(fx: fx, diskID: diskID)) {
+            guard scoped.fxPath == fx.path, scoped.disk == disk, scoped.diskIdentity == diskID else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+            }
+            return scoped
+        }
+        guard let legacy = try load(receipt), legacy.fxPath == fx.path, legacy.disk == disk,
+              legacy.diskIdentity == diskID else { return nil }
+        return legacy
+    }
+
+    static func report(fx: URL?, disk: String?) throws -> [String: JSONValue] {
+        let state = try fx.flatMap { try load(fx: $0, disk: disk) }
         let support = fx.map { (try? capability($0)) != nil ? "available" : "unsupported" } ?? "unverified"
         return ["transaction": .bool(state != nil), "phase": .string(state?.stage.rawValue ?? "stable"),
                 "capability": .string(support)]
@@ -102,7 +122,11 @@ enum GraphicsModeService {
     }
 
     private static func save(_ state: Transaction) throws {
-        try CoreFS.atomicWrite(JSONEncoder().encode(state), to: receipt)
+        let url = scopedReceipt(fx: URL(fileURLWithPath: state.fxPath), diskID: state.diskIdentity)
+        try CoreFS.atomicWrite(JSONEncoder().encode(state), to: url)
+        if let legacy = try load(receipt), legacy.fxPath == state.fxPath, legacy.diskIdentity == state.diskIdentity {
+            try FileManager.default.removeItem(at: receipt)
+        }
     }
 
     static func id(ofDisk path: String) throws -> String {
@@ -297,14 +321,15 @@ enum GraphicsModeService {
         try save(record)
     }
 
-    private static func worker(_ operation: String, boot: String, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "runtime"].contains(operation), UUID(uuidString: boot) != nil,
+    private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
+        guard ["prepare", "restore", "verify", "migrate", "runtime"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
         }
         context.record("graphics_" + operation)
-        let command = "python3 -I - \(operation) \(boot) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
+        let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
+        let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 200, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
@@ -323,7 +348,13 @@ enum GraphicsModeService {
         defer { lock.release() }
         let fxLock = try CoreFileLock.acquire(LaunchService.lockURL)
         defer { fxLock.release() }
-        var record = try load()
+        let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+        let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
+        let disk = running ? try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true)
+            : NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
+        var record = try load(fx: fx, disk: disk)
+        guard let configurationRevision = try EnvironmentProfile.bundled().dx11ConfigurationRevision,
+              configurationRevision > 0 else { throw CoreError("PROFILE_INVALID") }
         let revision = try ConfigurationService.read().revision
         let executable = try CoreHash.sha256File(URL(fileURLWithPath: LaunchService.normalizedExecutable(fx)))
         if let record {
@@ -390,22 +421,23 @@ enum GraphicsModeService {
         guard var active = record else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
         // A publisher-signed in-place update may change the executable. Only
         // rebind after observing the original disk and authenticated Guest.
-        if active.executable != executable {
-            active.executable = executable
+        if active.executable != executable { active.executable = executable }
+        let activeReceipt = scopedReceipt(fx: fx, diskID: active.diskIdentity)
+        if !FileManager.default.fileExists(atPath: activeReceipt.path) || record?.executable != executable {
             try save(active)
         }
 
         if mode == .dx11, runningMode == .dx12 {
             guard active.stage != .restoring else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            stage("PreparingDXMT")
+            stage("UpdatingDX11Configuration")
             let prepared: [String: JSONValue]
             do {
-                prepared = try worker("prepare", boot: session.boot, transport: transport, context: request.context)
+                prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             } catch {
                 if !request.context.isCancelled {
                     stage("RestoringDX12")
-                    let rollback = try? worker("restore", boot: session.boot, transport: transport, context: request.context)
-                    if rollback?["state"]?.text == "restored" { try? FileManager.default.removeItem(at: receipt) }
+                    let rollback = try? worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+                    if rollback?["state"]?.text == "restored" { try? FileManager.default.removeItem(at: activeReceipt) }
                 }
                 throw error
             }
@@ -425,7 +457,7 @@ enum GraphicsModeService {
             if runningMode == .dx11 {
                 active.stage = .restoring
                 try save(active)
-                let pending = try worker("restore", boot: session.boot, transport: transport, context: request.context)
+                let pending = try worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
                 guard pending["state"]?.text == "restoring" else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
                 transport.closeMaster()
                 try stop(&active, fx: fx, request: request)
@@ -434,11 +466,11 @@ enum GraphicsModeService {
                 (session, machine, runningMode) = try connect()
                 guard session.boot != previousBoot, runningMode == .dx12 else { throw CoreError("TARGET_CHANGED") }
             }
-            var restored = try worker("restore", boot: session.boot, transport: transport, context: request.context)
+            var restored = try worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             guard restored["state"]?.text == "restored", restored["machine"]?.text == active.machine else {
                 throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
             }
-            try FileManager.default.removeItem(at: receipt)
+            try FileManager.default.removeItem(at: activeReceipt)
             if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
             return restored
         }
@@ -460,7 +492,11 @@ enum GraphicsModeService {
         guard hostGraphics.domain == profileDomain, hostGraphics.drawables == "3" else {
             throw CoreError("GRAPHICS_PROFILE_CONFLICT")
         }
-        var result = try worker("verify", boot: session.boot, transport: transport, context: request.context)
+        var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+        if result["state"]?.text == "configuration_update_required" {
+            stage("UpdatingDX11Configuration")
+            result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+        }
         guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
         result["wmtr_drawables"] = .number(3)
@@ -475,7 +511,7 @@ enum GraphicsModeService {
             result["game_process_detected"] = .bool(count > 0)
             result["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
             result["game_process_count"] = .number(Double(count))
-            let runtime = try? worker("runtime", boot: session.boot, transport: transport, context: request.context)
+            let runtime = try? worker("runtime", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
             try request.context.check()
             let fields = ["renderer", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
                           "d3d_feature_level", "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms",

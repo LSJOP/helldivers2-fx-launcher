@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 enum NetworkDiagnosticStatus: String { case inconclusive = "UNVERIFIED", notTested = "NOT_TESTED", running = "RUNNING", pass = "PASS", fail = "FAIL", paused = "PAUSED", timeout = "TIMEOUT", unsupported = "UNSUPPORTED", cancelled = "CANCELLED" }
 
@@ -35,6 +36,52 @@ enum NetworkDiagnosticsService {
     static func guestCurl(host: String, proxy: String?) -> String {
         "command -v curl >/dev/null || exit 127\ncurl " + curlArgs(host: host, proxy: proxy).map(shellQuote).joined(separator: " ") + "\n"
     }
+    static func verifyGamePath(_ bound: SteamOSNetworkService.Bound, context: CoreContext) throws -> [String: JSONValue] {
+        try bound.verify(context)
+        let ipv4 = try bound.transport.run(#"""
+            command -v ip >/dev/null && command -v curl >/dev/null || exit 127
+            if ! ip -4 route get 1.1.1.1 >/dev/null 2>&1 &&
+               ! ip -4 route get 8.8.8.8 >/dev/null 2>&1; then exit 65; fi
+            curl --disable -4 --fail --silent --proto '=https' --max-time 2 https://api.ipify.org ||
+              curl --disable -4 --fail --silent --proto '=https' --max-time 2 https://checkip.amazonaws.com
+            """#, timeout: 6, context: context)
+        let address = IPv4Address(ipv4.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
+        let ipv4Status = ipv4.status == 65 ? "failed" :
+            ipv4.status == 0 && address.map(PublicNetworkAddress.isIPv4) == true ? "passed" : "unverified"
+        var udpStatus = "unverified"
+        var unreachable = 0
+        for endpoint in [STUNBinding.primary, STUNBinding.backup] {
+            try context.check()
+            let nonce = (0..<12).map { _ in UInt8.random(in: 0...255) }
+            let bytes = STUNBinding.requestBytes(transaction: nonce).map { String(format: "%02x", $0) }.joined()
+            let script = """
+                python3 -I - <<'HD2FX_STUN'
+                import base64, errno, socket, sys
+                try:
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                        sock.settimeout(1.4)
+                        sock.connect(("\(endpoint.host)", \(endpoint.port)))
+                        sock.send(bytes.fromhex("\(bytes)"))
+                        print(base64.b64encode(sock.recv(2048)).decode("ascii"))
+                except TimeoutError:
+                    sys.exit(65)
+                except OSError as error:
+                    sys.exit(65 if error.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EACCES) else 66)
+                HD2FX_STUN
+                """
+            let reply = try bound.transport.run(script, timeout: 4, context: context)
+            let data = Data(base64Encoded: reply.stdout.filter { !$0.isWhitespace }) ?? Data()
+            if reply.status == 0, STUNBinding.publicMapping(data, transaction: nonce) {
+                udpStatus = "passed"
+                break
+            }
+            if reply.status == 65 { unreachable += 1 }
+        }
+        if unreachable == 2 { udpStatus = "failed" }
+        try bound.verify(context)
+        return ["ipv4": .string(ipv4Status), "udp": .string(udpStatus), "boot": .string(bound.session.boot)]
+    }
+
     static func run(bound: SteamOSNetworkService.Bound?, bindingFailure: String?, context: CoreContext,
                     emit: (String, String, [String: JSONValue]) -> Void,
                     hostProbe: (([String], CoreContext) throws -> CoreProcessResult)? = nil,

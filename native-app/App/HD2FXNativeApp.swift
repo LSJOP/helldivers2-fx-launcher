@@ -146,6 +146,16 @@ struct HD2FXNativeApp: App {
     }
     private var regularContent: some View {
         ContentView(state: state, tasks: state.tasks)
+            .alert(state.t("ui.graphics.riskTitle"), isPresented: $state.graphicsRiskPrompt) {
+                Button(state.t("ui.graphics.enable")) { state.acceptDXMTRisk() }
+                Button(state.t("ui.graphics.restore")) {
+                    state.declineDXMTRisk()
+                    state.recoverDX12()
+                }
+                Button(state.t("ui.038"), role: .cancel) { state.declineDXMTRisk() }
+            } message: {
+                Text(state.t("ui.graphics.risk"))
+            }
             .task {
                 if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(true, forKey: "NativeHasOpenedMainWindow") }
                 NativeLifecycle.cancel = { state.endSession() }

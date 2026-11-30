@@ -82,9 +82,18 @@ struct HostNetworkSnapshot: Equatable {
 
     var ipv4 = HostNetworkObservation()
     var udp = HostNetworkObservation()
+    var guest: HostNetworkStatus? = nil
     var multiplayer: Multiplayer {
+        if ipv4.status == .failed && udp.status == .failed { return .unavailable }
+        if guest == .failed { return .limited }
         switch (ipv4.status, udp.status) {
-        case (.passed, .passed): return .available
+        case (.passed, .passed):
+            switch guest {
+            case .failed: return .limited
+            case .checking: return .checking
+            case .unverified: return .unverified
+            case nil, .passed: return .available
+            }
         case (.failed, .failed): return .unavailable
         case (.failed, _), (_, .failed): return .limited
         case (.checking, _), (_, .checking): return .checking
@@ -113,7 +122,16 @@ final class HostNetworkMonitor: ObservableObject {
     private var path: NWPath?
     private var suspended = false
     private var monitorID = UUID()
-    private var epoch = UUID()
+    private(set) var epoch = UUID()
+    private var guestStatus: HostNetworkStatus?
+    var pathDidChange: (() -> Void)?
+
+    func recordGuest(_ status: HostNetworkStatus?) {
+        guestStatus = status
+        var updated = snapshot
+        updated.guest = status
+        publish(updated)
+    }
     private var loop: Task<Void, Never>?
     private var workspaceObservers: [NSObjectProtocol] = []
     private var natCapability: NATCapability = .unverified
@@ -170,6 +188,7 @@ final class HostNetworkMonitor: ObservableObject {
             return "- \(kind.rawValue): \(item.status.rawValue), at \(at), reason \(item.reason?.rawValue ?? "none"), RTT \(rtt), recent success \(rate)"
         }
         return (rows + [
+            "- Guest game path: \(guestStatus?.rawValue ?? "not in scope"),",
             "- NAT mapping, filtering and traversal: unverified (STUN capability: \(natCapability.rawValue))"
         ]).joined(separator: "\n")
     }
@@ -219,6 +238,8 @@ final class HostNetworkMonitor: ObservableObject {
 
     private func invalidate() {
         epoch = UUID()
+        if guestStatus != nil { guestStatus = .unverified }
+        pathDidChange?()
         loop?.cancel()
         natCapability = .unverified
         needsNATCheck = true
@@ -289,7 +310,9 @@ final class HostNetworkMonitor: ObservableObject {
         return id == epoch
     }
 
-    private func publish(_ updated: HostNetworkSnapshot, log: Bool = true) {
+    private func publish(_ observation: HostNetworkSnapshot, log: Bool = true) {
+        var updated = observation
+        updated.guest = guestStatus
         guard updated != snapshot else { return }
         if log && (snapshot.ipv4.status != updated.ipv4.status || snapshot.udp.status != updated.udp.status) {
             logger.info("Host IPv4=\(updated.ipv4.status.rawValue, privacy: .public) UDP=\(updated.udp.status.rawValue, privacy: .public)")

@@ -61,12 +61,6 @@ struct GamePerformanceView: View {
                                    disabledReason: state.tasks.busy ? l("ui.224") : nil) { state.recoverDX12() }
                 }
             }
-            .alert(l("ui.graphics.riskTitle"), isPresented: $state.graphicsRiskPrompt) {
-                Button(l("ui.graphics.enable")) { state.acceptDXMTRisk() }
-                Button(l("ui.038"), role: .cancel) {}
-            } message: {
-                Text(l("ui.graphics.risk"))
-            }
             TacticalButton(title: state.t("ui.243"), symbol: "arrow.clockwise", primary: true,
                 loading: reading, disabledReason: state.tasks.busy ? state.t("ui.224") : nil) { state.runOperation("read_performance") }
             if let record = state.guiRecords["read_performance"] {

@@ -110,6 +110,16 @@ actor NativeCoreService {
         }
     }
 
+    /// Read-only, authenticated existing Guest connection. This advisory probe
+    /// does not reserve the foreground operation slot.
+    nonisolated func verifyGuestGameNetwork(_ params: [String: JSONValue]) async throws -> CoreReply {
+        let context = CoreContext(timeout: 20)
+        let probe = Task.detached(priority: .utility) {
+            try Self.perform("verify_guest_game_network", params: params, context: context, onEvent: nil)
+        }
+        return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
+    }
+
     private func appendReplyLog(_ method: String, reply: CoreReply) {
         logRing.append(["at": .string(reply.observedAt), "source": .string("native_core"),
                         "level": .string("INFO"), "message": .string(method + ": OK")])
@@ -271,6 +281,9 @@ actor NativeCoreService {
                 guard plan[key] == expectedPlan[key] else { throw CoreError("CONFIG_CHANGED") }
             }
             return try SteamOSNetworkService.apply(bound, plan: plan, password: params["sudo_password"]?.text, confirmed: params["confirmed"]?.boolean == true)
+        case "verify_guest_game_network":
+            let bound = try SteamOSNetworkService.bind(params, context: context, allowDXMT: true, emit: emit)
+            return try NetworkDiagnosticsService.verifyGamePath(bound, context: context)
         case "run_network_diagnostics":
             var binding: SteamOSNetworkService.Bound?; var failure: String?
             do { binding = try SteamOSNetworkService.bind(params, context: context, emit: emit) }
@@ -299,7 +312,9 @@ actor NativeCoreService {
         case "test_guest_sudo":
             return try testSudo(params, context: context, emit: emit)
         case "graphics_status":
-            return try GraphicsModeService.report(fx: selectedFXURL(params))
+            let fx = selectedFXURL(params)
+            let disk = try fx.flatMap { try graphicsDisk($0, context: context) }
+            return try GraphicsModeService.report(fx: fx, disk: disk)
         case "graphics_apply":
             guard let raw = params["graphics_mode"]?.text, let mode = GraphicsMode(rawValue: raw) else { throw CoreError("INVALID_ARGUMENT") }
             guard mode != .dx11 || params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision else {
@@ -434,10 +449,10 @@ actor NativeCoreService {
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
         var graphicsOwnsDisk = false
+        let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
-        } else if let transaction = try GraphicsModeService.load(),
-                  transaction.fxPath == identity.path,
+        } else if let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
             // Image-scoped saved credentials survive unrelated preference edits.
@@ -445,7 +460,7 @@ actor NativeCoreService {
             disk = transaction.disk
             graphicsOwnsDisk = transaction.revision == revision
         } else {
-            disk = configuredCredentialDisk(fx, preferences: preferences, context: context)
+            disk = configured
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
         let guid = disk.flatMap { diskGUID($0, context: context) }
@@ -491,17 +506,26 @@ actor NativeCoreService {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
             _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
             value["guest_boot"] = try GuestService.inspect(transport, context: context,
-                allowDXMT: try GraphicsModeService.load() != nil)["boot"]
+                allowDXMT: try GraphicsModeService.load(fx: fx, disk: disk) != nil)["boot"]
         }
         return value
     }
 
-    private static func fxPreferences(_ fx: URL) -> [String: Any] {
+    private static func graphicsDisk(_ fx: URL, context: CoreContext) throws -> String? {
+        let rows = try LaunchService.processTable(context: context)
+        let executable = LaunchService.normalizedExecutable(fx)
+        if rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == executable }) {
+            return try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+        }
+        return configuredCredentialDisk(fx, preferences: fxPreferences(fx), context: context)
+    }
+
+    static func fxPreferences(_ fx: URL) -> [String: Any] {
         let domain = Bundle(url: fx)?.bundleIdentifier ?? FXDiscoveryService.officialBundleIdentifier
         return UserDefaults.standard.persistentDomain(forName: domain) ?? [:]
     }
 
-    private static func configuredCredentialDisk(_ fx: URL, preferences: [String: Any], context: CoreContext) -> String? {
+    static func configuredCredentialDisk(_ fx: URL, preferences: [String: Any], context: CoreContext) -> String? {
         if let selected = preferences["diskImage"] as? String, !selected.isEmpty {
             let path = (selected as NSString).expandingTildeInPath
             return try? checkedDiskPath(path)
@@ -687,7 +711,7 @@ actor NativeCoreService {
         _ = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
-        let graphics = try GraphicsModeService.load()
+        let graphics = try GraphicsModeService.load(fx: fx, disk: graphicsDisk(fx, context: context))
         let allowDXMT: Bool
         if let graphics, graphics.stage == .armed, graphics.fxPath == fx.path {
             let rows = try LaunchService.processTable(context: context)

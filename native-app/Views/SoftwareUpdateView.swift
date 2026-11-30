@@ -57,6 +57,10 @@ struct SoftwareUpdateView: View {
             }
             if manager.status == .downloading {
                 ProgressView(value: manager.downloadProgress)
+                if let bytes = manager.remainingDownloadBytes, bytes > 0 {
+                    let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
+                    TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
+                }
             }
             if manager.cachedArchive != nil { Text(text(.downloaded)) }
             if !manager.isConfigured { TacticalWarningBanner(text: text(.trustBlocked)) }
@@ -102,9 +106,9 @@ struct UpdateReminderPresenter: View {
             TacticalInfoRow(title: UpdateString.currentVersion.text(language), value: manager.version)
             TacticalInfoRow(title: NativeStrings.text("ui.update.latestVersion", language: language),
                             value: reminder.manifest.version)
-            if let bytes = reminder.fullDownloadBytes {
+            if let bytes = reminder.estimatedDownloadBytes {
                 let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
-                TacticalInfoRow(title: NativeStrings.text("ui.update.fullSize", language: language), value: size)
+                TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
             }
             let notes = reminder.notes(language: language)
             if !notes.isEmpty {

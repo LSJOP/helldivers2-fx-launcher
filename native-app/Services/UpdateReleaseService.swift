@@ -65,6 +65,7 @@ struct NativeUpdateCandidate {
     let signatureVerified: Bool
     let manifestBytes: Data
     let manifestSignature: Data
+    var estimatedDownloadBytes: Int64? = nil
 
     var fullDownloadBytes: Int64? {
         guard manifest.length > 0, archive.size == manifest.length else { return nil }
@@ -587,27 +588,38 @@ struct ComponentUpdate: Codable {
 }
 
 extension NativeReleaseService {
+    func estimatedDownloadBytes(_ candidate: NativeUpdateCandidate, installed: URL) async -> Int64? {
+        guard candidate.signatureVerified, let full = candidate.fullDownloadBytes else { return nil }
+        do { return try componentPlan(candidate, installed: installed)?.bytes ?? full }
+        catch { return nil }
+    }
+
+    private func componentPlan(_ candidate: NativeUpdateCandidate, installed: URL) throws -> ComponentUpdate.Plan? {
+        let manifest = candidate.manifest
+        guard manifest.schema == 3, let components = manifest.components else { return nil }
+        guard candidate.signatureVerified, let publicKey,
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
+              key.isValidSignature(candidate.manifestSignature, for: candidate.manifestBytes) else {
+            throw NativeUpdateFailure.signature
+        }
+        try components.validate(version: manifest.version, build: manifest.build)
+        let build = Int(Bundle(url: installed)?.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
+        return try components.plan(currentBuild: build, fullBytes: manifest.length) { item in
+            do { return try ComponentUpdate.tree(installed.appendingPathComponent(item.path), limit: item.artifact.expandedBytes).hash }
+            catch is CancellationError { throw CancellationError() }
+            catch { return nil }
+        }
+    }
+
     /// Prepare outside the live bundle; the Helper authenticates the resulting
     /// tree again after staging it next to the installed App.
     func prepareUpdate(_ candidate: NativeUpdateCandidate, installed: URL, to cache: URL,
                        progress: @escaping @Sendable (Int64, Int64) -> Void,
                        verifying: @escaping @Sendable () async -> Void) async throws -> URL {
         let manifest = candidate.manifest
-        guard manifest.schema == 3, let components = manifest.components else {
-            return try await download(candidate, to: cache, progress: progress, verifying: verifying)
-        }
-        guard candidate.signatureVerified, let publicKey,
-              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
-              key.isValidSignature(candidate.manifestSignature, for: candidate.manifestBytes) else { throw NativeUpdateFailure.signature }
-        try components.validate(version: manifest.version, build: manifest.build)
         let fm = FileManager.default
-        let build = Int(Bundle(url: installed)?.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
-        let plan = try components.plan(currentBuild: build, fullBytes: manifest.length) { item in
-            do { return try ComponentUpdate.tree(installed.appendingPathComponent(item.path), limit: item.artifact.expandedBytes).hash }
-            catch is CancellationError { throw CancellationError() }
-            catch { return nil }
-        }
-        if let plan {
+        if let plan = try componentPlan(candidate, installed: installed), let components = manifest.components, let publicKey {
+            progress(0, plan.bytes)
             let workspace = cache.appendingPathComponent(UUID().uuidString, isDirectory: true)
             do {
                 try fm.createDirectory(at: cache, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -670,6 +682,7 @@ extension NativeReleaseService {
                 Logger(subsystem: Self.bundleID, category: "updates").notice("Component update preparation failed; attempting verified full ZIP")
             }
         }
+        progress(0, manifest.length)
         return try await download(candidate, to: cache, progress: progress, verifying: verifying)
     }
 }

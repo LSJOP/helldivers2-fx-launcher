@@ -423,6 +423,9 @@ private extension HostProbeReason {
         case .confirming: return "ui.hostNet.reason.confirming"
         case .expired: return "ui.hostNet.reason.expired"
         case .proxyUnverified: return "ui.hostNet.reason.proxyUnverified"
+        case .ipv6Only: return "ui.hostNet.reason.noRoute"
+        case .exitUnverified, .invalidMapping: return "ui.hostNet.reason.endpoint"
+        case .udpUnreachable: return "ui.hostNet.reason.noReply"
         }
     }
 }

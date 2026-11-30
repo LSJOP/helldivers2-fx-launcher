@@ -26,8 +26,8 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Release highlights
 
-- Experimental DX11 checks the required components in a publisher-signed FX build. New FX versions can be tried in the launcher. DX12 remains the default.
-- Dashboard refreshes Mac IPv4 and UDP every five seconds. The network and multiplayer indicators follow actual probe results and remain advisory.
+- DX11 + DXMT is the default for new users. The launcher checks and repairs its compatibility settings at setup and launch. Saved graphics choices are preserved.
+- Dashboard checks public IPv4 egress and native UDP every five seconds. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
 - Software Update checks Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
 - All six pages use focused player-facing controls and progress. Detailed diagnostics are available in Logs.
 
@@ -65,8 +65,8 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 
 | Feature | Status |
 | --- | --- |
-| DX12, default | Earlier v1.1.1 candidate reached the ship bridge on FX 1.9.15 |
-| DX11 + DXMT | Experimental. FX 1.9.17 is the recommended DX11 test baseline. v1.2.0 reached the ship bridge, verified movement and measured playback and physical DualSense input together with SteamOS duplex enabled. |
+| DX12 fallback | Earlier v1.1.1 candidate reached the ship bridge on FX 1.9.15 |
+| DX11 + DXMT (default) | FX 1.9.17 is the recommended DX11 test baseline. v1.2.0 reached the ship bridge, verified movement and measured playback and physical DualSense input together with SteamOS duplex enabled. |
 | Missions, public multiplayer and two-way voice | Outside this release’s live test scope |
 | Clean SteamOS installation and production update failure recovery | Outside this release’s live test scope |
 | Intel Macs and macOS below 14 | Unsupported |
@@ -85,7 +85,7 @@ Run `shasum -a 256 <downloaded-dmg>` and compare it with [SHA256SUMS.txt](https:
 
 ### FAQ and known limits
 
-- **Why does DX11 ask for permission?** DXMT can give the trusted SteamOS guest broader access to the Mac. Review and accept the first-use prompt only if you trust the selected guest. DX11 currently disables TAA and microphone input. The game may display a driver-version prompt.
+- **Why does DX11 ask for permission?** DXMT can give the trusted SteamOS guest broader access to the Mac. Review and accept the first-use prompt only if you trust the selected guest. The launcher configures SteamOS duplex audio on supported FX builds. The game may display a driver-version prompt.
 - **How do I return to DX12?** Quit the game, then turn DX11 off or select **Restore DX12** in Game Performance.
 - **Why won't the game reach the bridge?** Record where it stalls and whether sound continues. If possible, check whether DX12 reaches the bridge. Copy the redacted report from Logs. [Known issues](docs/acceptance/KNOWN_ISSUES.md)
 
@@ -123,8 +123,8 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 版本亮点
 
-- 实验性 DX11 核验具备官方签名的 FX 及必要组件，新版 FX 可在启动器尝试运行。默认使用 DX12。
-- 总览每 5 秒检测 Mac 的 IPv4 和 UDP。网络及联机灯随实际探测结果更新，结果仅供参考。
+- 新用户默认使用 DX11 + DXMT。启动器会在配置及启动时检查并修复兼容设置，保留已保存的图形选择。
+- 总览每 5 秒检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
 - 六个页面聚焦常用操作和进度。完整诊断保留在日志。
 
@@ -162,8 +162,8 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 | 功能 | 状态 |
 | --- | --- |
-| DX12（默认） | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
-| DX11 + DXMT | 实验性。推荐以 FX 1.9.17 为 DX11 测试基线。v1.2.0 实测进入舰桥并移动，在 SteamOS 双工配置中同时采到播放与 DualSense 实体麦克风输入。 |
+| DX12 备选模式 | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
+| DX11 + DXMT（默认） |推荐以 FX 1.9.17 为 DX11 测试基线。v1.2.0 实测进入舰桥并移动，在 SteamOS 双工配置中同时采到播放与 DualSense 实体麦克风输入。 |
 | 实际任务、公开联机和双向语音 | 本轮实机验收范围未覆盖 |
 | 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
 | Intel Mac 和低于 macOS 14 的系统 | 不支持 |
@@ -182,7 +182,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 常见问题与已知限制
 
-- **为什么 DX11 需要确认？** DXMT 可能扩大受信任 SteamOS 虚拟机对 Mac 的访问范围。首次启用时，请阅读提示并在信任所选虚拟机时确认。当前 DX11 会关闭 TAA 和麦克风输入。游戏可能显示驱动版本提示。
+- **为什么 DX11 需要确认？** DXMT 可能扩大受信任 SteamOS 虚拟机对 Mac 的访问范围。首次启用时，请阅读提示并在信任所选虚拟机时确认。启动器会在受支持的 FX 中配置 SteamOS 双工音频。游戏可能显示驱动版本提示。
 - **如何切回 DX12？** 退出游戏，在「游戏性能配置」关闭 DX11 或选择「恢复 DX12」。
 - **游戏进不了舰桥怎么办？** 记录卡住的位置和声音是否继续。条件允许时检查 DX12 能否进入舰桥，再从日志复制脱敏诊断报告。[已知问题](docs/acceptance/KNOWN_ISSUES.md)
 

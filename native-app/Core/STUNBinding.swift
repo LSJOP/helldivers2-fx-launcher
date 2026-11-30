@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 enum STUNBinding {
     static let primary = (host: "stun.cloudflare.com", port: UInt16(3478))
@@ -20,6 +21,40 @@ enum STUNBinding {
         let length = Int(b[2]) * 256 + Int(b[3])
         return length % 4 == 0 && length + 20 == b.count
     }
+    static func publicMapping(_ data: Data, transaction: [UInt8]) -> Bool {
+        guard matchesSuccess(data, transaction: transaction) else { return false }
+        let bytes = Array(data)
+        var offset = 20
+        var mapped: IPv4Address?
+        var xorMapped: IPv4Address?
+        var portValid = false
+        while offset + 4 <= bytes.count {
+            let kind = Int(bytes[offset]) * 256 + Int(bytes[offset + 1])
+            let length = Int(bytes[offset + 2]) * 256 + Int(bytes[offset + 3])
+            guard offset + 4 + length <= bytes.count else { return false }
+            if kind == 0x20 || kind == 1 {
+                guard length == 8, bytes[offset + 4] == 0, bytes[offset + 5] == 1 else { return false }
+                var port = Int(bytes[offset + 6]) * 256 + Int(bytes[offset + 7])
+                var address = Array(bytes[(offset + 8)..<(offset + 12)])
+                if kind == 0x20 {
+                    guard xorMapped == nil else { return false }
+                    port ^= 0x2112
+                    for index in address.indices { address[index] ^= bytes[4 + index] }
+                    xorMapped = IPv4Address(Data(address))
+                } else {
+                    guard mapped == nil else { return false }
+                    mapped = IPv4Address(Data(address))
+                }
+                guard port > 0 else { return false }
+                portValid = true
+            }
+            offset += 4 + ((length + 3) / 4) * 4
+        }
+        guard offset == bytes.count, portValid, let address = xorMapped ?? mapped else { return false }
+        if let xorMapped, let mapped, xorMapped != mapped { return false }
+        return PublicNetworkAddress.isIPv4(address)
+    }
+
     /// Capability hints only. RFC 5780 probes require a trusted alternate address and one UDP socket.
     static func hasBehaviorAttributes(_ data: Data) -> Bool {
         let bytes = Array(data)
@@ -35,5 +70,28 @@ enum STUNBinding {
             offset += 4 + ((size + 3) / 4) * 4
         }
         return offset == bytes.count && attributes.count == 2
+    }
+}
+
+
+enum PublicNetworkAddress {
+    static func isIPv4(_ address: IPv4Address) -> Bool {
+        let octets = Array(address.rawValue)
+        let a = octets[0], b = octets[1], c = octets[2]
+        switch (a, b, c) {
+        case (0, _, _), (10, _, _), (127, _, _), (224...255, _, _),
+             (100, 64...127, _), (169, 254, _), (172, 16...31, _), (192, 168, _),
+             (192, 0, 0), (192, 0, 2), (192, 88, 99), (198, 18...19, _), (198, 51, 100), (203, 0, 113):
+            return false
+        default:
+            return true
+        }
+    }
+
+    static func isIPv6(_ address: IPv6Address) -> Bool {
+        let bytes = Array(address.rawValue)
+        return bytes[0] & 0xe0 == 0x20 &&
+            Array(bytes.prefix(4)) != [0x20, 0x01, 0x0d, 0xb8] &&
+            !(bytes[0] == 0x3f && bytes[1] & 0xf0 == 0xf0)
     }
 }

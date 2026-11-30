@@ -53,6 +53,7 @@ done
         let fx: URL
         let context: CoreContext
         var stableTarget: String? = nil
+        var allowDXMT = false
         var receiptIdentity: String { stableTarget ?? session.identitySignature }
         // Internal dependency seams used by isolated transaction tests, never request parameters.
         var readProbe: ((CoreContext) throws -> GuestIPv6Snapshot)? = nil
@@ -60,7 +61,7 @@ done
         var idleProbe: ((CoreContext) throws -> Void)? = nil
         func verify(_ ctx: CoreContext) throws {
             if let identityProbe { try identityProbe(ctx); return }
-            _ = try GuestService.verify(transport, session: session, context: ctx) {
+            _ = try GuestService.verify(transport, session: session, context: ctx, allowDXMT: allowDXMT) {
                 try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: ctx, requireCDP: false, allowPublisherNetwork: true)
             }
         }
@@ -77,19 +78,19 @@ done
     }
     /// This path never starts FX, authenticates a new SSH connection or adds forwards.
     static func bind(_ params: [String: JSONValue], context: CoreContext,
-                     emit: @escaping (String, String, [String: JSONValue]) -> Void) throws -> Bound {
+                     allowDXMT: Bool = false, emit: @escaping (String, String, [String: JSONValue]) -> Void) throws -> Bound {
         let request = try NativeCoreService.launchRequest(params, context: context, emit: emit, confirmed: false)
         let fx = try LaunchService.selectedFX(request)
         let transport = SSHTransport.make(request.configuration)
         guard transport.masterPID(context: context) != nil else { throw CoreError("SSH_DISCONNECTED") }
         let signature = try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
-        let plan = try GuestService.inspect(transport, context: context)
+        let plan = try GuestService.inspect(transport, context: context, allowDXMT: allowDXMT)
         guard let boot = plan["boot"]?.text else { throw CoreError("FX_ENTRY_MISMATCH") }
         let endpoint = try LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context)
         let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
         let stable = CoreHash.sha256(Data([fx.resolvingSymlinksInPath().path, digest, endpoint, transport.settings.host,
             String(transport.settings.port), transport.settings.username, boot].joined(separator: "|").utf8))
-        return Bound(transport: transport, session: GuestSession(boot: boot, identitySignature: signature, plan: plan), fx: fx, context: context, stableTarget: stable)
+        return Bound(transport: transport, session: GuestSession(boot: boot, identitySignature: signature, plan: plan), fx: fx, context: context, stableTarget: stable, allowDXMT: allowDXMT)
     }
     static func result(_ snapshot: GuestIPv6Snapshot, bound: Bound) -> [String: JSONValue] {
         ["status": .string(snapshot.status), "values": .object(snapshot.values.mapValues(JSONValue.string)),

@@ -1,6 +1,6 @@
 # HD2FXNative development rules
 
-Instruction version **v1.2.47** · Updated **2026-11-30**
+Instruction version **v1.2.48** · Updated **2026-11-30**
 
 ## Source and delivery
 
@@ -15,15 +15,15 @@ Instruction version **v1.2.47** · Updated **2026-11-30**
 - Preserve canonical paths, executable verification, guards for concurrent tasks, cancellation and bounded redacted logs. Bind authorized changes and rollback to the selected FX, image, configuration revision and Guest. Confirm backups and observed values before restoring. Keep Steam-owned files, login, saved games, successful environments and current user settings. Never restore over newer user changes.
 - Settings is the only password entry. Use verified session credentials, then the publisher-signed FX interface, then a saved password for the same image. Keep manual mode independent. Challenge before saving to the owner-only encrypted store. Separate image clones and bind SSH host keys to the actual image. Scope SSH and sudo authorization to verified live sessions. Never expose secrets in arguments, environment, logs, screenshots or reports. Do not access FX Keychain records or alter its credentials.
 - Observe and connect when FX is selected. Wait for stopped FX, allow bounded retries on startup and surface authentication recovery in Settings. Selection and observation do not start FX, repair components or modify sudoers.
-- Preserve the independent updater helper, HTTPS, project-trusted Ed25519, SHA-256, metadata binding, safe archive paths and verified installation/recovery. Keep private keys off Git and GitHub. Keep a verified full fallback and accept supported older schemas. Only a user action installs an update. Background work must avoid disrupting play or stealing focus.
+- Preserve the independent updater helper, HTTPS, project-trusted Ed25519, SHA-256, metadata binding, safe archive paths and verified installation/recovery. Keep private keys off Git and GitHub. Keep a verified full fallback and accept supported older schemas. Show the estimated size of the actual selected resources and update progress on fallback. Only a user action installs an update. Background work must avoid disrupting play or stealing focus.
 
 ## FX, components and network
 
 - Recommend FX versions based on actual tests. New versions may attempt launch when they provide the required capabilities. Normal upstream version and fingerprint changes do not determine eligibility. Verify publisher trust, integrity, identity and actual runtime requirements independently. Noncritical observations are advisory.
 - Consult the [successful environment baseline](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md) before changing graphics, audio, launch options or compatibility components. Prefer upstream fixes and verified existing components, and optimize core efficiency where there is evidence of benefit. Keep user-selected hardware, presets and image settings. Use the selected working image and keep a reversible path for authorized live changes.
-- Keep DX11 tool/prefix changes isolated and restore only App-owned settings. Preserve DX12, current user settings and independent performance and IPv6 controls. Keep input and playback available to the user. Never feed playback into microphone capture. Distinguish renderer/process evidence, reaching the ship, physical audio input and actual multiplayer.
+- Keep DX11 tool and prefix changes isolated and restore only App-owned settings. Version compatibility settings independently from App releases. Bump the configuration revision when compatibility behavior changes and migrate historical users through setup and one-click launch. Integrate verified required manual fixes and commit the revision only after observing the applied configuration. Preserve personal game settings, DX12 and independent performance and IPv6 controls. Keep input and playback available to the user. Never feed playback into microphone capture. Distinguish renderer/process evidence, reaching the ship, physical audio input and actual multiplayer.
 - Use approved RF FEX and Proton-JE resources with pinned provenance, integrity and redistribution evidence. Preserve stock FX FEX. Qualify actual FEX integration and runtime, repair scoped missing/damaged components and retain rollback. Steam manages Runtime 4 in the Guest. App and update packages exclude its archives. Keep App Core, RF FEX and Proton-JE as approved update modules, with the full verified fallback.
-- Host probes are advisory and independent of Guest and launch. Honor proxy and tunnel policies, and keep Host reachability, Guest NAT, Steam TLS, PlayFab, EAC and multiplayer evidence independent. Preserve the manual Guest diagnostics and identity-bound repair. Do not modify host proxy, VPN, DNS, firewall or IPv6 settings through diagnosis.
+- Keep host and Guest evidence scoped to their tested paths. IPv4 reachability requires verified public IPv4 egress. Honor proxy and tunnel policies, leave unverified paths unverified, and keep basic connectivity separate from actual multiplayer acceptance. Network evidence never gates launch. Preserve the manual Guest diagnostics and identity-bound repair. Do not modify host proxy, VPN, DNS, firewall or IPv6 settings through diagnosis.
 
 ## UI, tests and documentation
 

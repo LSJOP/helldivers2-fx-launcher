@@ -120,19 +120,27 @@ struct NativeCoreIntegrationChecks {
         let configured = binding(configuredDisk: disk)
         ok(configured["disk"]?.text == disk.path && configured["persistence_identity"] != nil,
            "stopped FX can bind its configured disk without starting a VM")
+        ok(GraphicsMode.savedChoice(nil) == .dx11 && GraphicsMode.savedChoice(true) == .dx11 &&
+           GraphicsMode.savedChoice(false) == .dx12, "default DX11 and honor recorded graphics choices")
         let receipt = GraphicsModeService.Transaction(fxPath: fixture.resolvingSymlinksInPath().path, disk: disk.path,
             diskIdentity: try! GraphicsModeService.id(ofDisk: disk.path), machine: "fixture",
             executable: try! CoreHash.sha256File(executable), revision: try! ConfigurationService.read().revision, stage: .armed)
         let receiptURL = CoreFS.nativeData().appendingPathComponent("graphics-mode/transaction.json")
         try! CoreFS.atomicWrite(JSONEncoder().encode(receipt), to: receiptURL)
-        let bindingOne = binding(configuredDisk: missing)
+        ok(try! GraphicsModeService.load(fx: fixture.resolvingSymlinksInPath(), disk: disk.path) != nil,
+           "read the legacy transaction only for its original FX and image")
+        let clone = root.appendingPathComponent("clone-storage")
+        try! FileManager.default.copyItem(at: disk, to: clone)
+        ok(try! GraphicsModeService.load(fx: fixture.resolvingSymlinksInPath(), disk: clone.path) == nil,
+           "cloned disk does not inherit an applied transaction")
+        let bindingOne = binding(configuredDisk: disk)
         let configurationBefore = try! ConfigurationService.read()
         _ = try! ConfigurationService.save(patch: .object(["appearance": .object(["language": .string("fr")])]), expectedRevision: configurationBefore.revision)
-        let bindingTwo = binding(configuredDisk: missing)
+        let bindingTwo = binding(configuredDisk: disk)
         ok(bindingOne["persistence_identity"]?.text != nil && bindingOne["persistence_identity"] == bindingTwo["persistence_identity"], "saved credential target ignores unrelated preference revisions")
         ok(bindingOne["identity"] != bindingTwo["identity"], "live scope still changes with configuration revision")
         _ = try! ConfigurationService.save(patch: .object(["ssh": .object(["port": .number(2223)])]), expectedRevision: try! ConfigurationService.read().revision)
-        let bindingThree = binding(configuredDisk: missing)
+        let bindingThree = binding(configuredDisk: disk)
         ok(bindingThree["persistence_identity"] == bindingTwo["persistence_identity"] && bindingThree["identity"] != bindingTwo["identity"],
            "SSH port change retains disk password and separates live authorization")
         let moved = disk.appendingPathExtension("retained")

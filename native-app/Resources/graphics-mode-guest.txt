@@ -280,6 +280,39 @@ def restore_audio(record):
     return "restored"
 
 
+DUPLEX_PROFILE = "output:stereo-fallback+input:stereo-fallback"
+
+
+def duplex_audio():
+    card, current, output, _, _ = audio_card()
+    cards = json.loads(run("pactl", "-f", "json", "list", "cards"))
+    profile = next(item for item in cards if item["name"] == card)["profiles"].get(DUPLEX_PROFILE, {})
+    target = current
+    if current == output:
+        require(profile.get("sinks", 0) > 0 and profile.get("sources", 0) > 0 and
+                profile.get("available") in (True, "yes", "unknown"), "duplex_audio_unavailable")
+        target = DUPLEX_PROFILE
+    else:
+        active = next(item for item in cards if item["name"] == card)["profiles"].get(current, {})
+        require(active.get("sinks", 0) > 0 and active.get("sources", 0) > 0, "duplex_audio_unverified")
+    default_source = run("pactl", "get-default-source").strip()
+    sources = json.loads(run("pactl", "-f", "json", "list", "sources"))
+    # FX's PipeWire loopback named alsa_input is its VirtIO capture path.
+    # A sink monitor is the playback loopback and must not be selected.
+    capture = any(item["name"] == default_source and ".monitor" not in default_source and
+                  item.get("monitor_of_sink") is None for item in sources)
+    return card, current, target, capture
+
+
+def recover_duplex_audio(backup):
+    card, current, target, _ = duplex_audio()
+    require(card == backup["card"] and current in (backup["before"], backup["after"]),
+            "audio_changed_during_migration")
+    if current != backup["before"]:
+        run("pactl", "set-card-profile", card, backup["before"])
+        require(audio_card()[1] == backup["before"], "audio_rollback_unverified")
+
+
 def dxmt_loaded(pid, metal, dll):
     try:
         process = Path("/proc") / pid
@@ -340,7 +373,9 @@ def layer_helpers():
     return compat, title
 
 
-def main(action, expected_boot):
+def main(action, expected_boot, revision, scope):
+    revision = int(revision)
+    require(revision > 0 and re.fullmatch(r"[a-f0-9]{64}", scope), "graphics_target_changed")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(boot == expected_boot, "guest_boot_changed")
     gfx = next((word.split("=", 1)[1] for word in Path("/proc/cmdline").read_text().split()
@@ -386,17 +421,19 @@ def main(action, expected_boot):
         else:
             path.symlink_to(target)
 
+    dropin_value = ('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-steam"\n'
+                    'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
+                    'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
+    dropin_paths = [mutable_path(home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf", home)
+                    for parent in GFX_DROPINS]
+
     def dropins(enable):
-        value = ('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-steam"\n'
-                 'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
-                 'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
-        for parent in GFX_DROPINS:
-            path = mutable_path(home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf", home)
+        for path in dropin_paths:
             exists = path.exists()
-            require(not exists or path.read_text() == value, "graphics_service_dropin_conflict")
+            require(not exists or path.read_text() == dropin_value, "graphics_service_dropin_conflict")
             if enable and not exists:
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-                write(path, value)
+                write(path, dropin_value)
             elif not enable and exists:
                 path.unlink()
         run("systemctl", "--user", "daemon-reload")
@@ -411,30 +448,16 @@ def main(action, expected_boot):
         return mutable_path(path, home), key, options, compat["mappings"](conf.read_text()).get(GAME)
 
     def steam_set(path, key, options, mapping):
-        write(conf, compat["set_mapping"](conf.read_text(), GAME, mapping))
-        write(path, title["vdf_set"](path.read_text(), key, options))
+        for target, contents in ((conf, compat["set_mapping"](conf.read_text(), GAME, mapping)),
+                                 (path, title["vdf_set"](path.read_text(), key, options))):
+            if target.read_text() != contents:
+                write(target, contents)
 
     def prefix_owned(path):
         return path.is_dir() and not path.is_symlink() and (path / ".hd2fx-dx11").is_file()
 
     def game_config(prefix):
         return mutable_path(prefix / GAME_CONFIG, home)
-
-    def enforce_taa(path):
-        contents = read_config(path)
-        hit = taa_field(contents or "")
-        if hit is None and contents is not None:
-            raise Refused("game_antialias_slot_unverified")
-        before = hit.group(2) if hit else None
-        if "taa_before" not in record or before not in (None, "0"):
-            original = None
-            if before == "0" and record.get("settings_dx11") is None and prefix_owned(live):
-                original = taa_field(read_config(game_config(saved)) or "")
-            record["taa_before"] = original.group(2) if original else before
-            write(receipt, json.dumps(record))
-        if before != "0":
-            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-            write(path, edit_taa(contents, "0"))
 
     def restore_taa(path):
         contents = read_config(path)
@@ -450,29 +473,7 @@ def main(action, expected_boot):
         if before != "0":
             write(path, edit_taa(contents, before))
 
-    lock = (data / "lock").open("a")
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    record = json.loads(receipt.read_text()) if receipt.exists() else None
-    if record:
-        require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
-
-    if action == "prepare" and record is None:
-        require(gfx == "vulkan", "prepare_requires_vulkan_boot")
-        ensure_idle()
-        path, key, original_options, mapping = steam_values()
-        require(mapping and mapping["name"] == BASE, "steam_baseline_unverified")
-        options_dx11 = dx11_options(original_options)
-        require(not live.exists() or (live / "pfx").is_dir(), "steam_prefix_unverified")
-        require(not saved.exists() and not prefix_owned(live), "prefix_recovery_required")
-        require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
-        record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
-                      mapping=mapping, launch=original_options, launch_dxmt=options_dx11,
-                      original_prefix=live.exists(), phase="prepared")
-        write(receipt, json.dumps(record))
-
-    if action == "prepare":
-        require(gfx == "vulkan" and record["phase"] in {"prepared", "armed"}, "graphics_restore_required")
-        ensure_idle()
+    def ensure_tool():
         if not tool.exists():
             with tempfile.TemporaryDirectory(dir=tool.parent) as root:
                 clone = Path(root) / "proton"
@@ -491,6 +492,38 @@ def main(action, expected_boot):
                 write(clone / ".hd2fx-dx11", "1\n")
                 clone.rename(tool)
         require((tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
+
+    lock = (data / "lock").open("a")
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    record = json.loads(receipt.read_text()) if receipt.exists() else None
+    if record:
+        require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
+
+    if record:
+        installed = record.get("configuration_revision", 0)
+        require(type(installed) is int and 0 <= installed <= revision, "newer_graphics_configuration")
+        pending = record.get("configuration_pending")
+        if pending:
+            require(pending["scope"] == scope and pending["revision"] <= revision, "graphics_recovery_required")
+
+    if action == "prepare" and record is None:
+        require(gfx == "vulkan", "prepare_requires_vulkan_boot")
+        ensure_idle()
+        path, key, original_options, mapping = steam_values()
+        require(mapping and mapping["name"] == BASE, "steam_baseline_unverified")
+        options_dx11 = dx11_options(original_options)
+        require(not live.exists() or (live / "pfx").is_dir(), "steam_prefix_unverified")
+        require(not saved.exists() and not prefix_owned(live), "prefix_recovery_required")
+        require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
+        record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
+                      mapping=mapping, launch=original_options, launch_dxmt=options_dx11,
+                      original_prefix=live.exists(), phase="prepared", preserve_taa=True)
+        write(receipt, json.dumps(record))
+
+    if action == "prepare":
+        require(gfx == "vulkan" and record["phase"] in {"prepared", "armed"}, "graphics_restore_required")
+        ensure_idle()
+        ensure_tool()
         if not prefix_owned(live) and not parked.exists():
             with tempfile.TemporaryDirectory(dir=data) as root:
                 fresh = Path(root) / "prefix"
@@ -509,7 +542,6 @@ def main(action, expected_boot):
             if record["original_prefix"]:
                 carry_settings(game_config(saved if saved.exists() else live), game_config(parked),
                                receipt, record, "dx11")
-            enforce_taa(game_config(parked))
         if record["original_prefix"] and not saved.exists():
             require(live.is_dir() and not prefix_owned(live), "prefix_recovery_required")
             live.rename(saved)
@@ -540,6 +572,8 @@ def main(action, expected_boot):
             record["phase"] = "restoring"
             write(receipt, json.dumps(record))
             return {"state": "restoring", "boot": boot, "machine": machine}
+        if pending:
+            recover_duplex_audio(pending["audio"])
         try:
             audio = restore_audio(record)
         except (Refused, OSError, ValueError, KeyError, subprocess.SubprocessError):
@@ -552,7 +586,7 @@ def main(action, expected_boot):
                            receipt, record, "dx11")
         if prefix_owned(live) or record.get("settings_dx11") == "complete" or "taa_before" in record:
             dx11 = live if prefix_owned(live) else parked
-            if record.get("settings_dx12") is None and ("taa_before" in record or record.get("settings_dx11") is None):
+            if record.get("settings_dx12") is None and not record.get("preserve_taa") and ("taa_before" in record or record.get("settings_dx11") is None):
                 restore_taa(game_config(dx11))
             if record.get("settings_dx12") != "complete":
                 dx12 = saved if saved.exists() or not record["original_prefix"] else live
@@ -571,19 +605,30 @@ def main(action, expected_boot):
         run("systemctl", "--user", "start", "--no-block", "steam.service")
         return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio}
 
-    require(action in {"verify", "runtime"}, "unknown_graphics_operation")
+    require(action in {"verify", "runtime", "migrate"}, "unknown_graphics_operation")
     require(gfx == "dxmt" and record and record["phase"] == "armed" and prefix_owned(live),
             "graphics_mode_not_active")
     path, key, options, mapping = steam_values()
     arguments = launch_words(options)
-    require(str(path) == record["local"] and list(key) == record["key"] and
-            mapping == {**record["mapping"], "name": TOOL} and arguments.count("--use-d3d11") == 1 and
-            arguments.index("--use-d3d11") > arguments.index("%command%"), "steam_settings_changed")
+    require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
+    expected_mapping = {**record["mapping"], "name": TOOL}
     marker = tool / "files/lib/wine/.steamac-dxmt"
     metal = tool / "files/lib/wine/x86_64-unix/winemetal.so"
-    require(marker.is_file() and metal.is_file() and sha(metal) == sha(payload / "x86_64-unix/winemetal.so"),
-            "dxmt_injection_unverified")
+
+    def graphics_complete():
+        if not all(path.is_file() and path.read_text() == dropin_value for path in dropin_paths):
+            return False
+        dll = tool / "files/lib/wine/dxvk/x86_64-windows/d3d11.dll"
+        return (marker.is_file() and metal.is_file() and dll.is_file() and
+                sha(metal) == sha(payload / "x86_64-unix/winemetal.so") and
+                native_d3d11_matches(payload / "x86_64-windows/d3d11.dll", dll))
+
+    def launch_complete():
+        return (mapping == expected_mapping and arguments.count("--use-d3d11") == 1 and
+                arguments.index("--use-d3d11") > arguments.index("%command%"))
+
     if action == "runtime":
+        require(launch_complete() and graphics_complete(), "dxmt_injection_unverified")
         dll = live / "pfx/drive_c/windows/system32/d3d11.dll"
         verified = False
         runtime = {}
@@ -599,24 +644,92 @@ def main(action, expected_boot):
             time.sleep(0.5)
         return {"state": "configured", "boot": boot, "machine": machine,
                 "renderer": "dxmt_loaded" if verified else "unverified", **capture_metrics(), **runtime}
-    config = game_config(live)
-    if run("pgrep", "-u", str(os.getuid()), "-ix", "helldivers2.exe", optional=True).strip():
-        hit = taa_field(read_config(config) or "")
-        require(hit is not None and hit.group(2) == "0", "taa_enabled")
+    def result(state, **fields):
+        return {"state": state, "boot": boot, "machine": machine, **fields}
+
+    card, profile, target, capture = duplex_audio()
+    update = (record.get("configuration_revision") != revision or record.get("configuration_scope") != scope or
+              record.get("configuration_pending") is not None or not launch_complete() or not graphics_complete() or
+              profile != target or not capture or "audio" in record)
+    if not update:
+        return result("configured", configuration_revision=revision, configuration_action="verified")
+    if action == "verify":
+        return result("configuration_update_required")
+
+    ensure_idle()
+    pending = record.get("configuration_pending")
+    if pending:
+        recover_duplex_audio(pending["audio"])
+        before = pending["steam"]
+        if (options, mapping) == (before["target_options"], expected_mapping) and before["changed"]:
+            stop_services()
+            steam_set(path, key, before["options"], before["mapping"])
+        else:
+            require(options == before["options"] and mapping in (before["mapping"], expected_mapping),
+                    "steam_changed_during_migration")
+        path, key, options, mapping = steam_values()
+        arguments = launch_words(options)
+        card, profile, target, capture = duplex_audio()
+
+    require(mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
+    new_options = options
+    if "--use-d3d11" not in arguments:
+        new_options = dx11_options(options)
     else:
-        enforce_taa(config)
-    # Older launchers configured playback-only and muted the monitor. Recover
-    # their owned changes once. New transactions leave audio under user control.
-    if "audio" in record:
-        try:
-            restore_audio(record)
-            for key in ("audio", "output", "card", "monitor", "monitor_mute"):
-                record.pop(key, None)
-            write(receipt, json.dumps(record))
-        except (OSError, Refused, ValueError, KeyError, subprocess.SubprocessError):
-            return {"state": "configured", "boot": boot, "machine": machine,
-                    "taa": "disabled", "audio_restore": "unverified", **capture_metrics()}
-    return {"state": "configured", "boot": boot, "machine": machine, "taa": "disabled", **capture_metrics()}
+        require(arguments.count("--use-d3d11") == 1 and
+                arguments.index("--use-d3d11") > arguments.index("%command%"), "steam_settings_changed")
+    changed = (options, mapping) != (new_options, expected_mapping)
+    before = dict(options=options, mapping=mapping, target_options=new_options, changed=changed)
+    pending = dict(scope=scope, revision=revision, steam=before, audio=dict(card=card, before=profile, after=target))
+    record["configuration_pending"] = pending
+    write(receipt, json.dumps(record))
+    services_stopped = False
+    try:
+        if changed or not graphics_complete():
+            stop_services()
+            services_stopped = True
+            ensure_tool()
+            link(shadow / "compatibilitytools.d" / TOOL, tool)
+            dropins(True)
+            if changed:
+                steam_set(path, key, new_options, expected_mapping)
+            run("systemctl", "--user", "start", "steamac-gfx-path.service")
+            require(graphics_complete() and steam_values()[2:] == (new_options, expected_mapping),
+                    "dxmt_configuration_unverified")
+            run("systemctl", "--user", "start", "--no-block", "steam.service")
+            services_stopped = False
+        if profile != target:
+            run("pactl", "set-card-profile", card, target)
+        for _ in range(20):
+            current_card, current_profile, current_target, capture = duplex_audio()
+            if current_card == card and current_profile == current_target == target and capture:
+                break
+            time.sleep(0.2)
+        else:
+            raise Refused("duplex_audio_unverified")
+        if "audio" in record:
+            _, _, _, monitor, muted = audio_card()
+            if record["card"] == card and record["monitor"] == monitor and muted and not record["monitor_mute"]:
+                run("pactl", "set-source-mute", monitor, "0")
+                require(not audio_card()[4], "audio_monitor_not_restored")
+        for key in ("audio", "output", "card", "monitor", "monitor_mute", "configuration_pending"):
+            record.pop(key, None)
+        record.update(configuration_revision=revision, configuration_scope=scope)
+        write(receipt, json.dumps(record))
+    except Exception:
+        recover_duplex_audio(pending["audio"])
+        if changed:
+            if not services_stopped:
+                stop_services()
+                services_stopped = True
+            current_options, current_mapping = steam_values()[2:]
+            require(current_options in (options, new_options) and current_mapping in (mapping, expected_mapping),
+                    "steam_changed_during_migration")
+            steam_set(path, key, options, mapping)
+        if services_stopped:
+            run("systemctl", "--user", "start", "--no-block", "steam.service")
+        raise
+    return result("configured", configuration_revision=revision, configuration_action="applied")
 
 
 if __name__ == "__main__":

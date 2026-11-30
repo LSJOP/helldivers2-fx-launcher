@@ -32,6 +32,7 @@ struct SuccessfulEnvironmentBaseline: Codable {
     }
 }
 struct EnvironmentProfile: Codable {
+    let dx11ConfigurationRevision: Int?
     let id: String, version: Int, fx: [String], steamOS: [String], architecture: String, appID: String
     let fexVersion: String, protonVersion: String, vulkan: String
     let launchOptions: [String: String]

@@ -13,10 +13,8 @@ final class AppState: ObservableObject {
     }()
     @Published private(set) var graphicsChoice: GraphicsMode = {
         let defaults = UserDefaults.standard
-        guard !NativeLocalization.isolatedUXSmoke,
-              defaults.integer(forKey: "DXMTConsentRevision") == GraphicsModeService.consentRevision,
-              defaults.bool(forKey: "DXMTRequested") else { return .dx12 }
-        return .dx11
+        if NativeLocalization.isolatedUXSmoke { return .dx12 }
+        return GraphicsMode.savedChoice(defaults.object(forKey: "DXMTRequested") as? Bool)
     }()
     @Published private(set) var graphicsConfigured: GraphicsMode?
     @Published private(set) var graphicsRuntimeVerified = false
@@ -24,11 +22,13 @@ final class AppState: ObservableObject {
     @Published private(set) var graphicsError: ErrorState?
     @Published private(set) var graphicsHasTransaction = false
     @Published var graphicsRiskPrompt = false
+    private var graphicsConsentWorkflow: Bool?
 
     var graphicsProgressKey: String? {
         switch graphicsStage {
         case "PreparingDXMT": return "ui.graphics.preparing"
         case "RestartingFX": return "ui.graphics.restarting"
+        case "UpdatingDX11Configuration": return "ui.graphics.updatingCompatibility"
         case "VerifyingDXMT": return "ui.workflow.verifying"
         case "RestoringDX12": return "ui.graphics.restoring"
         case "StartingSteam", "LaunchingGame": return "ui.workflow.launching"
@@ -38,9 +38,11 @@ final class AppState: ObservableObject {
     }
 
     private func readGraphicsTransaction() async throws -> Bool {
-        let present = try await Task.detached(priority: .userInitiated) {
-            try GraphicsModeService.load() != nil
-        }.value
+        let root = runtimeRoot
+        let params = fxSelection.launchParameters(runtimeRoot: root)
+        let reply = try await core.request("graphics_status", timeout: 45, params: params)
+        guard root == runtimeRoot else { throw ErrorState("TARGET_CHANGED") }
+        let present = reply.result["transaction"]?.boolean == true
         graphicsHasTransaction = present
         return present
     }
@@ -59,16 +61,25 @@ final class AppState: ObservableObject {
     func selectDXMT(_ enabled: Bool) {
         guard !tasks.busy else { return }
         if enabled, UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
+            graphicsConsentWorkflow = nil
             graphicsRiskPrompt = true
             return
         }
         setGraphicsChoice(enabled ? .dx11 : .dx12)
+        if enabled, fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: false) }
     }
 
     func acceptDXMTRisk() {
         UserDefaults.standard.set(GraphicsModeService.consentRevision, forKey: "DXMTConsentRevision")
+        let workflow = graphicsConsentWorkflow
+        graphicsConsentWorkflow = nil
         setGraphicsChoice(.dx11)
+        if workflow != nil || fxSelection.selected != nil {
+            startEnvironmentWorkflow(launchGame: workflow ?? false)
+        }
     }
+
+    func declineDXMTRisk() { graphicsConsentWorkflow = nil }
 
     func recoverDX12() { setGraphicsChoice(.dx12) }
 
@@ -122,6 +133,9 @@ final class AppState: ObservableObject {
         graphicsHasTransaction = mode == .dx11
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
+        if let revision = reply.result["configuration_revision"]?.integer {
+            workflowLog(taskID, "DX11 configuration revision \(revision): \(reply.result["configuration_action"]?.text ?? "verified")")
+        }
         if launch {
             graphicsRuntimeVerified = reply.result["renderer"]?.text == "dxmt_loaded"
             launchSession.complete(reply.result, at: reply.observedAt)
@@ -826,6 +840,12 @@ final class AppState: ObservableObject {
     }
     func startEnvironmentWorkflow(launchGame: Bool) {
         guard !tasks.busy else { return }
+        if graphicsChoice == .dx11,
+           UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
+            graphicsConsentWorkflow = launchGame
+            graphicsRiskPrompt = true
+            return
+        }
         guard fxSelection.selected != nil else {
             scanFX(workflow: launchGame ? .game : .setup)
             return
@@ -1104,6 +1124,48 @@ final class AppState: ObservableObject {
         default: return "ui.208"
         }
     }
+    private var guestNetworkKey: String?
+    private var guestNetworkTask: Task<Void, Never>?
+
+    private func refreshGuestNetwork(launch: [String: JSONValue], binding: [String: JSONValue]) {
+        let running = binding["fx_running"]?.boolean == true
+        let root = runtimeRoot
+        guard running, let identity = binding["identity"]?.text else {
+            guestNetworkTask?.cancel()
+            guestNetworkKey = nil
+            hostNetwork.recordGuest(running ? .unverified : nil)
+            return
+        }
+        let epoch = hostNetwork.epoch
+        let key = identity + "|" + epoch.uuidString
+        guard guestNetworkKey != key else { return }
+        guard binding["ssh_master"]?.integer != nil,
+              hostNetwork.snapshot.ipv4.status == .passed, hostNetwork.snapshot.udp.status == .passed else {
+            hostNetwork.recordGuest(.unverified)
+            return
+        }
+        guestNetworkTask?.cancel()
+        let previous = guestNetworkTask
+        guestNetworkKey = key
+        hostNetwork.recordGuest(.checking)
+        var params = launch
+        params["credential_host_identity"] = .string(identity)
+        params["credential_revision"] = binding["revision"]
+        guestNetworkTask = Task { [weak self] in
+            await previous?.value
+            guard let self, !Task.isCancelled else { return }
+            let result = try? await self.core.verifyGuestGameNetwork(params).result
+            guard !Task.isCancelled, self.runtimeRoot == root, self.hostNetwork.epoch == epoch,
+                  self.guestNetworkKey == key else { return }
+            let ipv4 = result?["ipv4"]?.text ?? "unverified"
+            let udp = result?["udp"]?.text ?? "unverified"
+            let status: HostNetworkStatus = [ipv4, udp].contains("failed") ? .failed :
+                ipv4 == "passed" && udp == "passed" ? .passed : .unverified
+            self.hostNetwork.recordGuest(status)
+            self.appendLog("Guest game network IPv4=\(ipv4) UDP=\(udp)")
+        }
+    }
+
     private var connectionMonitor: Task<Void, Never>?
     private var lastConnectionKey: String?
     private var connectedMaster: Int?
@@ -1176,6 +1238,9 @@ final class AppState: ObservableObject {
         credentialConnectionError = nil
         credentialDisk = nil
         selectedFXRunning = nil
+        guestNetworkTask?.cancel()
+        guestNetworkKey = nil
+        hostNetwork.recordGuest(nil)
         gameRunningForUpdate = nil
         fxCredentialState = nil
         credentialSudoStatus = "idle"
@@ -1189,6 +1254,7 @@ final class AppState: ObservableObject {
     private func observeFXConnection() {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               connectionMonitor == nil, fxSelection.selected != nil else { return }
+        hostNetwork.pathDidChange = { [weak self] in self?.guestNetworkTask?.cancel() }
         let root = runtimeRoot
         connectionMonitor = Task { [weak self] in
             while let self, !Task.isCancelled, self.runtimeRoot == root {
@@ -1217,6 +1283,7 @@ final class AppState: ObservableObject {
             credentialDisk = binding["disk"]?.text
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
+            refreshGuestNetwork(launch: launch, binding: binding)
             let currentGame = running ? binding["game_running"]?.boolean : false
             if query["observe_game"]?.boolean == true || !running, gameRunningForUpdate != currentGame {
                 gameRunningForUpdate = currentGame
@@ -1321,6 +1388,7 @@ final class AppState: ObservableObject {
             if current["identity"]?.text == key {
                 lastConnectionKey = key
                 connectedMaster = current["ssh_master"]?.integer
+                refreshGuestNetwork(launch: launch, binding: current)
             }
         } catch {
             guard !Task.isCancelled, root == runtimeRoot else { return }
@@ -1397,6 +1465,7 @@ final class AppState: ObservableObject {
     }
 
     private func recordLaunch() {
+        guestNetworkKey = nil
         if launchSession.processDetected { gameRunningForUpdate = true }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"

@@ -145,6 +145,7 @@ struct UpdateReminderPreference: Codable {
     @Published private(set) var candidate: NativeUpdateCandidate?
     @Published private(set) var cachedArchive: URL?
     @Published private(set) var downloadProgress: Double?
+    @Published private(set) var remainingDownloadBytes: Int64?
     @Published private(set) var channel = "stable"
     let configuration = UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:])
     private var operation: Task<Void, Never>?
@@ -267,12 +268,20 @@ struct UpdateReminderPreference: Codable {
                     channel: requestedChannel, osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
                     architecture: architecture)
                 try Task.checkCancellation()
+                let resolved: NativeReleaseResult
+                if case .available(var found) = result {
+                    found.estimatedDownloadBytes = await self.estimateBytes(for: found)
+                    try Task.checkCancellation()
+                    resolved = .available(found)
+                } else {
+                    resolved = result
+                }
                 if requestedChannel == "stable" {
-                    if case .available(let found) = result { self.stableCandidate = found }
+                    if case .available(let found) = resolved { self.stableCandidate = found }
                     else { self.stableCandidate = nil }
                 }
                 if !automatic || self.channel == "stable" {
-                    switch result {
+                    switch resolved {
                     case .noReleases: self.candidate = nil; self.cachedArchive = nil; self.status = .noReleases
                     case .upToDate: self.candidate = nil; self.cachedArchive = nil; self.status = .upToDate
                     case .available(let found): self.selectCandidate(found)
@@ -282,6 +291,15 @@ struct UpdateReminderPreference: Codable {
                 if !automatic { self.record(error) }
             }
         }
+    }
+
+    private func estimateBytes(for candidate: NativeUpdateCandidate) async -> Int64? {
+        let service = self.service
+        let installed = Bundle.main.bundleURL
+        let task = Task.detached(priority: .utility) {
+            await service.estimatedDownloadBytes(candidate, installed: installed)
+        }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
     private func selectCandidate(_ found: NativeUpdateCandidate) {
@@ -388,7 +406,7 @@ struct UpdateReminderPreference: Codable {
 
     func downloadVerifiedArchive(installAfterDownload: Bool = false) {
         guard canDownload, let candidate, operation == nil else { return }
-        canCheck = false; status = .checking; errorCode = nil; downloadProgress = nil
+        canCheck = false; status = .checking; errorCode = nil; downloadProgress = nil; remainingDownloadBytes = nil
         operation = Task { [weak self] in
             guard let self else { return }
             var readyToInstall = false
@@ -401,6 +419,7 @@ struct UpdateReminderPreference: Codable {
                               received >= 0, total <= candidate.manifest.length else { return }
                         self.status = .downloading
                         self.downloadProgress = min(1, Double(received) / Double(total))
+                        self.remainingDownloadBytes = max(0, total - received)
                     }
                 } verifying: {
                     await MainActor.run {

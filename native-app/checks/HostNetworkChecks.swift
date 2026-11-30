@@ -4,6 +4,7 @@ import Network
 @main struct HostNetworkChecks {
     static func main() async throws {
         checkStateMatrix()
+        checkPublicExitEvidence()
         checkObservationHistory()
         try await checkFallback()
         try await checkUDP()
@@ -29,6 +30,34 @@ import Network
                 precondition(HostNetworkSnapshot(ipv4: ipv4, udp: udp).multiplayer == expected[i][j])
             }
         }
+    }
+
+    static func checkPublicExitEvidence() {
+        let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/", trace: false)
+        func result(_ address: String) -> HostProbeOutcome {
+            endpoint.outcome(Data("HTTP/1.0 200 OK\r\n\r\n\(address)\n".utf8))
+        }
+        precondition(result("8.8.4.4") == .passed())
+        precondition(result("2001:4860:4860::8844") == .rejected(.ipv6Only))
+        for privateAddress in ["192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1", "2001:db8::1", "::ffff:8.8.4.4"] {
+            precondition(result(privateAddress) == .inconclusive(.exitUnverified))
+        }
+        precondition(HostNetworkProbe.alignProxyExit(.passed(), socketResult: .inconclusive(.noReply)) == .inconclusive(.proxyUnverified))
+        var passed = HostNetworkObservation()
+        passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .failed).multiplayer == .limited)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .unverified)
+        var ipv6Only = HostNetworkObservation()
+        for _ in 0..<2 { ipv6Only.record(.rejected(.ipv6Only), kind: .ipv4, now: .now, date: Date()) }
+        precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .limited)
+
+        let nonce = Array(repeating: UInt8(0), count: 12)
+        var message = STUNBinding.requestBytes(transaction: nonce)
+        message[0] = 1
+        precondition(!STUNBinding.publicMapping(Data(message), transaction: nonce))
+        message[3] = 12
+        message += [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
+        precondition(STUNBinding.publicMapping(Data(message), transaction: nonce))
     }
 
     static func checkObservationHistory() {
@@ -158,7 +187,8 @@ private final class UDPFixture: @unchecked Sendable {
                     unrelated[19] ^= 1
                     var response = Array(data)
                     response[0] = 1
-                    response[3] = 24
+                    response[3] = 36
+                    response += [0x00, 0x01, 0, 8, 0, 1, 0x0d, 0x96, 8, 8, 4, 4]
                     response += [0x80, 0x2b, 0, 8, 0, 1, 0x0d, 0x96, 192, 0, 2, 1]
                     response += [0x80, 0x2c, 0, 8, 0, 1, 0x0d, 0x97, 192, 0, 2, 2]
                     let sendValid = self.requests == 0

@@ -10,6 +10,13 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.1 — 2026-11-30
+
+- Default to DX11 + DXMT while preserving saved graphics choices and the DX12 fallback.
+- Check DX11 Compatibility Revision 1 at setup and launch, migrate historical settings, and recover the supported VirtIO duplex profile. Preserve personal game settings.
+- Require public IPv4 egress and a credible socket path. Verify IPv4 UDP with STUN and use SteamOS evidence when FX is running. Network status remains advisory.
+- Show the estimated bytes for the selected update resources and refresh download progress when using the verified full ZIP fallback.
+
 ### v1.2.0 — 2026-11-30
 
 - Allow publisher-signed FX releases to attempt experimental DX11 when the bundled DXMT host library and Guest layer are present. Remove fixed version and library-fingerprint requirements.
