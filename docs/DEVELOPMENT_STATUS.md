@@ -1,5 +1,9 @@
 # HD2FXNative 开发状态
 
+## 2026-12-01 · FX identity verification performance
+
+A live FX 1.9.17 session confirmed DXMT and showed warning-level host memory pressure even with no swap I/O in the sample. FX reported a 25,705 MiB peak footprint and 32.7 FPS average with a 2.1 FPS 1% low during the full user session. This is separate from the controlled historical bridge sample. Process sampling also found Swift SHA-256 work in Guest network identity verification. Streaming CryptoKit produced identical digests with roughly 88% lower CPU time in paired measurements against the exact local binaries. Game frame pacing and Wine leak improvements remain unverified. The Wine workflow runs only on the development branch and its results are separate from the approved stable components.
+
 ## 2026-12-01 · v1.2.3 DX11 dashboard and Wine experiment
 
 The Dashboard presents FX, DX11, Network and Multiplayer in one row at default and minimum windows. Both localized native idle windows and the two minimum-size fixture windows were visually reviewed. The card reuses the existing game observation SSH call. Once the launch verifies DXMT/WineMetal, D3D11 and WMTR, its boot/PID/start-time key is compared against the process observed over the existing connection. Missing, exited or replaced processes lose the green state. The game performance preference still controls the selected mode.

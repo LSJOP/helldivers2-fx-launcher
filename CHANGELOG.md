@@ -10,6 +10,10 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.4 — 2026-12-01
+
+- Reduce CPU use during FX identity and resource verification with streaming CryptoKit SHA-256, preserving hashes, read limits, and trust checks.
+
 ### v1.2.3 — 2026-12-01
 
 - Add a dedicated DX11 card between FX and Network. Remove the separate graphics mode row from the launcher overview.

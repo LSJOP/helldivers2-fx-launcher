@@ -26,6 +26,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Release highlights
 
+- Reduce CPU use during FX identity and resource verification with streaming CryptoKit SHA-256, preserving hashes, read limits, and trust checks.
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
 - Dashboard checks public IPv4 egress and native UDP. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
@@ -124,6 +125,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 版本亮点
 
+- 以流式 CryptoKit SHA-256 降低 FX 身份与资源核验的 CPU 开销，保留原有哈希、读取上限及信任校验。
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
 - 总览检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
