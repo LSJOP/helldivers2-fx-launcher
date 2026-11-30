@@ -304,7 +304,7 @@ enum GraphicsModeService {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
         }
         context.record("graphics_" + operation)
-        let command = "python3 - \(operation) \(boot) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
+        let command = "python3 -I - \(operation) \(boot) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 200, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {

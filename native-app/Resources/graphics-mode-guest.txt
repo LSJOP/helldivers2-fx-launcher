@@ -329,6 +329,9 @@ def layer_helpers():
     sealed_file("steam-gfx-path")
     sealed_file("dxmt/x86_64-unix/winemetal.so")
     sealed_file("dxmt/x86_64-windows/d3d11.dll")
+    if (FX / "steam_vdf.py").exists():
+        sealed_file("steam_vdf.py")
+    sys.path.insert(0, str(FX))
     compat = runpy.run_path(str(sealed_file("steam-compat-default")))
     title = runpy.run_path(str(sealed_file("steam-title-defaults")))
     require(all(callable(compat.get(name)) for name in ("mappings", "set_mapping", "vdf_entries")) and
