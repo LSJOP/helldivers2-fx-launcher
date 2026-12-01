@@ -931,7 +931,7 @@ final class AppState: ObservableObject {
                 self.workflowPhase(.detecting)
                 var raw: JSONValue
                 var plan: DeploymentPlan
-                if let recent = self.recentReadyPlan, recent.scope == target,
+                if !launchGame, let recent = self.recentReadyPlan, recent.scope == target,
                    recent.plan.snapshot.boot == connection.binding["guest_boot"]?.text,
                    ProcessInfo.processInfo.systemUptime - recent.observed < 30 {
                     plan = recent.plan
@@ -1011,6 +1011,17 @@ final class AppState: ObservableObject {
                 self.environmentWorkflow.evidence["steam_running"] = .bool(plan.snapshot.steamRunning)
                 self.workflowPhase(.deploying)
                 var verifiedPlan = plan
+                let protonRepair = plan.executable.contains { $0.component == "proton" }
+                if let proton = plan.operations.first(where: { $0.component == "proton" }),
+                   protonRepair || proton.blocked != nil {
+                    for key in ["reason", "path", "expected", "actual"] {
+                        self.environmentWorkflow.evidence["proton_" + key] = plan.snapshot.facts["proton_" + key].map(JSONValue.string)
+                    }
+                    self.environmentWorkflow.evidence["proton_repair"] = .string(protonRepair ? "attempted" : "not_eligible")
+                }
+                if let blocked = plan.operations.first(where: { $0.component == "proton" && $0.blocked != nil }) {
+                    throw ErrorState(blocked.blocked ?? "VERIFY_FAILED", details: ["component": .string(blocked.component)])
+                }
                 if !plan.executable.isEmpty {
                     self.recentReadyPlan = nil
                     input["deployment_plan"] = raw
@@ -1055,7 +1066,7 @@ final class AppState: ObservableObject {
                         guard let next = verified.result["plan"] else { throw ErrorState("PROTOCOL_ERROR") }
                         verifiedPlan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(next))
                     }
-                } else {
+                } else if plan.firstUnverifiedSetupOperation == nil {
                     self.recordCheckReuse("configuration_unchanged")
                 }
                 self.environmentWorkflow.completedSteps = 4
@@ -1063,6 +1074,10 @@ final class AppState: ObservableObject {
                 try Task.checkCancellation()
                 let fresh = verifiedPlan
                 self.firstRunPlan = fresh
+                if protonRepair {
+                    self.environmentWorkflow.evidence["proton_repair"] = .string(
+                        fresh.snapshot.facts["proton_manifest"] == "verified" ? "verified" : "verification_failed")
+                }
                 if let pending = fresh.executable.first {
                     throw ErrorState("VERIFY_FAILED", details: ["component": .string(pending.component)])
                 }
@@ -1110,6 +1125,9 @@ final class AppState: ObservableObject {
                     if failure.code != "CANCELLED" { _ = try? await self.readGraphicsTransaction() }
                 }
                 self.recentReadyPlan = nil
+                if self.environmentWorkflow.evidence["proton_repair"]?.text == "attempted" {
+                    self.environmentWorkflow.evidence["proton_repair"] = .string("failed: " + failure.code)
+                }
                 self.environmentWorkflow.failure = ErrorState(failure.code, details: self.credentials.redactor.diagnostic(failure.details))
                 let reason = self.environmentWorkflow.failure?.details["reason"]?.text.map { String($0.prefix(300)) }
                 let exitCode = failure.details["steam_exit_code"]?.integer ?? failure.details["exit_code"]?.integer
@@ -1543,7 +1561,8 @@ final class AppState: ObservableObject {
             "capture_streams", "non_monitor_capture_streams", "game_capture_streams", "playback_monitor_muted",
             "game_process_detected", "game_process_count", "steam_running", "ssh_connected", "guest_ready",
             "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms", "out_of_memory",
-            "wine_exception", "fex_assertion", "shader_failure"
+            "wine_exception", "fex_assertion", "shader_failure",
+            "proton_reason", "proton_path", "proton_expected", "proton_actual", "proton_repair"
         ]
         let tested = allowedEvidence.map { key in
             "- \(key): " + (evidence[key].map { CoreJSON.encode($0) } ?? "unverified")
