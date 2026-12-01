@@ -280,6 +280,17 @@ def digest(path):
 def safe_parents(path):
  for part in [path,*path.parents]:
   if part.is_symlink():raise RuntimeError('UNSAFE_PATH')
+def cache_entry(path,name):
+ f=path/name
+ metadata=f.lstat()
+ if f.is_symlink() or metadata.st_uid!=os.getuid() or metadata.st_mode&0o7000:return None
+ if stat.S_ISDIR(metadata.st_mode) and f.name=='__pycache__' and (f.parent==path or f.parent.relative_to(path).as_posix() in m['directories']):
+  return ['cache_dir',stat.S_IMODE(metadata.st_mode)]
+ match=re.fullmatch(r'([A-Za-z_][A-Za-z0-9_]*)\.cpython-[0-9]{2,3}(?:\.opt-[12])?\.pyc',f.name)
+ if not match or f.parent.name!='__pycache__' or not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink!=1 or metadata.st_size>4*1024*1024:return None
+ source=f.parent.parent/(match.group(1)+'.py')
+ if source.relative_to(path).as_posix() not in m['files']:return None
+ return ['cache_file',stat.S_IMODE(metadata.st_mode),source]
 def verified(path,allow_runtime_cache=True):
  if not path.is_dir() or path.is_symlink():return False
  expected=set(m['files'])|set(m['links'])|set(m['directories'])
@@ -289,18 +300,12 @@ def verified(path,allow_runtime_cache=True):
  if expected-actual:return False
  extras=actual-expected
  if extras and not allow_runtime_cache:return False
- # CPython writes derived caches during ordinary Steam tool discovery.
- # Every distributed file is still hashed below; other additions remain conflicts.
  for name in extras:
-  f=path/name
-  if f.is_symlink() or f.lstat().st_mode&0o7000:return False
-  if f.is_dir() and f.name=='__pycache__':continue
-  match=re.fullmatch(r'([A-Za-z_][A-Za-z0-9_]*)\.cpython-[0-9]{2,3}(?:\.opt-[12])?\.pyc',f.name)
-  if not match or f.parent.name!='__pycache__' or not f.is_file() or f.stat().st_nlink!=1 or f.stat().st_size>4*1024*1024:return False
-  source=f.parent.parent/(match.group(1)+'.py')
-  if str(source.relative_to(path)) not in m['files']:return False
-  with f.open('rb') as stream:header=stream.read(16)
-  source_stat=source.stat()
+  entry=cache_entry(path,name)
+  if entry is None:return False
+  if entry[0]=='cache_dir':continue
+  with (path/name).open('rb') as stream:header=stream.read(16)
+  source_stat=entry[2].stat()
   if len(header)!=16 or header[2:4]!=b'\r\n' or int.from_bytes(header[4:8],'little')!=0:return False
   if int.from_bytes(header[8:12],'little')!=int(source_stat.st_mtime)&0xffffffff or int.from_bytes(header[12:16],'little')!=source_stat.st_size:return False
  for name,(sha,permissions) in m['files'].items():
@@ -310,47 +315,83 @@ def verified(path,allow_runtime_cache=True):
   f=path/name
   if not f.is_symlink() or os.readlink(f)!=target:return False
  return all(stat.S_ISDIR((path/name).lstat().st_mode) for name in m['directories'])
-def damaged_tree(path):
- if not path.is_dir() or path.is_symlink() or path.stat().st_uid!=os.getuid():return None
+def damaged_tree(path,diagnostic=None):
+ def note(reason,name,expected,actual):
+  if diagnostic is not None and (not diagnostic or reason in ('unsafe_entry','unrecognized_entry') or
+       (reason=='file_hash' and diagnostic['reason']!='file_hash')):
+   diagnostic.update(reason=reason,path=str(p/name),expected=str(expected),actual=str(actual))
+ if not path.is_dir() or path.is_symlink() or path.stat().st_uid!=os.getuid():
+  note('unsafe_entry','.', 'owned tool directory','unexpected type or owner')
+  return None
  known=set(m['files'])|set(m['links'])|set(m['directories'])
- # The version directory itself is insufficient evidence of package ownership.
+ # The reserved version directory alone does not prove ownership of a package.
  identity_present=False
  for name in ('proton','version','compatibilitytool.vdf','toolmanifest.vdf'):
   f=path/name
   if name in m['files'] and not f.is_symlink() and f.is_file() and f.stat().st_size<=8*1024**2 and digest(f)==m['files'][name][0]:identity_present=True
- if not identity_present:return None
- tree={};total=0
- for folder,dirs,files in os.walk(path,followlinks=False):
+ if not identity_present:
+  note('unrecognized_identity','.', m['version'],'no approved identity file matches')
+  return None
+ tree={};total=0;cache_bytes=0
+ def walk_error(error):raise error
+ for folder,dirs,files in os.walk(path,followlinks=False,onerror=walk_error):
   for name in dirs+files:
    f=pathlib.Path(folder)/name
    relative=f.relative_to(path).as_posix();metadata=f.lstat()
-   if relative not in known or metadata.st_uid!=os.getuid() or metadata.st_mode&0o7000:return None
-   if f.is_symlink():
-    if relative not in m['links'] or os.readlink(f)!=m['links'][relative]:return None
+   if metadata.st_uid!=os.getuid() or metadata.st_mode&0o7000:
+    note('unsafe_entry',relative,'owned entry without special permission bits','foreign owner or special permission bits')
+    return None
+   if relative not in known:
+    entry=cache_entry(path,relative)
+    if entry is None:
+     note('unrecognized_entry',relative,'approved package or derived Python cache','unexpected entry')
+     return None
+    if entry[0]=='cache_file':
+     cache_bytes+=metadata.st_size
+     if cache_bytes>32*1024**2:return None
+     entry[2]=digest(f)
+    tree[relative]=entry
+   elif f.is_symlink() and relative in m['links'] and os.readlink(f)==m['links'][relative]:
     tree[relative]=['link',os.readlink(f)]
    elif stat.S_ISDIR(metadata.st_mode) and relative in m['directories']:
     tree[relative]=['dir',stat.S_IMODE(metadata.st_mode)]
    elif stat.S_ISREG(metadata.st_mode) and relative in m['files'] and metadata.st_nlink==1:
     total+=metadata.st_size
-    if total>m['unpackedBytes'] or metadata.st_size>512*1024**2:return None
-    tree[relative]=['file',stat.S_IMODE(metadata.st_mode),digest(f)]
-   else:return None
+    if total>m['unpackedBytes']+64*1024**2 or metadata.st_size>512*1024**2:return None
+    actual=digest(f);permissions=stat.S_IMODE(metadata.st_mode)
+    expected,expected_permissions=m['files'][relative]
+    if actual!=expected:note('file_hash',relative,expected,actual)
+    elif permissions!=expected_permissions:note('file_mode',relative,oct(expected_permissions),oct(permissions))
+    tree[relative]=['file',permissions,actual]
+   else:
+    note('unsafe_entry',relative,'approved entry type and links','unexpected type or link')
+    return None
+ missing=known-tree.keys()
+ if missing:
+  relative=min(missing)
+  reason='manifest_missing' if relative in ('compatibilitytool.vdf','toolmanifest.vdf') else 'file_missing'
+  note(reason,relative,'approved package entry','missing')
+ if not missing:note('runtime_cache','.', 'valid derived Python cache','invalid cache')
  tree['.']=['dir',stat.S_IMODE(path.stat().st_mode)]
  return 'damaged:'+hashlib.sha256(json.dumps(tree,sort_keys=True,separators=(',',':')).encode()).hexdigest()
-def state():
- safe_parents(p)
- if not os.path.lexists(p):return 'missing'
+def state(diagnostic=None):
  try:
+  safe_parents(p)
+  if not os.path.lexists(p):return 'missing'
   if verified(p):return m['archiveSHA256']
-  return damaged_tree(p) or 'unknown'
- except OSError:return 'unknown'
+  return damaged_tree(p,diagnostic) or 'unknown'
+ except (OSError,RuntimeError):
+  if diagnostic is not None:diagnostic.update(reason='inventory_unavailable',path=str(p),expected=m['version'],actual='unsafe or unreadable path')
+  return 'unknown'
 def idle():
  if pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()!=BOOT:raise RuntimeError('TARGET_CHANGED')
  for name in ['reaper','helldivers2.exe']:
   r=subprocess.run(['pgrep','-x',name],stdout=subprocess.DEVNULL)
   if r.returncode!=1:raise RuntimeError('GAME_RUNNING')
 if mode=='probe':
- print('proton_package='+state())
+ diagnostic={}
+ print('proton_package='+state(diagnostic))
+ if diagnostic:print('proton_diagnostic='+json.dumps(diagnostic,ensure_ascii=True,separators=(',',':')))
  sys.exit(0)
 safe_parents(root)
 PRIOR=globals().get('PRIOR','missing')

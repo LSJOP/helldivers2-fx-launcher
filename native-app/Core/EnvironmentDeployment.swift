@@ -162,8 +162,13 @@ enum DeploymentPlanBuilder {
                 add(component, target: version, block: ["normal", "compatible"].contains(status) ? nil : snapshot.facts["fex_reason"] ?? "FEX_RUNTIME_FAILED", observed: status)
             } else if component == "proton", (snapshot.values["proton_package"] == "missing" || ProtonJERelease.damagedState(snapshot.values["proton_package"])), version == ProtonJERelease.version {
                 add(component, target: version, changes: ["proton_package": ProtonJERelease.digest], restart: true, bytes: 4 * 1_073_741_824)
+            } else if component == "proton", snapshot.values["proton_package"] == "unknown" {
+                let reason = snapshot.facts["proton_reason"]
+                let code = reason == "unrecognized_identity" ? "ARTIFACT_UNAPPROVED" :
+                    reason == "inventory_unavailable" ? "ENVIRONMENT_DETECTION_FAILED" : "COMPONENT_CONFLICT"
+                add(component, target: version, block: code)
             } else {
-                add(component, target: version, block: verified ? nil : component == "proton" && snapshot.values["proton_package"] == "unknown" ? "COMPONENT_CONFLICT" : artifact == nil ? "ARTIFACT_UNAPPROVED" : "ARTIFACT_IMPORT_REQUIRED", observed: verified ? "verified" : nil)
+                add(component, target: version, block: verified ? nil : artifact == nil ? "ARTIFACT_UNAPPROVED" : "ARTIFACT_IMPORT_REQUIRED", observed: verified ? "verified" : nil)
             }
         }
         for component in ["steam", "game", "vulkan", "kosmickrisp", "network", "gvproxy", "ipv4", "ipv6"] {

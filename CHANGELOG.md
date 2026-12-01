@@ -8,6 +8,9 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+- Automatically recover the approved Proton-JE tool when signed-package files drift and its directory also contains ordinary Python caches. Preserve the original tool for rollback.
+- Refresh Proton verification on one-click launch and include the conflicting file and repair outcome in diagnostics.
+
 ## Releases
 
 ### v1.2.4 — 2026-12-01

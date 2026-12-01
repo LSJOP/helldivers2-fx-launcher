@@ -72,7 +72,7 @@ class ProtonReleaseChecks(unittest.TestCase):
  def test_pinned_package_repairs_permission_and_rolls_back(self):
   self.assertEqual(self.run_script('install').returncode,0)
   tool=self.p/'proton';tool.chmod(0o644)
-  damaged=self.run_script('probe').stdout.strip().split('=',1)[1]
+  damaged=self.run_script('probe').stdout.splitlines()[0].split('=',1)[1]
   self.assertRegex(damaged,r'^damaged:[a-f0-9]{64}$')
   self.assertEqual(self.run_script('install',prior=damaged).returncode,0)
   self.assertEqual(tool.stat().st_mode&0o777,0o755)
@@ -96,17 +96,46 @@ class ProtonReleaseChecks(unittest.TestCase):
   import py_compile
   source=self.p/'fixture_module.py';source.write_text('value=1\n');source.chmod(0o644)
   self.manifest['files']['fixture_module.py']=[hashlib.sha256(source.read_bytes()).hexdigest(),0o644]
-  return pathlib.Path(py_compile.compile(str(source),doraise=True))
+  cache=source.parent/'__pycache__'/('fixture_module.'+sys.implementation.cache_tag+'.pyc')
+  return pathlib.Path(py_compile.compile(str(source),cfile=str(cache),doraise=True))
  def test_generated_cache_does_not_invalidate_pinned_sources(self):
   self.assertEqual(self.run_script('install').returncode,0);self.add_python_cache()
   self.assertIn(self.manifest['archiveSHA256'],self.run_script('probe').stdout)
  def test_cache_cannot_hide_modified_source(self):
   self.assertEqual(self.run_script('install').returncode,0);self.add_python_cache();(self.p/'fixture_module.py').write_text('value=2\n')
-  self.assertIn('unknown',self.run_script('probe').stdout)
+  self.assertIn('proton_package=damaged:',self.run_script('probe').stdout)
  def test_unknown_module_cache_remains_a_conflict(self):
   self.assertEqual(self.run_script('install').returncode,0);cache=self.add_python_cache()
   self.manifest['files'].pop('fixture_module.py');(self.p/'fixture_module.py').unlink()
   self.assertIn('unknown',self.run_script('probe').stdout)
+ def test_drift_with_generated_cache_repairs_pinned_tool(self):
+  self.assertEqual(self.run_script('install').returncode,0)
+  cache=self.add_python_cache()
+  source=cache.parent.parent/'fixture_module.py'
+  data=source.read_bytes()
+  # Retain the fixture module in the approved archive used for automatic repair.
+  with tarfile.open(self.archive,'r:xz') as tar:
+   original=[(entry,tar.extractfile(entry).read() if entry.isfile() else None) for entry in tar.getmembers()]
+  with tarfile.open(self.archive,'w:xz') as tar:
+   for entry,payload in original:tar.addfile(entry,io.BytesIO(payload) if payload is not None else None)
+   entry=tarfile.TarInfo(self.version+'/fixture_module.py')
+   entry.size=len(data);entry.mode=0o644;tar.addfile(entry,io.BytesIO(data))
+  self.manifest['archiveBytes']=self.archive.stat().st_size
+  self.manifest['archiveSHA256']=hashlib.sha256(self.archive.read_bytes()).hexdigest()
+  self.manifest['unpackedBytes']+=len(data)
+  self.refresh_checksum()
+  (self.p/'proton').chmod(0o644)
+  probe=self.run_script('probe')
+  fields=dict(line.split('=',1) for line in probe.stdout.splitlines())
+  prior=fields['proton_package']
+  self.assertRegex(prior,r'^damaged:[a-f0-9]{64}$')
+  self.assertEqual(json.loads(fields['proton_diagnostic'])['reason'],'file_mode')
+  repair=self.run_script('install',prior=prior)
+  self.assertEqual(repair.returncode,0,repair.stderr)
+  self.assertIn(self.manifest['archiveSHA256'],self.run_script('probe').stdout)
+  self.assertFalse(cache.exists())
+  self.assertEqual(self.run_script('recover',prior=prior).returncode,0)
+  self.assertTrue(cache.exists())
  def test_symlink_runtime_cache_rejected(self):
   self.assertEqual(self.run_script('install').returncode,0);cache=self.add_python_cache();cache.unlink();cache.symlink_to(self.archive)
   self.assertIn('unknown',self.run_script('probe').stdout)

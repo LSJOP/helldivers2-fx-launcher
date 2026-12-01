@@ -356,6 +356,14 @@ final class SSHEnvironmentBackend: DeploymentBackend {
         values["proton_package"] = package
         facts["proton_manifest"] = package == ProtonJERelease.digest ? "verified" : "UNKNOWN"
         facts["proton"] = package == "missing" ? "missing" : package == ProtonJERelease.digest ? "verified" : "UNKNOWN"
+        if package == "unknown" || ProtonJERelease.damagedState(package),
+           let diagnostic = fields["proton_diagnostic"],
+           let values = try? JSONDecoder().decode([String: String].self, from: Data(diagnostic.utf8)) {
+            for key in ["reason", "path", "expected", "actual"] {
+                facts["proton_" + key] = values[key].map { String($0.prefix(512)) }
+            }
+        }
+        facts.removeValue(forKey: "proton_diagnostic")
         facts["restart_completed"] = restartCompleted ? "true" : "false"
         if sp > 0 {
             do {
