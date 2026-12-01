@@ -1,5 +1,11 @@
 # HD2FXNative 开发状态
 
+## 2026-12-02 · v1.2.5 live acceptance
+
+On the original shared SteamOS disk, the home workflow detected the three DLL mismatches and completed the approved Proton-JE replacement. An authenticated readback after installation matched all six sampled files, including both manifests, with an intact rollback backup. FX 1.9.17 launched the game in DX11 + DXMT with the regular driver warning confirmed in the game UI. Bridge visuals, W movement and FX-only host playback were observed. Steam's initial DX11 installation delayed game-process detection past 120 seconds. The candidate extends the wait to 240 seconds. On the same disk the updated candidate subsequently completed the home workflow, and FX logged two DXMT game sessions.
+
+The FX 1.9.15 switch preserved the six sampled file hashes and reported a verified full Proton inventory. It initially returned PROFILE_INVALID, then GAME_RUNNING during a later transition. The separate recorded 1.9.15 run used Vulkan and is excluded from the DXMT comparison. On 1.9.17 the game exited while SteamOS remained active. FX footprint fell from 27.2G to 22.6G, and unmapped graphics footprint from about 2459 MB to 179 MB. The Shutdown SteamOS menu powered off the Guest and the FX processes exited, so the stock lifecycle did not provide a persistent FX-only interval. The sampled bridge window recorded zero swap I/O. The Wine lab artifact remains separate from Stable.
+
 ## 2026-12-01 · Proton-JE startup recovery candidate
 
 - Read-only ext4 inventory of the affected shared SteamOS disk found 535 regular files differing from the approved Proton-JE inventory. 532 had mode-only drift. Three had different bytes and modes, specifically i386 and x86-64 `winegstreamer.dll` and i386 `wineopenxr.dll`. The two Steam manifests, stable x86-64 `ntdll.so`, entry inventory and package identity files matched. All three DLL hashes match the checksum-verified Proton-JE 20261027b-2 archive recorded as installed on the same disk on November 5. The DLLs are mixed into the stable 20261014-3 directory. The operation that wrote them into the older directory remains unverified. [Proton-JE 20261027b-2](https://github.com/jegglest/proton-je/releases/tag/proton-je-11.0-20261027b-2)
