@@ -535,7 +535,8 @@ enum GraphicsModeService {
                                         hostIdentity: hostIdentity)
             stage("LaunchingGame")
             let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
-            let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 120, context: request.context) {}
+            // Steam can run prerequisite installers before the first launch in a new DX11 prefix.
+            let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context) {}
             result["game_process_detected"] = .bool(count > 0)
             result["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
             result["game_process_count"] = .number(Double(count))
