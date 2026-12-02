@@ -5,6 +5,7 @@ import Network
     static func main() async throws {
         checkStateMatrix()
         checkPublicExitEvidence()
+        checkHistory()
         checkObservationHistory()
         try await checkFallback()
         try await checkUDP()
@@ -32,13 +33,38 @@ import Network
         }
     }
 
+    static func checkHistory() {
+        var history = NetworkHistory()
+        func sample(_ cycle: Int, _ result: NetworkSample.UDP, boundary: Int = 1) -> NetworkSample {
+            .init(cycle: cycle, at: Date(timeIntervalSinceReferenceDate: Double(cycle * 5)), boundary: boundary, udp: result)
+        }
+        for cycle in 1...725 where cycle != 704 {
+            history.record(sample(cycle, .reply(30), boundary: cycle < 700 ? 0 : 1))
+        }
+        history.record(sample(725, .reply(180)))
+        let end = sample(725, .unknown).at
+        precondition(history.samples(endingAt: end, minutes: 60).count == 719)
+        precondition(history.samples(endingAt: end, minutes: 1).count == 12)
+        precondition(history.sample(in: 5) == nil && history.sample(in: 704) == nil)
+        precondition(history.sample(in: 725)?.udp.latency == 180)
+        let metric = NetworkMetrics(samples: history.samples(endingAt: end, minutes: 5),
+                                    boundary: 1, latency: 180)
+        precondition(metric.loss == 0 && metric.rating == .fair)
+        precondition(NetworkMetrics(samples: [sample(1, .failed), sample(2, .unknown)],
+                                    boundary: 1, latency: nil).loss == nil)
+        history.record(sample(726, .failed))
+        let next = NetworkMetrics(samples: history.samples(endingAt: sample(726, .failed).at, minutes: 5),
+                                  boundary: 1, latency: nil)
+        precondition(next.loss == 1.0 / 26.0 && next.rating == .poor)
+    }
+
     static func checkPublicExitEvidence() {
         let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/", trace: false)
         func result(_ address: String) -> HostProbeOutcome {
             endpoint.outcome(Data("HTTP/1.0 200 OK\r\n\r\n\(address)\n".utf8))
         }
-        precondition(result("8.8.4.4") == .passed())
-        precondition(result("2001:4860:4860::8844") == .rejected(.ipv6Only))
+        precondition(result("8.8.4.4") == .passed(route: .init(address: "8.8.4.4")))
+        precondition(result("2001:4860:4860::8844") == .ipv6Exit("2001:4860:4860::8844"))
         for privateAddress in ["192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1", "2001:db8::1", "::ffff:8.8.4.4"] {
             precondition(result(privateAddress) == .inconclusive(.exitUnverified))
         }
@@ -49,7 +75,7 @@ import Network
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .unverified)
         var ipv6Only = HostNetworkObservation()
         for _ in 0..<2 { ipv6Only.record(.rejected(.ipv6Only), kind: .ipv4, now: .now, date: Date()) }
-        precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .limited)
+        precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .unavailable)
 
         let nonce = Array(repeating: UInt8(0), count: 12)
         var message = STUNBinding.requestBytes(transaction: nonce)
@@ -150,7 +176,7 @@ import Network
         defer { server.listener.cancel() }
         let endpoint: HostNetworkProbe.Endpoint = ("127.0.0.1", port)
         let successful = await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: true)
-        guard case .passed(let rtt?, behaviorAttributes: true) = successful else {
+        guard case .passed(let rtt?, behaviorAttributes: true, _) = successful else {
             preconditionFailure("Expected a nonce-matched response with RFC 5780 attributes")
         }
         precondition(rtt >= 0)

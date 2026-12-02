@@ -22,14 +22,21 @@ struct DashboardView: View {
     private var overview: some View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
-            if state.selection != .fx && compactOverview { launchControls }
-            DashboardNetworkCards(network: state.hostNetwork, language: state.languageCode, compact: compactOverview,
-                                  fx: statusCard("FX", "shippingbox", "fx_host_running", .startingFX),
-                                  dx11: dx11Card)
-            if state.selection != .fx {
-                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
-                if !compactOverview { launchControls }
+            DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
+                           compact: compactOverview, detail: $state.dashboardDetail, dx11: dx11Card)
+            Group {
+                switch state.dashboardDetail {
+                case .memory: DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
+                case .network: DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks)
+                }
             }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .frame(height: compactOverview ? 318 : 304, alignment: .topLeading)
+            .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
+                .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
+            launchControls
             fxControl
             ViewThatFits(in: .horizontal) {
                 cityBanner.frame(minWidth: 760)
@@ -42,12 +49,6 @@ struct DashboardView: View {
             if state.stale { TacticalWarningBanner(text: state.t("ui.309")) }
         }
         .onGeometryChange(for: Bool.self) { $0.size.width < TacticalAdaptiveLayout.compactWidth } action: { compactOverview = $0 }
-    }
-    private func statusCard(_ title: String, _ symbol: String, _ key: String, _ stage: LaunchStage?) -> some View {
-        let status = DashboardStatus.resolve(key: key, stage: stage, session: statusSession,
-                                             workflow: statusWorkflow, evidence: statusEvidence,
-                                             stale: state.stale)
-        return DashboardStatusCard(title: title, value: state.t(status.textKey), symbol: symbol, tone: status.tone, compact: compactOverview)
     }
     private var dx11Card: some View {
         let status = state.dx11DashboardStatus
@@ -251,9 +252,9 @@ struct DashboardView: View {
         }
     }
     private var launchButton: some View {
-        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: tasks.busy && !state.networkDiagnosticRunning, fillsWidth: true) { state.perform(.game) }
+        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: state.environmentWorkflow.active && state.environmentWorkflow.launchesGame, fillsWidth: true) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
-            .disabled(tasks.busy && !state.networkDiagnosticRunning)
+            .disabled(tasks.busy)
     }
 
 }
@@ -285,11 +286,17 @@ private struct FXCandidateStyle: ButtonStyle {
     }
 }
 
-private struct DashboardNetworkCards<FX: View, DX11: View>: View {
+enum DashboardDetail {
+    case memory, network
+}
+
+private struct DashboardCards<DX11: View>: View {
     @ObservedObject var network: HostNetworkMonitor
+    @ObservedObject var memory: HostMemoryMonitor
     let language: String
     let compact: Bool
-    let fx: FX
+    @Binding var detail: DashboardDetail
+    @Environment(\.colorScheme) private var scheme
     let dx11: DX11
 
     var body: some View {
@@ -299,21 +306,47 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
         let value = t(multiplayer.textKey)
         let help = value + "\n" + t("ui.hostNet.scope")
         TacticalAdaptiveLayout(minimumWidth: 125, maximumColumns: 4, fillsPartialRows: false) {
-            fx
-            dx11
-            DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact) {
-                HStack(spacing: compact ? 2 : 12) {
-                    probe("IPv4", snapshot.ipv4)
-                    probe("UDP", snapshot.udp)
+            detailButton(.memory) {
+                DashboardCard(title: t("ui.memory.short"), symbol: "memorychip", compact: compact,
+                              selected: detail == .memory) {
+                    Text(memoryValue(memory.display.used, locale: Locale(identifier: language), includeUnit: false) + " / " +
+                         memoryValue(memory.display.physical, locale: Locale(identifier: language)))
+                        .font(TacticalTypography.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    MemoryProgress(fraction: memory.display.fraction, level: memory.display.pressure, thickness: 3)
+                } trailing: {
+                    DashboardMetricLight(level: memory.display.pressure)
                 }
             }
-            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("dashboard.memory-card")
+            .accessibilityValue(t(memory.display.pressure.pressureKey))
+            dx11
+            detailButton(.network) {
+                DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
+                              selected: detail == .network) {
+                    HStack(spacing: compact ? 4 : 8) {
+                        probe("IPv4", snapshot.ipv4)
+                        probe("UDP", snapshot.udp)
+                    }
+                    Text(snapshot.latency.map { networkMilliseconds($0, language: language) } ?? "—")
+                        .font(TacticalTypography.caption).monospacedDigit().lineLimit(1)
+                }
+            }
             .accessibilityIdentifier("dashboard.host-network")
 
             DashboardStatusCard(title: title, value: value, symbol: "person.2", tone: tone(multiplayer),
                                 compact: compact, tooltip: help)
                 .accessibilityIdentifier("dashboard.multiplayer")
         }
+    }
+
+    private func detailButton<Card: View>(_ selection: DashboardDetail, @ViewBuilder card: () -> Card) -> some View {
+        Button {
+            if detail != selection { detail = selection }
+        } label: {
+            card()
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(detail == selection ? .isSelected : [])
     }
 
     private func probe(_ label: String, _ item: HostNetworkObservation) -> some View {
@@ -328,7 +361,7 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
         }
         if let reason = item.reason { lines.append(t(reason.textKey)) }
         return HStack(spacing: compact ? 0 : 5) {
-            DashboardLED(tone: tone(item.status))
+            DashboardMetricLight(level: item.status.indicatorLevel)
             Text(verbatim: label).font(.system(size: compact ? 10 : 13, weight: .medium)).fixedSize()
         }
         .accessibilityElement(children: .ignore)
@@ -341,15 +374,6 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
 
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
 
-    private func tone(_ status: HostNetworkStatus) -> DashboardStatus.Tone {
-        switch status {
-        case .passed: return .success
-        case .failed: return .failed
-        case .checking: return .working
-        case .unverified: return .unknown
-        }
-    }
-
     private func tone(_ status: HostNetworkSnapshot.Multiplayer) -> DashboardStatus.Tone {
         switch status {
         case .available: return .success
@@ -360,7 +384,16 @@ private struct DashboardNetworkCards<FX: View, DX11: View>: View {
     }
 }
 
-private extension HostNetworkStatus {
+extension HostNetworkStatus {
+    var indicatorLevel: HostMemoryLevel {
+        switch self {
+        case .passed: .normal
+        case .failed: .critical
+        case .checking: .warning
+        case .unverified: .unknown
+        }
+    }
+
     var textKey: String {
         switch self {
         case .passed: return "ui.hostNet.status.passed"
@@ -428,11 +461,13 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
     let compact: Bool
     let content: Content
     let trailing: Trailing
-    init(title: String, symbol: String, compact: Bool, @ViewBuilder content: () -> Content,
+    let selected: Bool
+    init(title: String, symbol: String, compact: Bool, selected: Bool = false, @ViewBuilder content: () -> Content,
          @ViewBuilder trailing: () -> Trailing) {
         self.title = title
         self.symbol = symbol
         self.compact = compact
+        self.selected = selected
         self.content = content()
         self.trailing = trailing()
     }
@@ -442,13 +477,8 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
         let c = TacticalColors(scheme: scheme)
         let iconSize: CGFloat = compact ? 22 : 28
         HStack(spacing: compact ? 5 : 8) {
-            if title == "FX" {
-                Image("OverviewFXCube").renderingMode(.template).resizable().scaledToFit()
-                    .frame(width: iconSize, height: iconSize).foregroundStyle(c.accent).accessibilityHidden(true)
-            } else {
-                Image(systemName: symbol).font(.system(size: compact ? 17 : 22))
-                    .frame(width: iconSize).foregroundStyle(title == "DX11" ? c.yellow : c.accent).accessibilityHidden(true)
-            }
+            Image(systemName: symbol).font(.system(size: compact ? 17 : 22))
+                .frame(width: iconSize).foregroundStyle(title == "DX11" ? c.yellow : c.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: compact ? 2 : 5) {
                 Text(title).font(TacticalTypography.caption).foregroundStyle(c.muted).lineLimit(2).minimumScaleFactor(0.8)
                 content.foregroundStyle(c.text)
@@ -461,13 +491,13 @@ private struct DashboardCard<Content: View, Trailing: View>: View {
         .frame(height: compact ? 56 : 72, alignment: .leading)
         .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
         .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
-            .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
+            .strokeBorder(selected ? c.yellow : c.line, lineWidth: TacticalControlMetrics.border))
     }
 }
 
 private extension DashboardCard where Trailing == EmptyView {
-    init(title: String, symbol: String, compact: Bool, @ViewBuilder content: () -> Content) {
-        self.init(title: title, symbol: symbol, compact: compact, content: content, trailing: { EmptyView() })
+    init(title: String, symbol: String, compact: Bool, selected: Bool = false, @ViewBuilder content: () -> Content) {
+        self.init(title: title, symbol: symbol, compact: compact, selected: selected, content: content, trailing: { EmptyView() })
     }
 }
 

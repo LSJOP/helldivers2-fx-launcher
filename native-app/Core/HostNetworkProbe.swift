@@ -13,13 +13,28 @@ enum HostProbeReason: String, Sendable {
 }
 
 enum HostProbeOutcome: Equatable, Sendable {
-    case passed(rtt: Double? = nil, behaviorAttributes: Bool = false)
+    case passed(rtt: Double? = nil, behaviorAttributes: Bool = false, route: Route? = nil)
+    case ipv6Exit(String)
+
+    struct Route: Equatable, Sendable {
+        let address: String
+        var node: String? = nil
+    }
+
+    var verifiedRoute: Route? {
+        switch self {
+        case .passed(_, _, let route): route
+        case .ipv6Exit(let address): Route(address: address)
+        default: nil
+        }
+    }
     case rejected(HostProbeReason)
     case inconclusive(HostProbeReason)
     case cancelled
 
     static func combine(_ primary: Self, _ backup: Self) -> Self {
         if case .passed = backup { return backup }
+        if case .ipv6Exit = backup { return backup }
         if case .cancelled = backup { return backup }
         if case .rejected = primary, case .rejected = backup { return backup }
         if case .inconclusive(let reason) = backup { return .inconclusive(reason) }
@@ -53,8 +68,8 @@ enum HostNetworkProbe {
             } else {
                 address = body.trimmingCharacters(in: .whitespacesAndNewlines)
             }
-            if let ipv4 = IPv4Address(address), PublicNetworkAddress.isIPv4(ipv4) { return .passed() }
-            if let ipv6 = IPv6Address(address), PublicNetworkAddress.isIPv6(ipv6) { return .rejected(.ipv6Only) }
+            if let ipv4 = IPv4Address(address), PublicNetworkAddress.isIPv4(ipv4) { return .passed(route: .init(address: ipv4.debugDescription)) }
+            if let ipv6 = IPv6Address(address), PublicNetworkAddress.isIPv6(ipv6) { return .ipv6Exit(ipv6.debugDescription) }
             return .inconclusive(.exitUnverified)
         }
     }
@@ -82,7 +97,7 @@ enum HostNetworkProbe {
         if ipv4 == .rejected(.noRoute) {
             let dual = await probeExit(.init(host: "api64.ipify.org", path: "/", trace: false),
                                        settings: settings, forceIPv4: false)
-            if dual == .rejected(.ipv6Only) { return dual }
+            if case .ipv6Exit = dual { return dual }
         }
         return ipv4
     }
@@ -160,7 +175,10 @@ enum HostNetworkProbe {
     static func alignProxyExit(_ proxyResult: HostProbeOutcome, socketResult: HostProbeOutcome) -> HostProbeOutcome {
         guard proxyResult != .cancelled, socketResult != .cancelled else { return .cancelled }
         if case .passed = proxyResult, case .passed = socketResult { return socketResult }
-        if proxyResult == .rejected(.ipv6Only), socketResult == .rejected(.ipv6Only) { return socketResult }
+        if case .ipv6Exit = proxyResult, case .ipv6Exit = socketResult { return socketResult }
+        // The proxy observation still establishes IPv6 for that route even
+        // when the native game socket cannot be proven to follow it.
+        if case .ipv6Exit = proxyResult { return proxyResult }
         if socketResult == .rejected(.noRoute) { return socketResult }
         return .inconclusive(.proxyUnverified)
     }
@@ -198,6 +216,7 @@ enum HostNetworkProbe {
         guard !Task.isCancelled else { return .cancelled }
         let primary = await attempt(false)
         if case .passed = primary { return primary }
+        if case .ipv6Exit = primary { return primary }
         guard primary != .cancelled, !Task.isCancelled else { return .cancelled }
         return .combine(primary, await attempt(true))
     }
@@ -228,6 +247,7 @@ enum HostNetworkProbe {
         private let explicitProxy: Bool
         private let boundTunnel: Bool
         private let exit: ExitEndpoint?
+        private let probeNode: String
         private var response = Data()
         private let nonce = (0..<12).map { _ in UInt8.random(in: .min ... .max) }
         private var continuation: CheckedContinuation<HostProbeOutcome, Never>?
@@ -243,6 +263,7 @@ enum HostNetworkProbe {
             explicitProxy = proxy != nil
             boundTunnel = localSource != nil
             self.exit = exit
+            probeNode = endpoint.host
             let parameters: NWParameters
             switch kind {
             case .ipv4:
@@ -334,13 +355,14 @@ enum HostNetworkProbe {
             connection.receiveMessage { [weak self] data, _, _, error in
                 guard let self, !self.completed else { return }
                 if let data, let sentAt = self.sentAt, STUNBinding.matchesSuccess(data, transaction: self.nonce) {
-                    guard STUNBinding.publicMapping(data, transaction: self.nonce) else {
+                    guard let address = STUNBinding.mappedPublicIPv4(data, transaction: self.nonce) else {
                         self.finish(.inconclusive(.invalidMapping))
                         return
                     }
                     let elapsed = DispatchTime.now().uptimeNanoseconds - sentAt.uptimeNanoseconds
                     self.finish(.passed(rtt: Double(elapsed) / 1_000_000,
-                                        behaviorAttributes: self.inspectNAT && STUNBinding.hasBehaviorAttributes(data)))
+                                        behaviorAttributes: self.inspectNAT && STUNBinding.hasBehaviorAttributes(data),
+                                        route: .init(address: address.debugDescription, node: self.probeNode)))
                 } else if let data, STUNBinding.matchesError(data, transaction: self.nonce) {
                     self.finish(.inconclusive(.endpoint))
                 } else if let error {

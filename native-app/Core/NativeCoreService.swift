@@ -78,7 +78,7 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_dxmt", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "graphics_mode", "graphics_consent_revision", "graphics_launch", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
@@ -117,10 +117,10 @@ actor NativeCoreService {
 
     /// Read-only, authenticated existing Guest connection. This advisory probe
     /// does not reserve the foreground operation slot.
-    nonisolated func verifyGuestGameNetwork(_ params: [String: JSONValue]) async throws -> CoreReply {
-        let context = CoreContext(timeout: 20)
+    nonisolated func observeDashboardGuest(_ params: [String: JSONValue]) async throws -> CoreReply {
+        let context = CoreContext(timeout: 28)
         let probe = Task.detached(priority: .utility) {
-            try Self.perform("verify_guest_game_network", params: params, context: context, onEvent: nil)
+            try Self.perform("observe_dashboard_guest", params: params, context: context, onEvent: nil)
         }
         return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
     }
@@ -263,8 +263,8 @@ actor NativeCoreService {
         case "apply_performance":
             // Legacy broad profile apply stays unavailable: no validated portable ranges.
             throw CoreError("PROFILE_NOT_APPLICABLE", ["reason": .string("no_validated_ranges_or_scoped_backend")])
-        case "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6":
-            let bound = try SteamOSNetworkService.bind(params, context: context, emit: emit)
+        case "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "set_steamos_ipv6":
+            let bound = try SteamOSNetworkService.bind(params, context: context, allowDXMT: true, emit: emit)
             if let expected = params["credential_guest_boot"]?.text, expected != bound.session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             if method == "read_steamos_ipv6" {
                 var result = SteamOSNetworkService.result(try bound.read(context), bound: bound)
@@ -280,6 +280,17 @@ actor NativeCoreService {
             if method == "preview_steamos_ipv6" {
                 return try SteamOSNetworkService.preview(bound, enabled: params["ipv6_enabled"]?.boolean, backup: params["backup_path"]?.text)
             }
+            if method == "set_steamos_ipv6" {
+                guard params["credential_guest_boot"]?.text == bound.session.boot,
+                      let expectedStatus = params["expected_ipv6_status"]?.text,
+                      let enabled = params["ipv6_enabled"]?.boolean else { throw CoreError("INVALID_ARGUMENT") }
+                let plan = try SteamOSNetworkService.preview(bound, enabled: enabled)
+                let current = GuestIPv6Snapshot(boot: bound.session.boot,
+                                                values: plan["before"]?.object.compactMapValues(\.text) ?? [:])
+                guard current.status == expectedStatus else { throw CoreError("CONFIG_CHANGED") }
+                return try SteamOSNetworkService.apply(bound, plan: plan, password: params["sudo_password"]?.text,
+                                                       confirmed: params["confirmed"]?.boolean == true)
+            }
             guard let plan = params["network_plan"]?.object else { throw CoreError("INVALID_ARGUMENT") }
             // Recompute the permitted plan; arbitrary desired values are never accepted.
             let desiredEnabled = plan["after"]?.object["all"]?.text == "0"
@@ -288,6 +299,22 @@ actor NativeCoreService {
                 guard plan[key] == expectedPlan[key] else { throw CoreError("CONFIG_CHANGED") }
             }
             return try SteamOSNetworkService.apply(bound, plan: plan, password: params["sudo_password"]?.text, confirmed: params["confirmed"]?.boolean == true)
+        case "observe_dashboard_guest":
+            let bound = try SteamOSNetworkService.bind(params, context: context, allowDXMT: true, emit: emit)
+            if let expected = params["credential_guest_boot"]?.text, expected != bound.session.boot {
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+            }
+            var result: [String: JSONValue] = ["vm": .bool(true), "boot": .string(bound.session.boot)]
+            if params["observe_ipv6"]?.boolean == true, let snapshot = try? bound.read(context) {
+                result["ipv6"] = .object(SteamOSNetworkService.result(snapshot, bound: bound))
+            }
+            if let evidence = try? NetworkDiagnosticsService.verifyGamePath(bound, context: context) {
+                result.merge(evidence) { _, new in new }
+            }
+            if let services = try? NetworkDiagnosticsService.dashboardServices(bound, context: context) {
+                result.merge(services) { _, new in new }
+            }
+            return result
         case "verify_guest_game_network":
             let bound = try SteamOSNetworkService.bind(params, context: context, allowDXMT: true, emit: emit)
             return try NetworkDiagnosticsService.verifyGamePath(bound, context: context)

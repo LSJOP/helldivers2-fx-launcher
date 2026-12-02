@@ -88,6 +88,35 @@ struct HostMemoryActivity {
     }
 }
 
+/// Time-weighted activity with sustained entry and a slower recovery.
+struct HostMemoryBurden {
+    private(set) var level = HostMemoryLevel.unknown
+    private var smoothedRate: Double?
+    private var highIntervals = 0
+    private var severeIntervals = 0
+    private var recovery = 0.0
+
+    mutating func consume(rate: Double, warning: Double, severe: Double, duration: TimeInterval,
+                          pressure: HostMemoryLevel) {
+        let weight = 1 - exp(-duration / 15)
+        let average = smoothedRate.map { $0 + weight * (rate - $0) } ?? rate
+        smoothedRate = average
+        highIntervals = rate >= warning ? min(highIntervals + 1, 3) : 0
+        severeIntervals = rate >= severe && pressure == .critical ? min(severeIntervals + 1, 3) : 0
+        recovery = rate < (level == .critical ? severe * 0.65 : warning * 0.65) ||
+            (level == .critical && pressure != .critical) ? recovery + duration : 0
+        if severeIntervals >= 3, average >= severe {
+            level = .critical
+        } else if level == .critical && recovery < 15 {
+            return
+        } else if highIntervals >= 3, average >= warning {
+            level = .warning
+        } else if level == .unknown || recovery >= 15 {
+            level = .normal
+        }
+    }
+}
+
 enum HostMemoryProbe {
     static let physical = ProcessInfo.processInfo.physicalMemory
     static let pageSize = UInt64(vm_kernel_page_size)
@@ -132,14 +161,17 @@ final class HostMemoryMonitor: ObservableObject {
         var swap: Int?
         var pressure = HostMemoryLevel.unknown
         var activity = HostMemoryLevel.unknown
+        var compressionBurden = HostMemoryLevel.unknown
+        var swapBurden = HostMemoryLevel.unknown
+        private var exactFraction: Double?
 
         var fraction: Double? {
-            guard let used, let physical, physical > 0 else { return nil }
-            return min(1, Double(used) / Double(physical))
+            exactFraction
         }
 
         init() {}
-        init(_ reading: HostMemoryReading, activity: HostMemoryLevel) {
+        init(_ reading: HostMemoryReading, activity: HostMemoryLevel,
+             compressionBurden: HostMemoryLevel = .unknown, swapBurden: HostMemoryLevel = .unknown) {
             func centiGiB(_ bytes: UInt64) -> Int { Int((Double(bytes) / 1_073_741_824 * 100).rounded()) }
             physical = centiGiB(reading.physical)
             used = centiGiB(reading.used)
@@ -147,6 +179,9 @@ final class HostMemoryMonitor: ObservableObject {
             swap = reading.swapUsed.map(centiGiB)
             pressure = reading.pressure
             self.activity = activity
+            self.compressionBurden = compressionBurden
+            self.swapBurden = reading.swapUsed == nil ? .unknown : swapBurden
+            if reading.physical > 0 { exactFraction = min(1000, (1000 * Double(reading.used) / Double(reading.physical)).rounded()) / 1000 }
         }
     }
 
@@ -159,6 +194,8 @@ final class HostMemoryMonitor: ObservableObject {
     private var interval = 60
     private var previous: HostMemoryReading.Counters?
     private var activity = HostMemoryActivity()
+    private var compressionBurden = HostMemoryBurden()
+    private var swapBurden = HostMemoryBurden()
     private(set) var rates: HostMemoryReading.Rates?
 
     func start(dashboard: Bool) {
@@ -224,6 +261,8 @@ final class HostMemoryMonitor: ObservableObject {
         previous = nil
         rates = nil
         activity = HostMemoryActivity()
+        compressionBurden = HostMemoryBurden()
+        swapBurden = HostMemoryBurden()
     }
 
     @discardableResult
@@ -237,13 +276,23 @@ final class HostMemoryMonitor: ObservableObject {
             let elapsed = reading.activity.time - old.time
             if elapsed >= 0.5 {
                 rates = reading.activity.rates(since: old, pageSize: HostMemoryProbe.pageSize, maximumAge: 125)
-                if let rates { activity.consume(rates) } else { resetActivity() }
+                if let rates {
+                    activity.consume(rates)
+                    let occupancy = Double(reading.compressed) / Double(reading.physical)
+                    compressionBurden.consume(rate: rates.compressed + rates.decompressed,
+                                              warning: occupancy >= 0.2 ? 8 : 16, severe: 48,
+                                              duration: rates.duration, pressure: reading.pressure)
+                    swapBurden.consume(rate: rates.swapOut + rates.swapIn,
+                                       warning: rates.swapOut >= 1 ? 1 : 8, severe: 12,
+                                       duration: rates.duration, pressure: reading.pressure)
+                } else { resetActivity() }
                 previous = reading.activity
             }
         } else {
             previous = reading.activity
         }
-        let updated = Display(reading, activity: activity.level)
+        let updated = Display(reading, activity: activity.level,
+                              compressionBurden: compressionBurden.level, swapBurden: swapBurden.level)
         if updated != display { display = updated }
         return reading
     }

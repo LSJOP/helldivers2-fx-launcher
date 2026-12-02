@@ -279,12 +279,13 @@ import ApplicationServices
             guard state.operationError == nil else { throw ErrorState("PERFORMANCE_READ_FAILED") }
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
-            let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.environment,"environment"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
+            let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
             let capturePages: [(Page, String)]
             if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
-            } else if args.contains("--environment-diagnostics") {
-                capturePages = [(.environment, "environment-fx-diagnostics")]
+            } else if args.contains("--dashboard-network") {
+                capturePages = [(.dashboard, "dashboard-network")]
+                state.dashboardDetail = .network
             } else if args.contains("--fx-only") {
                 capturePages = [(.dashboard, "dashboard-fx")]
             } else if args.contains("--credentials-only") {
@@ -361,7 +362,7 @@ import ApplicationServices
                         measurements.append(measurement)
                     }
                     scrollAudit[name] = measurements
-                    if [.setup, .environment, .settings].contains(page),
+                    if [.setup, .settings].contains(page),
                        let scroll = views.filter({ $0.bounds.width > 300 }).max(by: { $0.bounds.width < $1.bounds.width }),
                        let document = scroll.documentView {
                         let clip = scroll.contentView
@@ -397,16 +398,16 @@ import ApplicationServices
                     guard try await capture(window, name: detail, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                     files.append(detail)
                 }
-                if !args.contains("--environment-diagnostics") && (page == .performance || page == .settings || page == .environment) {
+                if page == .performance || page == .settings {
                     if let root = window.contentView,
                        let scroll = scrollViews(root).filter({ $0.bounds.width > 600 }).max(by: { $0.bounds.width < $1.bounds.width }),
                        let document = scroll.documentView {
                         let maximum = max(0, document.bounds.height - scroll.contentView.bounds.height)
-                        let fraction: CGFloat = page == .performance ? 1 : page == .environment ? 0.35 : 1
+                        let fraction: CGFloat = 1
                         scroll.contentView.scroll(to: NSPoint(x: 0, y: maximum * (document.isFlipped ? fraction : 1 - fraction)))
                         scroll.reflectScrolledClipView(scroll.contentView)
                         try await Task.sleep(nanoseconds: 500_000_000)
-                        let detail = page == .performance ? "performance-actions.png" : page == .environment ? "environment-network.png" : "settings-updates.png"
+                        let detail = page == .performance ? "performance-actions.png" : "settings-updates.png"
                         guard try await capture(window, name: detail, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                         files.append(detail)
                     }
@@ -439,23 +440,23 @@ import ApplicationServices
                   state.performanceSnapshot["can_apply"]?.boolean == false else { throw ErrorState("PERFORMANCE_READ_FAILED") }
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
-            for page in [Page.dashboard, .environment, .fx, .performance] {
+            for page in [Page.dashboard, .performance] {
                 state.selection = page
                 // FX capture intentionally contains the action cards, without personal installation paths below.
-                window.setContentSize(NSSize(width: 1180, height: page == .fx ? 620 : 850))
+                window.setContentSize(NSSize(width: 1180, height: 850))
                 try await Task.sleep(nanoseconds: 400_000_000)
                 let name = page.rawValue + ".png"
                 guard try await capture(window, name: name, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name)
             }
-            for page in [Page.environment, .fx, .performance] {
+            for page in [Page.dashboard, .performance] {
                 state.chinese = false; state.selection = page
                 window.setContentSize(NSSize(width: 850, height: 600))
                 try await Task.sleep(nanoseconds: 150_000_000)
                 window.contentView?.layoutSubtreeIfNeeded()
             }
             state.selection = .dashboard; state.chinese = true
-            result = ["result":"PASS", "files":files, "navigation_pages":6, "hardware":"real_read_only", "apply_restore":"disabled", "guest_writes":"not_performed", "english_minimum_pages":"rendered"]
+            result = ["result":"PASS", "files":files, "navigation_pages":Page.navigationPages.count, "hardware":"real_read_only", "apply_restore":"disabled", "guest_writes":"not_performed", "english_minimum_pages":"rendered"]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "QUEUE_SMOKE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted,.sortedKeys]) { try? data.write(to: directory.appendingPathComponent("queue-review.json")) }
         NSApp.terminate(nil)
@@ -533,7 +534,7 @@ import ApplicationServices
             state.perform(.game)
             try await waitForTask(state)
             guard state.pendingAction == nil,
-                  (state.fxSelection.selected != nil ? state.operationSelection?.method == "launch_game" : state.selection == .fx) else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
+                  (state.fxSelection.selected != nil ? state.operationSelection?.method == "launch_game" : state.selection == .dashboard) else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
             try await Task.sleep(nanoseconds: 150_000_000)
             state.operationSelection = nil
             var renders = 0
@@ -601,7 +602,7 @@ import ApplicationServices
                 for zh in [true, false] {
                     state.chinese = zh
                     window.setContentSize(NSSize(width: zh ? 1180 : 850, height: 750))
-                    for page in [Page.environment, .fx] {
+                    for page in [Page.dashboard, .settings] {
                         state.selection = page
                         try await Task.sleep(nanoseconds: 150_000_000)
                         window.contentView?.layoutSubtreeIfNeeded()
@@ -609,7 +610,7 @@ import ApplicationServices
                 }
             } else { throw ErrorState("WINDOW_UNAVAILABLE") }
             result = ["result":"PASS", "catalog_operations":28, "bundled_original_locales":10,
-                      "configuration":"read_only", "gui_entry_and_root_errors":"PASS", "gui_pages":"environment_fx_zh_en_rendered", "launch_guards":"consent_and_root_rejected",
+                      "configuration":"read_only", "gui_entry_and_root_errors":"PASS", "gui_pages":"dashboard_settings_zh_en_rendered", "launch_guards":"consent_and_root_rejected",
                       "live_game_network_writes":"not_performed", "native_translation":"partial"]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "SMOKE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
@@ -695,7 +696,7 @@ import ApplicationServices
             }
             state.selection = .dashboard
             for variant in (polish ? ["en-dark-minimum-logs", "en-dark-minimum-fx"] : heroOnly ? ["zh-dark-minimum-dashboard"] : ["en-dark-dashboard", "zh-light-dashboard", "zh-dark-minimum-dashboard"]) {
-                if polish { state.selection = variant.hasSuffix("logs") ? .logs : .fx }
+                if polish { state.selection = variant.hasSuffix("logs") ? .logs : .dashboard }
                 state.chinese = !variant.hasPrefix("en")
                 state.appearance = variant.contains("light") ? .light : .dark
                 if variant.contains("minimum") { window.setContentSize(NSSize(width: 850, height: 560)) }

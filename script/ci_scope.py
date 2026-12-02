@@ -1,5 +1,7 @@
 """Route macOS fixtures using the actual push/PR diff, including deletions."""
 import os
+import re
+from pathlib import Path
 import subprocess
 
 
@@ -20,17 +22,23 @@ def scope(paths):
 
 def main():
     base = os.environ.get("BASE", "")
+    candidate = False
     if base and subprocess.run(["git", "cat-file", "-e", base + "^{commit}"],
                                capture_output=True).returncode == 0:
         subprocess.run(["git", "diff", "--check", base, "HEAD"], check=True)
         paths = os.fsdecode(subprocess.check_output(
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"])).split("\0")
         native, docs = scope([p for p in paths if p])
+        if os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
+            project = "native-app/HD2FXNative.xcodeproj/project.pbxproj"
+            version = r'MARKETING_VERSION = "([^"]+)"'
+            old = subprocess.check_output(["git", "show", f"{base}:{project}"], text=True)
+            candidate = re.findall(version, old) != re.findall(version, Path(project).read_text())
     else:
         native, docs = "full", True
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-        print(f"native={native}", f"docs={str(docs).lower()}", sep="\n", file=output)
+        print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}", sep="\n", file=output)
 
 
 if __name__ == "__main__":

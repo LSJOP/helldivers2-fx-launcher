@@ -82,6 +82,28 @@ enum NetworkDiagnosticsService {
         return ["ipv4": .string(ipv4Status), "udp": .string(udpStatus), "boot": .string(bound.session.boot)]
     }
 
+    /// Low-frequency service reachability over the already-authenticated Guest.
+    static func dashboardServices(_ bound: SteamOSNetworkService.Bound,
+                                  context: CoreContext) throws -> [String: JSONValue] {
+        try bound.verify(context)
+        var services: [String: JSONValue] = [:]
+        for (name, host) in [("steam", "store.steampowered.com"), ("playfab", "title.playfabapi.com")] {
+            try context.check()
+            let direct = classifyCurl(try bound.transport.run(guestCurl(host: host, proxy: nil), timeout: 5, context: context))
+            let status: NetworkDiagnosticStatus
+            if direct == .pass || direct == .unsupported {
+                status = direct
+            } else {
+                let proxy = classifyCurl(try bound.transport.run(guestCurl(host: host, proxy: "http://192.168.127.254:7890"),
+                                                                  timeout: 5, context: context))
+                status = proxy == .pass ? .pass : direct
+            }
+            services[name] = .string(status.rawValue)
+        }
+        try bound.verify(context)
+        return services
+    }
+
     static func run(bound: SteamOSNetworkService.Bound?, bindingFailure: String?, context: CoreContext,
                     emit: (String, String, [String: JSONValue]) -> Void,
                     hostProbe: (([String], CoreContext) throws -> CoreProcessResult)? = nil,

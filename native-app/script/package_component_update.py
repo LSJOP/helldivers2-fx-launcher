@@ -10,6 +10,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -118,6 +119,40 @@ def sign(output, stem, key, info, archive):
                     str(output), public_key, archive.name, stem], check=True)
 
 
+def sign_manifests(directory, manifest, info, key, legacy=True):
+    full = directory / manifest["archive"]
+    stem = "update-manifest-v3" if legacy else "update-manifest"
+    sign(directory, stem, key, info, full)
+    if legacy and manifest["channel"] == "stable" and manifest["length"] <= 536_870_912:
+        old = {name: value for name, value in manifest.items() if name != "components"}
+        old["schema"] = 2
+        old["archiveEdSignature"] = subprocess.check_output(
+            ["/usr/bin/swift", str(ROOT / "script/update_signing.swift"), "sign", str(key), str(full)],
+            text=True).strip()
+        (directory / "update-manifest.json").write_text(json.dumps(old, sort_keys=True, separators=(",", ":")) + "\n")
+        sign(directory, "update-manifest", key, info, full)
+
+
+def finalize(directory, key):
+    versioned = directory / "update-manifest-v3.json"
+    manifest = json.loads(versioned.read_bytes())
+    commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    if (manifest["schema"] != 3 or manifest["bundleID"] != BUNDLE_ID or manifest["sourceCommit"] != commit
+            or manifest["channel"] != "stable" or not re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
+            or manifest["archive"] != f'HD2FXNative-v{manifest["version"]}-arm64.zip'):
+        raise ValueError("Unsigned preparation must match the exact Stable source checkout")
+    full = directory / manifest["archive"]
+    if full.stat().st_size != manifest["length"] or digest(full) != manifest["sha256"]:
+        raise ValueError("Prepared archive differs from its manifest")
+    public = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$",
+                       (ROOT / "Config/Updates.xcconfig").read_text())[1]
+    subprocess.run(["bash", str(ROOT.parent / "script/verify_release_bundle.sh"), str(directory),
+                        "v" + manifest["version"], commit], check=True)
+    sign_manifests(directory, manifest, {"SUPublicEDKey": public}, key)
+    artifacts = sorted(path for path in directory.iterdir() if path.is_file() and path.name != "SHA256SUMS.txt")
+    (directory / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))
+
+
 def bridge(app, output, minimum, signing_key, make_dmg):
     with (app / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
@@ -182,7 +217,7 @@ def bridge(app, output, minimum, signing_key, make_dmg):
         raise
 
 
-def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=None):
+def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=None, prepare_only=False):
     if app.name != "HD2FXNative.app" or app.resolve() != app or output.exists():
         raise ValueError("An absolute signed App path and a new output directory are required")
     with (app / "Contents/Info.plist").open("rb") as stream:
@@ -199,7 +234,7 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
             raise ValueError("Private fixtures require the isolated local test identity and ignored build directory")
     else:
         subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
-        if not signing_key:
+        if not signing_key and not prepare_only:
             raise ValueError("Public component updates require the pinned signing key")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], check=True)
     arch = subprocess.check_output(["/usr/bin/lipo", "-archs", str(app / "Contents/MacOS/HD2FXNative")], text=True).strip()
@@ -288,15 +323,7 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
         stem = "update-manifest-v3" if not local_test else "update-manifest"
         (output / (stem + ".json")).write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
         if signing_key:
-            sign(output, stem, signing_key, info, full)
-            if not local_test and manifest["channel"] == "stable" and manifest["length"] <= 536_870_912:
-                legacy = {key: value for key, value in manifest.items() if key != "components"}
-                legacy["schema"] = 2
-                legacy["archiveEdSignature"] = subprocess.check_output(
-                    ["/usr/bin/swift", str(ROOT / "script/update_signing.swift"), "sign", str(signing_key), str(full)],
-                    text=True).strip()
-                (output / "update-manifest.json").write_text(json.dumps(legacy, sort_keys=True, separators=(",", ":")) + "\n")
-                sign(output, "update-manifest", signing_key, info, full)
+            sign_manifests(output, manifest, info, signing_key, legacy=not local_test)
         print(f"App {target_size} bytes, Full ZIP {full.stat().st_size} bytes, Core ZIP {core_zip.stat().st_size} bytes")
         if dmg:
             image = output / f"HD2FXNative-{tag}-macOS-arm64.dmg"
@@ -311,6 +338,9 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--finalize":
+        finalize(Path(sys.argv[2]).absolute(), Path(sys.argv[3]).absolute())
+        raise SystemExit(0)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("app", type=Path)
     parser.add_argument("output", type=Path)
@@ -319,12 +349,15 @@ if __name__ == "__main__":
     parser.add_argument("--previous", type=Path, help="Previously signed manifest and signature directory")
     parser.add_argument("--dmg", action="store_true")
     parser.add_argument("--signing-key", type=Path, help="Reviewed existing operator key matching the App trust root")
+    parser.add_argument("--prepare-only", action="store_true", help="Prepare unsigned assets for the operator signer")
     parser.add_argument("--bridge", action="store_true", help="Publish two signed manifest schemas without private modules")
     args = parser.parse_args()
+    if args.prepare_only and (args.local_test or args.bridge or args.signing_key):
+        parser.error("Unsigned preparation is a separate production packaging step")
     if args.bridge:
         if args.local_test or args.previous:
             parser.error("A release bridge cannot use local test or previous component inputs")
         bridge(args.app.absolute(), args.output.absolute(), args.minimum_base_build, args.signing_key, args.dmg)
         raise SystemExit(0)
     run(args.app.absolute(), args.output.absolute(), args.minimum_base_build, args.local_test,
-        args.previous, args.dmg, args.signing_key)
+        args.previous, args.dmg, args.signing_key, args.prepare_only)

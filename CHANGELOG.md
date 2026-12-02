@@ -10,6 +10,15 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.3.0 — 2026-12-03
+
+- Open Memory or Network from the Dashboard. The sidebar has five pages, and FX selection and controls are on the Dashboard.
+- See memory pressure and sustained compression and swap activity. Keep manual and automatic reclamation of eligible launcher memory.
+- Follow probe latency, jitter and packet loss, review up to 60 minutes of samples, and see Mac and SteamOS network paths separately.
+- Refresh network probes and manage SteamOS IPv6 from the Dashboard. Connection credentials remain in Settings.
+- Show launch progress during launch and preserve failure details and retry.
+- System swap reclamation and the experimental Wine module remain under investigation.
+
 ### v1.2.8 — 2026-12-02
 
 - Keep one launch button and one progress display. Start or reuse the selected FX instance and resolve SteamOS credentials against its live connection. Detect the game process and its exit automatically.

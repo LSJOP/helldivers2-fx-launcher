@@ -611,45 +611,6 @@ enum InspectionStatus {
 }
 
 
-struct GUIOperationsPanel: View {
-    @ObservedObject var state: AppState
-    @ObservedObject var tasks: TaskManager
-    private let methods: [GUIAction] = [.inspect, .connect, .fxState]
-    private var facts: [String: JSONValue] { state.latestGUIEvidence }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                TacticalButton(title: state.t("ui.159"), symbol: "checklist", primary: true,
-                               loading: state.guiRecords[GUIAction.inspect.rawValue]?.status == .running,
-                               disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.perform(.inspect) }
-                Spacer()
-            }
-            TacticalAdaptiveLayout(minimumWidth: 145, maximumColumns: 4) {
-                TacticalMetric(title: "FX Runtime", value: booleanFact("fx_host_running"), symbol: "shippingbox", minimumHeight: 88)
-                TacticalMetric(title: state.t("ui.144"), value: state.t(state.credentialConnectionStatusKey),
-                               detail: state.t("ui.credentials.sudo") + " · " + state.t(state.credentialSudoStatusKey), symbol: "link", minimumHeight: 88)
-                TacticalMetric(title: "Steam", value: processFact("steam_process_count"), symbol: "play.circle", minimumHeight: 88)
-                TacticalMetric(title: state.t("ui.138"), value: fileFact("game_executable"), symbol: "folder", minimumHeight: 88)
-            }
-            GUIActionFeedback(state: state, methods: methods.map(\.rawValue))
-        }
-    }
-    private func booleanFact(_ key: String) -> String {
-        let observed = key == "fx_host_running" ? state.selectedFXRunning : nil
-        guard let value = observed ?? facts[key]?.boolean else { return state.t("ui.208") }
-        return value ? state.t("ui.377") : state.t("ui.214")
-    }
-    private func processFact(_ key: String) -> String {
-        guard let n = facts[key]?.integer else { return state.t("ui.208") }
-        return n > 0 ? state.t("ui.237") : state.t("ui.201")
-    }
-    private func fileFact(_ key: String) -> String {
-        guard let value = facts["components"]?.object[key]?.boolean else { return state.t("ui.208") }
-        return value ? state.t("ui.130") : state.t("ui.209")
-    }
-
-}
-
 struct GUIActionFeedback: View {
     @ObservedObject var state: AppState
     let methods: [String]

@@ -30,6 +30,22 @@ struct HostMemoryChecks {
         activity.consume(idle)
         precondition(activity.level == .normal)
 
+        var burden = HostMemoryBurden()
+        burden.consume(rate: 24, warning: 8, severe: 20, duration: 5, pressure: .normal)
+        precondition(burden.level == .normal)
+        for _ in 0..<3 {
+            burden.consume(rate: 24, warning: 8, severe: 20, duration: 5, pressure: .warning)
+        }
+        precondition(burden.level == .warning)
+        for _ in 0..<3 {
+            burden.consume(rate: 24, warning: 8, severe: 20, duration: 5, pressure: .critical)
+        }
+        precondition(burden.level == .critical)
+        burden.consume(rate: 0, warning: 8, severe: 20, duration: 5, pressure: .normal)
+        precondition(burden.level == .critical)
+        burden.consume(rate: 0, warning: 8, severe: 20, duration: 15, pressure: .normal)
+        precondition(burden.level == .normal)
+
         if let reading = HostMemoryProbe.read() {
             precondition(reading.physical > 0 && reading.used <= reading.physical)
             precondition(reading.used >= reading.compressed)

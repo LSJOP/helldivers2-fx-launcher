@@ -1,18 +1,14 @@
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case setup, dashboard, environment, fx, performance, logs, settings
-    // FX remains an internal routing destination for a pending launch/setup
-    // choice. Its controls are presented in the dashboard, not as a menu item.
-    static let navigationPages: [Page] = [.setup, .dashboard, .environment, .performance, .logs, .settings]
+    case setup, dashboard, performance, logs, settings
+    static let navigationPages: [Page] = [.setup, .dashboard, .performance, .logs, .settings]
     var id: String { rawValue }
     var menuTitle: String { title("en") }
     var symbol: String {
         switch self {
         case .setup: return "checklist"
         case .dashboard: return "square.grid.2x2"
-        case .environment: return "desktopcomputer"
-        case .fx: return "shippingbox"
         case .performance: return "speedometer"
         case .logs: return "doc.text"
         case .settings: return "gearshape"
@@ -23,8 +19,6 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .setup: return NativeStrings.text("ui.setup.title", language: language)
         case .dashboard: return NativeStrings.text("ui.092", language: language)
-        case .environment: return NativeStrings.text("ui.107", language: language)
-        case .fx: return NativeStrings.text("ui.117", language: language)
         case .performance: return NativeStrings.text("ui.134", language: language)
         case .logs: return NativeStrings.text("ui.187", language: language)
         case .settings: return NativeStrings.text("ui.308", language: language)

@@ -5,10 +5,10 @@ import SwiftUI
 final class AppState: ObservableObject {
     let hostNetwork = HostNetworkMonitor()
     let hostMemory = HostMemoryMonitor()
+    @Published var dashboardDetail: DashboardDetail = .memory
     @Published private(set) var autoReclaimMemory = UserDefaults.standard.object(forKey: "AutoReclaimMemoryOnGameExit") as? Bool ?? true
     @Published private(set) var memoryReclaimRunning = false
     @Published private(set) var memoryReclaimResult: String?
-    @Published private(set) var gameExitedInCurrentLaunch = false
     private var gameExitArmedRoot: String?
 
     func setAutoReclaimMemory(_ enabled: Bool) {
@@ -277,15 +277,11 @@ final class AppState: ObservableObject {
         set { languageCode = newValue ? "zh-CN" : "en" }
     }
     @Published var operationSelection: NativeOperation?
-    @Published var networkIPv6: [String: JSONValue] = [:]
-    @Published var networkPlan: [String: JSONValue] = [:]
-    @Published var networkRows: [[String: JSONValue]] = []
-    @Published private(set) var networkLaunchPending = false
-    var networkDiagnosticRunning: Bool { tasks.busy && guiRecords["run_network_diagnostics"]?.status == .running }
-    @Published var networkDiagnosticError: ErrorState?
-    @Published var networkError: ErrorState?
-    @Published var networkBackup = ""
-    @Published var networkShowConfirmation = false
+    @Published private(set) var networkIPv6: [String: JSONValue] = [:]
+    @Published private(set) var networkError: ErrorState?
+    @Published private(set) var networkApplyingIPv6 = false
+    @Published private(set) var guestNetworkConnected = false
+    @Published private(set) var guestServices: [String: JSONValue] = [:]
     @Published var guestRestorePath = ""
     @Published var pendingAction: GUIAction?
     @Published private(set) var credentialIssue: ErrorState?
@@ -303,7 +299,6 @@ final class AppState: ObservableObject {
 
     func openCredentialSettings() {
         operationSelection = nil
-        networkShowConfirmation = false
         selection = .settings
     }
     let credentials: SessionCredentialManager = {
@@ -506,7 +501,7 @@ final class AppState: ObservableObject {
                 if let destination = workflow ?? (openingLaunch ? .game : nil) {
                     if self.fxSelection.selected == nil {
                         self.pendingEnvironmentDestination = destination
-                        self.selection = .fx
+                        self.selection = .dashboard
                     }
                     else {
                         Task { @MainActor [weak self] in
@@ -603,12 +598,6 @@ final class AppState: ObservableObject {
         let selectedRoot = runtimeRoot
         let launchParameters = fxSelection.launchParameters(runtimeRoot: selectedRoot)
         var redactor = credentials.redactor
-        if method == "run_network_diagnostics" {
-            networkRows = []
-            networkDiagnosticError = nil
-            hostNetwork.requestNATInspection()
-        }
-        if method.hasSuffix("steamos_ipv6") { networkError = nil; if method != "apply_steamos_ipv6" { networkPlan = [:] } }
         if method == "launch_game" { launchSession.begin(root: selectedRoot, taskID: generation); recordLaunch() }
         if method == "observe_launch", selectedRoot != launchSession.root { launchSession.begin(root: selectedRoot) }
         guiRecords[method] = GUIOperationRecord(method: method, target: selectedRoot)
@@ -662,10 +651,6 @@ final class AppState: ObservableObject {
 
                             }
                         }
-                        if method == "run_network_diagnostics", let row = event["diagnostic"]?.object, let name = row["name"]?.text {
-                            self.networkRows.removeAll { $0["name"]?.text == name }
-                            self.networkRows.append(eventRedactor.diagnostic(row))
-                        }
                         let safeEvent = eventRedactor.event(event)
                         self.operationEvents.append(safeEvent)
                         var logEvent = safeEvent
@@ -688,7 +673,7 @@ final class AppState: ObservableObject {
                 if ["save_configuration", "restore_configuration"].contains(method) {
                     self.clearSessionCredentials()
                     self.guiSnapshots = [:]; self.sshConnectionTarget = [:]
-                    self.networkPlan = [:]; self.networkIPv6 = [:]; self.networkRows = []
+                    self.clearNetworkState()
                     self.firstRunPlan = nil; self.firstRunReceipt = nil; self.firstRunState = .NotChecked
                     self.sshConfiguration = try await self.core.request("read_configuration").result
                 }
@@ -699,14 +684,6 @@ final class AppState: ObservableObject {
                 }
                 if ["performance_preview", "performance_restore_preview"].contains(method), self.runtimeRoot == selectedRoot { self.performanceConfigurationState.acceptPreview(reply.result) }
                 if GUIAction(rawValue: method) != nil, self.runtimeRoot == selectedRoot { self.guiSnapshots[method] = reply.result }
-                if method == "read_steamos_ipv6" || method == "apply_steamos_ipv6" {
-                    self.networkIPv6 = reply.result
-                    if let path = reply.result["backup_path"]?.text { self.networkBackup = path }
-                    if self.networkBackup.isEmpty { self.networkBackup = reply.result["backups"]?.array.last?.object["path"]?.text ?? "" }
-                    self.networkPlan = [:]
-                }
-                if method == "preview_steamos_ipv6" { self.networkPlan = reply.result; self.networkShowConfirmation = true }
-                if method == "run_network_diagnostics" { self.networkRows = reply.result["items"]?.array.map(\.object) ?? [] }
                 self.guiRecords[method]?.finish()
                 self.recordGUIOperation(method)
                 if method == "launch_game" || method == "observe_launch" { self.launchSession.complete(reply.result, at: reply.observedAt); self.recordLaunch() }
@@ -719,20 +696,6 @@ final class AppState: ObservableObject {
                 let failure = error as? ErrorState ?? ErrorState("PROTOCOL_ERROR", method: method)
                 self.operationError = ErrorState(failure.code, method: failure.method, details: redactor.diagnostic(failure.details))
                 if ["CREDENTIAL_SCOPE_CHANGED", "FX_ENTRY_MISMATCH", "FX_IDENTITY_UNVERIFIED", "FX_INSTANCE_MISMATCH"].contains(failure.code) { self.clearSessionCredentials() }
-                if method.hasSuffix("steamos_ipv6") || method == "run_network_diagnostics" {
-                    if method == "run_network_diagnostics" { self.networkDiagnosticError = self.operationError } else { self.networkError = self.operationError }
-                    if let path = failure.details["backup_path"]?.text { self.networkBackup = path }
-                    if method.hasSuffix("steamos_ipv6") {
-                        self.networkIPv6 = ["status": .string("unknown"), "values": failure.details["actual_values"] ?? .object([:])]
-                        self.networkPlan = [:]
-                    }
-                    if method == "run_network_diagnostics" {
-                        for name in ["vm", "steam", "playfab", "udp"] where self.networkRows.first(where: { $0["name"]?.text == name })?["status"]?.text == "RUNNING" || self.networkRows.first(where: { $0["name"]?.text == name }) == nil {
-                            self.networkRows.removeAll { $0["name"]?.text == name }
-                            self.networkRows.append(NetworkDiagnosticsService.row(name, failure.code == "CANCELLED" ? .cancelled : failure.code == "TIMEOUT" ? .timeout : .fail, reason: failure.code))
-                        }
-                    }
-                }
                 self.handleCredentialFailure(failure)
                 if method == "launch_game" || method == "observe_launch", let failure = self.operationError {
                     if method == "observe_launch" { self.launchSession = LaunchSession() }
@@ -763,19 +726,6 @@ final class AppState: ObservableObject {
             "confirmed": .bool(true), "expected_revision": .string(revision), "values": after, "preview_token": .string(token)])
     }
     func perform(_ action: GUIAction) {
-        if action == .game && networkDiagnosticRunning {
-            guard !networkLaunchPending else { return }
-            networkLaunchPending = true
-            tasks.cancel()
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                while self.tasks.busy { try? await Task.sleep(nanoseconds: 50_000_000) }
-                guard self.networkLaunchPending else { return }
-                self.networkLaunchPending = false
-                self.perform(.game)
-            }
-            return
-        }
         guard !tasks.busy else { return }
         operationError = nil; operationResult = [:]; operationEvents = []
         if action == .game {
@@ -928,7 +878,6 @@ final class AppState: ObservableObject {
         firstRunPlan = nil
         if launchGame {
             launchSession = LaunchSession()
-            gameExitedInCurrentLaunch = false
         }
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
@@ -1215,46 +1164,143 @@ final class AppState: ObservableObject {
         }
     }
     private var guestNetworkKey: String?
+    private var guestConnectionKey: String?
     private var guestNetworkTask: Task<Void, Never>?
+    private var guestNetworkParameters: [String: JSONValue]?
+    private var guestProbeID: UUID?
+    private var lastGuestProbe: ContinuousClock.Instant?
+    private var guestRefreshPending = false
 
     private func refreshGuestNetwork(launch: [String: JSONValue], binding: [String: JSONValue]) {
         let running = binding["fx_running"]?.boolean == true
-        let root = runtimeRoot
-        guard running, let identity = binding["identity"]?.text else {
-            guestNetworkTask?.cancel()
-            guestNetworkKey = nil
+        guard running, let identity = binding["identity"]?.text,
+              let master = binding["ssh_master"]?.integer, let boot = credentials.guestBoot,
+              lastConnectionKey == identity, connectedMaster == master else {
+            if guestConnectionKey != nil { clearNetworkState() }
             hostNetwork.recordGuest(running ? .unverified : nil)
             return
         }
-        let epoch = hostNetwork.epoch
-        let key = identity + "|" + epoch.uuidString
-        guard guestNetworkKey != key else { return }
-        guard binding["ssh_master"]?.integer != nil,
-              hostNetwork.snapshot.ipv4.status == .passed,
-              hostNetwork.snapshot.udp.status == .passed || hostNetwork.snapshot.udp.reason == .udpUnreachable else {
-            hostNetwork.recordGuest(.unverified)
-            return
+        let key = identity + "|" + String(master) + "|" + boot
+        if guestConnectionKey != key {
+            clearNetworkState()
+            guestConnectionKey = key
         }
-        guestNetworkTask?.cancel()
-        let previous = guestNetworkTask
-        guestNetworkKey = key
-        hostNetwork.recordGuest(.checking)
         var params = launch
         params["credential_host_identity"] = .string(identity)
         params["credential_revision"] = binding["revision"]
+        params["credential_guest_boot"] = .string(boot)
+        guestNetworkParameters = params
+        probeGuestNetwork()
+    }
+
+    private func probeGuestNetwork(force: Bool = false) {
+        guard let key = guestConnectionKey, var params = guestNetworkParameters,
+              guestProbeID == nil, !networkApplyingIPv6 else { return }
+        let probeKey = key + "|" + String(hostNetwork.routeRevision)
+        let now = ContinuousClock.now
+        let age = lastGuestProbe.map { $0.duration(to: now) }
+        let requested = force || guestRefreshPending
+        guard guestNetworkKey != probeKey || (requested && age.map({ $0 >= .seconds(10) }) != false) ||
+            (dashboardDetail == .network && selection == .dashboard && age.map({ $0 >= .seconds(120) }) == true) else { return }
+        let id = UUID()
+        let previous = guestNetworkTask
+        guestProbeID = id
+        guestNetworkKey = probeKey
+        lastGuestProbe = now
+        guestRefreshPending = false
+        let readIPv6 = networkIPv6.isEmpty || requested
+        params["observe_ipv6"] = .bool(readIPv6)
+        let route = hostNetwork.routeRevision
         guestNetworkTask = Task { [weak self] in
             await previous?.value
-            guard let self, !Task.isCancelled else { return }
-            let result = try? await self.core.verifyGuestGameNetwork(params).result
-            guard !Task.isCancelled, self.runtimeRoot == root, self.hostNetwork.epoch == epoch,
-                  self.guestNetworkKey == key else { return }
+            guard let self, self.guestProbeID == id else { return }
+            defer { if self.guestProbeID == id { self.guestProbeID = nil } }
+            let result = try? await self.core.observeDashboardGuest(params).result
+            guard !Task.isCancelled, self.guestConnectionKey == key,
+                  self.hostNetwork.routeRevision == route else { return }
+            self.guestNetworkConnected = result?["vm"]?.boolean == true
+            if readIPv6 {
+                self.networkIPv6 = result?["ipv6"]?.object ?? [:]
+            }
             let ipv4 = result?["ipv4"]?.text ?? "unverified"
             let udp = result?["udp"]?.text ?? "unverified"
+            self.guestServices = result?.filter { ["steam", "playfab"].contains($0.key) } ?? [:]
             let status: HostNetworkStatus = [ipv4, udp].contains("failed") ? .failed :
                 ipv4 == "passed" && udp == "passed" ? .passed : .unverified
             self.hostNetwork.recordGuest(status)
-            self.appendLog("Guest game network IPv4=\(ipv4) UDP=\(udp)")
+            self.appendLog("Guest network IPv4=\(ipv4) UDP=\(udp) Steam=\(self.guestServices["steam"]?.text ?? "unknown") PlayFab=\(self.guestServices["playfab"]?.text ?? "unknown")")
         }
+    }
+
+    func refreshDashboardNetwork() {
+        hostNetwork.refreshNow(inspectNAT: true)
+        probeGuestNetwork(force: true)
+    }
+
+    var canChangeDashboardIPv6: Bool {
+        guestNetworkConnected && credentialSudoStatus == "connected" &&
+            networkIPv6["can_modify"]?.boolean == true && !networkApplyingIPv6 && !tasks.busy
+    }
+
+    func setDashboardIPv6(_ enabled: Bool) {
+        guard canChangeDashboardIPv6, let key = guestConnectionKey, var params = guestNetworkParameters,
+              let status = networkIPv6["status"]?.text else { return }
+        let previous = guestNetworkTask
+        previous?.cancel()
+        guestProbeID = nil
+        networkApplyingIPv6 = true
+        networkError = nil
+        params["ipv6_enabled"] = .bool(enabled)
+        params["expected_ipv6_status"] = .string(status)
+        params["confirmed"] = .bool(true)
+        if credentials.reusable(.sudo) {
+            params["sudo_password"] = .string(credentials.password)
+        }
+        tasks.start { [weak self] in
+            await previous?.value
+            guard let self, self.guestConnectionKey == key else { return }
+            defer {
+                self.networkApplyingIPv6 = false
+                self.guestNetworkKey = nil
+                self.guestRefreshPending = true
+                self.hostNetwork.refreshNow()
+            }
+            do {
+                let reply = try await self.core.request("set_steamos_ipv6", timeout: 70, params: params)
+                guard self.guestConnectionKey == key else { return }
+                self.networkIPv6 = reply.result
+                self.appendLog("SteamOS IPv6 verified: " + (reply.result["status"]?.text ?? "unknown"))
+            } catch {
+                guard self.guestConnectionKey == key else { return }
+                let failure = error as? ErrorState ?? ErrorState("IPV6_APPLY_FAILED")
+                let safe = self.credentials.redactor.diagnostic(failure.details)
+                self.networkError = ErrorState(failure.code, details: safe)
+                let observed = GuestIPv6Snapshot(boot: params["credential_guest_boot"]?.text ?? "",
+                                                values: safe["actual_values"]?.object.compactMapValues(\.text) ?? [:])
+                self.networkIPv6 = ["status": .string(observed.status), "can_modify": .bool(observed.valid)]
+                if failure.code == "SUDO_AUTH_FAILED" {
+                    self.credentials.reject(.sudo)
+                    self.credentialSudoStatus = "failed"
+                }
+                self.appendLog("SteamOS IPv6: " + failure.code)
+            }
+        }
+    }
+
+    func clearNetworkState() {
+        guestNetworkTask?.cancel()
+        guestProbeID = nil
+        guestNetworkParameters = nil
+        guestNetworkKey = nil
+        guestConnectionKey = nil
+        lastGuestProbe = nil
+        guestRefreshPending = false
+        guestNetworkConnected = false
+        guestServices = [:]
+        networkIPv6 = [:]
+        networkError = nil
+        networkApplyingIPv6 = false
+        hostNetwork.recordGuest(nil)
     }
 
     private var connectionMonitor: Task<Void, Never>?
@@ -1349,9 +1395,7 @@ final class AppState: ObservableObject {
         graphicsError = nil
         graphicsConfigured = nil
         resetGraphicsObservation()
-        guestNetworkTask?.cancel()
-        guestNetworkKey = nil
-        hostNetwork.recordGuest(nil)
+        clearNetworkState()
         gameRunningForUpdate = nil
         gameExitArmedRoot = nil
         fxCredentialState = nil
@@ -1366,7 +1410,10 @@ final class AppState: ObservableObject {
     private func observeFXConnection() {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               connectionMonitor == nil, fxSelection.selected != nil else { return }
-        hostNetwork.pathDidChange = { [weak self] in self?.guestNetworkTask?.cancel() }
+        hostNetwork.pathDidChange = { [weak self] in
+            self?.guestNetworkTask?.cancel()
+            self?.guestServices = [:]
+        }
         let root = runtimeRoot
         connectionMonitor = Task { [weak self] in
             while let self, !Task.isCancelled, self.runtimeRoot == root {
@@ -1412,7 +1459,6 @@ final class AppState: ObservableObject {
             }
             if currentGame == false, gameExitArmedRoot == root {
                 gameExitArmedRoot = nil
-                gameExitedInCurrentLaunch = true
                 if autoReclaimMemory { reclaimMemory(automatic: true) }
                 else { hostMemory.refresh() }
             }
@@ -1618,11 +1664,9 @@ final class AppState: ObservableObject {
     }
 
     private func recordLaunch() {
-        guestNetworkKey = nil
         if launchSession.processDetected {
             gameRunningForUpdate = true
             gameExitArmedRoot = launchSession.root
-            gameExitedInCurrentLaunch = false
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
@@ -1701,7 +1745,7 @@ final class AppState: ObservableObject {
     }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
-    func endSession() { hostMemory.stop(); hostNetwork.stop(); updates.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
+    func endSession() { hostMemory.stop(); hostNetwork.stop(); updates.stop(); stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {
@@ -1764,21 +1808,5 @@ final class AppState: ObservableObject {
         let bridgeLogs = rows("get_logs", "entries").map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
         let liveLogs = runtimeLogs.map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
         return credentials.redactor.text((sessionLogs + bridgeLogs + liveLogs).sorted().joined(separator: "\n"))
-    }
-}
-
-@MainActor extension AppState {
-    func clearNetworkState() { networkLaunchPending = false; networkIPv6 = [:]; networkRows = []; networkPlan = [:]; networkError = nil; networkDiagnosticError = nil; networkBackup = ""; networkShowConfirmation = false }
-    func previewIPv6(_ enabled: Bool? = nil, restore: Bool = false) {
-        var params: [String: JSONValue] = [:]
-        if restore { guard !networkBackup.isEmpty else { return }; params["backup_path"] = .string(networkBackup) }
-        else if let enabled { params["ipv6_enabled"] = .bool(enabled) }
-        runOperation("preview_steamos_ipv6", params: params)
-    }
-    func applyIPv6Plan() {
-        guard !networkPlan.isEmpty else { return }
-        let plan = networkPlan
-        networkShowConfirmation = false
-        runOperation("apply_steamos_ipv6", params: ["confirmed": .bool(true), "network_plan": .object(plan)])
     }
 }

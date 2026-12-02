@@ -64,7 +64,7 @@ struct SidebarView: View {
         }
         .background(c.secondary).tint(c.accent)
     }
-    private var visibleSelection: Page { state.selection == .fx ? .dashboard : state.selection ?? .dashboard }
+    private var visibleSelection: Page { state.selection ?? .dashboard }
     private func index(_ page: Page) -> Int { Page.navigationPages.firstIndex(of: page) ?? 0 }
     private func number(_ page: Page) -> String { String(format: "%02d", index(page) + 1) }
 }

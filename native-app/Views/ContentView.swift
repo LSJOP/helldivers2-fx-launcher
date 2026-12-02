@@ -28,8 +28,6 @@ struct ContentView: View {
                         switch state.selection ?? .dashboard {
                         case .setup: FirstRunSetupView(state: state, tasks: tasks)
                         case .dashboard: DashboardView(state: state, tasks: tasks)
-                        case .environment: EnvironmentView(state: state, credentials: state.credentials)
-                        case .fx: DashboardView(state: state, tasks: tasks)
                         case .performance: GamePerformanceView(state: state)
                         case .logs: LogsView(state: state)
                         case .settings: SettingsView(state: state)
