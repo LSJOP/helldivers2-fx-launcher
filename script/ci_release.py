@@ -54,6 +54,70 @@ def readme_changes(version, build, commit):
     }
 
 
+def stage_hosted_artifacts(tag, commit, release, latest, run_id):
+    """Resume a signed draft with bytes from the tested build and approved prior source."""
+    if not re.fullmatch(r"[1-9][0-9]*", run_id) or not release["draft"]:
+        raise ValueError("Hosted staging requires a signed draft and a Native CI run ID")
+    workflow = json.loads(run("gh", "api", f"repos/{REPO}/actions/workflows/native-ci.yml"))
+    build = json.loads(run("gh", "api", f"repos/{REPO}/actions/runs/{run_id}"))
+    if (build["workflow_id"] != workflow["id"] or build["head_sha"] != commit
+            or build["conclusion"] != "success" or build["head_branch"] != "dev/core"
+            or build["head_repository"]["full_name"] != REPO):
+        raise ValueError("Hosted artifacts must come from successful Native CI at the exact tag commit")
+
+    base = f"HD2FXNative-{tag}"
+    binary_names = [f"{base}-arm64.zip", f"{base}-core-arm64.zip", f"{base}-macOS-arm64.dmg"]
+    approvals = json.loads(run("git", "show", f"{commit}:native-app/Resources/distribution-approvals-v1.json"))
+    proton = next(item for item in approvals["components"] if item["id"] == "proton-je")
+    source = proton["correspondingSourceArchive"]
+    existing = {asset["name"]: asset for asset in release["assets"]}
+    with tempfile.TemporaryDirectory(prefix="hd2-hosted-assets-") as folder:
+        stage = Path(folder)
+        signed = stage / "signed"
+        binary = stage / "binary"
+        signed.mkdir()
+        for name in ["SHA256SUMS.txt", "update-manifest-v3.json", "update-manifest-v3.sig"]:
+            run("gh", "release", "download", tag, "--repo", REPO, "--pattern", name, "--dir", str(signed))
+        config = run("git", "show", f"{commit}:native-app/Config/Updates.xcconfig")
+        key = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$", config)[1]
+        run("swift", str(ROOT / "script/verify_stable_signatures.swift"), str(signed), key,
+            binary_names[0], "update-manifest-v3")
+        manifest = json.loads((signed / "update-manifest-v3.json").read_bytes())
+        if manifest["sourceCommit"] != commit or manifest["version"] != tag[1:]:
+            raise ValueError("Signed manifest does not identify the requested build")
+        sums = {}
+        for line in (signed / "SHA256SUMS.txt").read_text().splitlines():
+            digest, name = line.split("  ", 1)
+            if name in sums or not re.fullmatch(r"[a-f0-9]{64}", digest) or Path(name).name != name:
+                raise ValueError("Invalid signed draft checksum inventory")
+            sums[name] = digest
+        if (sums.get(binary_names[0]) != manifest["sha256"]
+                or sums.get(binary_names[1]) != manifest["components"]["core"]["sha256"]
+                or sums.get(source) != proton["correspondingSourceSHA256"]):
+            raise ValueError("Draft checksums differ from approved sources or signed manifest")
+        missing = []
+        for name in [*binary_names, source]:
+            asset = existing.get(name)
+            if asset is None:
+                missing.append(name)
+            elif asset["state"] != "uploaded" or asset["digest"] != "sha256:" + sums[name]:
+                raise ValueError(f"Existing draft asset needs operator review: {name}")
+        if any(name in missing for name in binary_names):
+            run("gh", "run", "download", run_id, "--repo", REPO, "--name", "unsigned-stable-arm64", "--dir", str(binary))
+        if source in missing:
+            binary.mkdir(exist_ok=True)
+            run("gh", "release", "download", latest["tag_name"], "--repo", REPO, "--pattern", source, "--dir", str(binary))
+            if (binary / source).stat().st_size != proton["correspondingSourceBytes"]:
+                raise ValueError("Corresponding source length differs from approval")
+        for name in missing:
+            if sha256_file(binary / name) != sums[name]:
+                raise ValueError(f"Hosted asset differs from the draft checksum: {name}")
+        if missing:
+            run("gh", "release", "upload", tag, "--repo", REPO, *(str(binary / name) for name in missing))
+        print(f"Verified hosted bytes for {tag} against the signed candidate and draft checksum inventory")
+    return release_for(tag)
+
+
 def verify_release():
     tag = os.environ["RELEASE_TAG"]
     version = version_order(tag)
@@ -79,6 +143,25 @@ def verify_release():
     publishing = mode == "publish" and release["draft"]
     if publishing and version <= version_order(latest["tag_name"]):
         raise ValueError("The new Stable version must increase")
+    if publishing:
+        candidate_run = os.environ.get("CANDIDATE_RUN")
+        names = {asset["name"] for asset in release["assets"]}
+        binary_names = {f"HD2FXNative-{tag}-arm64.zip", f"HD2FXNative-{tag}-core-arm64.zip",
+                        f"HD2FXNative-{tag}-macOS-arm64.dmg"}
+        if not candidate_run and (not binary_names.issubset(names)
+                                  or not any(name.endswith("-corresponding-source.tar.xz") for name in names)):
+            endpoint = f"repos/{REPO}/actions/workflows/native-ci.yml/runs"
+            runs = run("gh", "api", "--method", "GET", endpoint,
+                       "-f", "branch=dev/core", "-f", f"head_sha={commit}", "-f", "status=success",
+                       "--jq", ".workflow_runs[].id").splitlines()
+            for run_id in runs:
+                match = run("gh", "api", f"repos/{REPO}/actions/runs/{run_id}/artifacts",
+                            "--jq", '.artifacts[] | select(.name == "unsigned-stable-arm64" and (.expired | not)) | .name')
+                if match:
+                    candidate_run = run_id
+                    break
+        if candidate_run:
+            release = stage_hosted_artifacts(tag, commit, release, latest, candidate_run)
 
     with tempfile.TemporaryDirectory(prefix="hd2-stable-ci-") as temp:
         directory = Path(temp)

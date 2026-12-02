@@ -7,14 +7,15 @@ import subprocess
 
 def scope(paths):
     native_paths = [p for p in paths if p.startswith("native-app/") and not p.endswith(".md")]
+    release_only = {"script/ci_release.py", ".github/workflows/native-release-check.yml"}
     shared = any(p.startswith(("script/ci_", ".github/workflows/"))
                  or p in ("THIRD_PARTY_NOTICES.md", ".gitattributes", ".gitmodules")
-                 for p in paths)
+                 for p in paths if p not in release_only)
     ui_only = ("native-app/Views/", "native-app/Assets.xcassets/",
                "native-app/Localization/", "native-app/Resources/native-locales.json")
     native = ("full" if shared or any(not p.startswith(ui_only) for p in native_paths)
               else "ui" if native_paths else "none")
-    docs = shared or any(p.startswith(("README", "CHANGELOG", "docs/", "script/check_docs"))
+    docs = shared or bool(release_only.intersection(paths)) or any(p.startswith(("README", "CHANGELOG", "docs/", "script/check_docs"))
                          or p.endswith(".md") or p == "native-app/HD2FXNative.xcodeproj/project.pbxproj"
                          for p in paths)
     return native, docs

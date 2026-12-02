@@ -14,6 +14,10 @@ on:
         type: choice
         options: [verify, publish]
         default: verify
+      candidate_run:
+        description: Optional Native CI run ID for staging missing matching draft assets
+        type: string
+        required: false
   release:
     types: [published]
 
@@ -35,6 +39,7 @@ jobs:
     # The verifier still performs read operations. Only publish-and-sync mutates a release.
     permissions:
       contents: write
+      actions: read
     runs-on: macos-26
     timeout-minutes: 25
     outputs:
@@ -42,6 +47,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
       RELEASE_MODE: ${{ github.event_name == 'push' && 'publish' || github.event_name == 'release' && 'sync' || inputs.mode }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
       TAG_EVENT_SHA: ${{ github.event_name == 'push' && github.sha || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
