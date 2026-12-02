@@ -14,7 +14,15 @@ class ProtonReleaseChecks(unittest.TestCase):
   self.manifest={'version':self.version,'files':{'proton':[hashlib.sha256(data).hexdigest(),0o755]},'links':{'alias':'proton'},'directories':[], 'archiveSHA256':hashlib.sha256(self.archive.read_bytes()).hexdigest(),'archiveBytes':self.archive.stat().st_size,'unpackedBytes':len(data),'url':'https://fixture.invalid/pinned.tar.xz'}
   self.checksum=self.root/'fixture.sha512sum';self.refresh_checksum()
   self.p=self.home/'.local/share/Steam/compatibilitytools.d'/self.version
-  scripts={'curl':'#!/bin/sh\nwhile [ "$#" -gt 0 ]; do case "$1" in --output) shift; out="$1";; https://*) url="$1";; esac; shift; done\ncase "$url" in *.sha512sum) cp "$FIXTURE_CHECKSUM" "$out";; *) cp "$FIXTURE_ARCHIVE" "$out";; esac\n','pgrep':'#!/bin/sh\n[ "$2" = steam ] && exit 0\n[ -f "$HOME/game-running" ] && exit 0\nexit 1\n'}
+  scripts={'curl':'#!/bin/sh\nwhile [ "$#" -gt 0 ]; do case "$1" in --output) shift; out="$1";; https://*) url="$1";; esac; shift; done\ncase "$url" in *.sha512sum) cp "$FIXTURE_CHECKSUM" "$out";; *) cp "$FIXTURE_ARCHIVE" "$out";; esac\n','pgrep':"""#!/bin/sh
+for name in "$@"; do :; done
+case "$name" in
+ steam) printf '123 steam\n'; exit 0 ;;
+ helldivers2.exe) [ ! -f "$HOME/game-running" ] || { printf '456 helldivers2.exe\n'; exit 0; } ;;
+ reaper) [ ! -f "$HOME/steam-idle-reaper" ] || { printf '789 reaper SteamLaunch AppId=0 -- steam\n'; exit 0; } ;;
+esac
+exit 1
+"""}
   for name,script in scripts.items():p=self.bin/name;p.write_text(script);p.chmod(0o755)
  def refresh_checksum(self):
   sha=hashlib.sha512(self.archive.read_bytes()).hexdigest();self.manifest['archiveSHA512']=sha;self.checksum.write_text(sha+'  '+self.manifest['version']+'.tar.xz\n')
@@ -58,6 +66,9 @@ class ProtonReleaseChecks(unittest.TestCase):
   self.assertNotEqual(self.run_script('install').returncode,0);self.assertFalse(self.p.exists())
  def test_game_prevents_install(self):
   (self.home/'game-running').touch();self.assertNotEqual(self.run_script('install').returncode,0);self.assertFalse(self.p.exists())
+ def test_steam_idle_reaper_does_not_prevent_install(self):
+  (self.home/'steam-idle-reaper').touch()
+  r=self.run_script('install');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue(self.p.exists())
  def test_symlink_parent_rejected(self):
   outside=self.root/'outside';outside.mkdir();(self.home/'.local').symlink_to(outside,target_is_directory=True)
   self.assertNotEqual(self.run_script('install').returncode,0);self.assertEqual(list(outside.iterdir()),[])
