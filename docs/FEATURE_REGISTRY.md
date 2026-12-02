@@ -1,5 +1,7 @@
 # 功能与开发状态索引
 
+> 2026-12-03 · v1.3.0 将总览整理为内存、DX11、网络和联机卡片。运行环境菜单已移除。IPv6 与网络刷新迁至总览网络详情，连接凭据保留在设置。自动化、实机范围和系统内存限制见[开发交接](NATIVE_APP_DEVELOPMENT_HANDOFF.md#v130-dashboard-and-release-handoff--2026-12-03)。
+
 > 2026-11-29 · v1.1.2 删除首配页「连接 SteamOS」和运行环境的「本地依赖」「运行组件」「游戏运行链路」区域。保留底层检查。官方凭据按接口实际结果判断可用性，自动认证失败最多回退一次至同镜像的不同手动凭据。
 
 > 2026-11-29 · 自动凭据与 UI 精简开发候选以正式 `v1.1.1` 和 `4253f18` 为基线。其范围和实测以[本轮开发状态](DEVELOPMENT_STATUS.md#fx-自动凭据与界面精简)为准。
@@ -48,7 +50,7 @@ v1.0.5 Stable 集成组件更新引擎和 Dashboard V003。正式过渡包面向
 | 首次配置向导、部署计划与回执：`native-app/Views/FirstRunSetupView.swift`、`native-app/Core/EnvironmentDeployment.swift`、`native-app/Core/EnvironmentAdapters.swift` | 已整合 main；`6a83b6c`、`37852a5`；真实全新镜像路径已实现未验证 | 2026-11-16 部署隔离回归 153 项通过；不证明新镜像端到端部署。新 RF 方案仍在独立分支，见下表。 |
 | FEX/Proton 组件探测、候选及恢复：`native-app/Core/ComponentDeploymentAdapters.swift`、`docs/environment/FEX_CANDIDATE_PIPELINE.md` | 已整合 main；`9eaa9d2` 等；实际新环境安装未验证 | 2026-11-16 FEX/部署 fixtures 通过；保持身份、完整性和恢复门槛。历史 RF、Proton-JE 和 Runtime 证据不等于完整发行方案可用。 |
 | 配置和性能管理：`native-app/Core/ConfigurationService.swift`、`native-app/Core/PerformanceConfigurationService.swift`、`native-app/Views/GamePerformanceView.swift` | 已整合 main；`126154f` 等 | 2026-11-16 相关隔离回归通过；真实性能配置效果和恢复待实机验收。旧版宽泛 profile 应用已废弃，当前代码禁止该路径。 |
-| 总览宿主网络：`native-app/Services/HostNetworkMonitor.swift`、`native-app/Core/HostNetworkProbe.swift` | v1.1.3 | IPv4 与 UDP 独立，15 秒周期，联机状态仅限基础 Mac 网络。路径切换、休眠、TTL 及无门禁范围见 [网络文档](STEAMOS_NETWORK_SETTINGS.md)。 |
+| 总览宿主网络：`native-app/Services/HostNetworkMonitor.swift`、`native-app/Core/HostNetworkProbe.swift` | v1.3.0 | 原生五秒探测、网络切换分段及固定缓冲区。范围见[网络文档](STEAMOS_NETWORK_SETTINGS.md)。 |
 | SteamOS 网络与诊断：`native-app/Core/SteamOSNetworkService.swift`、`native-app/Core/NetworkDiagnosticsService.swift` | 已整合 main；`104beaa` | 2026-11-16 网络隔离回归通过；IPv6 操作需显式用户操作；不能据只读诊断推断游戏匹配或多人成功。 |
 | 启动、等待与日志：`native-app/Core/NativeCoreService.swift`、`native-app/Core/LaunchService.swift`、`native-app/Views/LogsView.swift` | 已整合 main；`37852a5`、`ec71958` | 2026-11-16 核心/启动 fixtures 通过；真实游戏、EAC、单人、多人及本版完整启动未验证。 |
 | 更新检测、签名下载与单操作界面：`native-app/Services/UpdateReleaseService.swift`、`native-app/Services/AppUpdateManager.swift`、`native-app/Views/SoftwareUpdateView.swift` | 已整合 main；`f573a09`、`da3e149`；生产升级仍未验收 | 2026-11-16 更新服务 44、管理器 14 项隔离检查通过；实际服务检测并下载验签 v1.0.3。主线代码与开放 PR #8 的四个更新核心文件逐字一致；PR 仍开放，勿重复合并。 |

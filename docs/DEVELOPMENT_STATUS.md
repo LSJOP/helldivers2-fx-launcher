@@ -1,5 +1,10 @@
 # HD2FXNative 开发状态
 
+## v1.3.0 总览、网络与内存
+
+五页导航与首页内存和网络详情共用区域已在 `dev/core` 实现。网络质量使用 UDP 探测的五分钟统计和当前网络范围；最长趋势独立显示 60 分钟。SteamOS IPv6 沿用已验证的运行时事务和配置快照。资源监测及回收能力、实验性 Wine 模块的兼容边界见[交接记录](NATIVE_APP_DEVELOPMENT_HANDOFF.md#v130-dashboard-and-release-handoff--2026-12-03)。
+
+
 ## 2026-12-02 · v1.2.8 host memory and one-click launch
 
 The Dashboard uses one workflow progress display and the existing automatic game observation. It starts or reuses FX before resolving live credentials. The memory monitor reads physical capacity and page size once, then uses Mach VM counters, Darwin sysctl and Dispatch pressure events. It samples at 5, 30 or 60 seconds, keeps one rate baseline and applies sustained-load hysteresis. Used memory is estimated from nonpurgeable anonymous memory, wired pages and physical compressor storage. The monitor itself starts no process or SSH session. The manual and automatic actions release the reusable launcher inspection cache when present, recording immediate host readings without promising system Swap release.

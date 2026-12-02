@@ -1,10 +1,16 @@
 # Localized Native screenshots / 本地化原生截图
 
+## v1.3.0 Dashboard
+
+The README shows the Memory and Network panels in actual arm64 App windows. A separate capture bundle used the Actions-built App, with a wide dark Simplified Chinese window and a narrow light English window. Both used macOS memory readings and live host probes. The SteamOS and IPv6 fields reflect the disconnected Guest. Capture provenance and PNG hashes are in [manifest.json](manifest.json).
+
+README 的内存与网络详情来自实际 arm64 App 窗口。独立采集副本使用 Actions 构建，分别检查简中深色宽窗与英文浅色窄窗。内存和宿主网络为实时值，SteamOS 与 IPv6 显示未连接状态。
+
 ## v1.2.0 Stable / 正式版
 
-The current dashboard images come from the signed arm64 build `2026113002`, tag `v1.2.0`. Both languages use the actual App window and live host network probes with FX stopped. The review also covered six Simplified Chinese pages, the narrow dashboard, the update settings and the status-light recording. The reminder capture uses a separate fixture with the signed Stable release metadata.
+The archived v1.2.0 dashboard images come from the signed arm64 build `2026113002`, tag `v1.2.0`. Both languages use the actual App window and live host network probes with FX stopped. The review also covered six Simplified Chinese pages, the narrow dashboard, the update settings and the status-light recording. The reminder capture uses a separate fixture with the signed Stable release metadata.
 
-当前总览图来自签名 arm64 正式构建 `2026113002`，对应 `v1.2.0` 标签。中英文都使用实际 App 窗口，FX 已关闭，网络为现场宿主探测。另核对简体中文六页、窄窗总览、更新设置和状态灯录屏。提醒窗口以隔离副本读取的正式签名元数据展示，属于受控截图。
+归档的 v1.2.0 总览图来自签名 arm64 正式构建 `2026113002`，对应 `v1.2.0` 标签。中英文都使用实际 App 窗口，FX 已关闭，网络为现场宿主探测。另核对简体中文六页、窄窗总览、更新设置和状态灯录屏。提醒窗口以隔离副本读取的正式签名元数据展示，属于受控截图。
 
 ## v1.1.1 Stable / 正式版
 
