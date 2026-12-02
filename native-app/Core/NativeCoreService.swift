@@ -4,6 +4,11 @@ import Foundation
 /// existing supervised UI keeps its bindings while no interpreter or script directory is used.
 actor NativeCoreService {
     static let protocolVersion = 1
+    private static let officialAccounts: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 32
+        return cache
+    }()
 
     private var inFlight = false
     private var backgroundInFlight = false
@@ -164,6 +169,8 @@ actor NativeCoreService {
                 let binding = try credentialTarget(params, context: context, includeGuest: false)
                 guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
                 context.verifiedSSHImage = binding["ssh_image_identity"]?.text
+                context.verifiedSSHDiskFile = binding["disk_file_identity"]?.text
+                context.verifiedSSHSettings = binding["effective_ssh"]?.object
             }
             let result = try dispatch(method, params: params, context: context, emit: emit)
             return CoreReply(result: result, observedAt: CoreClock.stamp(), requestID: requestID)
@@ -450,7 +457,6 @@ actor NativeCoreService {
         let running = !processes.isEmpty
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
-        var graphicsOwnsDisk = false
         let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
@@ -460,28 +466,47 @@ actor NativeCoreService {
             // The host key identifies the verified image. Live authorization is
             // separately bound to the current settings revision and FX process.
             disk = transaction.disk
-            graphicsOwnsDisk = true
         } else {
             disk = configured
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
         let guid = disk.flatMap { diskGUID($0, context: context) }
         let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
-        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + diskIdentity).utf8))
-        let ssh = configuration["ssh"]?.object ?? [:]
+        let savedSSH = configuration["ssh"]?.object ?? ConfigurationService.sshDefaults
+        let accountKey = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + diskIdentity).utf8))
+        var ssh = savedSSH
+        let livePort = running ? try LaunchService.activeSSHPort(fx: fx, rows: rows, context: context) : nil
+        let configuredPort = preferences["sshPort"] as? Int
+        if UserDefaults.standard.string(forKey: "SteamOSCredentialMode") != "manual" {
+            // FX's published host-side forward binds loopback. Its generated
+            // credentials use the SteamOS account returned by --ssh-password.
+            ssh["host"] = ConfigurationService.sshDefaults["host"]
+            if let username = officialAccounts.object(forKey: accountKey as NSString) {
+                ssh["username"] = .string(username as String)
+            }
+            if let port = livePort ?? configuredPort, (1024...65535).contains(port) {
+                ssh["port"] = .number(Double(port))
+            }
+            if ssh["port"] == ssh["cdp_local_port"] { ssh["cdp_local_port"] = ConfigurationService.sshDefaults["cdp_local_port"] }
+        }
+        configuration["ssh"] = .object(ssh)
+        let endpoint = CoreJSON.encode(.object(ssh))
+        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + diskIdentity + "|" + endpoint + "|" + String(livePort ?? 0)).utf8))
         let legacyBinding: [String: JSONValue] = [
             "fx": .string(executable), "executable_sha256": .string(digest),
-            "host": ssh["host"] ?? .null, "port": ssh["port"] ?? .null,
-            "username": ssh["username"] ?? .null, "auth": ssh["auth"] ?? .null,
-            "identity_file": ssh["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
+            "host": savedSSH["host"] ?? .null, "port": savedSSH["port"] ?? .null,
+            "username": savedSSH["username"] ?? .null, "auth": savedSSH["auth"] ?? .null,
+            "identity_file": savedSSH["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
         var value: [String: JSONValue] = ["identity": .string(key), "revision": .string(revision),
-                                         "fx_running": .bool(running)]
+                                         "fx_running": .bool(running),
+                                         "effective_ssh": .object(ssh),
+                                         "official_account_key": .string(accountKey)]
         if let disk, let fileIdentity {
             value["disk"] = .string(disk)
             value["disk_file_identity"] = .string(fileIdentity)
             let user = ssh["username"]?.text ?? "steamos"
             value["persistence_identity"] = .string(CoreHash.sha256(Data(("steamos-image-v2|" + diskIdentity + "|" + user).utf8)))
-            if running || graphicsOwnsDisk, guid != nil {
+            if guid != nil {
                 value["ssh_image_identity"] = .string(CoreHash.sha256(Data(diskIdentity.utf8)))
             }
             value["legacy_persistence_identity"] = .string(CoreHash.sha256(Data(CoreJSON.encode(.object(legacyBinding)).utf8)))
@@ -489,10 +514,12 @@ actor NativeCoreService {
         if let guid { value["disk_guid"] = .string(guid) }
         let releaseDefaults = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacReleaseDefaults") as? Bool ?? false
         let enabled = preferences["sshEnabled"] as? Bool ?? !releaseDefaults
-        value["ssh_configured"] = .bool(enabled && (preferences["sshPort"] as? Int) != 0)
+        value["ssh_configured"] = .bool(livePort.map { $0 > 0 } ?? (enabled && configuredPort != 0))
         let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
-        if running && value["ssh_configured"]?.boolean == false && SSHTransport.localHost(transport.settings.host) {
-            value["ssh_listener"] = .bool(transport.reachable())
+        if running && livePort == nil && value["ssh_configured"]?.boolean == false,
+           let gvproxy = LaunchResources.gvproxyBinary {
+            value["ssh_listener"] = .bool((try? LaunchService.endpointIdentity(
+                fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil)
         }
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
@@ -592,15 +619,17 @@ actor NativeCoreService {
             .uuidString.lowercased()
     }
 
-    static func parseOfficialCredential(_ output: String, guid: String) -> (state: String, password: String)? {
+    static func parseOfficialCredential(_ output: String, guid: String) -> (state: String, password: String, username: String)? {
         let lines = output.split(whereSeparator: \.isNewline)
-        guard lines.count == 4, lines[0] == "user steamos",
+        guard lines.count == 4, lines[0].hasPrefix("user "),
               lines[1].hasPrefix("password "), lines[2].hasPrefix("state "), lines[3] == "disk " + guid else { return nil }
         let password = String(lines[1].dropFirst("password ".count))
         let state = String(lines[2].dropFirst("state ".count))
-        guard ["pending", "applied"].contains(state),
+        let username = String(lines[0].dropFirst("user ".count))
+        guard username.range(of: #"^[A-Za-z_][A-Za-z0-9_.-]{0,30}\$?$"#, options: .regularExpression) != nil,
+              ["pending", "applied"].contains(state),
               password.range(of: #"^[A-Za-z2-9]{20}$"#, options: .regularExpression) != nil else { return nil }
-        return (state, password)
+        return (state, password, username)
     }
 
     static func officialCredentialResult(_ result: CoreProcessResult, guid: String) -> [String: JSONValue] {
@@ -611,14 +640,15 @@ actor NativeCoreService {
             return ["state": .string("unavailable")]
         }
         if parsed.state == "pending" { return ["state": .string("pending")] }
-        return ["state": .string("applied"), "password": .string(parsed.password)]
+        return ["state": .string("applied"), "password": .string(parsed.password), "username": .string(parsed.username)]
     }
 
     private static func officialCredential(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
         let target = try credentialTarget(params, context: context, includeGuest: false)
         guard let path = params["fx_path"]?.text, let expected = params["credential_host_identity"]?.text,
               target["identity"]?.text == expected, let disk = target["disk"]?.text,
-              let guid = target["disk_guid"]?.text, target["ssh_user"]?.text == "steamos" else { return [:] }
+              let guid = target["disk_guid"]?.text, let accountKey = target["official_account_key"]?.text,
+              UserDefaults.standard.string(forKey: "SteamOSCredentialMode") != "manual" else { return [:] }
         if target["ssh_configured"]?.boolean == false && target["fx_running"]?.boolean != true {
             return ["state": .string("disabled")]
         }
@@ -633,10 +663,11 @@ actor NativeCoreService {
                                          timeout: 8, environment: environment, context: context)
         try context.check()
         let resolved = officialCredentialResult(result, guid: guid)
-        guard resolved["password"] != nil else { return resolved }
+        guard let username = resolved["username"]?.text else { return resolved }
         guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else {
             throw CoreError("CREDENTIAL_SCOPE_CHANGED")
         }
+        officialAccounts.setObject(username as NSString, forKey: accountKey as NSString)
         return resolved
     }
 
@@ -649,6 +680,18 @@ actor NativeCoreService {
         if let image = context.verifiedSSHImage { configuration["verified_ssh_image"] = .string(image) }
         guard let fxPath = params["fx_path"]?.text ?? UserDefaults.standard.string(forKey: "NativeDefaultFXPath") else {
             throw CoreError("FX_UNAVAILABLE")
+        }
+        if context.verifiedSSHSettings == nil, !fxPath.isEmpty {
+            var target = params
+            target["fx_path"] = .string(fxPath)
+            let binding = try credentialTarget(target, context: context, includeGuest: false)
+            context.verifiedSSHSettings = binding["effective_ssh"]?.object
+            context.verifiedSSHDiskFile = binding["disk_file_identity"]?.text
+            if let image = binding["ssh_image_identity"]?.text { configuration["verified_ssh_image"] = .string(image) }
+        }
+        if let ssh = context.verifiedSSHSettings { configuration["ssh"] = .object(ssh) }
+        if ["password", "sudo_password", "passphrase"].contains(where: { params[$0]?.text?.isEmpty == false }) {
+            guard configuration["verified_ssh_image"]?.text != nil else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         }
         return LaunchRequest(configuration: configuration, fxPath: fxPath,
                              password: params["password"]?.text, passphrase: params["passphrase"]?.text,
@@ -837,7 +880,7 @@ actor NativeCoreService {
             case "start_steam":
                 stageEmit("StartingSteam", "running")
                 _ = try GuestService.verify(transport, session: session, context: context) {
-                    try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context)
+                    try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context, allowPublisherNetwork: true)
                 }
                 let result = try GuestService.steam(transport, session: session, context: context)
                 let final = try GuestService.inspect(transport, context: context)
@@ -863,7 +906,7 @@ actor NativeCoreService {
             stageEmit("ReadingGuest", "running")
             let environment = try guestEnvironment(transport, state: state, context: context)
             _ = try GuestService.verify(transport, session: session, context: context) {
-                try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context)
+                try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!, transport: transport, context: context, allowPublisherNetwork: true)
             }
             var value = environment
             for (key, item) in connected { value[key] = item }

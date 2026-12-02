@@ -376,6 +376,59 @@ def restore_dxmt_d3d11(source, destination, payload):
         os.replace(copy, destination)
 
 
+def foreign_prefix_links(prefix, tool):
+    """Inspect only the managed Windows tree and leave every source tool untouched."""
+    root = prefix / "pfx/drive_c/windows"
+    if not root.exists():
+        return []
+    require(root.resolve() == root and root.is_dir(), "prefix_storage_unverified")
+    foreign = []
+    for directory, directories, files in os.walk(root, followlinks=False):
+        for name in directories + files:
+            path = Path(directory) / name
+            if not path.is_symlink():
+                continue
+            raw = path.readlink()
+            lexical = Path(os.path.normpath(path.parent / raw))
+            try:
+                resolved = path.resolve(strict=False)
+            except RuntimeError:
+                raise Refused("prefix_link_cycle")
+            for target in (lexical, resolved):
+                if not target.is_relative_to(tool) and "/files/lib/wine/" in str(target):
+                    foreign.append(path)
+                    break
+                if target.is_relative_to(tool) and not resolved.is_file() and not resolved.is_dir():
+                    foreign.append(path)
+                    break
+    return foreign
+
+
+def park_foreign_links(prefix, links, storage, tool):
+    if not links:
+        return
+    archive = Path(tempfile.mkdtemp(prefix="prefix-links-", dir=storage))
+    for path in links:
+        require(path.is_symlink() and path.parent.resolve() == path.parent, "prefix_storage_unverified")
+        saved = archive / path.relative_to(prefix)
+        saved.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        raw = path.readlink()
+        lexical = Path(os.path.normpath(path.parent / raw))
+        _, separator, relative = str(lexical).partition("/files/lib/wine/")
+        replacement = tool / "files/lib/wine" / relative
+        if separator and relative and replacement.is_file() and replacement.resolve().is_relative_to(tool):
+            # Keep the old link and atomically replace it with the same builtin
+            # from the independently managed tool.
+            saved.symlink_to(raw)
+            with tempfile.TemporaryDirectory(dir=path.parent) as stage:
+                pending = Path(stage) / path.name
+                pending.symlink_to(replacement)
+                os.replace(pending, path)
+        else:
+            # The active tool has no matching file. Move only the stale link.
+            path.rename(saved)
+
+
 def ensure_idle():
     reapers = run("pgrep", "-a", "-x", "reaper", optional=True).splitlines()
     require(not run("pgrep", "-ix", "helldivers2.exe", optional=True).strip() and
@@ -557,6 +610,7 @@ def main(action, expected_boot, revision, scope):
     lock = (data / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     record = json.loads(receipt.read_text()) if receipt.exists() else None
+    prefix_binding = hashlib.sha256(f"{scope}|{machine}|{GAME}|{TOOL}".encode()).hexdigest()
     if record:
         require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
 
@@ -717,8 +771,13 @@ def main(action, expected_boot, revision, scope):
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, **fields}
 
-    update = not recorded_configuration or not launch_complete() or not graphics_complete() or prefix_needs_repair()
-    if not update:
+    links = foreign_prefix_links(live, tool)
+    needs_changes = not launch_complete() or not graphics_complete() or prefix_needs_repair() or bool(links)
+    if not needs_changes and not pending:
+        if not recorded_configuration or record.get("prefix_binding") != prefix_binding:
+            # The verified active configuration only needs a receipt update.
+            record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding)
+            write(receipt, json.dumps(record))
         return result("configured", configuration_revision=revision, configuration_action="verified")
     if action == "verify":
         return result("configuration_update_required")
@@ -745,23 +804,24 @@ def main(action, expected_boot, revision, scope):
     write(receipt, json.dumps(record))
     services_stopped = False
     try:
-        if changed or not graphics_complete() or prefix_needs_repair():
+        if changed or not graphics_complete() or prefix_needs_repair() or links:
             stop_services()
             services_stopped = True
             ensure_tool()
             scope_services()
+            park_foreign_links(live, foreign_prefix_links(live, tool), data, tool)
             if changed:
                 steam_set(path, key, new_options, expected_mapping)
             run("systemctl", "--user", "start", "steamac-gfx-path.service")
             if prefix_needs_repair():
                 require(prefix_dll.parent.resolve().is_relative_to(live / "pfx"), "dxmt_prefix_dll_unverified")
                 restore_dxmt_d3d11(tool_dll, prefix_dll, payload_dll)
-            require(graphics_complete() and not prefix_needs_repair() and
+            require(graphics_complete() and not prefix_needs_repair() and not foreign_prefix_links(live, tool) and
                     steam_values()[2:] == (new_options, expected_mapping), "dxmt_configuration_unverified")
             run("systemctl", "--user", "start", "--no-block", "steam.service")
             services_stopped = False
         record.pop("configuration_pending", None)
-        record.update(configuration_revision=revision, configuration_scope=scope)
+        record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding)
         write(receipt, json.dumps(record))
     except Exception:
         if changed:

@@ -64,7 +64,7 @@ mkdir "$output/image-content" "$output/Installed"
 ditto "$app" "$output/image-content/HD2FXNative.app"
 ln -s /Applications "$output/image-content/Applications"
 dmg="$output/HD2FXNative-v$version-macOS-arm64.dmg"
-hdiutil create -srcfolder "$output/image-content" -volname 'HD2FXNative Internal Test' \
+hdiutil create -srcfolder "$output/image-content" -volname 'HELLDIVERS 2 FX Launcher' \
     -format UDZO -ov "$dmg" > "$output/image.log" 2>&1
 log 'Ad hoc DMG. Gatekeeper and actual installation require separate acceptance.'
 

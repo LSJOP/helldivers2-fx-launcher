@@ -1,7 +1,7 @@
 {
   "id": "hd2-fx194-steamos045-aarch64-success-20261026",
   "version": 1,
-  "dx11ConfigurationRevision": 1,
+  "dx11ConfigurationRevision": 2,
   "fx": [
     "1.9.4"
   ],

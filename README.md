@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="HD2 FX Launcher"></p>
+<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="HELLDIVERS 2 FX Launcher"></p>
 
 <h1 align="center">HELLDIVERS 2 FX Launcher</h1>
 

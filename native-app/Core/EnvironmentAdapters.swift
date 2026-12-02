@@ -527,7 +527,11 @@ final class SSHEnvironmentBackend: DeploymentBackend {
         trap '[ -z "$tmp" ] || rm -f "$tmp"; rmdir "$lock"' EXIT
         [ "$(cat /proc/sys/kernel/random/boot_id)" = '\(boot)' ] || exit 71
         for n in steam reaper helldivers2.exe; do
-          if pgrep -x "$n" >/dev/null; then exit 72; else [ "$?" -eq 1 ] || exit 72; fi
+          processes=$(pgrep -a -x "$n") || [ "$?" -eq 1 ] || exit 72
+          if [ "$n" = reaper ]; then
+            processes=$(printf '%s\n' "$processes" | awk '!/SteamLaunch AppId=0([[:space:]]|$)/')
+          fi
+          [ -z "$processes" ] || exit 72
         done
         walk="$p"
         while [ "$walk" != / ]; do [ ! -L "$walk" ] || exit 73; walk=$(dirname "$walk"); done
@@ -558,8 +562,12 @@ printf 'os=%s\nos_version=%s\n' "$os" "$os_version"
 printf 'os_build=%s\n' "$(sed -n 's/^BUILD_ID=//p' /etc/os-release | tr -d '"')"
 printf 'kernel=%s\nguest_cpus=%s\nguest_mem_kib=%s\n' "$(uname -r)" "$(nproc)" "$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
 for n in steam helldivers2.exe reaper; do
-  count=$(pgrep -x "$n" | wc -l) || exit 2
-  case "$n" in steam) printf 'steam_count=%s\n' "$(echo "$count" | tr -d ' ')";; helldivers2.exe) printf 'game_count=%s\n' "$(echo "$count" | tr -d ' ')";; reaper) printf 'reaper_count=%s\n' "$(echo "$count" | tr -d ' ')";; esac
+  matches=$(pgrep -a -x "$n") || [ "$?" -eq 1 ] || exit 2
+  if [ "$n" = reaper ]; then
+    matches=$(printf '%s\n' "$matches" | awk '!/SteamLaunch AppId=0([[:space:]]|$)/')
+  fi
+  count=$(printf '%s\n' "$matches" | awk 'NF { n++ } END { print n+0 }')
+  case "$n" in steam) printf 'steam_count=%s\n' "$count";; helldivers2.exe) printf 'game_count=%s\n' "$count";; reaper) printf 'reaper_count=%s\n' "$count";; esac
 done
 free=$(df -Pk "$HOME" | awk 'NR==2 {printf "%.0f", $4*1024}')
 printf 'free=%s\n' "$free"
@@ -731,7 +739,8 @@ extension NativeCoreService {
             let actual = try backend.snapshot()
             guard actual.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
             let rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)
-            guard plan.operations == rebuilt.operations, plan.profileID == policy.id, plan.profileVersion == policy.version else { throw CoreError("PROFILE_INVALID") }
+            guard plan.profileID == policy.id, plan.profileVersion == policy.version else { throw CoreError("PROFILE_INVALID") }
+            guard plan.operations == rebuilt.operations else { throw CoreError("CONFIG_CHANGED") }
             let restartApproved = params["restart_vm_approved"]?.boolean == true
             let needsRestart = plan.executable.contains { $0.needsRestart }
             guard !needsRestart || restartApproved else { throw CoreError("CONFIRMATION_REQUIRED") }

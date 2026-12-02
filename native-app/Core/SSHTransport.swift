@@ -244,7 +244,9 @@ final class SSHTransport {
         let original = try endpointIdentity()
         for attempt in 1...3 {
             try context.check()
-            guard try endpointIdentity() == original else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+            if attempt > 1 {
+                guard try endpointIdentity() == original else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+            }
             do {
                 try connectOnce(context: context)
                 return

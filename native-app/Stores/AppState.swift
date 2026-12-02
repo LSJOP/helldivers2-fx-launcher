@@ -599,12 +599,14 @@ final class AppState: ObservableObject {
                 if ["launch_game","test_ssh","test_guest_sudo","restore_guest_ipv6","connect_fx","inspect_guest_environment","start_steam","inspect_guest","apply_performance","save_network_snapshot","apply_steamos_ipv6"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
                     if method == "test_ssh" {
-                        let metadata = try await self.core.request("read_configuration")
-                        let ssh = metadata.result["configuration"]?.object["ssh"]?.object ?? [:]
-                        self.sshConnectionTarget = ["host": ssh["host"] ?? .null, "port": ssh["port"] ?? .null,
-                                                    "username": ssh["username"] ?? .null]
+                        self.sshConnectionTarget = [:]
                     }
                     let connection = try await self.credentialInput(launchParameters)
+                    if method == "test_ssh" {
+                        self.sshConnectionTarget = connection.binding["effective_ssh"]?.object.filter {
+                            ["host", "port", "username"].contains($0.key)
+                        } ?? [:]
+                    }
                     input.merge(connection.parameters) { _, value in value }
                     redactor = self.credentials.redactor
                 }
@@ -1236,15 +1238,15 @@ final class AppState: ObservableObject {
 
     private func credentialInput(_ launch: [String: JSONValue], knownBinding: [String: JSONValue]? = nil,
                                  background: Bool = false, resolvePassword: Bool = true) async throws -> CredentialInput {
-        let binding: [String: JSONValue]
+        var binding: [String: JSONValue]
         if let knownBinding { binding = knownBinding }
         else { binding = try await core.request("credential_target", timeout: 45, params: launch, background: background).result }
         try Task.checkCancellation()
         guard let root = launch["runtime_root"]?.text, root == runtimeRoot,
-              let revision = binding["revision"]?.text, let identity = binding["identity"]?.text else {
+              let revision = binding["revision"]?.text, var identity = binding["identity"]?.text else {
             throw ErrorState("CREDENTIAL_SCOPE_CHANGED")
         }
-        let scope = root + "|" + revision + "|" + identity
+        var scope = root + "|" + revision + "|" + identity
         if let existing = credentials.scope, existing != scope {
             // A process, disk or endpoint change invalidates the owned master and observations.
             if credentials.matchesImage(binding["persistence_identity"]?.text) {
@@ -1271,7 +1273,23 @@ final class AppState: ObservableObject {
             try Task.checkCancellation()
             guard runtimeRoot == root, credentials.scope == scope else { throw ErrorState("CREDENTIAL_SCOPE_CHANGED") }
             fxCredentialState = result["state"]?.text ?? "unavailable"
-            if let password = result["password"]?.text { credentials.useOfficial(password) }
+            if let password = result["password"]?.text, let username = result["username"]?.text {
+                if username != binding["ssh_user"]?.text {
+                    let updated = try await core.request("credential_target", timeout: 45, params: launch, background: background).result
+                    try Task.checkCancellation()
+                    guard runtimeRoot == root, credentials.scope == scope, updated["revision"]?.text == revision,
+                          updated["disk_file_identity"] == binding["disk_file_identity"],
+                          updated["official_account_key"] == binding["official_account_key"], updated["ssh_user"]?.text == username,
+                          let rebound = updated["identity"]?.text else { throw ErrorState("CREDENTIAL_SCOPE_CHANGED") }
+                    identity = rebound
+                    scope = root + "|" + revision + "|" + identity
+                    binding = updated
+                    await credentials.prepare(for: scope, savedTarget: binding["persistence_identity"]?.text,
+                                              legacyTarget: nil, restoreManual: false)
+                    if let boot = binding["guest_boot"]?.text { try credentials.observeGuest(boot) }
+                }
+                credentials.useOfficial(password)
+            }
         }
         if resolvePassword {
             if credentials.mode == .automatic && binding["disk_guid"] == nil { fxCredentialState = "unavailable" }
@@ -1399,6 +1417,7 @@ final class AppState: ObservableObject {
             if explicit { lastFailureKey = nil }
             var connection = try await credentialInput(launch, knownBinding: binding, background: background,
                                                        resolvePassword: candidate.isEmpty)
+            key = connection.identity
             var input = launch.merging(connection.parameters) { _, new in new }
             input["confirmed"] = .bool(true)
             if !candidate.isEmpty {
@@ -1499,6 +1518,30 @@ final class AppState: ObservableObject {
         stopFXConnectionObservation()
         clearSessionCredentials()
         connectCredential("", keyPassphrase: "")
+    }
+
+    func saveConnectionSettings(_ patch: [String: JSONValue], revision: String, password: String, passphrase: String) {
+        guard !tasks.busy, credentials.mode == .manual else { return }
+        stopFXConnectionObservation()
+        tasks.start { [weak self] in
+            guard let self else { return }
+            do {
+                if !patch.isEmpty {
+                    _ = try await self.core.request("save_configuration", params: [
+                        "configuration": .object(["ssh": .object(patch), "ssh_configured": .bool(true)]),
+                        "expected_revision": .string(revision), "confirmed": .bool(true)])
+                    self.credentials.invalidateLiveAuthorization()
+                    self.sshConfiguration = try await self.core.request("read_configuration").result
+                }
+                if self.fxSelection.selected != nil {
+                    await self.updateFXConnection(explicit: true, candidate: password, keyPassphrase: passphrase)
+                }
+            } catch {
+                self.credentialConnectionError = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
+                self.credentialConnectionStatus = "failed"
+            }
+            self.observeFXConnection()
+        }
     }
 
     func clearCurrentCredentials() {

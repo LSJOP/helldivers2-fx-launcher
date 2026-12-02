@@ -35,6 +35,8 @@ final class CoreContext: @unchecked Sendable {
     private let started = CoreClock.monotonic
     let deadline: TimeInterval
     var verifiedSSHImage: String?
+    var verifiedSSHDiskFile: String?
+    var verifiedSSHSettings: [String: JSONValue]?
     init(timeout: TimeInterval) { deadline = CoreClock.monotonic + max(0.05, timeout) }
     func cancel() { lock.lock(); cancelled = true; lock.unlock() }
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }

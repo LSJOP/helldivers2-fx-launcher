@@ -142,20 +142,48 @@ enum LaunchService {
         return verified.count == 1 ? verified.first : nil
     }
 
+    /// Match the network implementation before reading its live forward or using its listener.
+    static func networkProcesses(fx: URL, supervisor: Int,
+                                 rows: [Int: ProcessRow], context: CoreContext?) throws -> [ProcessRow] {
+        let children = rows.values.filter { descendant($0.pid, of: supervisor, rows: rows) }
+        let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
+        let bundled = verifiedBundledNetworkPath(rows: rows, supervisor: supervisor)
+        let managed = children.filter { normalizedCommand($0.command) == bundled }
+        let upstream = children.filter { normalizedCommand($0.command) == stock }
+        if !upstream.isEmpty { _ = try diagnosticNetworkExecutable(fx: fx, context: context) }
+        return managed + upstream
+    }
+
+    /// FX passes the active SSH forward to its own gvproxy as -ssh-port. The value
+    /// includes changes made in FX settings or on the command line.
+    static func forwardedSSHPort(_ arguments: String) -> Int? {
+        let fields = arguments.split(whereSeparator: \.isWhitespace)
+        let flags = fields.indices.filter { fields[$0] == "-ssh-port" }
+        guard flags.count == 1, let index = flags.first, fields.indices.contains(index + 1),
+              let port = Int(fields[index + 1]), port == -1 || (1024...65535).contains(port) else { return nil }
+        return port
+    }
+
+    static func activeSSHPort(fx: URL, rows: [Int: ProcessRow], context: CoreContext) throws -> Int? {
+        guard let supervisor = try? fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx)) else { return nil }
+        let network = try networkProcesses(fx: fx, supervisor: supervisor, rows: rows, context: context)
+        guard network.count == 1, let process = network.first else { return nil }
+        let command = try CoreProcess.run("/bin/ps", ["-ww", "-p", String(process.pid), "-o", "args="], timeout: 5, context: context)
+        return command.status == 0 ? forwardedSSHPort(command.stdout) : nil
+    }
+
     /// Identity of the local endpoint before any password may be transmitted.
     static func endpointIdentity(fx: URL, gvproxy: URL, transport: SSHTransport, context: CoreContext?) throws -> String {
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
         let rows = try processTable(context: context)
-        let executable = normalizedExecutable(fx)
-        guard foreignProcesses(rows: rows, executable: executable).isEmpty else { throw CoreError("FX_INSTANCE_MISMATCH") }
-        let supervisor = try fxSupervisorPID(rows: rows, executable: executable)
+        let supervisor = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+        if let context, let expected = context.verifiedSSHDiskFile {
+            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            guard try GraphicsModeService.id(ofDisk: disk) == expected else { throw CoreError("TARGET_CHANGED") }
+        }
         let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"], context: context)
         guard !listeners.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_ready")]) }
-        var networkPath = verifiedBundledNetworkPath(rows: rows, supervisor: supervisor) ?? normalizedCommand(gvproxy.path)
-        if !rows.values.contains(where: { normalizedCommand($0.command) == networkPath && descendant($0.pid, of: supervisor, rows: rows) }) {
-            networkPath = try diagnosticNetworkExecutable(fx: fx, context: context)
-        }
-        let network = rows.values.filter { normalizedCommand($0.command) == networkPath && descendant($0.pid, of: supervisor, rows: rows) }
+        let network = try networkProcesses(fx: fx, supervisor: supervisor, rows: rows, context: context)
         guard !network.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("network_not_ready")]) }
         guard Set(listeners.keys).isSubset(of: Set(network.map(\.pid))) else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_owned_by_fx")]) }
         return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(network.map(\.pid).sorted())"
@@ -166,17 +194,11 @@ enum LaunchService {
         let rows = try processTable(context: context)
         let executable = normalizedExecutable(fx)
         let fxPID = try fxSupervisorPID(rows: rows, executable: executable)
-        func belongs(_ pid: Int) -> Bool { descendant(pid, of: fxPID, rows: rows) }
-        var networkExecutable = verifiedBundledNetworkPath(rows: rows, supervisor: fxPID) ?? normalizedCommand(gvproxy.path)
-        if allowPublisherNetwork,
-           !rows.values.contains(where: { normalizedCommand($0.command) == networkExecutable && belongs($0.pid) }) {
-            networkExecutable = try diagnosticNetworkExecutable(fx: fx, context: context)
-        }
-        let network = rows.values.filter { normalizedCommand($0.command) == networkExecutable && belongs($0.pid) }
+        let network = try networkProcesses(fx: fx, supervisor: fxPID, rows: rows, context: context)
         guard !network.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("gvproxy_not_child_of_fx")]) }
         let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"], context: context)
         let owners = listeners.compactMap { pid, names in names.contains { $0.hasSuffix(":\(transport.settings.port)") } ? pid : nil }
-        guard !owners.isEmpty, owners.allSatisfy({ belongs($0) }) else {
+        guard !owners.isEmpty, Set(owners).isSubset(of: Set(network.map(\.pid))) else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_owned_by_fx")])
         }
         guard let master = transport.masterPID(context: context), let masterRow = rows[master],
@@ -220,49 +242,22 @@ enum LaunchService {
     static func checkFXEntry(request: LaunchRequest, fx: URL, requireRunning: Bool) throws -> [Int: ProcessRow] {
         let rows = try processTable(context: request.context)
         let executable = normalizedExecutable(fx)
-        let active = rows.values.filter { URL(fileURLWithPath: normalizedCommand($0.command)).lastPathComponent == "steamac-vm" }
-        let foreign = foreignProcesses(rows: rows, executable: executable)
-        if !foreign.isEmpty {
-            let names = foreign.map { row -> String in
-                URL(fileURLWithPath: row.command).pathComponents.first(where: { $0.hasSuffix(".app") }) ?? "unknown FX"
-            }
-            throw CoreError("FX_INSTANCE_MISMATCH", ["stage": .string("CheckingFXEntry"),
-                                                     "selected_fx": .string(fx.path),
-                                                     "running_fx": .array(foreign.map { .string($0.command) }),
-                                                     "running_apps": .array(Set(names).sorted().map { .string($0) }),
-                                                     "reason": .string("different_fx_copy"),
-                                                     "action": .string("quit_other_fx_normally_then_retry")])
-        }
-        if requireRunning {
-            guard active.contains(where: { normalizedCommand($0.command) == executable }) else {
-                throw CoreError("FX_INSTANCE_MISMATCH", ["stage": .string("CheckingFXEntry"),
-                                                         "selected_fx": .string(fx.path),
-                                                         "reason": .string("selected_fx_process_not_observed")])
-            }
-            guard networkReady(context: request.context) else {
-                throw CoreError("FX_ENTRY_MISMATCH", ["stage": .string("CheckingFXEntry"),
-                                                      "reason": .string("expected_gvproxy_not_verified")])
-            }
-        }
+        if requireRunning { _ = try fxSupervisorPID(rows: rows, executable: executable) }
         return rows
-    }
-
-    static func networkReady(context: CoreContext?) -> Bool {
-        guard LaunchResources.gvproxyBinary != nil else { return false }
-        let state = LaunchResources.gvproxyState()
-        guard state.state == "ready" else { return false }
-        guard let rows = try? processTable(context: context) else { return false }
-        return verifiedBundledNetworkPath(rows: rows) != nil
     }
 
     static func fxState(request: LaunchRequest, fx: URL) throws -> [String: JSONValue] {
         let rows = try checkFXEntry(request: request, fx: fx, requireRunning: false)
-        let executable = fx.appendingPathComponent("Contents/MacOS/steamac-vm").path
-        let running = rows.values.contains { $0.command == executable }
+        let executable = normalizedExecutable(fx)
+        let processes = rows.values.filter { normalizedCommand($0.command) == executable }
+        let running = !processes.isEmpty
+        let endpoint = (running ? LaunchResources.gvproxyBinary : nil).flatMap { binary in
+            try? endpointIdentity(fx: fx, gvproxy: binary, transport: SSHTransport.make(request.configuration), context: request.context)
+        }
         return ["fx_host_running": .bool(running),
-                "fx_process_count": .number(Double(rows.values.filter { $0.command == executable }.count)),
+                "fx_process_count": .number(Double(processes.count)),
                 "fx_path": .string(fx.path), "fx_version": .string(fxVersion(fx)),
-                "transport_verified": .bool(running && networkReady(context: request.context)),
+                "transport_verified": .bool(endpoint != nil),
                 "guest": .string("unverified"), "ssh_connected": .bool(false),
                 "main_menu": .string("unverified"), "eac": .string("unverified"),
                 "multiplayer": .string("unverified")]
@@ -303,6 +298,22 @@ enum LaunchService {
                 "--cmdline", "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--perf-stats"]
     }
 
+    static func verifyDiskAvailable(_ disk: String?, fx: URL, context: CoreContext) throws {
+        let rows = try processTable(context: context)
+        let copies = Set(foreignProcesses(rows: rows, executable: normalizedExecutable(fx)).map { normalizedCommand($0.command) })
+        guard !copies.isEmpty else { return }
+        guard let disk else { throw CoreError("FX_INSTANCE_MISMATCH") }
+        let selectedID = try GraphicsModeService.id(ofDisk: disk)
+        for executable in copies {
+            let other = URL(fileURLWithPath: executable).deletingLastPathComponent()
+                .deletingLastPathComponent().deletingLastPathComponent()
+            guard let otherDisk = try? GraphicsModeService.observedDisk(other, rows: rows, context: context),
+                  let otherID = try? GraphicsModeService.id(ofDisk: otherDisk), selectedID != otherID else {
+                throw CoreError("FX_INSTANCE_MISMATCH", ["reason": .string("disk_in_use_or_unverified")])
+            }
+        }
+    }
+
     static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
@@ -317,16 +328,20 @@ enum LaunchService {
         }
         _ = try LaunchResources.verifiedForLaunch()
         let transport = SSHTransport.make(request.configuration)
-        if graphicsMode == .dx11,
-           let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context),
+        let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
+        try verifyDiskAvailable(disk, fx: fx, context: request.context)
+        if graphicsMode == .dx11, let disk,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
             return
         }
-        let arguments = launchArguments(transport: transport)
+        var arguments = launchArguments(transport: transport)
         guard !arguments.isEmpty else { throw CoreError("GVPROXY_UNAVAILABLE") }
+        if let disk {
+            arguments += ["--disk", disk, "--disk", fx.appendingPathComponent("Contents/Resources/steamac-layer.img").path + ":ro"]
+        }
         request.emit("StartingFX", "running", [:])
-        let open = try CoreProcess.run("/usr/bin/open", [fx.path, "--args"] + arguments, timeout: 20, context: request.context)
+        let open = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path, "--args"] + arguments, timeout: 20, context: request.context)
         guard open.status == 0 else { throw CoreError("FX_START_FAILED", ["exit_code": .number(Double(open.status))]) }
         request.emit("WaitingForFXReady", "running", [:])
         let deadline = CoreClock.monotonic + 30
@@ -334,7 +349,8 @@ enum LaunchService {
             try request.context.check()
             Thread.sleep(forTimeInterval: 0.25)
             let state = try fxState(request: request, fx: fx)
-            if state["fx_host_running"]?.boolean == true, networkReady(context: request.context) {
+            if state["fx_host_running"]?.boolean == true, let gvproxy = LaunchResources.gvproxyBinary,
+               (try? endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)) != nil {
                 request.emit("VerifyingFXIdentity", "running", [:])
                 _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
                 request.emit("VerifyingFXIdentity", "done", [:])
@@ -377,14 +393,11 @@ enum LaunchService {
     }
 
     static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
-        guard networkReady(context: request.context) else {
-            throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("expected_gvproxy_not_verified")])
-        }
-        let gvproxy = LaunchResources.gvproxyBinary!
+        guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         _ = try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
                                                context: request.context) {
-            try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
+            try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context, allowPublisherNetwork: true)
         }
         let state = try GuestService.state(transport, context: request.context)
         guard state["boot"]?.text == session.boot else {

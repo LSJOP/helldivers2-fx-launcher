@@ -10,6 +10,37 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    def test_managed_prefix_parks_and_retargets_foreign_builtin_links(self):
+        with tempfile.TemporaryDirectory() as root:
+            fixture = Path(root).resolve()
+            live = fixture / "compatdata/553850"
+            windows = live / "pfx/drive_c/windows/system32"
+            windows.mkdir(parents=True)
+            storage = fixture / "rollback"
+            storage.mkdir()
+            stable = fixture / "stable/files/lib/wine/x86_64-windows"
+            stable.mkdir(parents=True)
+            active = fixture / "managed/files/lib/wine/x86_64-windows"
+            active.mkdir(parents=True)
+            (stable / "common.dll").write_text("stable")
+            (stable / "legacy.dll").write_text("legacy")
+            (active / "common.dll").write_text("managed")
+            (windows / "common.dll").symlink_to(stable / "common.dll")
+            (windows / "legacy.dll").symlink_to(stable / "legacy.dll")
+            (windows / "personal.dll").write_text("user file")
+            tool = fixture / "managed"
+            links = MODULE["foreign_prefix_links"](live, tool)
+            self.assertEqual(set(links), {windows / "common.dll", windows / "legacy.dll"})
+            MODULE["park_foreign_links"](live, links, storage, tool)
+            self.assertEqual((windows / "common.dll").resolve(), active / "common.dll")
+            self.assertFalse((windows / "legacy.dll").is_symlink())
+            parked = list(storage.glob("prefix-links-*/pfx/drive_c/windows/system32/*.dll"))
+            self.assertEqual({path.name: path.readlink() for path in parked},
+                             {name: stable / name for name in ("common.dll", "legacy.dll")})
+            self.assertEqual(MODULE["foreign_prefix_links"](live, tool), [])
+            self.assertEqual((stable / "common.dll").read_text(), "stable")
+            self.assertEqual((windows / "personal.dll").read_text(), "user file")
+
     def test_configuration_receipt_requires_revision_scope_and_completion(self):
         status = MODULE["configuration_status"]
         receipt = {"configuration_revision": 1, "configuration_scope": "original"}

@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="HD2 FX Launcher"></p>
+<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="绝地潜兵 2 FX 启动器"></p>
 
-<h1 align="center">HELLDIVERS 2 FX Launcher</h1>
+<h1 align="center">绝地潜兵 2 FX 启动器</h1>
 
 <p align="center">Apple Silicon · macOS 14+ · arm64</p>
 

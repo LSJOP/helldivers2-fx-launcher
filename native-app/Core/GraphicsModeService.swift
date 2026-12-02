@@ -44,17 +44,35 @@ enum GraphicsModeService {
         return directory.appendingPathComponent(scope + ".json")
     }
 
-    static func load(fx: URL, disk: String?) throws -> Transaction? {
+    private static func transaction(fx: URL, disk: String?) throws -> (Transaction, URL)? {
         guard let disk, let diskID = try? id(ofDisk: disk) else { return nil }
-        if let scoped = try load(scopedReceipt(fx: fx, diskID: diskID)) {
-            guard scoped.fxPath == fx.path, scoped.disk == disk, scoped.diskIdentity == diskID else {
+        let current = scopedReceipt(fx: fx, diskID: diskID)
+        if let state = try load(current) {
+            guard state.fxPath == fx.path, state.diskIdentity == diskID else {
                 throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
             }
-            return scoped
+            return (state, current)
         }
-        guard let legacy = try load(receipt), legacy.fxPath == fx.path, legacy.disk == disk,
-              legacy.diskIdentity == diskID else { return nil }
-        return legacy
+        if let legacy = try load(receipt), legacy.fxPath == fx.path, legacy.diskIdentity == diskID {
+            return (legacy, receipt)
+        }
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
+        let matches = urls.prefix(128).compactMap { url -> (Transaction, URL)? in
+            guard url.pathExtension == "json", let state = try? load(url), state.diskIdentity == diskID,
+                  state.stage == .armed else { return nil }
+            let source = scopedReceipt(fx: URL(fileURLWithPath: state.fxPath), diskID: diskID)
+            return url == source ? (state, url) : nil
+        }
+        guard !matches.isEmpty, FXDiscoveryService.integrity(app: fx)["state"]?.text == "verified" else { return nil }
+        guard matches.count == 1 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+        return matches.first
+    }
+
+    static func load(fx: URL, disk: String?) throws -> Transaction? {
+        guard var state = try transaction(fx: fx, disk: disk)?.0, let disk else { return nil }
+        state.fxPath = fx.path
+        state.disk = disk
+        return state
     }
 
     static func report(fx: URL?, disk: String?) throws -> [String: JSONValue] {
@@ -269,6 +287,7 @@ enum GraphicsModeService {
         guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
             throw CoreError("FX_ALREADY_RUNNING")
         }
+        try LaunchService.verifyDiskAvailable(record.disk, fx: fx, context: request.context)
         guard let wrapper = LaunchResources.wrapper else { throw CoreError("GVPROXY_UNAVAILABLE") }
         var arguments = ["--gvproxy", wrapper.path, "--ssh-port", String(transport.settings.port)]
         arguments += record.launchOverrides ?? []
@@ -289,7 +308,7 @@ enum GraphicsModeService {
         } else if let domain = record.originalPreferenceDomain {
             environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
         }
-        let opened = try CoreProcess.run("/usr/bin/open", ["-a", fx.path] + environment + ["--args"] + arguments,
+        let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
                                          timeout: 20, context: request.context)
         guard opened.status == 0 else { throw CoreError("FX_START_FAILED") }
         try SetupVMReboot.wait(context: request.context, seconds: 75) {
@@ -335,16 +354,12 @@ enum GraphicsModeService {
         let result = try transport.run(command, timeout: 200, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
-            throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": state["error"] ?? .string("worker_failed")])
+            let reason = state["error"]?.text ?? "worker_failed"
+            throw CoreError(reason == "steam_game_running" ? "GAME_RUNNING" : "GRAPHICS_TRANSACTION_FAILED",
+                            ["reason": .string(reason)])
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
         return state
-    }
-
-    private static func needsDXMTRestart(runningMode: GraphicsMode, fx: URL, context: CoreContext) throws -> Bool {
-        if runningMode != .dx11 { return true }
-        let observed = try observedLaunch(fx, context: context)
-        return observed.domain != profileDomain || observed.drawables != "3"
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL) throws -> [String: JSONValue] {
@@ -360,7 +375,12 @@ enum GraphicsModeService {
         let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
         let disk = running ? try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true)
             : NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
-        var record = try load(fx: fx, disk: disk)
+        let source = try transaction(fx: fx, disk: disk)
+        var record = source?.0
+        if let disk {
+            record?.fxPath = fx.path
+            record?.disk = disk
+        }
         guard let configurationRevision = try EnvironmentProfile.bundled().dx11ConfigurationRevision,
               configurationRevision > 0 else { throw CoreError("PROFILE_INVALID") }
         let revision = try ConfigurationService.read().revision
@@ -435,8 +455,12 @@ enum GraphicsModeService {
         active.executable = executable
         active.revision = revision
         let activeReceipt = scopedReceipt(fx: fx, diskID: active.diskIdentity)
-        if !FileManager.default.fileExists(atPath: activeReceipt.path) || record?.executable != executable || record?.revision != revision {
+        if !FileManager.default.fileExists(atPath: activeReceipt.path) || source?.0.executable != executable ||
+            source?.0.revision != revision || source?.0.disk != active.disk {
             try save(active)
+        }
+        if let previous = source?.1, previous != activeReceipt, FileManager.default.fileExists(atPath: previous.path) {
+            try FileManager.default.removeItem(at: previous)
         }
 
         if mode == .dx11, runningMode == .dx12 {
@@ -457,7 +481,7 @@ enum GraphicsModeService {
             active.stage = .armed
             try save(active)
         }
-        if mode == .dx11, try needsDXMTRestart(runningMode: runningMode, fx: fx, context: request.context) {
+        if mode == .dx11, runningMode != .dx11 {
             guard active.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
             _ = try worker("idle", boot: session.boot, record: active, configurationRevision: configurationRevision,
                            transport: transport, context: request.context)
@@ -470,7 +494,7 @@ enum GraphicsModeService {
             let previousBoot = session.boot
             (session, machine, runningMode) = try connect()
             guard session.boot != previousBoot, machine == active.machine,
-                  try !needsDXMTRestart(runningMode: runningMode, fx: fx, context: request.context) else {
+                  runningMode == .dx11 else {
                 throw CoreError("GRAPHICS_PROFILE_CONFLICT")
             }
         }

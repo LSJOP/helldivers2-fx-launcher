@@ -16,8 +16,7 @@ struct SettingsView: View {
                 Text(UpdateString.languageRestart.text(state.languageCode))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
-            SSHConnectionSettingsView(state: state, tasks: state.tasks)
-            CredentialManagementView(state: state, credentials: state.credentials, tasks: state.tasks)
+            ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode)
             ConfigurationBackupView(state: state)
             BuildIdentityView(state: state)
@@ -258,68 +257,6 @@ struct LegacyOperationSheet: View {
 }
 
 
-private struct CredentialManagementView: View {
-    @ObservedObject var state: AppState
-    @ObservedObject var credentials: SessionCredentialManager
-    @ObservedObject var tasks: TaskManager
-    @State private var password = ""
-    @State private var passphrase = ""
-
-    var body: some View {
-        TacticalPanel(number: "3", title: state.t("ui.session.title"), symbol: "key") {
-            Picker(state.t("ui.credentials.mode"), selection: Binding(get: { credentials.mode }, set: { state.setCredentialMode($0) })) {
-                ForEach(CredentialMode.allCases, id: \.self) { mode in
-                    Text(state.t(mode.titleKey)).tag(mode)
-                }
-            }.accessibilityIdentifier("settings.credential-mode")
-            TacticalInfoRow(title: state.t("ui.credentials.disk"), value: state.credentialDisk.map {
-                URL(fileURLWithPath: $0).lastPathComponent
-            } ?? state.t("ui.368"))
-            if credentials.mode == .automatic {
-                TacticalInfoRow(title: state.t("ui.credentials.source"), value: state.t(credentials.source.titleKey))
-                if credentials.source == .none, let result = state.fxCredentialState {
-                    Text(state.t(result == "disabled" ? "ui.credentials.fxDisabled" : result == "pending" ? "ui.credentials.fxPending" : "ui.credentials.fxUnavailable"))
-                        .font(TacticalTypography.caption).foregroundStyle(.secondary)
-                }
-                Button(state.t("ui.credentials.reload")) { state.reloadOfficialCredential() }.disabled(state.fxSelection.selected == nil)
-            } else {
-                SecureField(state.t(credentials.saved.contains(.ssh) ? "ui.credentials.savedPlaceholder" : "ui.credentials.passwordPlaceholder"), text: $password)
-                    .accessibilityIdentifier("settings.manual-password")
-                if state.sshConfiguration["configuration"]?.object["ssh"]?.object["auth"]?.text == "key" {
-                    SecureField(state.t("ui.168"), text: $passphrase)
-                }
-                HStack {
-                    Button(state.t("ui.credentials.save")) {
-                        state.connectCredential(password, keyPassphrase: passphrase)
-                    }.disabled(password.isEmpty || state.fxSelection.selected == nil)
-                    Button(state.t("ui.credentials.clear")) {
-                        state.clearCurrentCredentials()
-                        password = ""
-                        passphrase = ""
-                    }.disabled(state.fxSelection.selected == nil)
-                }
-            }
-            Button(state.t("ui.ssh.test")) { state.connectCredential("", keyPassphrase: passphrase) }
-                .disabled(state.fxSelection.selected == nil)
-            TacticalInfoRow(title: state.t("ui.144"), value: state.t(state.credentialConnectionStatusKey))
-            TacticalInfoRow(title: state.t("ui.credentials.sudo"), value: state.t(state.credentialSudoStatusKey))
-            if credentials.storageIssue {
-                TacticalWarningBanner(text: state.t("ui.credentials.storageIssue"), isError: true)
-            }
-            if let error = state.credentialConnectionError {
-                TacticalWarningBanner(text: error.code == "FX_SSH_DISABLED" ? state.t("ui.credentials.fxDisabled") : error.message(state.languageCode),
-                                      isError: state.credentialConnectionStatus == "failed" || state.credentialSudoStatus == "failed")
-            }
-        }.disabled(tasks.busy)
-            .onChange(of: state.credentialConnectionStatus) { status in
-                if status == "connected" && credentials.saved.contains(.ssh) { password = ""; passphrase = "" }
-            }
-            .onChange(of: credentials.mode) { _ in password = ""; passphrase = "" }
-            .onChange(of: state.runtimeRoot) { _ in password = ""; passphrase = "" }
-    }
-}
-
-
 private struct ConfigurationBackupView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var tasks: TaskManager
@@ -386,6 +323,7 @@ struct BuildIdentityView: View {
     }
     var body: some View {
         TacticalPanel(number: "7", title: state.t("ui.build.about"), symbol: "info.circle") {
+            Text(state.t("ui.brand.name")).font(TacticalTypography.body.weight(.semibold))
             ForEach(rows.prefix(2), id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
@@ -435,60 +373,104 @@ struct SSHDiagnosisView: View {
     }
 }
 
-/// Edits only launcher connection metadata through the existing guarded save path.
-private struct SSHConnectionSettingsView: View {
+private struct ConnectionSettingsView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var credentials: SessionCredentialManager
     @ObservedObject var tasks: TaskManager
     @State private var host = ""
     @State private var port = ""
     @State private var username = ""
-    @State private var revision = ""
-    @State private var original: [String: JSONValue] = [:]
-    @State private var saved = false
-    private var patch: [String: JSONValue]? {
-        try? ConfigurationService.connectionPatch(host: host, port: port, username: username, current: original)
+    @State private var password = ""
+    @State private var passphrase = ""
+
+    private var current: [String: JSONValue] {
+        state.sshConfiguration["configuration"]?.object["ssh"]?.object ?? ConfigurationService.sshDefaults
     }
-    private var changed: Bool { patch.map { !$0.isEmpty } ?? true }
+    private var revision: String? { state.sshConfiguration["revision"]?.text }
+    private var patch: [String: JSONValue]? {
+        try? ConfigurationService.connectionPatch(host: host, port: port, username: username, current: current)
+    }
+    private var automatic: Bool { credentials.mode == .automatic }
+
     var body: some View {
         TacticalPanel(number: "2", title: state.t("ui.ssh.settings"), symbol: "network") {
-            Text(state.t("ui.ssh.settingsHelp")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            LabeledContent(state.t("ui.ssh.host")) {
-                TextField(original["host"]?.text ?? "127.0.0.1", text: $host).accessibilityIdentifier("settings.ssh.host")
-            }
-            LabeledContent(state.t("ui.ssh.port")) {
-                TextField(original["port"]?.integer.map(String.init) ?? "2222", text: $port).accessibilityIdentifier("settings.ssh.port")
-            }
-            LabeledContent(state.t("ui.ssh.user")) {
-                TextField(original["username"]?.text ?? "steamos", text: $username).accessibilityIdentifier("settings.ssh.user")
-            }
-            if !revision.isEmpty && patch == nil {
-                TacticalWarningBanner(text: state.t("ui.ssh.settingsInvalid"), isError: true)
-            }
-            HStack {
-                TacticalButton(title: state.t("ui.ssh.settingsSave"), symbol: "square.and.arrow.down", primary: true) {
-                    guard let patch else { return }
-                    saved = false
-                    state.runOperation("save_configuration", params: ["configuration": .object(["ssh": .object(patch), "ssh_configured": .bool(true)]),
-                        "expected_revision": .string(revision), "confirmed": .bool(true)])
-                }.disabled(tasks.busy || revision.isEmpty || patch == nil || !changed)
-                if tasks.busy && state.guiRecords["read_configuration"]?.status == .running {
-                    ProgressView().controlSize(.small)
-                    Text(state.t("ui.002")).foregroundStyle(.secondary)
+            Picker(state.t("ui.credentials.mode"), selection: Binding(get: { credentials.mode }, set: { state.setCredentialMode($0) })) {
+                ForEach(CredentialMode.allCases, id: \.self) { mode in
+                    Text(state.t(mode.titleKey)).tag(mode)
                 }
-                Button(state.t("ui.266")) { saved = false; state.runOperation("read_configuration") }.disabled(tasks.busy)
+            }.accessibilityIdentifier("settings.credential-mode")
+            TacticalInfoRow(title: state.t("ui.credentials.disk"), value: state.credentialDisk.map {
+                URL(fileURLWithPath: $0).lastPathComponent
+            } ?? state.t("ui.368"))
+            statusRow(state.t("ui.144"), status: state.credentialConnectionStatus, key: state.credentialConnectionStatusKey)
+            statusRow(state.t("ui.credentials.sudo"), status: state.credentialSudoStatus, key: state.credentialSudoStatusKey)
+            if !automatic { manualFields }
+            HStack {
+                if automatic {
+                    Button(state.t("ui.credentials.reload")) { state.reloadOfficialCredential() }.disabled(state.fxSelection.selected == nil)
+                } else {
+                    Button(state.t("ui.ssh.settingsSave")) {
+                        guard let patch, let revision else { return }
+                        state.saveConnectionSettings(patch, revision: revision, password: password, passphrase: passphrase)
+                    }.disabled(revision == nil || patch == nil ||
+                               (patch?.isEmpty == true && password.isEmpty && passphrase.isEmpty))
+                }
+                Button(state.t("ui.ssh.test")) { state.connectCredential("", keyPassphrase: "") }
+                    .disabled(state.fxSelection.selected == nil || (!automatic && patch?.isEmpty != true))
             }
-            if saved && !changed { Text(state.t("ui.ssh.settingsSaved")).font(TacticalTypography.caption) }
-            if let error = state.operationError, ["read_configuration", "save_configuration"].contains(error.method) {
-                TacticalWarningBanner(text: error.message(state.languageCode), isError: error.code != "BUSY")
+            if credentials.storageIssue {
+                TacticalWarningBanner(text: state.t("ui.credentials.storageIssue"), isError: true)
+            }
+            if let error = state.credentialConnectionError {
+                TacticalWarningBanner(text: error.code == "FX_SSH_DISABLED" ? state.t("ui.credentials.fxDisabled") : error.message(state.languageCode),
+                                      isError: state.credentialConnectionStatus == "failed" || state.credentialSudoStatus == "failed")
             }
         }
         .disabled(tasks.busy)
-        .task { if !tasks.busy { state.runOperation("read_configuration") } }
-        .onReceive(state.$sshConfiguration) { result in
-            guard let config = result["configuration"]?.object["ssh"]?.object, let value = result["revision"]?.text else { return }
-            original = config; revision = value
-            host = ""; port = ""; username = ""
+        .task(id: credentials.mode) {
+            if !automatic && !tasks.busy && revision == nil { state.runOperation("read_configuration") }
         }
-        .onReceive(state.$operationResult) { result in if result["saved"]?.boolean == true { saved = true } }
+        .onChange(of: revision) { _ in host = ""; port = ""; username = "" }
+        .onChange(of: state.credentialConnectionStatus) { status in
+            if status == "connected" && credentials.saved.contains(.ssh) { clearSecretFields() }
+        }
+        .onChange(of: credentials.mode) { _ in clearSecretFields() }
+        .onChange(of: state.runtimeRoot) { _ in clearSecretFields() }
     }
+
+    private func statusRow(_ title: String, status: String, key: String) -> some View {
+        LabeledContent(title) {
+            Label(state.t(key), systemImage: "circle.fill")
+                .foregroundStyle(status == "connected" ? Color.green : status == "failed" ? Color.red : Color.secondary)
+                .labelStyle(.titleAndIcon)
+        }
+    }
+
+    private var manualFields: some View {
+        Group {
+            LabeledContent(state.t("ui.ssh.host")) {
+                TextField(current["host"]?.text ?? "", text: $host).accessibilityIdentifier("settings.ssh.host")
+            }
+            LabeledContent(state.t("ui.ssh.port")) {
+                TextField(current["port"]?.integer.map(String.init) ?? "", text: $port).accessibilityIdentifier("settings.ssh.port")
+            }
+            LabeledContent(state.t("ui.ssh.user")) {
+                TextField(current["username"]?.text ?? "", text: $username).accessibilityIdentifier("settings.ssh.user")
+            }
+            SecureField(state.t(credentials.saved.contains(.ssh) ? "ui.credentials.savedPlaceholder" : "ui.credentials.passwordPlaceholder"), text: $password)
+                .accessibilityIdentifier("settings.manual-password")
+            if current["auth"]?.text == "key" { SecureField(state.t("ui.168"), text: $passphrase) }
+            if revision != nil && patch == nil { TacticalWarningBanner(text: state.t("ui.ssh.settingsInvalid"), isError: true) }
+            if credentials.saved.contains(.ssh) {
+                Button(state.t("ui.credentials.clear")) { state.clearCurrentCredentials(); clearSecretFields() }
+                    .disabled(state.fxSelection.selected == nil)
+            }
+            if let error = state.operationError, error.method == "read_configuration" {
+                TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
+                Button(state.t("ui.266")) { state.runOperation("read_configuration") }
+            }
+        }
+    }
+
+    private func clearSecretFields() { password = ""; passphrase = "" }
 }

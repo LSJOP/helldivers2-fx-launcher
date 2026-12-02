@@ -386,8 +386,10 @@ def state(diagnostic=None):
 def idle():
  if pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()!=BOOT:raise RuntimeError('TARGET_CHANGED')
  for name in ['reaper','helldivers2.exe']:
-  r=subprocess.run(['pgrep','-x',name],stdout=subprocess.DEVNULL)
-  if r.returncode!=1:raise RuntimeError('GAME_RUNNING')
+  r=subprocess.run(['pgrep','-a','-x',name],capture_output=True,text=True)
+  if r.returncode not in (0,1):raise RuntimeError('GAME_RUNNING')
+  if any(name!='reaper' or not re.search(r'SteamLaunch AppId=0(?:[ \t]|$)',line)
+         for line in r.stdout.splitlines()):raise RuntimeError('GAME_RUNNING')
 if mode=='probe':
  diagnostic={}
  print('proton_package='+state(diagnostic))

@@ -25,6 +25,12 @@ import Darwin
             if value { passes += 1; print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
         }
+        check(LaunchService.forwardedSSHPort("/Applications/FX Steam Launcher.app/Contents/Resources/gvproxy -ssh-port 2226 -debug") == 2226,
+              "FX's active non-default SSH forward is recognized")
+        check(LaunchService.forwardedSSHPort("/fx/gvproxy -ssh-port -1") == -1 &&
+              LaunchService.forwardedSSHPort("/fx/gvproxy -ssh-port 2226 -ssh-port 2227") == nil &&
+              LaunchService.forwardedSSHPort("/fx/gvproxy -ssh-port 65536") == nil,
+              "disabled, ambiguous and invalid forwards remain distinct")
         let transport = SSHTransport.make(["ssh": .object(["host": .string("127.0.0.1"),
             "port": .number(2222), "username": .string("steamos"), "auth": .string("password")])])
         check(SSHTransport.make([:]).settings.cdpLocalPort == SSHTransport.make([:]).settings.cdpLocalPort,

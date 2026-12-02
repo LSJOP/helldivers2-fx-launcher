@@ -2,13 +2,19 @@
 
 # Changelog
 
-All notable changes to the HELLDIVERS 2 FX Launcher Native App are recorded here, newest first. Unreleased entries have no release date. This file is the single source of truth for user-facing release notes; the README summary, GitHub Release notes and the future Sparkle appcast reuse this reviewed text. Do not paste raw, unreviewed Git commit messages into it.
+All notable changes to the HELLDIVERS 2 FX Launcher are recorded here, newest first. Unreleased entries have no release date. This file is the single source of truth for user-facing release notes; the README summary, GitHub Release notes and the future Sparkle appcast reuse this reviewed text. Do not paste raw, unreviewed Git commit messages into it.
 
 v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgrade, automatic restart and production failure recovery have not been validated.
 
 ## Unreleased
 
 ## Releases
+
+### v1.2.6 — 2026-12-02
+
+- Reuse the selected running FX and SteamOS instance and discover its SSH forward. Manage SSH and sudo in Connection Settings.
+- Verify existing DX11 configuration and avoid restarts and configuration writes for stale receipts alone.
+- Check the DX11 prefix for links into other Wine tools and retain the original links and stable rollback path.
 
 ### v1.2.5 — 2026-12-02
 
