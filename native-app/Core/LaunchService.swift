@@ -166,7 +166,13 @@ enum LaunchService {
 
     static func activeSSHPort(fx: URL, rows: [Int: ProcessRow], context: CoreContext) throws -> Int? {
         guard let supervisor = try? fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx)) else { return nil }
-        let network = try networkProcesses(fx: fx, supervisor: supervisor, rows: rows, context: context)
+        // Discovery reads only argv. Before using the hint, endpointIdentity
+        // verifies the selected binary and the listener's actual ownership.
+        let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
+        let network = rows.values.filter { row in
+            descendant(row.pid, of: supervisor, rows: rows) &&
+            (normalizedCommand(row.command) == stock || URL(fileURLWithPath: row.command).lastPathComponent == "gvproxy-eim")
+        }
         guard network.count == 1, let process = network.first else { return nil }
         let command = try CoreProcess.run("/bin/ps", ["-ww", "-p", String(process.pid), "-o", "args="], timeout: 5, context: context)
         return command.status == 0 ? forwardedSSHPort(command.stdout) : nil
@@ -186,7 +192,8 @@ enum LaunchService {
         let network = try networkProcesses(fx: fx, supervisor: supervisor, rows: rows, context: context)
         guard !network.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("network_not_ready")]) }
         guard Set(listeners.keys).isSubset(of: Set(network.map(\.pid))) else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_owned_by_fx")]) }
-        return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(network.map(\.pid).sorted())"
+        let workers = network.sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.start)" }
+        return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(workers)"
     }
 
     static func hostIdentity(fx: URL, gvproxy: URL, transport: SSHTransport, context: CoreContext?, requireCDP: Bool = true,
@@ -394,9 +401,14 @@ enum LaunchService {
 
     static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
-        _ = try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
+        let endpoint = {
+            try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
+        }
+        let initial = try endpoint()
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
-                                               context: request.context) {
+                                               context: request.context, verifyChallenge: {
+            guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        }) {
             try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context, allowPublisherNetwork: true)
         }
         let state = try GuestService.state(transport, context: request.context)

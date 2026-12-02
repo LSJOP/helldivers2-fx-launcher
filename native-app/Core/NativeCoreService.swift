@@ -782,7 +782,10 @@ actor NativeCoreService {
         // SSH listener before credentials leave the host; the game launch guard remains stricter.
         _ = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
-        _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+        let endpoint = {
+            try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+        }
+        let initial = try endpoint()
         let graphics = try GraphicsModeService.load(fx: fx, disk: graphicsDisk(fx, context: context))
         let allowDXMT: Bool
         if let graphics, graphics.stage == .armed, graphics.fxPath == fx.path {
@@ -797,7 +800,9 @@ actor NativeCoreService {
             allowDXMT = false
         }
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
-                                               context: context, allowDXMT: allowDXMT) {
+                                               context: context, allowDXMT: allowDXMT, verifyChallenge: {
+            guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        }) {
             try LaunchService.hostIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
                                            transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
         }

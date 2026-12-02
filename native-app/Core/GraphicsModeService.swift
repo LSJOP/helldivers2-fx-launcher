@@ -16,8 +16,8 @@ enum GraphicsModeService {
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
 
     struct Transaction: Codable {
-        let fxPath: String
-        let disk: String
+        var fxPath: String
+        var disk: String
         let diskIdentity: String
         let machine: String
         var executable: String
@@ -552,7 +552,8 @@ enum GraphicsModeService {
         guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
         guard result["state"]?.text == "configured" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
-        result["wmtr_drawables"] = .number(3)
+        if let drawables = try? observedLaunch(fx, context: request.context).drawables,
+           let count = Int(drawables) { result["wmtr_drawables"] = .number(Double(count)) }
         if let digest = try? CoreHash.sha256File(wmtr(fx)) { result["wmtr_sha256"] = .string(digest) }
         if launch {
             _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,

@@ -169,9 +169,10 @@ enum GuestService {
     }
 
     static func connect(_ transport: SSHTransport, password: String?, passphrase: String?,
-                        context: CoreContext?, allowDXMT: Bool = false, hostIdentity: () throws -> String) throws -> GuestSession {
+                        context: CoreContext?, allowDXMT: Bool = false, verifyChallenge: () throws -> Void = {},
+                        hostIdentity: () throws -> String) throws -> GuestSession {
         transport.setSecret(password: password, passphrase: passphrase)
-        try transport.connectOnce(context: context)
+        try transport.connectOnce(context: context, verifyChallenge: verifyChallenge)
         let first = try hostIdentity()
         let plan = try inspect(transport, context: context, allowDXMT: allowDXMT)
         let second = try hostIdentity()

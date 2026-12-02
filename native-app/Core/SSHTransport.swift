@@ -248,7 +248,9 @@ final class SSHTransport {
                 guard try endpointIdentity() == original else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
             }
             do {
-                try connectOnce(context: context)
+                try connectOnce(context: context) {
+                    guard try endpointIdentity() == original else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+                }
                 return
             } catch let error as CoreError {
                 let transient = ["SSH_HANDSHAKE_INTERRUPTED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT"]
@@ -264,7 +266,8 @@ final class SSHTransport {
         }
     }
 
-    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true) throws {
+    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true,
+                     verifyChallenge: () throws -> Void = {}) throws {
         if masterPID(context: context) != nil {
             context?.record("ssh_master_reused")
             return
@@ -326,6 +329,7 @@ final class SSHTransport {
                 guard !value.contains("\n"), !value.contains("\r") else {
                     process.terminate(); throw CoreError("SSH_AUTH_FAILED")
                 }
+                try verifyChallenge()
                 let payload = Array((value + "\n").utf8)
                 _ = payload.withUnsafeBytes { write(masterFD, $0.baseAddress, payload.count) }
                 sent = true
@@ -339,6 +343,7 @@ final class SSHTransport {
                 guard !value.contains("\n"), !value.contains("\r") else {
                     process.terminate(); throw CoreError("SSH_AUTH_FAILED")
                 }
+                try verifyChallenge()
                 let payload = Array((value + "\n").utf8)
                 _ = payload.withUnsafeBytes { write(masterFD, $0.baseAddress, payload.count) }
                 sent = true

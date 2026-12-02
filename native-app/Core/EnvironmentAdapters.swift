@@ -1189,8 +1189,12 @@ enum SetupVMReboot {
             progress(.Reconnecting); try save("waiting_for_ssh")
             var connected: SSHEnvironmentBackend?
             try wait(context: request.context, seconds: 240) {
+                let endpoint = {
+                    try LaunchService.endpointIdentity(fx: backend.fx, gvproxy: LaunchResources.gvproxyBinary!, transport: backend.transport, context: request.context)
+                }
+                let initial: String
                 do {
-                    _ = try LaunchService.endpointIdentity(fx: backend.fx, gvproxy: LaunchResources.gvproxyBinary!, transport: backend.transport, context: request.context)
+                    initial = try endpoint()
                 } catch let error as CoreError {
                     if reconnectMayWait(error) { return false }
                     throw error
@@ -1202,8 +1206,11 @@ enum SetupVMReboot {
                 settings.cdpLocalPort = Int.random(in: 30000...59000)
                 let transport = SSHTransport(settings: settings)
                 transport.setSecret(password: request.password, passphrase: request.passphrase)
-                do { try transport.connectOnce(context: request.context, forwarding: true) }
-                catch let error as CoreError {
+                do {
+                    try transport.connectOnce(context: request.context) {
+                        guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+                    }
+                } catch let error as CoreError {
                     transport.closeMaster()
                     if transport.passwordWasSent || !["SSH_CONNECTION_REFUSED", "SSH_CONNECTION_UNREACHABLE", "SSH_CONNECTION_TIMEOUT"].contains(error.code) { throw error }
                     return false

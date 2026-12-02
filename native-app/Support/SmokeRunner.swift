@@ -280,7 +280,18 @@ import ApplicationServices
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.environment,"environment"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
-            let capturePages = args.contains("--environment-diagnostics") ? [(Page.environment, "environment-fx-diagnostics")] : args.contains("--fx-only") ? [(Page.dashboard, "dashboard-fx")] : ProcessInfo.processInfo.arguments.contains("--credentials-only") ? pages.filter { $0.0 == .settings || $0.0 == .setup } : pages
+            let capturePages: [(Page, String)]
+            if args.contains("--connection-settings-only") {
+                capturePages = pages.filter { $0.0 == .settings }
+            } else if args.contains("--environment-diagnostics") {
+                capturePages = [(.environment, "environment-fx-diagnostics")]
+            } else if args.contains("--fx-only") {
+                capturePages = [(.dashboard, "dashboard-fx")]
+            } else if args.contains("--credentials-only") {
+                capturePages = pages.filter { $0.0 == .settings || $0.0 == .setup }
+            } else {
+                capturePages = pages
+            }
             var scrollAudit: [String: [[String: Any]]] = [:]
             func scrollViews(_ view: NSView) -> [NSScrollView] {
                 let nested = view.subviews.flatMap(scrollViews)
