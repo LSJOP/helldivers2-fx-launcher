@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.2.5</p>
+<p align="center">Stable Release · v1.2.6</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.2.5/HD2FXNative-v1.2.5-macOS-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.2.6/HD2FXNative-v1.2.6-macOS-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">Release history</a> | <a href="CHANGELOG.md">Changelog</a></p>
@@ -94,7 +94,7 @@ Run `shasum -a 256 <downloaded-dmg>` and compare it with [SHA256SUMS.txt](https:
 ### Changelog
 
 <!-- stable-build:start -->
-Build `2026120201` · [Release commit `b225822`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/b225822d350588ab781802e0d77990420fa525d5)
+Build `2026120202` · [Release commit `0b660b7`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/0b660b76b529dc483bad3c843f53013ef939dac8)
 <!-- stable-build:end -->
 
 [Release notes](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [Full changelog](CHANGELOG.md)
