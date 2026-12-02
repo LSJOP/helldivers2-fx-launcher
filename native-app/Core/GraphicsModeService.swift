@@ -44,17 +44,17 @@ enum GraphicsModeService {
         return directory.appendingPathComponent(scope + ".json")
     }
 
-    private static func transaction(fx: URL, disk: String?) throws -> (Transaction, URL)? {
+    private static func transaction(fx: URL, disk: String?) throws -> (Transaction, [URL])? {
         guard let disk, let diskID = try? id(ofDisk: disk) else { return nil }
         let current = scopedReceipt(fx: fx, diskID: diskID)
         if let state = try load(current) {
             guard state.fxPath == fx.path, state.diskIdentity == diskID else {
                 throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
             }
-            return (state, current)
+            return (state, [current])
         }
         if let legacy = try load(receipt), legacy.fxPath == fx.path, legacy.diskIdentity == diskID {
-            return (legacy, receipt)
+            return (legacy, [receipt])
         }
         guard let urls = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
         let matches = urls.prefix(128).compactMap { url -> (Transaction, URL)? in
@@ -63,9 +63,16 @@ enum GraphicsModeService {
             let source = scopedReceipt(fx: URL(fileURLWithPath: state.fxPath), diskID: diskID)
             return url == source ? (state, url) : nil
         }
-        guard !matches.isEmpty, FXDiscoveryService.integrity(app: fx)["state"]?.text == "verified" else { return nil }
-        guard matches.count == 1 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-        return matches.first
+        guard let preferred = matches.first(where: { $0.0.disk == disk }) ?? matches.first,
+              FXDiscoveryService.integrity(app: fx)["state"]?.text == "verified" else { return nil }
+        // Moving the same image and switching FX may leave equivalent receipts.
+        // Different Guest identities or rollback settings still require recovery.
+        let original = preferred.0
+        guard matches.allSatisfy({ state, _ in
+            state.machine == original.machine && state.launchOverrides == original.launchOverrides &&
+            state.originalPreferenceDomain == original.originalPreferenceDomain && state.shutdownIdentity == nil
+        }) else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+        return (original, matches.map(\.1))
     }
 
     static func load(fx: URL, disk: String?) throws -> Transaction? {
@@ -459,8 +466,11 @@ enum GraphicsModeService {
             source?.0.revision != revision || source?.0.disk != active.disk {
             try save(active)
         }
-        if let previous = source?.1, previous != activeReceipt, FileManager.default.fileExists(atPath: previous.path) {
-            try FileManager.default.removeItem(at: previous)
+        for previous in source?.1 ?? [] where previous != activeReceipt && FileManager.default.fileExists(atPath: previous.path) {
+            let retired = directory.appendingPathComponent("retired", isDirectory: true)
+            try CoreFS.ensurePrivateDirectory(retired)
+            let archive = retired.appendingPathComponent(UUID().uuidString + "-" + previous.lastPathComponent)
+            try FileManager.default.moveItem(at: previous, to: archive)
         }
 
         if mode == .dx11, runningMode == .dx12 {
