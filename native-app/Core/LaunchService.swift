@@ -321,13 +321,14 @@ enum LaunchService {
         }
     }
 
-    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws {
+    @discardableResult
+    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         let current = try fxState(request: request, fx: fx)
         if current["fx_host_running"]?.boolean == true {
             _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
-            throw CoreError("FX_ALREADY_RUNNING")
+            return false
         }
         let integrity = FXDiscoveryService.integrity(app: fx)
         guard FXDiscoveryService.launchAllowed(integrity) else {
@@ -340,7 +341,7 @@ enum LaunchService {
         if graphicsMode == .dx11, let disk,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
-            return
+            return true
         }
         var arguments = launchArguments(transport: transport)
         guard !arguments.isEmpty else { throw CoreError("GVPROXY_UNAVAILABLE") }
@@ -362,7 +363,7 @@ enum LaunchService {
                 _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
                 request.emit("VerifyingFXIdentity", "done", [:])
                 request.emit("WaitingForFXReady", "done", [:])
-                return
+                return true
             }
         }
         throw CoreError("TIMEOUT", ["stage": .string("StartingFX")])

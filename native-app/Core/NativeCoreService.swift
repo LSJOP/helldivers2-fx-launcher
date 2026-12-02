@@ -352,16 +352,12 @@ actor NativeCoreService {
         case "start_fx":
             let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
             let fx = try LaunchService.selectedFX(request)
-            let state = try LaunchService.fxState(request: request, fx: fx)
-            if state["fx_host_running"]?.boolean == true {
-                _ = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: true)
-                var value = state; value["already_running"] = .bool(true); return value
-            }
             let mode = params["graphics_mode"]?.text.flatMap(GraphicsMode.init(rawValue:))
             let approvedMode = params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision ? mode : nil
-            try LaunchService.startFX(request: request, fx: fx, graphicsMode: approvedMode)
-            let current = try LaunchService.fxState(request: request, fx: fx)
-            var value = current; value["already_running"] = .bool(false); return value
+            let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: approvedMode)
+            var current = try LaunchService.fxState(request: request, fx: fx)
+            current["already_running"] = .bool(!started)
+            return current
         case "connect_fx", "inspect_guest_environment", "inspect_guest", "start_steam",
              "save_network_snapshot", "observe_launch", "launch_game":
             return try runGUI(method, params: params, context: context, emit: emit)

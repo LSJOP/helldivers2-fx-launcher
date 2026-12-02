@@ -4,6 +4,41 @@ import SwiftUI
 @MainActor
 final class AppState: ObservableObject {
     let hostNetwork = HostNetworkMonitor()
+    let hostMemory = HostMemoryMonitor()
+    @Published private(set) var autoReclaimMemory = UserDefaults.standard.object(forKey: "AutoReclaimMemoryOnGameExit") as? Bool ?? true
+    @Published private(set) var memoryReclaimRunning = false
+    @Published private(set) var memoryReclaimResult: String?
+    @Published private(set) var gameExitedInCurrentLaunch = false
+    private var gameExitArmedRoot: String?
+
+    func setAutoReclaimMemory(_ enabled: Bool) {
+        guard autoReclaimMemory != enabled else { return }
+        autoReclaimMemory = enabled
+        if !NativeLocalization.isolatedUXSmoke {
+            UserDefaults.standard.set(enabled, forKey: "AutoReclaimMemoryOnGameExit")
+        }
+    }
+
+    var canReclaimMemory: Bool { !memoryReclaimRunning && !tasks.busy }
+
+    func reclaimMemory(automatic: Bool = false) {
+        guard canReclaimMemory else { return }
+        memoryReclaimRunning = true
+        memoryReclaimResult = nil
+        let before = hostMemory.refresh()
+        // The ready plan is an App-owned, reconstructible inspection cache. Leave
+        // the active connection and all Guest resources with their verified owner.
+        let releasedPlan = recentReadyPlan != nil
+        if releasedPlan { recentReadyPlan = nil }
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard let self else { return }
+            let after = self.hostMemory.refresh()
+            self.memoryReclaimRunning = false
+            self.memoryReclaimResult = releasedPlan ? "ui.memory.reclaimed" : "ui.memory.none"
+            self.appendLog("Reclaim (\(automatic ? "game exit" : "manual")): \(releasedPlan ? "released cached inspection" : "no eligible resources"); host before: \(before?.diagnostic ?? "unknown"); host after: \(after?.diagnostic ?? "unknown")")
+        }
+    }
     @Published var selection: Page? = {
         guard !NativeLocalization.isolatedUXSmoke else { return .dashboard }
         let defaults = UserDefaults.standard
@@ -891,7 +926,10 @@ final class AppState: ObservableObject {
         workflowLog(taskID, "\(t(launchGame ? "ui.176" : "ui.workflow.result")): \(logStatus("started"))")
         workflowLog(taskID, "\(t(EnvironmentWorkflowPhase.startingFX.titleKey)): \(logStatus("started"))")
         firstRunPlan = nil
-        if launchGame { launchSession = LaunchSession() }
+        if launchGame {
+            launchSession = LaunchSession()
+            gameExitedInCurrentLaunch = false
+        }
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
         let requestedMode = graphicsChoice
@@ -908,10 +946,8 @@ final class AppState: ObservableObject {
                 input["runtime_root"] = .string(root)
                 input["confirmed"] = .bool(true)
                 if !resumeGraphics {
-                    var observation = launch
-                    observation["observe_only"] = .bool(true)
-                    let target = try await self.core.request("credential_target", timeout: 45, params: observation).result
-                    _ = try await self.credentialInput(launch, knownBinding: target)
+                    // Cold start first. Resolve credentials against the actual worker,
+                    // open disk and forward rather than the stopped instance.
                     let fx = try await self.core.request("start_fx", timeout: 180, params: input)
                     self.environmentWorkflow.evidence = fx.result
                 }
@@ -1317,6 +1353,7 @@ final class AppState: ObservableObject {
         guestNetworkKey = nil
         hostNetwork.recordGuest(nil)
         gameRunningForUpdate = nil
+        gameExitArmedRoot = nil
         fxCredentialState = nil
         credentialSudoStatus = "idle"
         connectedMaster = nil
@@ -1351,7 +1388,7 @@ final class AppState: ObservableObject {
         do {
             var query = launch
             query["observe_only"] = .bool(true)
-            query["observe_game"] = .bool(updates.awaitingReminder || gameRunningForUpdate == true)
+            query["observe_game"] = .bool(updates.awaitingReminder || gameRunningForUpdate == true || gameExitArmedRoot == root)
             query["observe_dxmt"] = .bool(graphicsChoice == .dx11)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
@@ -1372,6 +1409,12 @@ final class AppState: ObservableObject {
                 gameRunningForUpdate = currentGame
             } else if running && query["observe_game"]?.boolean != true, gameRunningForUpdate != nil {
                 gameRunningForUpdate = nil
+            }
+            if currentGame == false, gameExitArmedRoot == root {
+                gameExitArmedRoot = nil
+                gameExitedInCurrentLaunch = true
+                if autoReclaimMemory { reclaimMemory(automatic: true) }
+                else { hostMemory.refresh() }
             }
             let master = binding["ssh_master"]?.integer
             key = binding["identity"]?.text
@@ -1576,7 +1619,11 @@ final class AppState: ObservableObject {
 
     private func recordLaunch() {
         guestNetworkKey = nil
-        if launchSession.processDetected { gameRunningForUpdate = true }
+        if launchSession.processDetected {
+            gameRunningForUpdate = true
+            gameExitArmedRoot = launchSession.root
+            gameExitedInCurrentLaunch = false
+        }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
         let record = launchSession.diagnostic(appVersion: version + " (" + build + ")")
@@ -1637,7 +1684,6 @@ final class AppState: ObservableObject {
         Graphics selected: \(graphicsChoice.rawValue)
         Graphics configured: \(graphicsConfigured?.rawValue ?? "unverified")
         Game process state: \(launchSession.processDetected ? "observed" : "unverified")
-        Game main menu: \(launchSession.mainMenuConfirmedAt == nil ? "unverified" : "user_confirmed")
         Ship bridge: unverified by the launcher
         Host network (advisory):
         \(hostNetwork.diagnosticSummary)
@@ -1653,11 +1699,9 @@ final class AppState: ObservableObject {
         """
         return CoreRedaction.scrub(credentials.redactor.text(report))
     }
-    func confirmMainMenu() { launchSession.confirmMainMenu(); recordLaunch() }
-    func confirmSinglePlayer() { launchSession.confirmSinglePlayer(); recordLaunch() }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
-    func endSession() { hostNetwork.stop(); updates.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
+    func endSession() { hostMemory.stop(); hostNetwork.stop(); updates.stop(); networkLaunchPending = false; stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {

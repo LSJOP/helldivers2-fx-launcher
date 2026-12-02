@@ -10,6 +10,10 @@ Sparkle 2.10.1 is integrated from the official sparkle-project/Sparkle package, 
 
 The shared `SuperEarthSpaceHeader` artwork was supplied by the user for integration on 2026-11-02. The official project AppIcon was supplied on 2026-11-03 as a 1254×1254 PNG, then proportionally resized into macOS AppIcon slots without an additional rounded mask. The documentation icon is copied from a generated size of this same source. These supplied generated assets are not official game artwork licenses or a claim of ownership of related marks. Actual App screenshots render these assets alongside real UI; no generated UI mockup is presented as a runtime capture.
 
+## Host memory references
+
+The host monitor uses Apple Darwin, Mach and Dispatch interfaces. No third-party memory-monitor source, executable or dependency is bundled. Thanks to [Leftovers](https://github.com/arpwal/leftovers), [Auto Pause Mac Apps](https://github.com/fazalrshah/auto-pause-mac-apps), [mac-free](https://github.com/techquestsdev/mac-free), [Dusty](https://github.com/yagcioglutoprak/dusty), [mCLEAN](https://github.com/starbudweiser/mCLEAN) (MIT) and [Boost](https://github.com/Kernel-Hunter/boost) (GPL-3.0) for public reference implementations reviewed for v1.2.8.
+
 ## RF FEX reviewed payload
 
 The reviewed v1.0.7 candidate pins StonkGuy/FEX commit `87c57f0a5f2a0e87c6b994e9d91f72ac6d512ab8` and the historical PR20 core RF patch (SHA-256 `85999c4f3a82063c66095d5315a661f0eed8369ed7b4b03191ed5dc8521d7926`). The patch retains its original author and attribution. FEX is MIT licensed; the license is bundled as `LICENSE-FEX.txt`. The recovered Steam wrapper and unused `unshare.py` were excluded because no authoritative redistribution grant was established; the candidate uses a project-owned wrapper instead. The exact rights/provenance distinction and dependency notices are recorded in [the RF audit](docs/audits/RF_FEX_Redistribution_Audit.md) and [license inventory](docs/audits/Third_Party_License_Inventory.md). Source: https://github.com/StonkGuy/FEX/pull/20 .

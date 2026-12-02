@@ -43,8 +43,6 @@ struct LaunchSession {
     var failure: ErrorState?
     var launchCommandSucceeded: Bool?
     var observedAt: String?
-    var mainMenuConfirmedAt: String?
-    var singlePlayerConfirmedAt: String?
     var processDetected: Bool { evidence[.gameProcessDetected] == "done" || evidence[.gameProcessDetected] == "passed" }
     mutating func begin(root: String, taskID: UUID = UUID()) { self = LaunchSession(); self.taskID = taskID; self.root = root; startedAt = ISO8601DateFormatter().string(from: Date()); current = .checkingEnvironment; running = true }
     mutating func consume(_ event: [String: JSONValue]) {
@@ -67,7 +65,6 @@ struct LaunchSession {
         } else if result["game_process_detected"]?.boolean == false {
             evidence[.gameProcessDetected] = "unverified"; current = .waitingForGame
             stageSequences[.gameProcessDetected] = Int.max
-            mainMenuConfirmedAt = nil; singlePlayerConfirmedAt = nil
         }
     }
     mutating func fail(_ error: ErrorState) {
@@ -76,7 +73,6 @@ struct LaunchSession {
         // A failed or cancelled attempt cannot establish the current process state.
         // A later explicit observation can supply fresh evidence.
         evidence[.gameProcessDetected] = "unverified"; stageSequences[.gameProcessDetected] = Int.max
-        mainMenuConfirmedAt = nil; singlePlayerConfirmedAt = nil
     }
     // A structured record, never evidence of a menu/window merely from process presence.
     func diagnostic(appVersion: String) -> [String: JSONValue] {
@@ -88,17 +84,9 @@ struct LaunchSession {
          "error_summary": .string(failure?.details["summary"]?.text ?? failure?.message("en") ?? ""),
          "game_launch_command_succeeded": launchCommandSucceeded.map { .bool($0) } ?? .null,
          "game_process_detected": .bool(processDetected), "game_window": .string("unverified"),
-         "main_menu": .string(mainMenuConfirmedAt == nil ? "unverified" : "user_confirmed"),
-         "main_menu_confirmed_at": .string(mainMenuConfirmedAt ?? "unverified")]
+         "main_menu": .string("unverified")]
     }
-    mutating func confirmMainMenu() {
-        guard !running, processDetected else { return }
-        mainMenuConfirmedAt = ISO8601DateFormatter().string(from: Date())
-    }
-    mutating func confirmSinglePlayer() {
-        guard !running, processDetected, mainMenuConfirmedAt != nil else { return }
-        singlePlayerConfirmedAt = ISO8601DateFormatter().string(from: Date())
-    }
+
 }
 
 
@@ -134,9 +122,6 @@ struct EnvironmentWorkflow {
     var evidence: [String: JSONValue] = [:]
     var totalSteps: Int { launchesGame ? 6 : 5 }
     var active: Bool { ![.idle, .completed, .failed, .cancelled].contains(phase) }
-    var showsDashboardLaunchControls: Bool {
-        phase == .idle || (phase == .completed && !launchesGame)
-    }
     var showsProgress: Bool { phase != .failed && phase != .cancelled }
     var fraction: Double { phase == .completed ? 1 : min(Double(completedSteps) / Double(totalSteps), 0.99) }
     // Presentation gate only: completion requires a ready inspection bound to

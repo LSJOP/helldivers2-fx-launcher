@@ -156,7 +156,9 @@ struct HD2FXNativeApp: App {
             } message: {
                 Text(state.t("ui.graphics.risk"))
             }
+            .onChange(of: state.selection) { _, page in state.hostMemory.showDashboard(page == nil || page == .dashboard) }
             .task {
+                state.hostMemory.start(dashboard: state.selection == nil || state.selection == .dashboard)
                 if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(true, forKey: "NativeHasOpenedMainWindow") }
                 NativeLifecycle.cancel = { state.endSession() }
                 if !NativeLocalization.isolatedUXSmoke {

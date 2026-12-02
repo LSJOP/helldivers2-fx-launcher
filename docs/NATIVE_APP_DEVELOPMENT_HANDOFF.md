@@ -1,5 +1,12 @@
 # HD2FXNative 接续开发交接
 
+## v1.2.8 overview and host memory · 2026-12-02
+
+- The Dashboard starts or reuses the selected FX before resolving live credentials. The launch lock owns the check-and-start decision. Keep read-only credential and process diagnostics internal. A game process report and a completed environment setup remain separate.
+- One native monitor collects Mach counters, system Swap Used and pressure. SwiftUI observes rounded display data only. The schedule follows the frontmost and visible window and Dashboard selection. Wake invalidates the rate baseline. The existing game observation detects exit, while a separate native pressure event can refresh immediately.
+- Reclamation currently releases the App-owned ready-plan cache and records raw host snapshots before and after. FX, SteamOS, SSH, user applications, Steam content and Proton-FX receive no reclamation command. Later reclamation adapters need a verified FX worker, image, SSH and resource boundary.
+- Host VM tests and experimental Wine results stay independently scoped. The current approved Proton-JE and corresponding source remain the Stable rollback.
+
 ## v1.2.6 connection, graphics and performance handoff · 2026-12-02
 
 - The selected FX executable, VM worker and open disk define the target. The launcher reads the selected gvproxy's active SSH forward and verifies the socket owner before authentication. Signed FX credential output supplies the SteamOS account and password for the confirmed disk GUID. Port changes preserve encrypted manual credentials and invalidate stale live connections.

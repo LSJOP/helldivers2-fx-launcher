@@ -53,7 +53,7 @@ struct LegacyOperationsView: View {
             Text(state.t("ui.001"))
                 .font(TacticalTypography.caption).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], alignment: .leading, spacing: 10) {
-                ForEach(state.rows("get_legacy_catalog", "operations").filter { $0["scope"]?.text == scope && !(["check_updates","test_guest_sudo"] + GUIAction.allCases.map(\.rawValue)).contains($0["method"]?.text ?? "") }, id: \.operationID) { row in
+                ForEach(state.rows("get_legacy_catalog", "operations").filter { $0["scope"]?.text == scope && !(["check_updates", "test_guest_sudo", "observe_launch"] + GUIAction.allCases.map(\.rawValue)).contains($0["method"]?.text ?? "") }, id: \.operationID) { row in
                     let method = row["method"]?.text ?? ""
                     let requiresConsent = row["confirmation"]?.boolean == true
                     TacticalButton(title: operationTitle(method, state), symbol: requiresConsent ? "lock" : "doc.text.magnifyingglass",
@@ -90,7 +90,6 @@ private extension Dictionary where Key == String, Value == JSONValue {
         "inspect_guest": "ui.158",
         "launch_game": "ui.176",
         "preflight_launch": "ui.253",
-        "observe_launch": "ui.258",
         "apply_performance": "ui.022",
         "read_performance": "ui.246",
         "apply_network_profile": "ui.024",

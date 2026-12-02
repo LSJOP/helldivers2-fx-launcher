@@ -1,6 +1,6 @@
 # HD2FXNative development rules
 
-Instruction version **v1.2.49** · Updated **2026-12-02**
+Instruction version **v1.2.50** · Updated **2026-12-02**
 
 ## Source and delivery
 
@@ -11,7 +11,7 @@ Instruction version **v1.2.49** · Updated **2026-12-02**
 
 ## Architecture and user data
 
-- Use SwiftUI pages, narrow AppKit integration, one AppState and the shared Swift Native services. First-run and Dashboard use the same environment configuration. Views do not construct Guest commands. Refresh reads metadata. Reuse scoped inspections and coalesce concurrent requests. Invalidate stale target, process, revision or Guest boot evidence.
+- Use SwiftUI pages, narrow AppKit integration, one AppState and the shared Swift Native services. First-run and Dashboard use the same environment configuration. Views do not construct Guest commands. Refresh reads metadata. Reuse scoped inspections and coalesce concurrent requests. Use native, adaptive or event-driven host telemetry and bounded samples. Reuse the existing game observer for exit handling. Reclaim only idle resources with verified ownership and report measured host changes separately from reclaimed App state. Invalidate stale target, process, revision or Guest boot evidence.
 - Preserve canonical paths, executable verification, guards for concurrent tasks, cancellation and bounded redacted logs. Bind authorized changes and rollback to the selected FX, image, configuration revision and Guest. Confirm backups and observed values before restoring. Keep Steam-owned files, login, saved games, successful environments and current user settings. Never restore over newer user changes.
 - Connection Settings is the only password entry. Resolve the selected FX process, open disk, active SSH forward and signed FX account automatically. Keep saved connection overrides available in manual mode. Verify listener ownership before authentication. Keep research-only paths and isolation constraints out of the public App. Use verified session credentials, then the publisher-signed FX interface, then a saved password for the same image. Keep manual mode independent. Challenge before saving to the owner-only encrypted store. Separate image clones and bind SSH host keys to the actual image. Scope SSH and sudo authorization to verified live sessions. Never expose secrets in arguments, environment, logs, screenshots or reports. Do not access FX Keychain records or alter its credentials.
 - Observe and connect when FX is selected. Wait for stopped FX, allow bounded retries on startup and surface authentication recovery in Settings. Selection and observation do not start FX, repair components or modify sudoers.
@@ -27,6 +27,6 @@ Instruction version **v1.2.49** · Updated **2026-12-02**
 
 ## UI, tests and documentation
 
-- Follow the [UI guide](docs/UI_DESIGN_GUIDELINES.md). Keep the six pages, existing tactical artwork, accessible controls, adaptive layouts, themes and hidden scrollbars. Use HELLDIVERS 2 FX Launcher and 绝地潜兵 2 FX 启动器 for player-facing names and preserve internal identifiers required by updates and stored data. Keep actions, state, progress and useful errors. Remove redundant technical presentation from ordinary pages and retain detailed logs. Dashboard shows FX, Network and Multiplayer.
+- Follow the [UI guide](docs/UI_DESIGN_GUIDELINES.md). Keep the six pages, existing tactical artwork, accessible controls, adaptive layouts, themes and hidden scrollbars. Use HELLDIVERS 2 FX Launcher and 绝地潜兵 2 FX 启动器 for player-facing names and preserve internal identifiers required by updates and stored data. Keep actions, state, progress and useful errors. Remove redundant technical presentation from ordinary pages and retain detailed logs. Dashboard shows FX, DX11, Network, Multiplayer and host memory. Keep one player-facing launch action and one evidence-driven progress display. Keep manual gameplay acceptance in development records.
 - Maintain all ten locale catalogs and review changed copy and layout in English and Simplified Chinese. Use actual App captures for material changes. Label controlled states and record provenance after reviewing the image.
 - Test the changes and affected shared paths. Reuse matching historical evidence and existing CI. Use isolated fixtures for simulated cases and live Mac evidence for requested runtime results. Keep credentials, data, anti-cheat protections, licensing, release integrity and security checks in scope. Record noncritical limitations and continue independent work. Do not treat fixtures as game, microphone, multiplayer or production installation evidence.

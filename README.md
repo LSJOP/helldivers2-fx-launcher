@@ -22,11 +22,11 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
-![Launcher overview](docs/images/en/v1.2.3/dashboard.png)
+![Launcher overview](docs/images/en/v1.2.8/dashboard.png)
 
 ### Release highlights
 
-- Reduce CPU use during FX identity and resource verification with streaming CryptoKit SHA-256, preserving hashes, read limits, and trust checks.
+- One-click launch starts or reuses the selected FX and reports verified game process progress in one place. The Dashboard shows native host memory pressure and swap activity.
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
 - Dashboard checks public IPv4 egress and native UDP. The multiplayer indicator also uses verified SteamOS evidence when FX is running. Network checks are advisory.
@@ -121,11 +121,11 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.2.3/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.2.8/dashboard.png)
 
 ### 版本亮点
 
-- 以流式 CryptoKit SHA-256 降低 FX 身份与资源核验的 CPU 开销，保留原有哈希、读取上限及信任校验。
+- 首页一键启动自动启动或复用所选 FX，并在一处报告游戏进程进度。内存卡独立显示宿主内存压力和交换活动。
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
 - 总览检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
@@ -134,7 +134,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 核心功能
 
-- **一键启动**。完成配置后，从总览启动《绝地潜兵 2》。
+- **一键启动**。从总览自动启动或复用所选 FX，检查环境并通过 Steam 启动《绝地潜兵 2》。
 - **首次运行引导**。检查环境，经你同意后自动配置必要组件。
 - **FX 管理**。识别本机已安装的 FX，选择并打开要使用的实例。
 - **环境检测与修复**。定位缺失或损坏的组件，并修复受支持的配置。

@@ -1,5 +1,19 @@
 # HD2FXNative 开发状态
 
+## 2026-12-02 · v1.2.8 host memory and one-click launch
+
+The Dashboard uses one workflow progress display and the existing automatic game observation. It starts or reuses FX before resolving live credentials. The memory monitor reads physical capacity and page size once, then uses Mach VM counters, Darwin sysctl and Dispatch pressure events. It samples at 5, 30 or 60 seconds, keeps one rate baseline and applies sustained-load hysteresis. Used memory is estimated from nonpurgeable anonymous memory, wired pages and physical compressor storage. The monitor itself starts no process or SSH session. The manual and automatic actions release the reusable launcher inspection cache when present, recording immediate host readings without promising system Swap release.
+
+Reviewed source candidates at their active GitHub branches on 2026-12-02. Leftovers (MIT, Swift/macOS 14+, Apple Silicon and Intel) and Auto Pause Mac Apps (MIT, Swift/14+, universal) independently confirm the native query pattern. Leftovers also samples process and disk space, while Auto Pause includes process-tree suspension. mac-free (MIT, C/macOS 10.12+) uses native Mach and sysctl with a CLI polling mode. Dusty (MIT, Swift/macOS 13+) uses native VM stats and an advisor and cleanup app. Boost (GPL-3.0, Swift/macOS 14+, universal) includes process suspension and optional privileged purge. mCLEAN (MIT, Swift/macOS 14+) includes app-management heuristics, suspension and extra scanning. The source review did not run these tools or measure their full-app overhead. HD2FXNative uses Apple APIs directly and ships no code from these candidates. See the [project links and licenses](../THIRD_PARTY_NOTICES.md#host-memory-references).
+
+The arm64 Debug build, focused launch and native memory fixtures and ten catalogs passed. Actual Dashboard windows were reviewed in Simplified Chinese dark at 1180 × 800 and English light at 850 × 560. The 30-second control and 30-second native probe windows applied an identical five-second cadence. The probe added about 0.0012 percentage points of one core and 16 KiB physical footprint in that small harness. Individual native samples took 10–86 µs. This measures the sampler, excluding the whole launcher and SwiftUI rendering.
+
+The no-visible-VM host sample at 18:01:19–18:02:20 held 3,537.38 MiB of Swap Used and had zero swap-in and swap-out increments. This is a short sample of the restarted user host. Earlier swap growth after FX exit has two separate confirmed intervals. Recalculation from the preserved counters corrects 13:27:08–13:31:03 to 189,548 swap-out pages, or 12.60 MiB/s page-equivalent. The user's two-hour observation with the game closed and FX still active reported 11.84 GB physical compressor storage and warning pressure while swap was only 3.10 GB. No matched lifecycle comparison or retention attribution follows from those measurements.
+
+The isolated Proton-FX Wine backport reached the DXMT bridge. The previous short comparison recorded lower virtual-size growth and similar average frame rates. It did not establish sustained PSS, physical footprint or a frame-time improvement on the production launcher. The backport remains experimental with its independent tool and prefix. No safe Swap clearing or FX-host memory reclamation method has been verified.
+
+
+
 ## 2026-12-02 · Post-acceptance FX and Proton evidence
 
 - The Mach-O bytes before the code-signature payload in the installed 1.9.15 and 1.9.17 WMTR libraries have the same SHA-256, `297e372b8e37f0d17958914f9a6caf08c105033f46ce8068122359ac7a5f5542`. The two libraries' complete-file fingerprints differ because the code-signature payloads differ. The launcher, libkrun, virglrenderer and both Vulkan drivers have different machine-code sections. Those changes and differences in process pressure remain candidates for a matched run.

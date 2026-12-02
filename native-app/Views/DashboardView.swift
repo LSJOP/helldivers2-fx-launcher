@@ -6,63 +6,29 @@ struct DashboardView: View {
     @ObservedObject var tasks: TaskManager
     @Environment(\.colorScheme) private var scheme
     @State private var compactOverview = false
-    @State private var showingOverview = false
     @State private var locatingFX = false
     @State private var scanningFX = false
     private var c: TacticalColors { TacticalColors(scheme: scheme) }
     var body: some View {
-        Group {
-            if state.selection != .fx && state.environmentWorkflow.launchesGame && state.environmentWorkflow.phase != .idle && !showingOverview {
-                launchPreparation
-            } else {
-                overview
-            }
-        }
+        overview
         .foregroundStyle(c.text).font(TacticalTypography.body)
         .fileImporter(isPresented: $locatingFX, allowedContentTypes: [.applicationBundle]) { result in
             if case .success(let url) = result { state.scanFX(manualPath: url.path) }
-        }
-        .onChange(of: state.environmentWorkflow.taskID) { _, _ in
-            if state.environmentWorkflow.launchesGame { showingOverview = false }
         }
         .onChange(of: tasks.busy) { _, busy in
             if !busy { scanningFX = false }
         }
     }
-    private var launchPreparation: some View {
-        VStack(alignment: .leading, spacing: TacticalSpacing.panel) {
-            TacticalPageHeader(title: state.t("ui.176"))
-            TacticalFlowArtwork(asset: "MOTR7Soldier") {
-                VStack(alignment: .leading, spacing: TacticalSpacing.panel) {
-                    TacticalFlowMark()
-                    EnvironmentWorkflowProgressView(state: state, tasks: tasks, showStepsInline: true, returnToDashboard: { showingOverview = true })
-                    TacticalButton(title: state.t("ui.092"), symbol: "square.grid.2x2", primary: false) { showingOverview = true }
-                    TacticalFlowFooter()
-                }
-            }
-            if let error = state.error { TacticalWarningBanner(text: error.message(state.languageCode), isError: true) }
-            if state.stale { TacticalWarningBanner(text: state.t("ui.309")) }
-        }
-    }
     private var overview: some View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
+            if state.selection != .fx && compactOverview { launchControls }
             DashboardNetworkCards(network: state.hostNetwork, language: state.languageCode, compact: compactOverview,
                                   fx: statusCard("FX", "shippingbox", "fx_host_running", .startingFX),
                                   dx11: dx11Card)
-            if state.environmentWorkflow.showsDashboardLaunchControls {
-                VStack(alignment: .leading, spacing: 12) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { launchButton.frame(maxWidth: 570); inspectButton; Spacer(minLength: 0) }
-                        VStack(alignment: .leading, spacing: 10) { launchButton; inspectButton }
-                    }
-                    if state.launchSession.current != .idle { LaunchProgressView(state: state, tasks: tasks) }
-                }
-            } else {
-                if state.environmentWorkflow.launchesGame {
-                    TacticalButton(title: state.t("ui.088"), symbol: "list.bullet.rectangle", primary: false) { showingOverview = false }
-                }
-                EnvironmentWorkflowProgressView(state: state, tasks: tasks)
+            if state.selection != .fx {
+                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
+                if !compactOverview { launchControls }
             }
             fxControl
             ViewThatFits(in: .horizontal) {
@@ -276,16 +242,20 @@ struct DashboardView: View {
         }
         return version
     }
+    private var launchControls: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            launchButton.frame(maxWidth: 570)
+            if state.environmentWorkflow.launchesGame || state.operationError != nil {
+                LaunchProgressView(state: state)
+            }
+        }
+    }
     private var launchButton: some View {
-        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: tasks.busy && !state.networkDiagnosticRunning, fillsWidth: true) { showingOverview = false; state.perform(.game) }
+        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: tasks.busy && !state.networkDiagnosticRunning, fillsWidth: true) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
             .disabled(tasks.busy && !state.networkDiagnosticRunning)
     }
-    private var inspectButton: some View {
-        TacticalButton(title: tasks.busy ? state.t("ui.055") : state.t("ui.049"),
-                       symbol: "arrow.clockwise", primary: false, loading: tasks.busy) { state.refresh() }
-            .accessibilityIdentifier("dashboard.inspect")
-    }
+
 }
 
 private extension Dictionary where Key == String, Value == JSONValue {

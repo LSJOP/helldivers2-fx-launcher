@@ -171,9 +171,6 @@ struct EnvironmentWorkflowProgressView: View {
                     }
                 }
                 if workflow.active { stepRows }
-                if workflow.launchesGame && state.launchSession.current != .idle && !workflow.active {
-                    LaunchProgressView(state: state, tasks: tasks)
-                }
                 if workflow.active {
                     Button(state.t("ui.038")) { tasks.cancel() }
                 } else if workflow.phase != .idle && workflow.failure == nil {

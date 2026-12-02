@@ -10,6 +10,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.2.8 — 2026-12-02
+
+- Keep one launch button and one progress display. Start or reuse the selected FX instance and resolve SteamOS credentials against its live connection. Detect the game process and its exit automatically.
+- Show physical, used, compressed and swap memory on the Dashboard. Report macOS memory pressure separately from recent swap activity.
+- Offer manual and default-on game-exit reclamation of idle launcher resources, with measured host readings before and after.
+
 ### v1.2.6 — 2026-12-02
 
 - Reuse the selected running FX and SteamOS instance and discover its SSH forward. Manage SSH and sudo in Connection Settings.
