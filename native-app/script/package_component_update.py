@@ -147,7 +147,7 @@ def finalize(directory, key):
     public = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$",
                        (ROOT / "Config/Updates.xcconfig").read_text())[1]
     subprocess.run(["bash", str(ROOT.parent / "script/verify_release_bundle.sh"), str(directory),
-                        "v" + manifest["version"], commit], check=True)
+                    "v" + manifest["version"], commit], check=True)
     sign_manifests(directory, manifest, {"SUPublicEDKey": public}, key)
     artifacts = sorted(path for path in directory.iterdir() if path.is_file() and path.name != "SHA256SUMS.txt")
     (directory / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))

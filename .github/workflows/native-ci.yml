@@ -43,7 +43,7 @@ jobs:
         run: |
           python3 script/check_docs.py --allow-pending-tag
           args=()
-          if [[ "$GITHUB_REF" == refs/heads/dev/core && "${{ steps.scope.outputs.candidate }}" == true ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/dev/core && "${{ inputs.stable_candidate || steps.scope.outputs.candidate == 'true' }}" == true ]]; then
             args+=(--allow-ui-pending)
           fi
           python3 native-app/script/check_readme_screenshots.py "${args[@]}"
@@ -96,6 +96,9 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile
       - name: Run affected fixtures
         run: |
+          if [[ "$GITHUB_REF" == refs/heads/dev/core && "$PREPARE_STABLE" == true ]]; then
+            export HD2_UI_CAPTURE_PENDING=1
+          fi
           if [[ "$NATIVE_SCOPE" == full ]]; then
             bash native-app/script/run_checks.sh
             bash native-app/script/run_update_checks.sh

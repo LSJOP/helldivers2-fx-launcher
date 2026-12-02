@@ -29,10 +29,12 @@ def main():
         paths = os.fsdecode(subprocess.check_output(
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"])).split("\0")
         native, docs = scope([p for p in paths if p])
-        if os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
+        if native != "none" and os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
             project = "native-app/HD2FXNative.xcodeproj/project.pbxproj"
             version = r'MARKETING_VERSION = "([^"]+)"'
-            old = subprocess.check_output(["git", "show", f"{base}:{project}"], text=True)
+            previous = subprocess.run(["git", "show", f"refs/remotes/origin/main:{project}"], capture_output=True, text=True)
+            old = previous.stdout if previous.returncode == 0 else subprocess.check_output(
+                ["git", "show", f"{base}:{project}"], text=True)
             candidate = re.findall(version, old) != re.findall(version, Path(project).read_text())
     else:
         native, docs = "full", True
