@@ -1216,12 +1216,10 @@ final class AppState: ObservableObject {
             guard let self, self.guestProbeID == id else { return }
             defer { if self.guestProbeID == id { self.guestProbeID = nil } }
             let result = try? await self.core.observeDashboardGuest(params).result
-            guard !Task.isCancelled, self.guestConnectionKey == key,
-                  self.hostNetwork.routeRevision == route else { return }
+            guard !Task.isCancelled, self.guestConnectionKey == key else { return }
             self.guestNetworkConnected = result?["vm"]?.boolean == true
-            if readIPv6 {
-                self.networkIPv6 = result?["ipv6"]?.object ?? [:]
-            }
+            if readIPv6 { self.networkIPv6 = result?["ipv6"]?.object ?? [:] }
+            guard self.hostNetwork.routeRevision == route else { return }
             let ipv4 = result?["ipv4"]?.text ?? "unverified"
             let udp = result?["udp"]?.text ?? "unverified"
             self.guestServices = result?.filter { ["steam", "playfab"].contains($0.key) } ?? [:]
@@ -1411,7 +1409,6 @@ final class AppState: ObservableObject {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               connectionMonitor == nil, fxSelection.selected != nil else { return }
         hostNetwork.pathDidChange = { [weak self] in
-            self?.guestNetworkTask?.cancel()
             self?.guestServices = [:]
         }
         let root = runtimeRoot

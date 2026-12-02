@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   checks:
@@ -25,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     outputs:
-      native: ${{ steps.scope.outputs.native }}
+      native: ${{ steps.reuse.outputs.native || steps.scope.outputs.native }}
       candidate: ${{ steps.scope.outputs.candidate }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +39,26 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: python3 script/ci_scope.py
+      - name: Reuse the verified Stable source on main
+        id: reuse
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.scope.outputs.native != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Window captures and prose may follow the App build commit.
+          sha="$(git log -1 --format=%H -- native-app script .github THIRD_PARTY_NOTICES.md .gitattributes .gitmodules)"
+          if runs="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/native-ci.yml/runs" \
+              -f branch=dev/core -f "head_sha=$sha" -f status=success --jq '.workflow_runs[].id')"; then
+            for run in $runs; do
+              if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" \
+                  --jq '.artifacts[] | select(.name == "unsigned-stable-arm64" and (.expired | not)) | .name' |
+                  grep -qx unsigned-stable-arm64; then
+                echo "native=none" >> "$GITHUB_OUTPUT"
+                echo "Reusing the successful macOS test and Stable artifact run $run for $sha"
+                break
+              fi
+            done
+          fi
       - name: Check documentation and screenshot manifests
         if: steps.scope.outputs.docs == 'true'
         run: |

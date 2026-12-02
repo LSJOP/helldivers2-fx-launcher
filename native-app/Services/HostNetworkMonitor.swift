@@ -442,6 +442,7 @@ final class HostNetworkMonitor: ObservableObject {
         var current = snapshot
         current.ipv4.expire(at: now)
         current.udp.expire(at: now)
+        if current.ipv4.reason == .expired { current.exitProtocol = nil }
         current.ipv4.beginRound()
         current.udp.beginRound()
         publish(current)
@@ -492,7 +493,8 @@ final class HostNetworkMonitor: ObservableObject {
         switch exitOutcome {
         case .passed: updated.exitProtocol = "IPv4"
         case .ipv6Exit: updated.exitProtocol = "IPv6"
-        default: break
+        default:
+            if updated.ipv4.status != .passed && updated.ipv4.reason != .ipv6Only { updated.exitProtocol = nil }
         }
         var metrics = NetworkMetrics(samples: history.samples(endingAt: started, minutes: 5),
                                      boundary: routeRevision, latency: result.latency)

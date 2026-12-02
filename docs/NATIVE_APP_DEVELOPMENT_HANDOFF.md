@@ -1,5 +1,15 @@
 # HD2FXNative 接续开发交接
 
+## v1.3.0 dashboard and release handoff · 2026-12-03
+
+- Five pages share a single navigation list. The Dashboard defaults to Memory and switches to Network without restarting a monitor. Keep dependent controls below the common panel. Launch progress is tied to the active workflow.
+- The host monitor combines verified TLS egress and nonce-checked STUN replies in a five-second round and retains only the latest 720 buckets. Separate changed exits and probe targets. A single probe failure, endpoint error, or unverified path is separate from a verified connectivity failure. RTT is to the probe, and service TLS is reachability evidence.
+- The Guest observer reuses the selected connection for topology and IPv6. The app applies only the four runtime sysctls through the guarded transaction and reads back the result. The same transaction keeps identity-bound receipts and rollback. Mixed values and a missing connection do not establish an IPv6 setting.
+- Prior swap evidence records 189,548 newly swapped-out pages and a 12.60 MiB/s page-equivalent mean. The previous automatic reclaim measured used 19.77→19.78 GiB, compressed 10.491→10.486 GiB and swap 7.5316 GiB unchanged. The public reclaim command clears eligible Launcher-owned state and records host readings. Leave active FX, SteamOS, Wine and user data with their owners.
+- FX 1.9.17 pins libkrun 1.19.8. Its macOS balloon mechanism can return free pages reported by the Guest with support configured by the VM owner. The published kernel config includes `CONFIG_VIRTIO_BALLOON` and `CONFIG_PAGE_REPORTING`. The installed FX dylib exports the VM configuration API, and the FX worker’s import list does not establish that it selects Replace mode. The Hypervisor API changes mappings in the VM-owning process. A safe external command to reclaim FX VM memory or free macOS swap has yet to be verified. [FX build](https://github.com/fxgl/steamac/blob/30db882e366ec0eb0b8ca16524ff43fb26c7eb03/host/libkrun/build.sh) · [libkrun release](https://github.com/libkrun/libkrun/releases/tag/v1.19.8) · [FX memory investigation](https://github.com/fxgl/steamac/issues/111)
+- Proton-FX Compatible's isolated DXMT bridge test exercised the backported Wine thread-stack reclaim and subsequent lazy page-protection change against the JE 11.0-20261014-3 source family. The thread-only paired sample showed +378.8 vs −2.0 MiB virtual growth over 40 seconds, and +12.7 vs +5.8 MiB RSS. The dual patch reached the bridge and returned to Steam. Sustained resident-memory, frame-rate and compatibility results for HD2FXNative’s packaged mappings remain open. Keep the verified stable JE payload and independent writable environments.
+
+
 ## v1.2.8 overview and host memory · 2026-12-02
 
 - The Dashboard starts or reuses the selected FX before resolving live credentials. The launch lock owns the check-and-start decision. Keep read-only credential and process diagnostics internal. A game process report and a completed environment setup remain separate.

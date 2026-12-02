@@ -29,9 +29,9 @@
 - 首页一键启动自动启动或复用所选 FX，并在一处报告游戏进程进度。内存卡独立显示宿主内存压力和交换活动。
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
-- 总览检测公网 IPv4 出口和原生 UDP。FX 运行时，联机灯还会参考经过验证的 SteamOS 网络结果。网络检查结果仅供参考。
+- 总览网络详情显示实际出口、UDP 探测延迟、抖动、丢包率及最多 60 分钟的记录。SteamOS 的网络路径和 IPv6 单独显示，网络检查仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
-- 六个页面聚焦常用操作和进度。完整诊断保留在日志。
+- 五页启动器将 FX 选择、一键启动及内存与网络详情集中在总览。连接凭据在设置中管理。
 
 ### 核心功能
 
@@ -53,12 +53,10 @@
 
 | 配置与诊断 | 启动器控制 |
 | --- | --- |
-| 首次运行环境配置 | 运行环境 |
-| ![首次运行环境配置](docs/images/zh-CN/v1.1.2/first-run-setup.png) | ![运行环境](docs/images/zh-CN/v1.1.2/environment.png) |
-| 游戏性能配置 | 日志 |
-| ![游戏性能配置](docs/images/zh-CN/v1.1.2/performance.png) | ![日志](docs/images/zh-CN/v1.1.2/logs.png) |
-| 设置 | |
-| ![设置](docs/images/zh-CN/v1.1.2/settings.png) | |
+| 首次运行环境配置 | 游戏性能配置 |
+| ![首次运行环境配置](docs/images/zh-CN/v1.1.2/first-run-setup.png) | ![游戏性能配置](docs/images/zh-CN/v1.1.2/performance.png) |
+| 日志 | 设置 |
+| ![日志](docs/images/zh-CN/v1.1.2/logs.png) | ![设置](docs/images/zh-CN/v1.1.2/settings.png) |
 
 ### 系统要求与兼容性
 

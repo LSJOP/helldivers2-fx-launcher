@@ -5,6 +5,7 @@ output="${1:?Expected a new absolute output directory}"
 if [[ "${2:-internal}" == stable-candidate ]]; then
     prior_tag="${HD2_PREVIOUS_STABLE_TAG:?Expected a previously published Stable tag}"
     work="$(mktemp -d)"
+    work="$(cd "$work" && pwd -P)"
     trap 'rm -rf "$work"' EXIT
     mkdir "$work/previous"
     gh release download "$prior_tag" --repo LSJOP/helldivers2-fx-launcher \

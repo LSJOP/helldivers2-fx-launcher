@@ -1,5 +1,14 @@
 # Native development / Native 开发指南
 
+## Dashboard telemetry and Stable CI
+
+Use the AppState-owned memory and network monitors. Render history only while Network is selected. Keep five-second probe buckets in one 720-slot buffer and roll network metrics over the current path in a fixed five-minute window. The persisted time-range preference only filters the chart. Missing and inconclusive UDP results remain gaps. A network route or probe-target change starts a new metrics segment.
+
+Use the selected FX and authenticated SteamOS connection for Guest evidence. Read IPv6 on the connection event and before or after writes as required. Treat mixed runtime values explicitly. Reuse the four-setting transaction, snapshot and rollback. The host probe and Guest TLS diagnostics stay advisory. No UI refresh runs an independent sampler.
+
+Native CI routes static, localization and architecture tests from the changed files and cancels obsolete builds in the same lane. A marketing-version bump on `dev/core` prepares unsigned Stable DMG and ZIP assets from the reviewed public component modules. Use the signed draft verifier and promotion workflow for publication. The operator signs with the existing update key when there is no hosted signing key.
+
+
 ## GitHub Actions
 
 Push the fixed development branch and check **Native CI** before integration. Its Linux job checks whitespace, tracked secret patterns and repository tooling. Changes to docs check both READMEs, both changelogs and screenshot provenance. Native changes check all ten localization catalogs. Views, artwork and localization alone run the dashboard fixture and arm64 Release build. Shared App, services, core, packaging and workflow changes run the full isolated Swift/Python fixtures and arm64 build. Pull requests check the proposed merge result. Superseded runs on the same ref are canceled.
@@ -54,7 +63,7 @@ The ten locale resources are zh-CN, en, ja, ko, ru, es, de, fr, pt-BR and zh-TW.
 
 Maintain paired English and Simplified Chinese READMEs with relative language links and equivalent release information.
 
-Current screenshots reuse `docs/images/en/` and `docs/images/zh-CN/`, with actual Native Debug window captures for all six pages plus performance actions/software update. English/Chinese READMEs reference only their own language directory. Source/build/date, hashes, privacy scope and visual review are recorded in [image provenance](images/README.md) and `docs/images/manifest.json`. Legacy flat files are historical and are never referenced as current screenshots.
+Capture real Dashboard Memory and Network windows for material UI releases and maintain separate English and Simplified Chinese records. Store the files in `docs/images/{en,zh-CN}/` and record the source, build, capture conditions, hashes and visual review in [image provenance](images/README.md) and `docs/images/manifest.json`.
 
 For every new page/important setting/launch/performance/update UI change, review ten-language strings, both READMEs, corresponding images and documented capabilities together. Capture the target language in the real App, inspect text and sensitive data, then update the manifest. If real capture is unavailable, record missing/pending images explicitly; no generated UI or cross-language fallback. Run `python3 -I -B native-app/script/check_readme_screenshots.py`; Native checks include it automatically. It checks paths/language directories/hashes, not the image language itself. Visual review is mandatory.
 
