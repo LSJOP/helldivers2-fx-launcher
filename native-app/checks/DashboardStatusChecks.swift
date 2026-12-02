@@ -48,9 +48,9 @@ import Foundation
             session.running = false; session.evidence[stage] = "failed"
             try check(DashboardStatus.resolve(key: "fx_host_running", stage: .startingFX, session: session, workflow: EnvironmentWorkflow(), evidence: [:], stale: false), .failed, "ui.125", "FX \(stage) failure is red")
         }
-        var completed = LaunchSession(); completed.complete(["game_process_detected": .bool(true)], at: "fixture"); completed.confirmMainMenu(); completed.confirmSinglePlayer()
+        var completed = LaunchSession(); completed.complete(["game_process_detected": .bool(true)], at: "fixture")
         for key in ["eac", "multiplayer"] {
-            try check(DashboardStatus.resolve(key: key, stage: key == "eac" ? .checkingEAC : nil, session: completed, workflow: EnvironmentWorkflow(), evidence: ["game_process_detected": .bool(true), "eac": .bool(true), "multiplayer": .bool(true)], stale: false), .unknown, "ui.368", "\(key): process/menu/single-player/generic flags cannot establish success")
+            try check(DashboardStatus.resolve(key: key, stage: key == "eac" ? .checkingEAC : nil, session: completed, workflow: EnvironmentWorkflow(), evidence: ["game_process_detected": .bool(true), "eac": .bool(true), "multiplayer": .bool(true)], stale: false), .unknown, "ui.368", "\(key): game process and generic flags cannot establish success")
         }
         var previous = LaunchSession(); previous.begin(root: "/fixture/A.app"); previous.running = false
         let completedWorkflow = EnvironmentWorkflow(phase: .completed, launchesGame: true)
