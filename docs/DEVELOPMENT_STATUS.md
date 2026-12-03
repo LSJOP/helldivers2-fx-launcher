@@ -3,7 +3,7 @@
 ## Proton-FX 独立运行时接入 · 2026-12-03
 
 - 启动候选沿用总览图形运行模式卡片。读取 Steam 的 553850 映射和工具版本。切换前核对游戏进程，安全停启 Steam 并只更新该游戏。Proton-FX 启动前重新核对映射和所装组件。DX11 的环境和游戏参数由 Proton-FX 入口管理。
-- 独立版 v0.3.0 在 DEV 完成官方 Steam 启动、EAC 301、舰桥、采购菜单和正常关闭。候选启动器可使用已核验的本地私有安装包。安装所需的 JE 归档和 RF FEX 由 DEV 或部署方分别预置。Launcher SSH 端到端与实时状态截图仍需独立验收。保留原 Proton-JE 和 Native Experimental 路线。 [Proton-FX 接口和部署记录](https://github.com/LSJOP/Proton-FX/blob/dev/core/docs/integration/launcher-integration.md)
+- 独立版 v0.3.0 在 DEV 完成官方 Steam 启动、EAC 301、舰桥、采购菜单和正常关闭。候选启动器可使用已核验的本地私有安装包。安装所需的 JE 归档和 RF FEX 由 DEV 或部署方分别预置。启动前核对 FX 的 D3D11 on Metal 宿主能力。尚未验收从未启用 Metal 的 FX 冷启动自动切换，以及完整的启动器 SSH 链路与实时状态截图。保留原 Proton-JE 和 Native Experimental 路线。 [Proton-FX 接口和部署记录](https://github.com/LSJOP/Proton-FX/blob/dev/core/docs/integration/launcher-integration.md)
 
 ## Proton-FX Compatible 接续 · 2026-12-03
 

@@ -473,6 +473,9 @@ enum GraphicsModeService {
             var value = try compatibleWorker(compatibleAction)
             if value["state"]?.text == "other_tool" { return value }
             if launch {
+                guard runningMode == .dx11 else {
+                    throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("proton_fx_wmtr_unavailable")])
+                }
                 stage("StartingSteam")
                 try SetupVMReboot.wait(context: request.context, seconds: 100) {
                     try GuestService.steamReady(GuestService.state(transport, context: request.context))

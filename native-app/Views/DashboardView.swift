@@ -124,9 +124,12 @@ struct DashboardView: View {
                                 value: state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.368"))
             }
             if state.compatibilityTool == .protonFX, let error = state.graphicsError {
-                let reason = error.details["reason"]?.text
-                let message = reason == "proton_fx_not_installed" ? "ui.graphics.toolMissing"
-                    : (reason == "proton_fx_runtime_missing" ? "ui.graphics.fxRuntimeMissing" : "ui.graphics.failure")
+                let message = switch error.details["reason"]?.text {
+                case "proton_fx_not_installed": "ui.graphics.toolMissing"
+                case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"
+                case "proton_fx_wmtr_unavailable": "ui.graphics.fxMetalMissing"
+                default: "ui.graphics.failure"
+                }
                 TacticalWarningBanner(text: state.t(message), isError: true)
             } else if let notice = state.compatibilityNoticeKey {
                 Text(state.t(notice)).font(TacticalTypography.caption).foregroundStyle(c.muted)

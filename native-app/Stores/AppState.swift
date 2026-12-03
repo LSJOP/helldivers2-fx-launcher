@@ -1256,7 +1256,8 @@ final class AppState: ObservableObject {
                 self.appendLog("environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
-                if requestedMode == .dx11 || resumeGraphics {
+                if requestedMode == .dx11 || resumeGraphics || compatibilitySelection != nil
+                    || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {
                     self.graphicsError = failure
                     self.graphicsConfigured = nil
                     self.graphicsStage = nil

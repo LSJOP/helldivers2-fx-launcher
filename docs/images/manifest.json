@@ -13,7 +13,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "f8774e282a166478e442dc3413bfaf7392b631f62a6dd0580095362153fa5c11",
+  "reviewed_ui_source_sha256": "29143032d8a4e2da32547789b1d54696e874bbced5f4714045b67f6d46c208fb",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1256,6 +1256,7 @@
     "source_commit": "3be08541252a9283b6f35c0ff9df46d4c19b8970",
     "app_build": "2026120302",
     "capture_files": "Window captures and receipts kept in local project evidence.",
+    "follow_up": "The FX host prerequisite hint appears only on a failed launch. The reviewed idle selector layouts retain their captured appearance.",
     "captures": [
       {
         "language": "zh-CN",
