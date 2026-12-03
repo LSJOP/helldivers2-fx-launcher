@@ -205,11 +205,27 @@ final class AppState: ObservableObject {
     private var graphicsConsentWorkflow: Bool?
     private var dxmtProcess: String?
     @Published private var dxmtBackendMismatch = false
+    @Published private var dashboardDX12Process: String?
+
+    var dashboardRenderer: DashboardStatus.Renderer? {
+        DashboardStatus.Renderer.observed(dxmt: graphicsRuntimeVerified, vkd3d: dashboardDX12Process != nil, stale: stale)
+    }
+
+    var graphicsDashboardStatus: DashboardStatus {
+        let previous = dx11DashboardStatus
+        let graphicsPending = !stale && steamTool != nil && compatibilityTool == .protonJE
+            && graphicsChoice == .dx12 && (graphicsHasTransaction || graphicsConfigured == .dx11)
+        return DashboardStatus.graphics(renderer: dashboardRenderer, preferredDXMT: effectiveDXMT,
+                                        checking: environmentWorkflow.active && graphicsStage != nil,
+                                        invalid: previous.tone == .failed || graphicsError != nil,
+                                        pending: previous.tone == .pending || graphicsPending)
+    }
 
     private func resetGraphicsObservation() {
         dxmtProcess = nil
         if graphicsRuntimeVerified { graphicsRuntimeVerified = false }
         if dxmtBackendMismatch { dxmtBackendMismatch = false }
+        if dashboardDX12Process != nil { dashboardDX12Process = nil }
     }
 
     var graphicsProgressKey: String? {
@@ -234,7 +250,7 @@ final class AppState: ObservableObject {
         graphicsHasTransaction = present
         return present
     }
-    var dx11DashboardStatus: DashboardStatus {
+    private var dx11DashboardStatus: DashboardStatus {
         if compatibilityTool == .protonFX || compatibilityStatusKey != nil {
             return .dx11(enabled: true, checking: environmentWorkflow.active && graphicsStage != nil,
                          active: compatibilityTool == .protonFX && graphicsRuntimeVerified && !stale,
@@ -1163,7 +1179,6 @@ final class AppState: ObservableObject {
                 }
                 if plan.snapshot.values["tool"] == GuestService.protonFX {
                     steamCompatibility["tool"] = .string(GuestService.protonFX)
-                    self.dashboardDetail = .dx11
                     throw ErrorState("PROTON_FX_HANDOFF_REQUIRED")
                 }
                 let boot = plan.snapshot.boot
@@ -1665,6 +1680,8 @@ final class AppState: ObservableObject {
             query["observe_compatibility"] = .bool(true)
             query["observe_game"] = .bool(inspectTool || updates.awaitingReminder || gameRunningForUpdate == true || gameExitArmedRoot == root)
             query["observe_dxmt"] = .bool(effectiveDXMT)
+            query["observe_dashboard_renderer"] = .bool(inspectTool && dxmtProcess == nil && dashboardDX12Process == nil)
+            query["track_dashboard_renderer"] = .bool(inspectTool && dashboardDX12Process != nil)
             query["observe_compatible_renderer"] = .bool(steamUsesProtonFX && dxmtProcess == nil)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
@@ -1684,6 +1701,10 @@ final class AppState: ObservableObject {
                 graphicsRuntimeVerified = true
             }
             let currentGame = running ? binding["game_running"]?.boolean : false
+            let liveProcesses = binding["game_renderer_processes"]?.array ?? []
+            let previousDX12 = dashboardDX12Process.flatMap { liveProcesses.contains(.string($0)) ? $0 : nil }
+            let observedDX12 = currentGame == true ? binding["dashboard_dx12_process"]?.text ?? previousDX12 : nil
+            if dashboardDX12Process != observedDX12 { dashboardDX12Process = observedDX12 }
             let backend = binding["guest_graphics_backend"]?.text
             let mismatch = compatibilityTool == .protonJE && graphicsChoice == .dx11
                 && currentGame == true && backend == "vulkan"

@@ -7,6 +7,8 @@ struct DashboardView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactOverview = false
+    @State private var wideOverview = false
+    @Namespace private var runtimeSelection
     @State private var locatingFX = false
     @State private var scanningFX = false
     private var c: TacticalColors { TacticalColors(scheme: scheme) }
@@ -24,21 +26,14 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, detail: $state.dashboardDetail, dx11: dx11Card)
-            ZStack(alignment: .topLeading) {
-                switch state.dashboardDetail {
-                case .memory: DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks).transition(.opacity)
-                case .dx11: graphicsDetail.transition(.opacity)
-                case .network: DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks).transition(.opacity)
-                }
+                           compact: compactOverview, detail: $state.dashboardDetail, graphics: graphicsCard)
+            let layout = wideOverview
+                ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            layout {
+                graphicsDetail
+                detailCard
             }
-            .padding(12)
-            .frame(maxWidth: .infinity)
-            .frame(height: state.dashboardDetail == .dx11 ? nil : (compactOverview ? 328 : 318), alignment: .topLeading)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.dashboardDetail)
-            .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
-            .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
-                .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
             launchControls
             fxControl
             ViewThatFits(in: .horizontal) {
@@ -51,29 +46,38 @@ struct DashboardView: View {
             }
             if state.stale { TacticalWarningBanner(text: state.t("ui.309")) }
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < TacticalAdaptiveLayout.compactWidth } action: { compactOverview = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            compactOverview = width < TacticalAdaptiveLayout.compactWidth
+            wideOverview = width >= 850
+        }
     }
-    private var dx11Card: some View {
-        let status = state.dx11DashboardStatus
-        return DashboardStatusCard(title: "DX11", value: state.t(status.textKey), symbol: "cpu", tone: status.tone,
-                                   compact: compactOverview)
-            .accessibilityIdentifier("dashboard.dx11")
-    }
-    private var compatibilityPicker: some View {
-        let label = state.t("ui.graphics.tool")
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                Text(label).foregroundStyle(c.muted).fixedSize()
-                Spacer(minLength: 0)
-                compatibilitySegments
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(label).foregroundStyle(c.muted)
-                compatibilitySegments
+
+    private var detailCard: some View {
+        Group {
+            switch state.dashboardDetail {
+            case .memory:
+                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            case .network:
+                DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks)
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.dashboardDetail)
+    }
+
+    private var graphicsCard: some View {
+        let rendering = state.dashboardRenderer
+        let status = state.graphicsDashboardStatus
+        return DashboardSummary(title: state.t("ui.graphics.title"), symbol: "display", compact: compactOverview) {
+            Text(rendering?.rawValue ?? state.t("ui.dashboard.noRenderer"))
+                .font(TacticalTypography.body.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.75)
+        } status: {
+            DashboardStatusPill(title: state.t(status.textKey), level: status.level)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dashboard.graphics-status")
     }
 
     private var compatibilitySegments: some View {
@@ -86,53 +90,57 @@ struct DashboardView: View {
                     Text(tool.rawValue)
                         .font(TacticalTypography.body.weight(.semibold))
                         .foregroundStyle(selected ? c.ink : c.text)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 26)
-                        .background(selected ? c.yellow : c.elevated, in: RoundedRectangle(cornerRadius: 5))
+                        .frame(maxWidth: .infinity, minHeight: 30)
+                        .background {
+                            if selected {
+                                Capsule().fill(c.yellow)
+                                    .matchedGeometryEffect(id: "runtime", in: runtimeSelection)
+                            }
+                        }
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DashboardPressStyle())
+                .accessibilityIdentifier("graphics.tool.\(tool.rawValue)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(2)
-        .background(c.secondary, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(c.line))
-        .fixedSize()
+        .padding(3)
+        .background(c.secondary, in: Capsule())
         .disabled(!state.canSelectCompatibilityTool)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(state.t("ui.graphics.tool"))
     }
 
     private var graphicsDetail: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Label(state.t("ui.graphics.title"), systemImage: "display").font(TacticalTypography.module)
-            compatibilityPicker
+        VStack(alignment: .leading, spacing: 12) {
+            DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
+            compatibilitySegments.padding(.bottom, 6)
             if let tool = state.compatibilityTool {
-                HStack(spacing: 12) {
-                    Text(state.t("ui.graphics.toggle")).foregroundStyle(c.muted)
-                    Spacer(minLength: 6)
-                    switch tool {
-                    case .protonJE:
+                HStack(spacing: 8) {
+                    Text(state.t("ui.dashboard.graphics.field")).foregroundStyle(c.muted)
+                    Spacer(minLength: 2)
+                    Text(tool == .protonFX || state.effectiveDXMT ? "DirectX 11 (DXMT)" : "DirectX 12")
+                        .font(TacticalTypography.body.weight(.medium))
+                    if tool == .protonJE {
                         Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
                             get: { state.effectiveDXMT }, set: state.selectDXMT
                         ))
-                        .labelsHidden().toggleStyle(.switch).tint(c.yellow)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(c.yellow)
                         .disabled(!state.canSelectCompatibilityTool)
                         .accessibilityIdentifier("graphics.dxmt")
-                        .transition(.opacity)
-                    case .protonFX:
-                        Text(state.t("ui.graphics.enabled")).foregroundStyle(c.text)
-                            .fixedSize().transition(.opacity)
                     }
                 }
                 .frame(minHeight: 26)
-                HStack(spacing: 12) {
+                DashboardDivider()
+                HStack(spacing: 8) {
                     Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
-                    Spacer(minLength: 6)
-                    Text(state.compatibilityVersionText).monospacedDigit()
-                    if tool == .protonFX, state.protonFXUpdateAvailable == true {
-                        Text(state.t("ui.graphics.updateAvailable"))
-                            .font(TacticalTypography.caption.weight(.semibold))
-                            .foregroundStyle(c.accent)
-                    }
+                    Spacer(minLength: 2)
+                    Text(state.compatibilityVersionText)
+                        .font(TacticalTypography.caption.weight(.semibold)).monospacedDigit()
+                        .multilineTextAlignment(.trailing)
+                        .padding(.horizontal, 9).padding(.vertical, 5)
+                        .background(c.secondary, in: Capsule())
+                        .textSelection(.enabled)
                     if tool == .protonFX, state.protonFXUpdateAvailable == true || state.protonFXRollbackAvailable {
                         Menu {
                             if state.protonFXUpdateAvailable == true {
@@ -150,9 +158,13 @@ struct DashboardView: View {
                         .accessibilityIdentifier("graphics.proton-fx-actions")
                     }
                 }
-                .frame(minHeight: 20)
-                .textSelection(.enabled)
-                .accessibilityElement(children: .combine)
+                .frame(minHeight: 26)
+                if tool == .protonFX, let status = state.protonFXUpdateStatus {
+                    Text(status).font(TacticalTypography.caption)
+                        .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityIdentifier("graphics.proton-fx-update-status")
+                }
             } else if let steamTool = state.externalSteamTool {
                 TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
             }
@@ -183,8 +195,9 @@ struct DashboardView: View {
                 }
             }
         }
+        .modifier(DashboardSurface(minimumHeight: 216))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.compatibilityTool)
-        .accessibilityIdentifier("dashboard.dx11-detail")
+        .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 
     private var statusInputs: (LaunchSession, EnvironmentWorkflow, [String: JSONValue]) {
@@ -423,56 +436,65 @@ private struct FXCandidateStyle: ButtonStyle {
 }
 
 enum DashboardDetail {
-    case memory, dx11, network
+    case memory, network
 }
 
-private struct DashboardCards<DX11: View>: View {
+private struct DashboardCards<Graphics: View>: View {
     @ObservedObject var network: HostNetworkMonitor
     @ObservedObject var memory: HostMemoryMonitor
     let language: String
     let compact: Bool
     @Binding var detail: DashboardDetail
-    @Environment(\.colorScheme) private var scheme
-    let dx11: DX11
+    let graphics: Graphics
 
     var body: some View {
         let snapshot = network.snapshot
-        let multiplayer = snapshot.multiplayer
-        let title = t("ui.191")
-        let value = t(multiplayer.textKey)
-        let help = value + "\n" + t("ui.hostNet.scope")
-        TacticalAdaptiveLayout(minimumWidth: 125, maximumColumns: 4, fillsPartialRows: false) {
+        let display = memory.display
+        let locale = Locale(identifier: language)
+        TacticalAdaptiveLayout(minimumWidth: 162, maximumColumns: 4, fillsPartialRows: false, compactColumns: 2) {
             detailButton(.memory) {
-                DashboardCard(title: t("ui.memory.short"), symbol: "memorychip", compact: compact,
-                              selected: detail == .memory) {
-                    Text(memoryValue(memory.display.used, locale: Locale(identifier: language), includeUnit: false) + " / " +
-                         memoryValue(memory.display.physical, locale: Locale(identifier: language)))
-                        .font(TacticalTypography.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                    MemoryProgress(fraction: memory.display.fraction, level: memory.display.pressure, thickness: 3)
-                } trailing: {
-                    DashboardMetricLight(level: memory.display.pressure)
+                DashboardSummary(title: t("ui.memory.short"), symbol: "memorychip", compact: compact,
+                                 selected: detail == .memory) {
+                    DashboardMemoryReading(display: display, language: language, prominent: false)
+                } status: {
+                    DashboardStatusPill(title: t(display.pressure.dashboardPressureKey), level: display.pressure)
                 }
             }
             .accessibilityIdentifier("dashboard.memory-card")
-            .accessibilityValue(t(memory.display.pressure.pressureKey))
-            detailButton(.dx11) { dx11 }
+            graphics
             detailButton(.network) {
-                DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
-                              selected: detail == .network) {
-                    HStack(spacing: compact ? 4 : 8) {
-                        probe("IPv4", snapshot.udpFamily == 4 ? snapshot.udp : snapshot.ipv4,
-                              override: snapshot.ipv6Only ? .failed : nil)
-                        probe("UDP", snapshot.udp)
+                DashboardSummary(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
+                                 selected: detail == .network) {
+                    HStack(spacing: 8) {
+                        DashboardValue(number: snapshot.latency.map { networkNumber($0, language: language) },
+                                       unit: "ms", fallback: t("ui.dashboard.notMeasured"), size: 16)
+                        Spacer(minLength: 0)
+                        Text(t("ui.dashboard.probeLoss") + " " + (snapshot.dashboardLoss.map {
+                            $0.formatted(.percent.precision(.fractionLength(1)).locale(locale))
+                        } ?? t("ui.dashboard.notMeasured")))
+                        .font(TacticalTypography.caption).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.8)
                     }
-                    Text(snapshot.latency.map { networkMilliseconds($0, language: language) } ?? "—")
-                        .font(TacticalTypography.caption).monospacedDigit().lineLimit(1)
+                    HStack(spacing: 12) {
+                        DashboardNetworkLight(title: "IPv4", status: snapshot.dashboardIPv4, language: language)
+                        DashboardNetworkLight(title: "UDP", status: snapshot.udp.status, language: language)
+                    }
+                } status: {
+                    DashboardStatusPill(title: t(snapshot.dashboardQuality.key), level: snapshot.dashboardQuality.level)
                 }
             }
             .accessibilityIdentifier("dashboard.host-network")
 
-            DashboardStatusCard(title: title, value: value, symbol: "person.2", tone: tone(multiplayer),
-                                compact: compact, tooltip: help)
-                .accessibilityIdentifier("dashboard.multiplayer")
+            let multiplayer = snapshot.multiplayer
+            DashboardSummary(title: t("ui.191"), symbol: "person.2", compact: compact) {
+                Text(t(multiplayer.textKey)).font(TacticalTypography.caption.weight(.medium))
+                    .lineLimit(2).minimumScaleFactor(0.8)
+            } status: {
+                DashboardStatusPill(title: t(multiplayer.badgeKey), level: multiplayer.level)
+            }
+            .help(t("ui.hostNet.scope"))
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("dashboard.multiplayer")
         }
     }
 
@@ -482,44 +504,39 @@ private struct DashboardCards<DX11: View>: View {
         } label: {
             card()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(DashboardPressStyle())
         .accessibilityAddTraits(detail == selection ? .isSelected : [])
     }
 
-    private func probe(_ label: String, _ item: HostNetworkObservation, override: HostNetworkStatus? = nil) -> some View {
-        let status = override ?? item.status
-        let result = t(status.textKey)
-        let time = item.checkedAt.map { $0.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: language))) }
-        let latency = item.rtt.map { $0.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: language))) + " ms" }
-        let rate = item.recentSuccessRate.map { $0.formatted(.percent.precision(.fractionLength(0)).locale(Locale(identifier: language))) }
-        var lines = [label + " · " + result, t("ui.hostNet.checkedAt") + " · " + (time ?? "—")]
-        if label == "UDP" {
-            lines.append(t("ui.hostNet.rtt") + " · " + (latency ?? "—"))
-            lines.append(t("ui.hostNet.successRate") + " · " + (rate ?? "—"))
-        }
-        if let reason = item.reason { lines.append(t(reason.textKey)) }
-        return HStack(spacing: compact ? 0 : 5) {
-            DashboardMetricLight(level: status.indicatorLevel)
-            Text(verbatim: label).font(.system(size: compact ? 10 : 13, weight: .medium)).fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityLabel(Text(verbatim: label))
-        .accessibilityValue(Text(verbatim: result))
-        .help(lines.joined(separator: "\n"))
-        .accessibilityIdentifier("dashboard.network." + label.lowercased())
-    }
-
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
+}
 
-    private func tone(_ status: HostNetworkSnapshot.Multiplayer) -> DashboardStatus.Tone {
-        switch status {
-        case .available: return .success
-        case .limited: return .working
-        case .unavailable: return .failed
-        case .checking: return .working
-        case .unverified: return .unknown
+private struct DashboardSummary<Content: View, Status: View>: View {
+    let title: String
+    let symbol: String
+    let compact: Bool
+    var selected = false
+    @ViewBuilder let content: () -> Content
+    @ViewBuilder let status: () -> Status
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 4) {
+                    DashboardCardTitle(title: title, symbol: symbol, summary: true).fixedSize()
+                    Spacer(minLength: 0)
+                    status().fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    DashboardCardTitle(title: title, symbol: symbol, summary: true)
+                    status()
+                }
+            }
+            content()
+            Spacer(minLength: 0)
         }
+        .modifier(DashboardSurface(minimumHeight: compact ? 91 : 98, inset: 10, selected: selected))
+        .contentShape(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
     }
 }
 
@@ -544,6 +561,24 @@ extension HostNetworkStatus {
 }
 
 private extension HostNetworkSnapshot.Multiplayer {
+    var level: HostMemoryLevel {
+        switch self {
+        case .available: .normal
+        case .limited, .checking: .warning
+        case .unavailable: .critical
+        case .unverified: .unknown
+        }
+    }
+
+    var badgeKey: String {
+        switch self {
+        case .available: "ui.dashboard.available"
+        case .limited: "ui.dashboard.limited"
+        case .unavailable: "ui.dashboard.unavailable"
+        case .checking, .unverified: textKey
+        }
+    }
+
     var textKey: String {
         switch self {
         case .available: return "ui.hostNet.multiplayer.available"
@@ -575,76 +610,8 @@ extension HostProbeReason {
     }
 }
 
-private struct DashboardStatusCard: View {
-    let title: String
-    let value: String
-    let symbol: String
-    let tone: DashboardStatus.Tone
-    let compact: Bool
-    var tooltip: String? = nil
-    var selected = false
-
-    var body: some View {
-        let card = DashboardCard(title: title, symbol: symbol, compact: compact, selected: selected) {
-            Text(value).font(.system(size: 13, weight: .medium)).lineLimit(2).minimumScaleFactor(0.8)
-        } trailing: {
-            DashboardLED(tone: tone, animateWorking: title == "DX11")
-        }
-        .accessibilityElement(children: .combine)
-
-        if let tooltip { card.help(tooltip) } else { card }
-    }
-}
-
-private struct DashboardCard<Content: View, Trailing: View>: View {
-    let title: String
-    let symbol: String
-    let compact: Bool
-    let content: Content
-    let trailing: Trailing
-    let selected: Bool
-    init(title: String, symbol: String, compact: Bool, selected: Bool = false, @ViewBuilder content: () -> Content,
-         @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.symbol = symbol
-        self.compact = compact
-        self.selected = selected
-        self.content = content()
-        self.trailing = trailing()
-    }
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let c = TacticalColors(scheme: scheme)
-        let iconSize: CGFloat = compact ? 22 : 28
-        HStack(spacing: compact ? 5 : 8) {
-            Image(systemName: symbol).font(.system(size: compact ? 17 : 22))
-                .frame(width: iconSize).foregroundStyle(title == "DX11" ? c.yellow : c.accent).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: compact ? 2 : 5) {
-                Text(title).font(TacticalTypography.caption).foregroundStyle(c.muted).lineLimit(2).minimumScaleFactor(0.8)
-                content.foregroundStyle(c.text)
-            }
-            Spacer(minLength: 0)
-            trailing
-        }
-        .padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 6 : 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: compact ? 56 : 72, alignment: .leading)
-        .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
-        .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
-            .strokeBorder(selected ? c.yellow : c.line, lineWidth: TacticalControlMetrics.border))
-    }
-}
-
-private extension DashboardCard where Trailing == EmptyView {
-    init(title: String, symbol: String, compact: Bool, selected: Bool = false, @ViewBuilder content: () -> Content) {
-        self.init(title: title, symbol: symbol, compact: compact, selected: selected, content: content, trailing: { EmptyView() })
-    }
-}
-
 private struct DashboardLED: View {
     let tone: DashboardStatus.Tone
-    var animateWorking = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -660,15 +627,7 @@ private struct DashboardLED: View {
 
     var body: some View {
         ZStack {
-            let halo = Circle().fill(color.opacity(tone == .unknown ? 0 : 0.12)).frame(width: 20, height: 20)
-            if animateWorking && tone == .working && !reduceMotion {
-                halo.phaseAnimator([false, true]) { shape, expanded in
-                    shape.scaleEffect(expanded ? 1.25 : 1)
-                        .opacity(expanded ? 0.4 : 1)
-                } animation: { _ in .easeInOut(duration: 0.65) }
-            } else {
-                halo
-            }
+            Circle().fill(color.opacity(tone == .unknown ? 0 : 0.12)).frame(width: 20, height: 20)
             Circle().fill(color).frame(width: 12, height: 12)
         }
         .frame(width: 20, height: 20)

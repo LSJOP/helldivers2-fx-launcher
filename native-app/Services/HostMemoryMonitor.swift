@@ -185,7 +185,16 @@ final class HostMemoryMonitor: ObservableObject {
         }
     }
 
+    struct UsageSample {
+        let at: Date
+        let used: Double
+        let series: Int
+    }
+
     @Published private(set) var display = Display()
+    private(set) var usageHistory: [UsageSample] = []
+    private var lastUsageUptime: TimeInterval?
+    private var usageSeries = 0
     private var timer: DispatchSourceTimer?
     private var pressureSource: DispatchSourceMemoryPressure?
     private var notifications: [AnyCancellable] = []
@@ -223,6 +232,8 @@ final class HostMemoryMonitor: ObservableObject {
         wake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in
             Task { @MainActor in
                 self?.resetActivity()
+                self?.lastUsageUptime = nil
+                self?.usageSeries += 1
                 self?.refresh()
             }
         }
@@ -244,6 +255,8 @@ final class HostMemoryMonitor: ObservableObject {
         notifications.removeAll()
         wake = nil
         resetActivity()
+        lastUsageUptime = nil
+        usageSeries += 1
     }
 
     private func updateSchedule(force: Bool = false) {
@@ -269,6 +282,8 @@ final class HostMemoryMonitor: ObservableObject {
     func refresh(pressureEvent: HostMemoryLevel? = nil) -> HostMemoryReading? {
         guard let reading = HostMemoryProbe.read(pressureEvent: pressureEvent) else {
             resetActivity()
+            lastUsageUptime = nil
+            usageSeries += 1
             if display != Display() { display = Display() }
             return nil
         }
@@ -293,7 +308,24 @@ final class HostMemoryMonitor: ObservableObject {
         }
         let updated = Display(reading, activity: activity.level,
                               compressionBurden: compressionBurden.level, swapBurden: swapBurden.level)
+        let recorded = recordUsage(reading)
         if updated != display { display = updated }
+        else if recorded && dashboard { objectWillChange.send() }
         return reading
     }
+
+    private func recordUsage(_ reading: HostMemoryReading) -> Bool {
+        let uptime = reading.activity.time
+        if let lastUsageUptime, uptime - lastUsageUptime < 4.5 { return false }
+        let now = Date()
+        if let last = usageHistory.last {
+            if now <= last.at { usageHistory.removeAll(keepingCapacity: true) }
+            else if now.timeIntervalSince(last.at) > 75 { usageSeries += 1 }
+        }
+        lastUsageUptime = uptime
+        usageHistory.append(.init(at: now, used: Double(reading.used) / 1_073_741_824, series: usageSeries))
+        if usageHistory.count > 64 { usageHistory.removeFirst() }
+        return true
+    }
+
 }

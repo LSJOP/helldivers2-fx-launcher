@@ -569,16 +569,24 @@ actor NativeCoreService {
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
         let observeDXMT = params["observe_dxmt"]?.boolean == true
-        let gameProbe = observeDXMT ? Self.gameObservationScript
+        let observeRenderer = params["observe_dashboard_renderer"]?.boolean == true
+        let observeIdentity = observeDXMT || observeRenderer || params["track_dashboard_renderer"]?.boolean == true
+        let gameProbe = observeIdentity
+            ? (observeRenderer ? "hd2_observe_renderer=1\n" : "") + Self.gameObservationScript
             : "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe >/dev/null"
         if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
            (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil,
            let game = try? transport.run(gameProbe, timeout: 3, context: context),
            [0, 1].contains(game.status) {
             value["game_running"] = .bool(game.status == 0)
-            if observeDXMT {
+            if observeIdentity {
                 let lines = game.stdout.split(separator: "\n").map(String.init)
-                value["game_renderer_processes"] = .array(lines.filter { $0.contains(":") }.map(JSONValue.string))
+                let liveProcesses = lines.filter { $0.contains(":") && !$0.contains("=") }
+                value["game_renderer_processes"] = .array(liveProcesses.map(JSONValue.string))
+                if let dx12 = lines.first(where: { $0.hasPrefix("hd2.dx12=") })?.dropFirst("hd2.dx12=".count),
+                   liveProcesses.contains(String(dx12)) {
+                    value["dashboard_dx12_process"] = .string(String(dx12))
+                }
                 value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
                     .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
             }
@@ -610,8 +618,8 @@ actor NativeCoreService {
         return value
     }
 
-    // Reuse the updater's existing SSH observation. Read only the proc entries
-    // returned by its existing pgrep, never the prefix, maps or Proton logs.
+    // Reuse the existing process observation. Dashboard renderer evidence reads
+    // maps only for the live game PIDs identified by pgrep.
     private static let gameObservationScript = #"""
         command -v pgrep >/dev/null || exit 3
         if read -r commandline < /proc/cmdline; then
@@ -624,7 +632,20 @@ actor NativeCoreService {
         for pid in $pids; do
             read -r stat < "/proc/$pid/stat" 2>/dev/null || continue
             set -- ${stat##*) }
-            [ "$#" -ge 20 ] && printf '%s:%s:%s\n' "$boot" "$pid" "${20}"
+            [ "$#" -ge 20 ] || continue
+            identity="$boot:$pid:${20}"
+            printf '%s\n' "$identity"
+            if [ "${hd2_observe_renderer:-0}" = 1 ] && [ -r "/proc/$pid/maps" ] &&
+                awk '
+                    tolower($0) ~ /\/d3d12(core)?\.dll( \(deleted\))?$/ { d3d12 = 1 }
+                    tolower($0) ~ /\/(lib)?vkd3d[^\/ ]*\.(dll|so)(\.[0-9]+)*( \(deleted\))?$/ { vkd3d = 1 }
+                    END { exit !(d3d12 && vkd3d) }
+                ' "/proc/$pid/maps" 2>/dev/null; then
+                read -r current < "/proc/$pid/stat" 2>/dev/null || continue
+                set -- ${current##*) }
+                [ "$#" -ge 20 ] && [ "$identity" = "$boot:$pid:${20}" ] &&
+                    printf 'hd2.dx12=%s\n' "$identity"
+            fi
         done
         exit 0
         """#

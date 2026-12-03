@@ -144,6 +144,26 @@ struct DashboardStatus: Equatable {
         if pending { return Self(tone: .pending, textKey: "ui.graphics.pending") }
         return Self(tone: .unknown, textKey: "ui.368")
     }
+    enum Renderer: String {
+        case dxmt = "DX11 · DXMT"
+        case vkd3d = "DX12 · VKD3D"
+
+        static func observed(dxmt: Bool, vkd3d: Bool, stale: Bool) -> Self? {
+            guard !stale, dxmt != vkd3d else { return nil }
+            return dxmt ? .dxmt : .vkd3d
+        }
+    }
+
+    static func graphics(renderer: Renderer?, preferredDXMT: Bool, checking: Bool, invalid: Bool, pending: Bool) -> Self {
+        if checking { return .init(tone: .working, textKey: "ui.dashboard.dx11.checking") }
+        if invalid { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
+        if pending || renderer.map({ ($0 == .dxmt) != preferredDXMT }) == true {
+            return .init(tone: .pending, textKey: "ui.dashboard.graphics.waiting")
+        }
+        if renderer != nil { return .init(tone: .success, textKey: "ui.dashboard.dx11.active") }
+        return .init(tone: .unknown, textKey: "ui.368")
+    }
+
     /// Presentation-only target binding: completed workflow evidence must not
     /// follow a later selection to another FX installation.
     static func boundInputs(root: String, session: LaunchSession, workflow: EnvironmentWorkflow,

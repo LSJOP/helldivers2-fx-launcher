@@ -75,6 +75,27 @@ import Foundation
                   .unknown, "ui.368", "No live renderer evidence is unverified")
         try check(.dx11(enabled: true, checking: false, active: false, invalid: false, pending: true),
                   .pending, "ui.graphics.pending", "Waiting for application is steady yellow")
+        func graphics(_ renderer: DashboardStatus.Renderer?, wantsDXMT: Bool, checking: Bool = false,
+                      invalid: Bool = false, pending: Bool = false) -> DashboardStatus {
+            .graphics(renderer: renderer, preferredDXMT: wantsDXMT, checking: checking, invalid: invalid, pending: pending)
+        }
+        try check(graphics(nil, wantsDXMT: false), .unknown, "ui.368", "DX12 choice alone is unverified")
+        try check(graphics(nil, wantsDXMT: true), .unknown, "ui.368", "DX11 choice alone is unverified")
+        try check(graphics(.vkd3d, wantsDXMT: false), .success, "ui.dashboard.dx11.active", "Observed VKD3D is active")
+        try check(graphics(.dxmt, wantsDXMT: true), .success, "ui.dashboard.dx11.active", "Observed DXMT is active")
+        try check(graphics(.vkd3d, wantsDXMT: true), .pending, "ui.dashboard.graphics.waiting", "VKD3D remains visible while DXMT is pending")
+        try check(graphics(nil, wantsDXMT: false, pending: true), .pending, "ui.dashboard.graphics.waiting", "DX12 recovery is pending")
+        try check(graphics(.dxmt, wantsDXMT: true, invalid: true), .failed, "ui.dashboard.abnormal", "Graphics failure overrides active status")
+        try check(graphics(nil, wantsDXMT: true, checking: true), .working, "ui.dashboard.dx11.checking", "Applying has its own state")
+        for (dxmt, vkd3d, stale, expected): (Bool, Bool, Bool, DashboardStatus.Renderer?) in [
+            (true, false, false, .dxmt), (false, true, false, .vkd3d),
+            (true, false, true, nil), (true, true, false, nil), (false, false, false, nil)
+        ] {
+            guard DashboardStatus.Renderer.observed(dxmt: dxmt, vkd3d: vkd3d, stale: stale) == expected else {
+                throw ErrorState("ASSERTION_FAILED", method: "live renderer evidence")
+            }
+            count += 1
+        }
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

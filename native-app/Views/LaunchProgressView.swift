@@ -41,6 +41,8 @@ func memoryValue(_ value: Int?, locale: Locale, includeUnit: Bool = true) -> Str
 }
 
 extension HostMemoryLevel {
+    var dashboardPressureKey: String { self == .unknown ? "ui.368" : pressureKey }
+
     var pressureKey: String {
         switch self {
         case .unknown: "ui.memory.pressure.unknown"
@@ -75,7 +77,6 @@ struct DashboardMetricLight: View {
 
 struct MemoryProgress: View {
     let fraction: Double?
-    let level: HostMemoryLevel
     let thickness: CGFloat
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -85,9 +86,9 @@ struct MemoryProgress: View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(colors.line)
-                Capsule().fill(level.color(colors))
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: level)
+                Capsule().fill(colors.accent)
                     .frame(width: geometry.size.width * (fraction ?? 0))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: fraction)
             }
         }
         .frame(height: thickness)
@@ -105,59 +106,77 @@ struct DashboardMemoryCard: View {
 
     var body: some View {
         let data = monitor.display
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(state.t("ui.memory.title"), systemImage: "memorychip")
-                    .font(TacticalTypography.module)
-                Spacer()
-                indicator(data.pressure, key: data.pressure.pressureKey)
-                    .accessibilityLabel(state.t("ui.memory.pressure") + ", " + state.t(data.pressure.pressureKey))
+                DashboardCardTitle(title: state.t("ui.memory.title"), symbol: "memorychip")
+                Spacer(minLength: 4)
+                TacticalButton(title: state.t("ui.memory.reclaim"), symbol: "arrow.clockwise",
+                               loading: state.memoryReclaimRunning) { state.reclaimMemory() }
+                    .disabled(!state.canReclaimMemory || tasks.busy)
+                    .accessibilityIdentifier("dashboard.memory.reclaim")
             }
-            Spacer(minLength: 4)
-            HStack(spacing: 8) {
-                metric("ui.memory.physical", data.physical, data.physical == nil ? .unknown : .normal)
-                metric("ui.memory.used", data.used, data.pressure)
-                metric("ui.memory.compressed", data.compressed, data.compressionBurden, help: "ui.memory.compressionHelp")
-                metric("ui.memory.swap", data.swap, data.swapBurden, help: "ui.memory.swapHelp")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: 14) {
+                    reading(data).frame(minWidth: 112)
+                    Divider().opacity(0.45)
+                    metrics(data).fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    reading(data)
+                    metrics(data)
+                }
             }
-            MemoryProgress(fraction: data.fraction, level: data.pressure, thickness: 8)
-            HStack(spacing: 8) {
-                Text(state.t("ui.memory.activity")).foregroundStyle(colors.muted)
-                indicator(data.activity, key: activityKey(data.activity))
+            .fixedSize(horizontal: false, vertical: true)
+            Text(state.t("ui.dashboard.memoryTrend")).font(TacticalTypography.caption.weight(.semibold))
+            trend
+            DashboardDivider()
+            Toggle(isOn: Binding(get: { state.autoReclaimMemory }, set: state.setAutoReclaimMemory)) {
+                HStack {
+                    Text(state.t("ui.memory.auto"))
+                    Spacer(minLength: 6)
+                }
             }
-            .font(TacticalTypography.caption)
-            Spacer(minLength: 4)
-            TacticalDivider()
-            HStack {
-                Toggle(state.t("ui.memory.auto"), isOn: Binding(get: { state.autoReclaimMemory }, set: state.setAutoReclaimMemory))
-                    .toggleStyle(.switch).controlSize(.small)
-                Spacer(minLength: 10)
-                reclaimButton
-            }
+            .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
             if let key = state.memoryReclaimRunning ? "ui.memory.reclaiming" : state.memoryReclaimResult {
                 Text(state.t(key)).foregroundStyle(colors.muted).font(TacticalTypography.caption)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .modifier(DashboardSurface(minimumHeight: DashboardSurface.detailHeight))
         .accessibilityIdentifier("dashboard.memory")
     }
 
-    private func metric(_ key: String, _ value: Int?, _ level: HostMemoryLevel, help: String? = nil) -> some View {
-        let label = state.t(key)
-        let status = state.t(level.pressureKey)
-        return VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                Text(label).font(TacticalTypography.caption).foregroundStyle(colors.muted)
-                    .lineLimit(1).minimumScaleFactor(0.65)
-                DashboardMetricLight(level: level)
-            }
-            Text(memoryValue(value, locale: Locale(identifier: state.languageCode)))
-                .font(TacticalTypography.module).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+    private func reading(_ data: HostMemoryMonitor.Display) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(state.t("ui.memory.used")).font(TacticalTypography.caption).foregroundStyle(colors.muted)
+            DashboardMemoryReading(display: data, language: state.languageCode, prominent: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func metrics(_ data: HostMemoryMonitor.Display) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                Text(state.t("ui.memory.pressure")).foregroundStyle(colors.muted)
+                Spacer(minLength: 0)
+                DashboardStatusPill(title: state.t(data.pressure.dashboardPressureKey), level: data.pressure)
+            }
+            DashboardDivider()
+            metric("ui.memory.swap", data.swap, help: "ui.memory.swapHelp")
+            DashboardDivider()
+            metric("ui.memory.compressed", data.compressed, help: "ui.memory.compressionHelp")
+        }
+        .font(TacticalTypography.caption).frame(minWidth: 116)
+        .help(state.t("ui.memory.activity") + " · " + state.t(activityKey(data.activity)))
+    }
+
+    private func metric(_ key: String, _ value: Int?, help: String) -> some View {
+        HStack(spacing: 8) {
+            Text(state.t(key)).foregroundStyle(colors.muted)
+            Spacer(minLength: 0)
+            Text(value.map { memoryValue($0, locale: Locale(identifier: state.languageCode)) }
+                 ?? state.t("ui.dashboard.notMeasured")).monospacedDigit()
+        }
         .accessibilityElement(children: .combine)
-        .accessibilityHint(status)
-        .help([label, status, help.map(state.t)].compactMap { $0 }.joined(separator: " · "))
+        .help(state.t(help))
     }
 
     private func activityKey(_ level: HostMemoryLevel) -> String {
@@ -169,18 +188,50 @@ struct DashboardMemoryCard: View {
         }
     }
 
-    private func indicator(_ level: HostMemoryLevel, key: String) -> some View {
-        HStack(spacing: 5) {
-            DashboardMetricLight(level: level)
-            Text(state.t(key)).font(TacticalTypography.caption)
+    private var trend: some View {
+        let history = monitor.usageHistory
+        let end = history.last?.at ?? Date()
+        let start = end.addingTimeInterval(-300)
+        let points = history.enumerated().compactMap { index, sample -> DashboardTrendPoint? in
+            guard sample.at >= start else { return nil }
+            return DashboardTrendPoint(at: sample.at, value: sample.used, series: sample.series, index: index)
         }
+        return DashboardTrend(points: points, window: DateInterval(start: start, end: end),
+                              upperBound: max(1, Double(monitor.display.physical ?? 0) / 100),
+                              unit: "GB", title: state.t("ui.dashboard.memoryTrend"), language: state.languageCode)
+            .accessibilityIdentifier("dashboard.memory.trend")
     }
+}
 
-    private var reclaimButton: some View {
-        TacticalButton(title: state.t("ui.memory.reclaim"), symbol: "arrow.clockwise", loading: state.memoryReclaimRunning) {
-            state.reclaimMemory()
+struct DashboardMemoryReading: View {
+    let display: HostMemoryMonitor.Display
+    let language: String
+    let prominent: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let locale = Locale(identifier: language)
+        let fallback = NativeStrings.text("ui.dashboard.notMeasured", language: language)
+        let usage = display.used.map { memoryValue($0, locale: locale, includeUnit: false) }
+        let capacity = display.physical.map { memoryValue($0, locale: locale) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                DashboardValue(number: usage, unit: "GB", fallback: fallback, size: prominent ? 28 : 16)
+                if let capacity {
+                    Text("/ " + capacity).font(TacticalTypography.caption).monospacedDigit()
+                        .foregroundStyle(TacticalColors(scheme: scheme).muted)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+            HStack(spacing: 6) {
+                MemoryProgress(fraction: display.fraction, thickness: prominent ? 6 : 4)
+                if let fraction = display.fraction {
+                    Text(fraction.formatted(.percent.precision(.fractionLength(0)).locale(locale)))
+                        .font(TacticalTypography.caption).monospacedDigit()
+                        .frame(minWidth: 30, alignment: .trailing)
+                }
+            }
         }
-        .disabled(!state.canReclaimMemory)
-        .accessibilityIdentifier("dashboard.memory.reclaim")
+        .accessibilityElement(children: .combine)
     }
 }

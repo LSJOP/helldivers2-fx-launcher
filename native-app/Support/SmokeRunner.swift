@@ -285,7 +285,6 @@ import ApplicationServices
                 capturePages = pages.filter { $0.0 == .settings }
             } else if args.contains("--dashboard-graphics") {
                 capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
-                state.dashboardDetail = .dx11
             } else if args.contains("--dashboard-network") {
                 capturePages = [(.dashboard, "dashboard-network")]
                 state.dashboardDetail = .network

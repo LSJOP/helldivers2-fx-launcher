@@ -268,7 +268,6 @@ struct TacticalButton: View {
 }
 
 struct TacticalNavigationItem: View {
-    let number: String
     let title: String
     let symbol: String
     var selected = false
@@ -276,30 +275,35 @@ struct TacticalNavigationItem: View {
     var compact = false
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isFocused) private var focused
     @State private var hovered = false
     var body: some View {
         let c = TacticalColors(scheme: scheme)
         Button(action: action) {
             HStack(spacing: 8) {
-                if !compact { Text(number).font(TacticalTypography.log).frame(width: 20, alignment: .leading) }
                 Image(systemName: symbol).font(.system(size: 16, weight: .medium))
                     .frame(width: 20).accessibilityHidden(true)
                 if !compact {
                     Text(title).font(TacticalTypography.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(shortcut).font(TacticalTypography.log).frame(width: 22, alignment: .trailing)
                 }
             }
             .foregroundColor(selected ? c.ink : c.text)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .padding(.horizontal, 8).padding(.vertical, 10)
-            .background(selected ? c.yellow : hovered ? c.line.opacity(0.25) : c.secondary)
-            .overlay(alignment: .leading) { if selected { Rectangle().fill(c.ink).frame(width: 3).padding(.vertical, 9) } }
-            .overlay(Rectangle().stroke(focused ? c.accent : .clear, lineWidth: 2))
-            .drawingGroup()
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain).onHover { hovered = $0 }
+            .background {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(selected ? c.yellow : hovered ? c.hover : .clear)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? c.accent : .clear, lineWidth: 2)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 9))
+        }
+        .buttonStyle(.plain).onHover { hovered = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selected)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
             .help(title + " " + shortcut)
             .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
