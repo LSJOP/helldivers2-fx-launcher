@@ -4,12 +4,37 @@ import json
 import runpy
 import tempfile
 import unittest
+from unittest import mock
 
 MODULE = runpy.run_path(str(Path(__file__).parents[1] / "Resources/graphics-mode-guest.txt"))
 SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    def test_private_compatible_installer_preserves_executable_entry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            inbox = home / ".local/state/proton-fx/launcher-inbox"
+            installer = inbox / "installer"
+            installer.mkdir(parents=True)
+            (inbox / "rf-fex").mkdir()
+            (inbox / "proton-je-11.0-20261014-3.tar.xz").touch()
+            source = installer / "run-proton-fx"
+            source.write_text("#!/bin/sh\n")
+            source.chmod(0o600)
+            hashes = {source.name: MODULE["sha"](source)}
+
+            def install(command, *, cwd, **options):
+                staged = cwd / source.name
+                self.assertEqual(staged.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(staged.read_bytes(), source.read_bytes())
+                return mock.Mock(returncode=0)
+
+            with mock.patch.object(Path, "home", return_value=home), \
+                 mock.patch.dict(SCOPE, {"COMPATIBLE_INSTALLER": hashes}), \
+                 mock.patch.object(MODULE["subprocess"], "run", side_effect=install):
+                MODULE["install_compatible"](home / "test-steam")
+
     def test_managed_proxy_migration(self):
         token = " https_proxy=http://192.168.127.254:7890"
         legacy = ("VKD3D_CONFIG=single_queue" + token +

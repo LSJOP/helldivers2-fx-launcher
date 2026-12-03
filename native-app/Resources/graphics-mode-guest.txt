@@ -516,6 +516,8 @@ def install_compatible(steam):
             path = stage / name
             shutil.copyfile(source, path)
             require(sha(path) == digest, "proton_fx_integrity")
+            if name == "run-proton-fx":
+                path.chmod(0o755)
         command = "import sys; from pathlib import Path; from manage_compatible import manage; manage('install', *(Path(a) for a in sys.argv[1:]))"
         installed = subprocess.run([sys.executable, "-E", "-c", command, str(steam), str(archive),
                                     str(rf), str(stage / "ntdll.so")], cwd=stage, capture_output=True, timeout=140)
