@@ -33,13 +33,19 @@ Development changes require proportionate tests, a commit and push, a correspond
 
 Use semantic versions MAJOR.MINOR.PATCH: PATCH for fixes, UI and small compatibility changes; MINOR for backward-compatible features; MAJOR for breaking changes. Several changes may share a release. Check existing local and remote tags and Releases; never reuse a published tag. Set the App marketing version and a strictly increasing build number, and update both CHANGELOGs and both READMEs.
 
-Before a formal release, prepare a traceable arm64 Release, DMG, ZIP, SHA-256 checksums and Ed25519-signed update metadata. Always verify version consistency, signatures and artifact integrity; never waive those checks. Reuse existing artifacts and evidence only when source, build inputs and relevant environment match. Check localization and other tests when affected, while respecting required CI. Installation, upgrade and failure recovery are the default acceptance; explicit user authorization may waive specified non-security acceptance, which must be recorded as unverified. Isolated tests never establish real App acceptance. After publication verify public URLs, signatures and channel; verify App detection where not explicitly waived and record the result. Keep prereleases out of Stable and private keys out of Git. Ad-hoc signing is accepted; Developer ID and notarization are not required.
+Before a formal release, prepare a traceable arm64 Release, DMG, ZIP, SHA-256 checksums and Ed25519-signed update metadata. Always verify version consistency, signatures and artifact integrity; never waive those checks. Reuse existing artifacts and evidence only when source, build inputs and relevant environment match. Check localization and other tests when affected, while respecting required CI. After publication verify public URLs, signatures, channel and release metadata. Record actual App detection and installation evidence when those paths are in scope. Keep prereleases out of Stable and private keys out of Git. Ad-hoc signing is accepted; Developer ID and notarization are not required.
 
 Preserve the independent Update Helper and its verification, transactional replacement and recovery boundaries. Historical Sparkle packaging and feed material below is context, not authority to replace the Helper or a claim that production updates work. The release verification workflow is `.github/workflows/native-release-check.yml`; it checks signed artifacts and synchronizes stable README sections. Validate the current signing and distribution procedure before use; old Keychain/Developer ID commands below are historical and not a mandate to use them.
 
 开发修改按范围测试、提交并推送；有对应 PR 时同步更新并验证远程 SHA。普通 PR 通过必要检查和仓库规则后可合并；紧急修复也须测试，每次修改不必发布。已授权的正式发布在必要验证完成后直接执行，无需再次确认。实验研究可在已验证修复发布后独立继续。
 
-版本采用 MAJOR.MINOR.PATCH；核查远程标签，禁止复用已发布版本。发布从 main 打 Tag，更新版本、递增构建号及中英文 CHANGELOG／README。准备可追溯的 arm64 Release、DMG、ZIP、SHA-256 和 Ed25519 签名清单；版本一致性、签名和产物完整性不可豁免。代码、依赖和环境一致时复用已有产物与证据；按影响范围检查本地化和测试，并遵守必需 CI。默认完成安装、升级和失败恢复验收；用户明确授权可跳过指定的非安全验收，必须逐项标记未验证，隔离测试不能冒充真实 App 验收。发布后验证公开链接、签名和渠道；未豁免时验证 App 识别并记录结果。保持 Stable 与预发布分离、私钥不入 Git、独立 Update Helper 和既有安全机制不变；允许 ad-hoc 签名，不要求 Developer ID 或公证。
+版本采用 MAJOR.MINOR.PATCH；核查远程标签，禁止复用已发布版本。发布从 main 打 Tag，更新版本、递增构建号及中英文 CHANGELOG／README。准备可追溯的 arm64 Release、DMG、ZIP、SHA-256 和 Ed25519 签名清单；版本一致性、签名和产物完整性不可豁免。代码、依赖和环境一致时复用已有产物与证据；按影响范围检查本地化和测试，并遵守必需 CI。发布后验证公开链接、签名、渠道和发布元数据。App 识别和安装行为按下节的影响范围验证并记录。保持 Stable 与预发布分离、私钥不入 Git、独立 Update Helper 和既有安全机制不变；允许 ad-hoc 签名，不要求 Developer ID 或公证。
+
+### Update acceptance scope / 更新专项验收
+
+Exercise the affected install, in-place or cross-version upgrade, incremental delivery, relaunch, or rollback path when the updater, Helper, installation or replacement logic, package format or component delivery, signing, verification or asset selection, App identity, install path, permissions, or configuration/data migration changes materially. Relevant user reports and explicit regression risks also trigger targeted acceptance. Reuse matching evidence for unchanged paths, including [v1.4.0 public-feed acceptance](DEVELOPMENT_STATUS.md#v140-stable--2026-12-04) and the [component update record](testing/COMPONENT_UPDATES_ACCEPTANCE.md). Record the scope and environment of live and fixture results. Production release integrity checks apply to every release.
+
+仅在自动更新模块、Helper 或安装替换机制、包格式或增量运送、签名／校验／资源选择、应用标识／路径／权限、配置或数据迁移发生实质改动，或有相关用户反馈和明确回归风险时，验证受影响的安装、原地或跨版本升级、增量更新、自动重启或失败回滚。机制及条件匹配时直接复用已有证据，安装升级闭环按影响范围选择。正式制品的版本、签名和完整性检查适用于每次发布。
 
 ### README publishing / 首页发布
 
@@ -130,9 +136,9 @@ References: [official Sparkle setup](https://sparkle-project.org/documentation/)
 
 ## Stable ad hoc integration candidate · 2026-11-14
 
-The v1.0.0 integration accepts strict code structure and bundle identity checks for ad hoc signing. Publisher authority continues to depend on the embedded Ed25519 key and verified signatures. The allowlisted official GitHub stable Release appcast can be used alongside the historical Pages feed. The service remains unconfigured until real public metadata and keys are ready. Archive path preflight is still a standalone policy; complete archive/install/relaunch/recovery and a real upgrade remain required before release.
+The v1.0.0 integration accepts strict code structure and bundle identity checks for ad hoc signing. Publisher authority continues to depend on the embedded Ed25519 key and verified signatures. The allowlisted official GitHub stable Release appcast can be used alongside the historical Pages feed. The service remains unconfigured until real public metadata and keys are ready. Archive path preflight was a standalone policy. At that milestone, archive/install/relaunch/recovery and a real upgrade were still pending.
 
-正式版整合候选允许通过严格代码结构及 Bundle 身份校验的 ad hoc 签名，发布者授权仍依赖内置 Ed25519 公钥和签名。增加官方 GitHub 正式 Release appcast 入口，并保留历史 Pages 入口。真实公开元数据和公钥准备好之前，服务仍保持未配置。归档路径预检目前仍是独立策略，发布前必须完成归档、安装、重启、恢复链路及真实升级验收。
+正式版整合候选允许通过严格代码结构及 Bundle 身份校验的 ad hoc 签名，发布者授权仍依赖内置 Ed25519 公钥和签名。增加官方 GitHub 正式 Release appcast 入口，并保留历史 Pages 入口。真实公开元数据和公钥准备好之前，服务仍保持未配置。归档路径预检目前仍是独立策略，当时的归档、安装、重启、恢复链路及真实升级仍待验收。
 
 
 Schema 2 integration requires archiveEdSignature in the signed manifest. The verified archive must pass its independent Ed25519 signature and ZIP directory/local-name/path/link checks before caching completes. Sparkle installation is bound to that signature, URL and version. Schema 1 downloads remain supported and cannot authorize installation. Native automatic checks run only after opt-in, immediately and every six hours; Sparkle handles the approved install/relaunch. Real full upgrade and rollback tests remain pending.
