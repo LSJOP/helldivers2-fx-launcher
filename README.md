@@ -22,12 +22,16 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
+These screenshots show v1.3.1.
+
 ![Launcher overview](docs/images/en/v1.3.1/dashboard.png)
 
 ![Network details](docs/images/en/v1.3.1/dashboard-network.png)
 
 ### Release highlights
 
+- Switch between the default Proton-JE and Proton-FX Compatible. The Dashboard shows the version installed in your selected FX instance. Proton-FX uses DX11 (DXMT) and receives signed updates independently. [Proton-FX project](https://github.com/LSJOP/Proton-FX)
+- The compact graphics card keeps the DX11 setting and runtime version together. The launch button spans the Dashboard content.
 - One-click launch starts or reuses the selected FX and reports verified game process progress in one place. The Dashboard shows native host memory pressure and swap activity.
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
@@ -41,7 +45,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 - **Guided first-time setup** checks your environment and automatically configures required components with your approval.
 - **FX management** finds installed FX copies and lets you select and open the one you use.
 - **Environment checks and repair** help identify missing or damaged components and repair supported configurations.
-- **Graphics and performance controls** let you switch between DX12 and DX11 and adjust Apple Silicon gaming settings.
+- **Graphics and performance controls** let you switch between DX11 and DX12 with Proton-JE, or use Proton-FX Compatible with DX11 (DXMT).
 - **SteamOS password management** keeps password entry in Settings.
 - **App updates, 10 interface languages, logs and diagnostics** are available in the launcher. Check for updates in Settings → Software Update.
 
@@ -77,7 +81,7 @@ DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge 
 
 1. Install [FX Steam Launcher].
 2. Install HELLDIVERS 2 in FX.
-3. Use the DMG button above, open the disk image and drag HD2 FX Launcher to Applications.
+3. Use the DMG button above, open the disk image and drag HELLDIVERS 2 FX Launcher to Applications.
 4. Open the launcher and select your FX installation if prompted. Use manual entry in Settings if credentials are unavailable.
 5. Select **Launch HELLDIVERS 2**. Review the proposed setup if prompted.
 
@@ -121,12 +125,16 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
+以下截图来自 v1.3.1。
+
 ![启动器总览](docs/images/zh-CN/v1.3.1/dashboard.png)
 
 ![网络详情](docs/images/zh-CN/v1.3.1/dashboard-network.png)
 
 ### 版本亮点
 
+- 总览可在默认 Proton-JE 和 Proton-FX Compatible 之间切换，并显示所选 FX 实例已安装的运行时版本。Proton-FX 固定使用 DX11（DXMT），按签名独立更新。 [Proton-FX 项目](https://github.com/LSJOP/Proton-FX)
+- 精简后的图形卡片将 DX11 设置和版本放在同一处，启动按钮与上下卡片等宽。
 - 首页一键启动自动启动或复用所选 FX，并在一处报告游戏进程进度。内存卡独立显示宿主内存压力和交换活动。
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
@@ -140,7 +148,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 - **首次运行引导**。检查环境，经你同意后自动配置必要组件。
 - **FX 管理**。识别本机已安装的 FX，选择并打开要使用的实例。
 - **环境检测与修复**。定位缺失或损坏的组件，并修复受支持的配置。
-- **图形与性能设置**。在 DX12 和实验性 DX11 之间切换，调整 Apple Silicon 游戏性能配置。
+- **图形与性能设置**。使用 Proton-JE 在 DX11 与 DX12 间切换，或选择固定 DX11（DXMT）的 Proton-FX Compatible。
 - **SteamOS 密码管理**。密码集中在设置中输入。
 - **软件更新、10 种界面语言、日志与诊断**。在「设置 → 软件更新」中检查更新。
 
