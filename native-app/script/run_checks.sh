@@ -24,9 +24,11 @@ if /usr/bin/git ls-files --error-unmatch PrivateResources >/dev/null 2>&1; then
   echo 'Private RF payload must never be tracked' >&2
   exit 1
 fi
-screenshot_args=()
-if [[ "${HD2_UI_CAPTURE_PENDING:-0}" == 1 ]]; then screenshot_args+=(--allow-ui-pending); fi
-/usr/bin/python3 -I -B script/check_readme_screenshots.py "${screenshot_args[@]}" >evidence/readme-screenshot-paths.txt 2>&1
+if [[ "${HD2_UI_CAPTURE_PENDING:-0}" == 1 ]]; then
+  /usr/bin/python3 -I -B script/check_readme_screenshots.py --allow-ui-pending >evidence/readme-screenshot-paths.txt 2>&1
+else
+  /usr/bin/python3 -I -B script/check_readme_screenshots.py >evidence/readme-screenshot-paths.txt 2>&1
+fi
 /usr/bin/python3 -I -B checks/readme_screenshot_checks.py >evidence/readme-screenshot-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/release_history_checks.py >evidence/release-history-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/update_resources_checks.py >evidence/update-resources-checks.txt 2>&1
