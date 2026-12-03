@@ -15,6 +15,7 @@ struct DashboardTrend: View {
     let title: String
     let language: String
     var showsSeconds = false
+    var flexibleHeight = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover: Double?
@@ -67,7 +68,7 @@ struct DashboardTrend: View {
                         .transition(.opacity)
                 }
             }
-            .frame(height: 44)
+            .frame(minHeight: 44, idealHeight: flexibleHeight ? 60 : 44, maxHeight: flexibleHeight ? .infinity : 44)
             HStack {
                 Text(window.start.formatted(time))
                 Spacer()

@@ -278,34 +278,47 @@ struct TacticalNavigationItem: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isFocused) private var focused
     @State private var hovered = false
+
     var body: some View {
         let c = TacticalColors(scheme: scheme)
+        let shape = RoundedRectangle(cornerRadius: 9)
+        let selectionMotion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.16)
         Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                    .frame(width: 20).accessibilityHidden(true)
+            HStack(spacing: 12) {
+                Image(systemName: selected && symbol == "square.grid.2x2" ? "square.grid.2x2.fill" : symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 22).accessibilityHidden(true)
                 if !compact {
-                    Text(title).font(TacticalTypography.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.system(size: 15, weight: .medium))
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .foregroundColor(selected ? c.ink : c.text)
+            .foregroundStyle(selected ? c.ink : c.text)
+            .animation(selectionMotion, value: selected)
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            .padding(.horizontal, 8).padding(.vertical, 10)
+            .padding(.horizontal, compact ? 4 : 15).padding(.vertical, 7)
+            .frame(minHeight: 42)
             .background {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(selected ? c.yellow : hovered ? c.hover : .clear)
+                shape.fill(.white.opacity(hovered ? 0.07 : 0))
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            }
+            .background {
+                shape.fill(LinearGradient(colors: [c.primaryHover, c.yellow, c.sidebarGoldEnd],
+                                          startPoint: .leading, endPoint: .trailing))
+                    .overlay { shape.strokeBorder(c.primaryHover.opacity(0.42)) }
+                    .opacity(selected ? 1 : 0)
+                    .animation(selectionMotion, value: selected)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 9).strokeBorder(focused ? c.accent : .clear, lineWidth: 2)
+                shape.strokeBorder(focused ? c.primaryHover : .clear, lineWidth: 2)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 9))
+            .contentShape(shape)
         }
-        .buttonStyle(.plain).onHover { hovered = $0 }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selected)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
-            .help(title + " " + shortcut)
-            .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
+        .buttonStyle(DashboardPressStyle(showsHover: false))
+        .onHover { hovered = $0 }
+        .help(title + " " + shortcut)
+        .accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

@@ -100,6 +100,7 @@ struct DashboardMemoryCard: View {
     @ObservedObject var monitor: HostMemoryMonitor
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    var fillsHeight = false
     @Environment(\.colorScheme) private var scheme
 
     private var colors: TacticalColors { TacticalColors(scheme: scheme) }
@@ -141,7 +142,7 @@ struct DashboardMemoryCard: View {
                 Text(state.t(key)).foregroundStyle(colors.muted).font(TacticalTypography.caption)
             }
         }
-        .modifier(DashboardSurface(minimumHeight: DashboardSurface.detailHeight))
+        .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.memory")
     }
 

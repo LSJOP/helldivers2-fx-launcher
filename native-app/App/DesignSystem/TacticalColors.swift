@@ -12,7 +12,10 @@ struct TacticalColors {
     var secondary: Color { adaptive(0x181C21, 0xDADDD5) }
     var panel: Color { adaptive(0x22272E, 0xF6F7F2) }
     var dashboardCard: Color { adaptive(0x232323, 0xF6F7F2) }
-    var sidebar: Color { adaptive(0x191919, 0xE1E2D9) }
+    var sidebar: Color { adaptive(0x1A1A1A, 0x1A1A1A) }
+    var sidebarHighlight: Color { adaptive(0x252523, 0x252523) }
+    var sidebarShadow: Color { adaptive(0x131313, 0x131313) }
+    var sidebarGoldEnd: Color { adaptive(0xB88B19, 0xB88B19) }
     var yellow: Color { adaptive(0xFFD500, 0xFFD500) }
     var accent: Color { adaptive(0xFFD500, 0x695600) }
     var ink: Color { adaptive(0x101114, 0x101114) }

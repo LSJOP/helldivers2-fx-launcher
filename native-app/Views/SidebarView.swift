@@ -1,101 +1,140 @@
 import SwiftUI
 
-struct SidebarView: View {
-    @ObservedObject var state: AppState
-    var compact = false
-    @FocusState private var focusedPage: Page?
-    @Environment(\.colorScheme) private var scheme
+struct SidebarView: View, Equatable {
+    let selection: Page
+    let language: String
+    let compact: Bool
+    let selectPage: (Page) -> Void
 
-    private var colors: TacticalColors { TacticalColors(scheme: scheme) }
-    private var visibleSelection: Page { state.selection ?? .dashboard }
-    private var version: String? { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String }
+    @FocusState private var focusedPage: Page?
+
+    private let colors = TacticalColors(scheme: .dark)
+    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.selection == rhs.selection && lhs.language == rhs.language && lhs.compact == rhs.compact
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    if !compact { brand }
-                    VStack(spacing: 5) {
-                        ForEach(Page.navigationPages) { page in
-                            TacticalNavigationItem(title: state.pageTitle(page), symbol: page.symbol,
-                                                   selected: visibleSelection == page,
-                                                   shortcut: "⌘" + String(index(page) + 1), compact: compact) {
-                                state.selection = page
-                            }
-                            .focused($focusedPage, equals: page)
-                            .accessibilityIdentifier("nav.\(page.rawValue)")
-                        }
+            let height = geometry.size.height
+            let artHeight = compact ? 53 : min(height * 0.45, max(0, height - 394))
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if !compact { brand }
+                        navigation
                     }
-                    .padding(compact ? 6 : 12)
-                    .onMoveCommand { direction in
-                        guard direction == .up || direction == .down else { return }
-                        let pages = Page.navigationPages
-                        let current = index(focusedPage ?? visibleSelection)
-                        let next = pages[(current + (direction == .up ? pages.count - 1 : 1)) % pages.count]
-                        focusedPage = next
-                        state.selection = next
-                    }
-                    Spacer(minLength: 12)
-                    if compact { emblem.frame(maxWidth: 58).padding(.bottom, 12) }
-                    else { artwork }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height, alignment: .top)
+                .scrollIndicators(.hidden)
+                .frame(maxHeight: .infinity, alignment: .top)
+                if compact {
+                    Image("SidebarSuperEarthEmblem").resizable().scaledToFit()
+                        .frame(width: 28, height: 28)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: artHeight)
+                        .accessibilityHidden(true)
+                } else if artHeight >= 72 {
+                    artwork.frame(height: artHeight)
+                }
             }
-            .scrollIndicators(.hidden)
+            .frame(width: geometry.size.width, height: height)
         }
-        .background(colors.sidebar).tint(colors.accent)
+        .background {
+            LinearGradient(stops: [
+                .init(color: colors.sidebarHighlight, location: 0),
+                .init(color: colors.sidebar, location: 0.38),
+                .init(color: colors.sidebarShadow, location: 1)
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .ignoresSafeArea()
+        }
+        .tint(colors.yellow)
+    }
+
+    private var navigation: some View {
+        VStack(spacing: 2) {
+            ForEach(Array(Page.navigationPages.enumerated()), id: \.element) { index, page in
+                TacticalNavigationItem(title: page.title(language), symbol: symbol(for: page),
+                                       selected: selection == page, shortcut: "⌘" + String(index + 1), compact: compact) {
+                    if selection != page { selectPage(page) }
+                }
+                .focused($focusedPage, equals: page)
+                .accessibilityIdentifier("nav.\(page.rawValue)")
+            }
+        }
+        .padding(.horizontal, compact ? 6 : 10)
+        .padding(.top, compact ? 7 : 12)
+        .padding(.bottom, 4)
+        .onMoveCommand { direction in
+            guard direction == .up || direction == .down else { return }
+            let pages = Page.navigationPages
+            let current = pages.firstIndex(of: focusedPage ?? selection) ?? 0
+            let next = pages[(current + (direction == .up ? pages.count - 1 : 1)) % pages.count]
+            focusedPage = next
+            if selection != next { selectPage(next) }
+        }
+    }
+
+    private func symbol(for page: Page) -> String {
+        switch page {
+        case .setup: "cube"
+        case .performance: "slider.horizontal.3"
+        default: page.symbol
+        }
     }
 
     private var brand: some View {
         VStack(spacing: 6) {
-            HStack(spacing: 8) {
-                Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit()
-                    .frame(width: 35, height: 35).accessibilityHidden(true)
-                Text(verbatim: "HELLDIVERS 2")
-                    .font(.system(size: 21, weight: .black).width(.condensed).italic())
-                    .lineLimit(1).minimumScaleFactor(0.75).accessibilityHidden(true)
+            VStack(spacing: 0) {
+                Image("SidebarHelldiversLogo").resizable().scaledToFit()
+                    .frame(maxWidth: 195).accessibilityHidden(true)
+                Image("SidebarFXBadge").resizable().scaledToFit()
+                    .frame(maxWidth: 114)
+                    .accessibilityLabel(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
             }
-            Text(state.t("ui.dashboard.fxLauncher"))
-                .font(TacticalTypography.caption.weight(.black))
-                .foregroundStyle(colors.ink)
-                .padding(.horizontal, 10).padding(.vertical, 3)
-                .background(colors.yellow, in: RoundedRectangle(cornerRadius: 4))
-                .accessibilityHidden(true)
-            Text(state.t("ui.brand.name"))
-                .font(TacticalTypography.caption.weight(.semibold))
-                .multilineTextAlignment(.center).lineLimit(2)
+            Text(NativeStrings.text("ui.brand.name", language: language))
+                .font(.system(size: 14, weight: .medium))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if let version, !version.isEmpty {
-                Text(verbatim: "v" + version).font(TacticalTypography.caption.weight(.medium)).monospacedDigit()
-                    .padding(.horizontal, 9).padding(.vertical, 3)
-                    .background(colors.line.opacity(0.36), in: Capsule())
+                Text(verbatim: "v" + version)
+                    .font(.system(size: 13, weight: .medium)).monospacedDigit()
+                    .padding(.horizontal, 12).padding(.vertical, 4)
+                    .background(.white.opacity(0.075), in: Capsule())
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.08)) }
                     .accessibilityIdentifier("sidebar.version")
+                    .padding(.top, 3)
             }
         }
         .foregroundStyle(colors.text)
-        .frame(maxWidth: .infinity).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 5)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
     }
 
     private var artwork: some View {
-        VStack(spacing: 4) {
-            Image("HelldiverHero").resizable().scaledToFit()
-                .mask {
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.20),
-                                           .init(color: .white, location: 0.70), .init(color: .clear, location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-                .accessibilityHidden(true)
-            emblem.frame(maxWidth: 105).padding(.top, -19)
-            Image("OverviewHazardStripes").resizable().scaledToFit()
-                .frame(width: 72, height: 7).padding(.top, 2)
-                .accessibilityHidden(true)
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let height = geometry.size.height
+            ZStack(alignment: .bottom) {
+                Image("SidebarSoldiers").resizable().scaledToFill()
+                    .frame(width: width, height: height, alignment: .center)
+                    .clipped()
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.21),
+                            .init(color: .white, location: 0.54),
+                            .init(color: .white.opacity(0.20), location: 0.84),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                Image("SidebarSuperEarthWordmark").resizable().scaledToFit()
+                    .frame(maxWidth: width * 0.86, maxHeight: height * 0.36)
+                    .padding(.bottom, min(26, height * 0.08))
+            }
         }
-        .frame(maxWidth: .infinity).padding(.bottom, 16)
-        .allowsHitTesting(false).accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
-
-    private var emblem: some View {
-        Image("super_earth_command_emblem").resizable().scaledToFit().accessibilityHidden(true)
-    }
-
-    private func index(_ page: Page) -> Int { Page.navigationPages.firstIndex(of: page) ?? 0 }
 }

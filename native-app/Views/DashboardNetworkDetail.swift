@@ -59,6 +59,7 @@ struct DashboardNetworkDetail: View {
     @ObservedObject var monitor: HostNetworkMonitor
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    var fillsHeight = false
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -116,14 +117,15 @@ struct DashboardNetworkDetail: View {
                 .accessibilityIdentifier("dashboard.network.range")
             }
             DashboardTrend(points: points, window: interval, upperBound: ceiling, unit: "ms",
-                           title: state.t("ui.network.rttScope"), language: language, showsSeconds: range == 1)
+                           title: state.t("ui.network.rttScope"), language: language, showsSeconds: range == 1,
+                           flexibleHeight: fillsHeight)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: range)
                 .accessibilityIdentifier("dashboard.network.latency-chart")
                 .help(state.t("ui.network.rttScope"))
             DashboardDivider()
             ipv6
         }
-        .modifier(DashboardSurface(minimumHeight: DashboardSurface.detailHeight))
+        .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.network-detail")
     }
 

@@ -28,7 +28,7 @@ struct DashboardView: View {
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
                            compact: compactOverview, detail: $state.dashboardDetail, graphics: graphicsCard)
             let layout = wideOverview
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
                 graphicsDetail
@@ -56,10 +56,10 @@ struct DashboardView: View {
         Group {
             switch state.dashboardDetail {
             case .memory:
-                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
+                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks, fillsHeight: wideOverview)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             case .network:
-                DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks)
+                DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks, fillsHeight: wideOverview)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
         }
@@ -69,10 +69,10 @@ struct DashboardView: View {
     private var graphicsCard: some View {
         let rendering = state.dashboardRenderer
         let status = state.graphicsDashboardStatus
-        return DashboardSummary(title: state.t("ui.graphics.title"), symbol: "display", compact: compactOverview) {
+        return DashboardSummary(title: state.t("ui.graphics.title"), symbol: "display", compact: compactOverview, statusBelowTitle: true) {
             Text(rendering?.rawValue ?? state.t("ui.dashboard.noRenderer"))
                 .font(TacticalTypography.body.weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
         } status: {
             DashboardStatusPill(title: state.t(status.textKey), level: status.level)
         }
@@ -195,7 +195,7 @@ struct DashboardView: View {
                 }
             }
         }
-        .modifier(DashboardSurface(minimumHeight: 216))
+        .modifier(DashboardSurface(fillsHeight: wideOverview))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.compatibilityTool)
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
@@ -271,13 +271,7 @@ struct DashboardView: View {
             .accessibilityIdentifier("dashboard.fx-actions")
             GUIActionFeedback(state: state, methods: [GUIAction.startFX.rawValue])
         }
-        .padding(TacticalSpacing.panel)
-        .background { TacticalCommandFrame().fill(c.panel) }
-        .overlay {
-            TacticalCommandFrame().stroke(c.line, lineWidth: TacticalControlMetrics.border)
-                .overlay { TacticalCommandFrame(accentsOnly: true).stroke(c.yellow, lineWidth: TacticalControlMetrics.emphasisBorder) }
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
+        .modifier(DashboardSurface(inset: TacticalSpacing.panel))
         .accessibilityIdentifier("dashboard.fx-control")
     }
     private var fxHeading: some View {
@@ -494,7 +488,7 @@ private struct DashboardCards<Graphics: View>: View {
             .accessibilityIdentifier("dashboard.host-network")
 
             let multiplayer = snapshot.multiplayer
-            DashboardSummary(title: t("ui.191"), symbol: "person.2", compact: compact) {
+            DashboardSummary(title: t("ui.191"), symbol: "person.2", compact: compact, statusBelowTitle: true) {
                 if multiplayer.badgeKey != multiplayer.textKey {
                     Text(t(multiplayer.textKey)).font(TacticalTypography.caption.weight(.medium))
                         .lineLimit(2).minimumScaleFactor(0.8)
@@ -526,26 +520,33 @@ private struct DashboardSummary<Content: View, Status: View>: View {
     let symbol: String
     let compact: Bool
     var selected = false
+    var statusBelowTitle = false
     @ViewBuilder let content: () -> Content
     @ViewBuilder let status: () -> Status
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    DashboardCardTitle(title: title, symbol: symbol, summary: true).fixedSize()
-                    Spacer(minLength: 0)
-                    status().fixedSize()
+            if statusBelowTitle {
+                DashboardCardTitle(title: title, symbol: symbol, summary: true)
+                content()
+                status()
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        DashboardCardTitle(title: title, symbol: symbol, summary: true).fixedSize()
+                        Spacer(minLength: 0)
+                        status().fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        DashboardCardTitle(title: title, symbol: symbol, summary: true)
+                        status()
+                    }
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    DashboardCardTitle(title: title, symbol: symbol, summary: true)
-                    status()
-                }
+                content()
             }
-            content()
             Spacer(minLength: 0)
         }
-        .modifier(DashboardSurface(minimumHeight: compact ? 91 : 98, inset: 10, selected: selected))
+        .modifier(DashboardSurface(minimumHeight: compact ? 91 : 98, fillsHeight: true, inset: 10, selected: selected))
         .contentShape(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
     }
 }

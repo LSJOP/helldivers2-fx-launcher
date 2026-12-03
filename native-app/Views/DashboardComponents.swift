@@ -1,8 +1,8 @@
 import SwiftUI
 
 struct DashboardSurface: ViewModifier {
-    static let detailHeight: CGFloat = 272
-    let minimumHeight: CGFloat
+    var minimumHeight: CGFloat = 0
+    var fillsHeight = false
     var inset: CGFloat = 13
     var selected = false
     @Environment(\.colorScheme) private var scheme
@@ -10,16 +10,39 @@ struct DashboardSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         let colors = TacticalColors(scheme: scheme)
-        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius + 3)
+        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius + 3, style: .continuous)
         content
             .padding(inset)
-            .frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: minimumHeight, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
             .background(colors.dashboardCard, in: shape)
             .overlay {
-                shape.strokeBorder(selected ? colors.yellow : .clear, lineWidth: 1.5)
+                shape.strokeBorder(selected ? colors.yellow : colors.line.opacity(0.38), lineWidth: 1.5)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
                     .allowsHitTesting(false)
             }
+    }
+}
+
+
+/// Measure each card at its actual column width, then give both surfaces the row height.
+struct DashboardPairedLayout: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 850
+        let columnWidth = max(0, (width - spacing) / 2)
+        let height = subviews.map {
+            $0.sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height
+        }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = max(0, (bounds.width - spacing) / 2)
+        for (index, card) in subviews.enumerated() {
+            card.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (width + spacing), y: bounds.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
     }
 }
 
@@ -94,20 +117,23 @@ struct DashboardDivider: View {
 }
 
 struct DashboardPressStyle: ButtonStyle {
+    var showsHover = true
+
     func makeBody(configuration: Configuration) -> some View {
-        Interaction(label: configuration.label, pressed: configuration.isPressed)
+        Interaction(label: configuration.label, pressed: configuration.isPressed, showsHover: showsHover)
     }
 
     private struct Interaction<Label: View>: View {
         let label: Label
         let pressed: Bool
+        let showsHover: Bool
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var enabled
         @State private var hovered = false
 
         var body: some View {
             label
-                .opacity(pressed ? 0.76 : enabled && hovered ? 0.91 : 1)
+                .opacity(pressed ? 0.76 : enabled && showsHover && hovered ? 0.91 : 1)
                 .onHover { hovered = $0 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: pressed)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)

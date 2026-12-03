@@ -6,10 +6,17 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var compactSidebar = false
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    private var page: Page { state.selection ?? .dashboard }
+    private var sidebarWidth: CGFloat { compactSidebar ? 64 : 240 }
     var body: some View {
-        NavigationSplitView {
-            SidebarView(state: state, compact: compactSidebar)
-                .navigationSplitViewColumnWidth(compactSidebar ? 64 : 240)
+        NavigationSplitView(columnVisibility: $columnVisibility) {
+            SidebarView(selection: page, language: state.languageCode, compact: compactSidebar) {
+                state.selection = $0
+            }
+            .equatable()
+            .environment(\.colorScheme, .dark)
+            .navigationSplitViewColumnWidth(min: sidebarWidth, ideal: sidebarWidth, max: sidebarWidth)
         } detail: {
             VStack(alignment: .leading, spacing: 16) {
                 if let error = state.error, state.selection != .dashboard {
@@ -24,22 +31,7 @@ struct ContentView: View {
                 if let issue = state.credentialIssue, state.selection != .settings {
                     CredentialSettingsLink(state: state, error: issue)
                 }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        switch state.selection ?? .dashboard {
-                        case .setup: FirstRunSetupView(state: state, tasks: tasks)
-                        case .dashboard: DashboardView(state: state, tasks: tasks)
-                        case .performance: GamePerformanceView(state: state)
-                        case .logs: LogsView(state: state)
-                        case .settings: SettingsView(state: state)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom)
-                }
-                .tacticalHiddenScrollIndicators()
-                .id(state.selection)
-                .transition(.opacity.combined(with: .offset(y: 5)))
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.selection)
+                pageScrollView
                 if tasks.busy && !(state.selection == .dashboard && state.environmentWorkflow.active) {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -57,7 +49,9 @@ struct ContentView: View {
             .tint(TacticalColors(scheme: scheme).accent)
 
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compactSidebar = $0 }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
+            if compactSidebar != compact { compactSidebar = compact }
+        }
         .task(id: state.targetInspectionIdentity + (tasks.busy ? "|busy" : "|idle")) {
             state.inspectTargetIfNeeded()
         }
@@ -76,6 +70,38 @@ struct ContentView: View {
         }
         .sheet(item: $state.operationSelection) { item in
             LegacyOperationSheet(state: state, operation: item.method)
+        }
+    }
+
+    private var pageScrollView: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id("page-top").accessibilityHidden(true)
+                    currentPage
+                        .id(page)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
+            }
+            .tacticalHiddenScrollIndicators()
+            .onChange(of: page) {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { scroll.scrollTo("page-top", anchor: .top) }
+            }
+        }
+    }
+
+    @ViewBuilder private var currentPage: some View {
+        switch page {
+        case .setup: FirstRunSetupView(state: state, tasks: tasks)
+        case .dashboard: DashboardView(state: state, tasks: tasks)
+        case .performance: GamePerformanceView(state: state)
+        case .logs: LogsView(state: state)
+        case .settings: SettingsView(state: state)
         }
     }
 }
