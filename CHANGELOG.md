@@ -8,13 +8,19 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+## Releases
+
+### v1.4.0 — 2026-12-04
+
 <!-- highlights-en:start -->
 - The compact graphics card brings FX controls into view sooner.
 - Settings links to the Proton-FX project.
 - New installers use the HELLDIVERS 2 FX Launcher name.
 <!-- highlights-en:end -->
 
-## Releases
+- Choose Proton-FX Compatible alongside the default Proton-JE. Proton-FX uses DirectX 11 (DXMT) and receives signed updates independently of the launcher.
+- See the version installed in the selected FX instance and whether an update is available.
+- Start from the full-width launch button. The DX11 indicator turns green after the launcher detects the active renderer.
 
 ### v1.3.1 — 2026-12-03
 

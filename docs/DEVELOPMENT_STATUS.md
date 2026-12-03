@@ -1,13 +1,15 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.4.0 候选 · 2026-12-03
+## v1.4.0 候选 · 2026-12-04
 
 - 图形卡片按内容布局。Proton-JE 保留 DX11 开关。Proton-FX 显示固定的 DX11 图形模式，运行证据由顶部状态卡和日志报告。关于页面提供 Proton-FX 项目入口。
-- Xcode 工程、Target、Scheme 和 Swift 模块迁移至 Helldivers2FXLauncher。新安装镜像使用 `HELLDIVERS2-FX-Launcher-v1.4.0-arm64.dmg`，镜像内为 `HELLDIVERS 2 FX Launcher.app`。已有安装由原更新助手原位替换。更新 ZIP 根目录及可执行文件保留已发布 v1.3.1 更新客户端所需的名称，应用身份及数据路径依旧兼容。候选仍需实际升级验收。
+- Xcode 工程、Target、Scheme 和 Swift 模块迁移至 Helldivers2FXLauncher。新安装镜像使用 `HELLDIVERS2-FX-Launcher-v1.4.0-arm64.dmg`，镜像内为 `HELLDIVERS 2 FX Launcher.app`。已有安装由原更新助手原位替换。更新 ZIP 根目录及可执行文件保留已发布 v1.3.1 更新客户端所需的名称，应用身份及数据路径依旧兼容。隔离安装的原位升级证据见下。
 - 版本行读取当前 FX Guest 的 Proton-JE 注册信息和 Proton-FX 安装收据，区分未安装与未验证。现有 FX 观察任务同步 Steam 映射及运行时变动。软件更新独立核对 Proton-FX 的公开签名版本清单，首页仅在确认有较新版本时提示「可更新」；关于页显示 Guest 已安装版本。安装后的完整性检查及运行证据仍由原有流程负责。
 - Proton-FX Compatible v0.3.1 已公开发布，匿名下载、签名、SHA-256 和包内清单核验通过。GitHub 匿名 REST 限流时可使用公开 Latest 的固定 Tag 跳转，随后验证签名清单。独立 DEV 镜像实测 v1.4.0 App 经 SSH 安装公开包，读回 v0.3.1、53 项校验及 Steam 映射。首次缓存缺失时依赖 JE 下载缓慢，实测用同 Guest 内已有且摘要匹配的官方 JE 归档缓存后完成。候选已加入复用 App 内获准 JE 归档的路径。
 - 最终首页对齐 DX11 开关、固定启用标签和全宽启动按钮，保留深浅主题和 Reduce Motion。图形状态灯区分等待、应用中、成功和失败，已验证当前游戏进程才显示绿灯。游戏、一键冷启动和旧版升级的验收状态按实际结果单独记录。 [Proton-FX Stable](https://github.com/LSJOP/Proton-FX/releases/tag/v0.3.1)
 - DEV 副本实测首页一键由 Vulkan 冷启动状态自动重启同一镜像并启用 DXMT，再经官方 Steam 启动 Compatible v0.3.1。EAC 返回 301，已到舰桥，实际进程加载该工具的 Wine、WineMetal 和独立 Prefix 的校验匹配 D3D11。Steam 启动日志记录 Cloud 同步关闭。该次登录一度出现其它会话提示，未选择继续断开其它会话。启动器即时校验未捕获迟到的渲染器证据。增加同一连接中的观察后，候选从仍运行的同一进程读回 DXMT 验证，顶部状态灯转绿。实际游戏运行中，Proton-JE 和 Proton-FX 控件均禁用。
+- 到达舰桥后通过正常窗口关闭流程退出游戏，Steam 保持运行。启动器随后切回 Proton-JE，Steam 映射读回 Proton-JE，Guest 恢复 Vulkan，Proton-FX 独立 Prefix 仍存在。Compatible v0.3.1 → v0.3.0 运行时回退沿用上游 DEV 验收。
+- 隔离 Mac 安装使用 v1.3.1 旧版代码的内置更新器下载签名测试包，经原更新助手同路径换包、重启并收到确认。中文、DX11 偏好、凭据模式、FX 实例选择保持，隔离加密凭据仍可解密且密文和本地安装密钥未变。此次使用回环服务、测试身份和测试密钥，验证全量 ZIP 替换；生产 Stable 签名和线上下载使用独立发布门禁。
 - v1.4.0 为开发候选。Stable 下载入口继续指向已发布版本。
 
 ## Proton-FX 独立运行时接入 · 2026-12-03
