@@ -465,15 +465,23 @@ private struct DashboardCards<Graphics: View>: View {
             detailButton(.network) {
                 DashboardSummary(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
                                  selected: detail == .network) {
-                    HStack(spacing: 8) {
-                        DashboardValue(number: snapshot.latency.map { networkNumber($0, language: language) },
-                                       unit: "ms", fallback: t("ui.dashboard.notMeasured"), size: 16)
-                        Spacer(minLength: 0)
-                        Text(t("ui.dashboard.probeLoss") + " " + (snapshot.dashboardLoss.map {
-                            $0.formatted(.percent.precision(.fractionLength(1)).locale(locale))
-                        } ?? t("ui.dashboard.notMeasured")))
+                    let latency = DashboardValue(number: snapshot.latency.map { networkNumber($0, language: language) },
+                                                 unit: "ms", fallback: t("ui.dashboard.notMeasured"), size: 16)
+                    let measuredLoss = snapshot.dashboardLoss.map {
+                        $0.formatted(.percent.precision(.fractionLength(1)).locale(locale))
+                    }
+                    let loss = Text(t("ui.dashboard.probeLoss") + " " + (measuredLoss ?? t("ui.dashboard.notMeasured")))
                         .font(TacticalTypography.caption).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            latency.fixedSize()
+                            Spacer(minLength: 0)
+                            loss.fixedSize()
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            latency
+                            loss.fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     HStack(spacing: 12) {
                         DashboardNetworkLight(title: "IPv4", status: snapshot.dashboardIPv4, language: language)
@@ -487,8 +495,10 @@ private struct DashboardCards<Graphics: View>: View {
 
             let multiplayer = snapshot.multiplayer
             DashboardSummary(title: t("ui.191"), symbol: "person.2", compact: compact) {
-                Text(t(multiplayer.textKey)).font(TacticalTypography.caption.weight(.medium))
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                if multiplayer.badgeKey != multiplayer.textKey {
+                    Text(t(multiplayer.textKey)).font(TacticalTypography.caption.weight(.medium))
+                        .lineLimit(2).minimumScaleFactor(0.8)
+                }
             } status: {
                 DashboardStatusPill(title: t(multiplayer.badgeKey), level: multiplayer.level)
             }
