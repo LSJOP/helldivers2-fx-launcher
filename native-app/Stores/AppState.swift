@@ -56,6 +56,7 @@ final class AppState: ObservableObject {
     @Published private(set) var graphicsStage: String?
     @Published private(set) var graphicsError: ErrorState?
     @Published private(set) var graphicsHasTransaction = false
+    @Published private(set) var graphicsPreservedTool = false
     @Published var graphicsRiskPrompt = false
     private var graphicsConsentWorkflow: Bool?
     private var dxmtProcess: String?
@@ -98,7 +99,7 @@ final class AppState: ObservableObject {
                      active: !stale && graphicsRuntimeVerified, invalid: dxmtBackendMismatch || confirmedError)
     }
 
-    var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.experimental" : "ui.graphics.stable" }
+    var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.configuredDX11" : "ui.graphics.stable" }
     var graphicsStatusKey: String {
         if graphicsConfigured == graphicsChoice {
             if graphicsChoice == .dx11, graphicsRuntimeVerified { return "ui.graphics.dxmtLastLaunch" }
@@ -147,11 +148,12 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID) async throws {
+    private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID, restoreTool: Bool) async throws {
         var params = input
         params["graphics_mode"] = .string(mode.rawValue)
         params["graphics_consent_revision"] = .number(Double(UserDefaults.standard.integer(forKey: "DXMTConsentRevision")))
         params["graphics_launch"] = .bool(launch)
+        params["graphics_restore_tool"] = .bool(restoreTool)
         graphicsError = nil
         workflowPhase(.deploying)
         if launch { launchSession.begin(root: runtimeRoot, taskID: taskID) }
@@ -183,6 +185,9 @@ final class AppState: ObservableObject {
         }
         graphicsConfigured = mode
         graphicsHasTransaction = mode == .dx11
+        let configurationAction = reply.result["configuration_action"]?.text
+        graphicsPreservedTool = configurationAction == "preserved_user_tool"
+        if let configurationAction { workflowLog(taskID, "Proton: " + configurationAction) }
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
         if let revision = reply.result["configuration_revision"]?.integer {
@@ -855,7 +860,7 @@ final class AppState: ObservableObject {
             workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at)
         }
     }
-    func startEnvironmentWorkflow(launchGame: Bool) {
+    func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false) {
         guard !tasks.busy else { return }
         if graphicsChoice == .dx11,
            UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
@@ -909,7 +914,7 @@ final class AppState: ObservableObject {
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
                 if resumeGraphics {
-                    try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID)
+                    try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
                     self.firstRunState = .Completed
@@ -1079,7 +1084,7 @@ final class AppState: ObservableObject {
                 self.firstRunState = .Completed
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
-                    try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID)
+                    try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     if launchGame { self.environmentWorkflow.completedSteps = 6 }
                 } else if launchGame {
                     self.workflowPhase(.launching)
@@ -1390,6 +1395,7 @@ final class AppState: ObservableObject {
         credentialDisk = nil
         selectedFXRunning = nil
         graphicsHasTransaction = false
+        graphicsPreservedTool = false
         graphicsError = nil
         graphicsConfigured = nil
         resetGraphicsObservation()

@@ -349,7 +349,7 @@ enum GraphicsModeService {
         try save(record)
     }
 
-    private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
+    private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
         guard ["prepare", "restore", "verify", "migrate", "runtime", "idle"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
@@ -357,7 +357,7 @@ enum GraphicsModeService {
         }
         context.record("graphics_" + operation)
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
-        let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
+        let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 200, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
@@ -369,7 +369,7 @@ enum GraphicsModeService {
         return state
     }
 
-    static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL) throws -> [String: JSONValue] {
+    static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false) throws -> [String: JSONValue] {
         if mode == .dx11 { try capability(fx, context: request.context) }
         _ = try LaunchResources.verifiedForLaunch()
         guard let network = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
@@ -478,7 +478,7 @@ enum GraphicsModeService {
             stage("UpdatingDX11Configuration")
             let prepared: [String: JSONValue]
             do {
-                prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+                prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
             } catch {
                 if active.stage == .preparing, !request.context.isCancelled {
                     stage("RestoringDX12")
@@ -545,15 +545,15 @@ enum GraphicsModeService {
         // Steam can apply cloud configuration while signing in. Check the
         // effective settings after that step and before dispatching the game.
         stage("VerifyingDXMT")
-        var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+        var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
         if result["state"]?.text == "configuration_update_required" {
             stage("UpdatingDX11Configuration")
-            result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+            result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
             if launch {
                 try waitForSteam()
                 stage("VerifyingDXMT")
                 let checked = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision,
-                                         transport: transport, context: request.context)
+                                         transport: transport, context: request.context, restoreTool: restoreTool)
                 guard checked["state"]?.text == "configured", checked["machine"]?.text == active.machine else {
                     throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("dxmt_configuration_changed_after_steam_start")])
                 }
@@ -575,7 +575,9 @@ enum GraphicsModeService {
             result["game_process_detected"] = .bool(count > 0)
             result["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
             result["game_process_count"] = .number(Double(count))
-            let runtime = try? worker("runtime", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
+            let runtime = result["configuration_action"]?.text == "preserved_user_tool" ? nil :
+                try? worker("runtime", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                            transport: transport, context: request.context)
             try request.context.check()
             let fields = ["renderer", "renderer_process", "dxmt_modules_loaded", "actual_graphics_argument", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
                           "d3d_feature_level", "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms",

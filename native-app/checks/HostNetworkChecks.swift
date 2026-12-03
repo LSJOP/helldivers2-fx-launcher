@@ -61,14 +61,13 @@ import Network
     static func checkPublicExitEvidence() {
         let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/", trace: false)
         func result(_ address: String) -> HostProbeOutcome {
-            endpoint.outcome(Data("HTTP/1.0 200 OK\r\n\r\n\(address)\n".utf8))
+            endpoint.outcome(Data("\(address)\n".utf8))
         }
         precondition(result("8.8.4.4") == .passed(route: .init(address: "8.8.4.4")))
         precondition(result("2001:4860:4860::8844") == .ipv6Exit("2001:4860:4860::8844"))
         for privateAddress in ["192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1", "2001:db8::1", "::ffff:8.8.4.4"] {
             precondition(result(privateAddress) == .inconclusive(.exitUnverified))
         }
-        precondition(HostNetworkProbe.alignProxyExit(.passed(), socketResult: .inconclusive(.noReply)) == .inconclusive(.proxyUnverified))
         var passed = HostNetworkObservation()
         passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .failed).multiplayer == .limited)
@@ -84,6 +83,16 @@ import Network
         message[3] = 12
         message += [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
         precondition(STUNBinding.publicMapping(Data(message), transaction: nonce))
+
+        let address = IPv6Address("2001:4860:4860::8844")!
+        let mask = Array(message[4..<20])
+        message = Array(message[..<20])
+        message[3] = 24
+        message += [0, 0x20, 0, 20, 0, 2, 0x21, 0x13] + zip(address.rawValue, mask).map { $0 ^ $1 }
+        precondition(STUNBinding.mappedPublicAddress(Data(message), transaction: nonce)?.family == 6)
+        precondition(!STUNBinding.publicMapping(Data(message), transaction: nonce))
+        precondition(HostNetworkSnapshot(udp: passed, udpFamily: 6).multiplayer == .limited)
+        precondition(HostNetworkSnapshot(udp: passed, udpFamily: 4).multiplayer == .available)
     }
 
     static func checkObservationHistory() {
@@ -101,9 +110,9 @@ import Network
         item.record(.inconclusive(.noReply), kind: .udp, now: start + .seconds(60), date: date)
         precondition(item.status == .passed && item.reason == .noReply && item.rtt == 45)
         item.record(.inconclusive(.noReply), kind: .udp, now: start + .seconds(65), date: date)
-        precondition(item.status == .unverified && item.reason == .noReply && item.rtt == nil)
+        precondition(item.status == .passed && item.reason == .noReply && item.rtt == 45)
         item.record(.rejected(.noRoute), kind: .udp, now: start + .seconds(75), date: date)
-        precondition(item.status == .unverified && item.reason == .confirming)
+        precondition(item.status == .passed && item.reason == .confirming)
         for _ in 0..<20 { item.record(.passed(rtt: 1), kind: .udp, now: start, date: date) }
         precondition(item.recentSuccessRate == 1)
         item.expire(at: start + .seconds(39))
@@ -112,9 +121,9 @@ import Network
         precondition(item.status == .unverified && item.reason == .expired)
         item.record(.passed(rtt: 1), kind: .udp, now: start, date: date)
         item.record(.inconclusive(.proxyUnverified), kind: .udp, now: start, date: date)
-        precondition(item.status == .unverified && item.reason == .proxyUnverified)
+        precondition(item.status == .passed && item.reason == .proxyUnverified)
         item.beginRound()
-        precondition(item.status == .unverified)
+        precondition(item.status == .passed)
         let expired = item
         item.record(.cancelled, kind: .udp, now: .now, date: Date())
         precondition(item == expired)
@@ -166,7 +175,7 @@ import Network
             }
             listener.start(queue: queue)
         }
-        let result = await HostNetworkProbe.probe(.ipv4, ("127.0.0.1", port), inspectNAT: false)
+        let result = await HostNetworkProbe.probeExit(.init(host: "127.0.0.1:\(port)", path: "/", trace: false))
         if case .passed = result { preconditionFailure("A plain TCP server must not verify IPv4 reachability") }
     }
 
@@ -175,14 +184,14 @@ import Network
         let port = try await server.start()
         defer { server.listener.cancel() }
         let endpoint: HostNetworkProbe.Endpoint = ("127.0.0.1", port)
-        let successful = await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: true)
+        let successful = await HostNetworkProbe.probeUDP(endpoint, inspectNAT: true)
         guard case .passed(let rtt?, behaviorAttributes: true, _) = successful else {
             preconditionFailure("Expected a nonce-matched response with RFC 5780 attributes")
         }
         precondition(rtt >= 0)
-        let timeout = await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: false)
+        let timeout = await HostNetworkProbe.probeUDP(endpoint, inspectNAT: false)
         precondition(timeout == .inconclusive(.noReply), "The second request receives an invalid nonce")
-        let pending = Task { await HostNetworkProbe.probe(.udp, endpoint, inspectNAT: false) }
+        let pending = Task { await HostNetworkProbe.probeUDP(endpoint, inspectNAT: false) }
         pending.cancel()
         let cancelled = await pending.value
         precondition(cancelled == .cancelled)
@@ -218,9 +227,10 @@ private final class UDPFixture: @unchecked Sendable {
                     response += [0x80, 0x2b, 0, 8, 0, 1, 0x0d, 0x96, 192, 0, 2, 1]
                     response += [0x80, 0x2c, 0, 8, 0, 1, 0x0d, 0x97, 192, 0, 2, 2]
                     let sendValid = self.requests == 0
+                    let payload = Data(response)
                     connection.send(content: Data(unrelated), completion: .contentProcessed { _ in
                         guard sendValid else { connection.cancel(); return }
-                        connection.send(content: Data(response), completion: .contentProcessed { _ in connection.cancel() })
+                        connection.send(content: payload, completion: .contentProcessed { _ in connection.cancel() })
                     })
                 }
             }

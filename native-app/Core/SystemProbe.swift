@@ -88,7 +88,8 @@ enum SystemProbe {
             let model = (row["sppci_model"] as? String) ?? (row["_name"] as? String) ?? ""
             return model == chip && (row["sppci_bus"] as? String) == "spdisplays_builtin"
         }
-        guard matching.count == 1, let cores = matching[0]["sppci_cores"] as? Int, cores > 0 else { return nil }
+        guard matching.count == 1, let value = matching[0]["sppci_cores"],
+              let cores = (value as? Int) ?? (value as? String).flatMap(Int.init), cores > 0 else { return nil }
         return cores
     }
 

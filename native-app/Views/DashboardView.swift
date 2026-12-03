@@ -5,6 +5,7 @@ struct DashboardView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactOverview = false
     @State private var locatingFX = false
     @State private var scanningFX = false
@@ -24,15 +25,17 @@ struct DashboardView: View {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
                            compact: compactOverview, detail: $state.dashboardDetail, dx11: dx11Card)
-            Group {
+            ZStack(alignment: .topLeading) {
                 switch state.dashboardDetail {
-                case .memory: DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks)
-                case .network: DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks)
+                case .memory: DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks).transition(.opacity)
+                case .dx11: graphicsDetail.transition(.opacity)
+                case .network: DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks).transition(.opacity)
                 }
             }
             .padding(12)
             .frame(maxWidth: .infinity)
-            .frame(height: compactOverview ? 318 : 304, alignment: .topLeading)
+            .frame(height: compactOverview ? 328 : 318, alignment: .topLeading)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.dashboardDetail)
             .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
             .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
                 .strokeBorder(c.line, lineWidth: TacticalControlMetrics.border))
@@ -53,9 +56,42 @@ struct DashboardView: View {
     private var dx11Card: some View {
         let status = state.dx11DashboardStatus
         return DashboardStatusCard(title: "DX11", value: state.t(status.textKey), symbol: "cpu", tone: status.tone,
-                                   compact: compactOverview)
+                                   compact: compactOverview, selected: state.dashboardDetail == .dx11)
             .accessibilityIdentifier("dashboard.dx11")
     }
+    private var graphicsDetail: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(state.t("ui.graphics.title"), systemImage: "display").font(TacticalTypography.module)
+            Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
+                get: { state.graphicsChoice == .dx11 }, set: state.selectDXMT
+            ))
+            .toggleStyle(.switch).tint(c.yellow)
+            .disabled(tasks.busy)
+            .accessibilityIdentifier("graphics.dxmt")
+            TacticalInfoRow(title: state.t("ui.graphics.mode"), value: state.graphicsChoice == .dx11 ? "DirectX 11" : "DirectX 12")
+            TacticalInfoRow(title: state.t("ui.graphics.state"), value: state.t(state.graphicsStatusKey))
+            if state.graphicsChoice == .dx11 {
+                TacticalInfoRow(title: state.t("ui.graphics.backend"),
+                                value: state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.hostNet.status.unverified"))
+            }
+            if state.graphicsPreservedTool {
+                Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
+                TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
+                               disabledReason: tasks.busy ? state.t("ui.224") : nil) {
+                    state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
+                }
+            }
+            if state.graphicsError != nil {
+                TacticalWarningBanner(text: state.t("ui.graphics.failure"), isError: true)
+            }
+            if state.graphicsError != nil || (state.graphicsChoice == .dx12 && state.graphicsHasTransaction) {
+                TacticalButton(title: state.t("ui.graphics.restore"), symbol: "arrow.uturn.backward",
+                               disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.recoverDX12() }
+            }
+        }
+        .accessibilityIdentifier("dashboard.dx11-detail")
+    }
+
     private var statusInputs: (LaunchSession, EnvironmentWorkflow, [String: JSONValue]) {
         DashboardStatus.boundInputs(root: state.runtimeRoot, session: state.launchSession,
                                     workflow: state.environmentWorkflow, evidence: state.latestGUIEvidence)
@@ -269,6 +305,7 @@ private struct FXCandidateStyle: ButtonStyle {
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let c = TacticalColors(scheme: scheme)
@@ -283,11 +320,15 @@ private struct FXCandidateStyle: ButtonStyle {
                                         lineWidth: focused ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border))
             .contentShape(shape)
             .onHover { hovered = $0 }
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selected)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 
 enum DashboardDetail {
-    case memory, network
+    case memory, dx11, network
 }
 
 private struct DashboardCards<DX11: View>: View {
@@ -319,12 +360,13 @@ private struct DashboardCards<DX11: View>: View {
             }
             .accessibilityIdentifier("dashboard.memory-card")
             .accessibilityValue(t(memory.display.pressure.pressureKey))
-            dx11
+            detailButton(.dx11) { dx11 }
             detailButton(.network) {
                 DashboardCard(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
                               selected: detail == .network) {
                     HStack(spacing: compact ? 4 : 8) {
-                        probe("IPv4", snapshot.ipv4)
+                        probe("IPv4", snapshot.udpFamily == 4 ? snapshot.udp : snapshot.ipv4,
+                              override: snapshot.ipv6Only ? .failed : nil)
                         probe("UDP", snapshot.udp)
                     }
                     Text(snapshot.latency.map { networkMilliseconds($0, language: language) } ?? "—")
@@ -349,8 +391,9 @@ private struct DashboardCards<DX11: View>: View {
         .accessibilityAddTraits(detail == selection ? .isSelected : [])
     }
 
-    private func probe(_ label: String, _ item: HostNetworkObservation) -> some View {
-        let result = t(item.status.textKey)
+    private func probe(_ label: String, _ item: HostNetworkObservation, override: HostNetworkStatus? = nil) -> some View {
+        let status = override ?? item.status
+        let result = t(status.textKey)
         let time = item.checkedAt.map { $0.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: language))) }
         let latency = item.rtt.map { $0.formatted(.number.precision(.fractionLength(0...1)).locale(Locale(identifier: language))) + " ms" }
         let rate = item.recentSuccessRate.map { $0.formatted(.percent.precision(.fractionLength(0)).locale(Locale(identifier: language))) }
@@ -361,7 +404,7 @@ private struct DashboardCards<DX11: View>: View {
         }
         if let reason = item.reason { lines.append(t(reason.textKey)) }
         return HStack(spacing: compact ? 0 : 5) {
-            DashboardMetricLight(level: item.status.indicatorLevel)
+            DashboardMetricLight(level: status.indicatorLevel)
             Text(verbatim: label).font(.system(size: compact ? 10 : 13, weight: .medium)).fixedSize()
         }
         .accessibilityElement(children: .ignore)
@@ -377,7 +420,8 @@ private struct DashboardCards<DX11: View>: View {
     private func tone(_ status: HostNetworkSnapshot.Multiplayer) -> DashboardStatus.Tone {
         switch status {
         case .available: return .success
-        case .limited, .unavailable: return .failed
+        case .limited: return .working
+        case .unavailable: return .failed
         case .checking: return .working
         case .unverified: return .unknown
         }
@@ -416,7 +460,7 @@ private extension HostNetworkSnapshot.Multiplayer {
     }
 }
 
-private extension HostProbeReason {
+extension HostProbeReason {
     var textKey: String {
         switch self {
         case .offline: return "ui.hostNet.reason.offline"
@@ -430,7 +474,8 @@ private extension HostProbeReason {
         case .proxyUnverified: return "ui.hostNet.reason.proxyUnverified"
         case .ipv6Only: return "ui.hostNet.reason.noRoute"
         case .exitUnverified, .invalidMapping: return "ui.hostNet.reason.endpoint"
-        case .udpUnreachable: return "ui.hostNet.reason.noReply"
+        case .udpUnreachable, .timeout: return "ui.hostNet.reason.noReply"
+        case .tls: return "ui.hostNet.reason.tls"
         }
     }
 }
@@ -442,9 +487,10 @@ private struct DashboardStatusCard: View {
     let tone: DashboardStatus.Tone
     let compact: Bool
     var tooltip: String? = nil
+    var selected = false
 
     var body: some View {
-        let card = DashboardCard(title: title, symbol: symbol, compact: compact) {
+        let card = DashboardCard(title: title, symbol: symbol, compact: compact, selected: selected) {
             Text(value).font(.system(size: 13, weight: .medium)).lineLimit(2).minimumScaleFactor(0.8)
         } trailing: {
             DashboardLED(tone: tone)
@@ -504,7 +550,6 @@ private extension DashboardCard where Trailing == EmptyView {
 private struct DashboardLED: View {
     let tone: DashboardStatus.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var scheme
 
     private var color: Color {
@@ -517,23 +562,13 @@ private struct DashboardLED: View {
         }
     }
 
-    private var animated: Bool { !reduceMotion && appearsActive && (tone == .failed || tone == .working) }
-
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 12, paused: !animated)) { context in
-            let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 2)
-            let wave = (1 - cos(phase * .pi)) / 2
-            let strength = tone == .failed ? wave * wave : wave
-            ZStack {
-                if tone != .unknown {
-                    Circle().fill(color.opacity(0.12 + (animated ? strength * 0.32 : 0)))
-                        .frame(width: 20, height: 20)
-                }
-                Circle().fill(color).frame(width: 12, height: 12)
-            }
-            .frame(width: 20, height: 20)
-            .animation(.easeInOut(duration: 0.3), value: tone)
+        ZStack {
+            Circle().fill(color.opacity(tone == .unknown ? 0 : 0.12)).frame(width: 20, height: 20)
+            Circle().fill(color).frame(width: 12, height: 12)
         }
+        .frame(width: 20, height: 20)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: tone)
         .accessibilityHidden(true)
     }
 }

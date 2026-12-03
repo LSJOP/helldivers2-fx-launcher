@@ -2,6 +2,7 @@ import SwiftUI
 
 struct LaunchProgressView: View {
     @ObservedObject var state: AppState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let workflow = state.environmentWorkflow
@@ -19,6 +20,7 @@ struct LaunchProgressView: View {
                         Text(workflow.fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                     }
                     .accessibilityIdentifier("dashboard.launch.progress")
+                    .transition(.opacity)
                 } else {
                     Text(phase).font(TacticalTypography.caption)
                 }
@@ -28,6 +30,7 @@ struct LaunchProgressView: View {
                     .accessibilityIdentifier("dashboard.launch.error")
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: workflow.active)
     }
 }
 

@@ -25,6 +25,7 @@ struct DashboardNetworkDetail: View {
     @ObservedObject var tasks: TaskManager
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var colors: TacticalColors { TacticalColors(scheme: scheme) }
     private var range: NetworkChartRange { NetworkChartRange(rawValue: savedRange) ?? .five }
@@ -33,7 +34,7 @@ struct DashboardNetworkDetail: View {
 
     var body: some View {
         let snapshot = monitor.snapshot
-        let end = snapshot.probeAt ?? Date()
+        let end = Date()
         let metrics = snapshot.metrics
         VStack(alignment: .leading, spacing: 7) {
             HStack {
@@ -65,6 +66,7 @@ struct DashboardNetworkDetail: View {
             LatencyTrend(samples: monitor.history.samples(endingAt: end, minutes: range.rawValue), end: end,
                          minutes: range.rawValue, language: language)
                 .help(state.t("ui.network.rttScope"))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: range)
             udpHistory(endingAt: end)
             DashboardNetworkTopology(snapshot: snapshot, guestConnected: state.guestNetworkConnected, language: language)
                 .frame(height: 40)
@@ -72,7 +74,7 @@ struct DashboardNetworkDetail: View {
                 service(state.t("ui.net.steam"), state.guestServices["steam"]?.text)
                 service(state.t("ui.net.playfab"), state.guestServices["playfab"]?.text)
                 Spacer(minLength: 4)
-                light(state.t("ui.net.vm"), guestPathLevel(snapshot.guest))
+                light("IPv6", snapshot.ipv6.status.indicatorLevel)
             }
             .help(state.t("ui.network.serviceScope"))
             TacticalDivider()
@@ -142,7 +144,7 @@ struct DashboardNetworkDetail: View {
                     let sample = monitor.history.sample(in: cycle)
                     let result = sample?.udp ?? .unknown
                     let time = sample?.at ?? Date(timeIntervalSinceReferenceDate: Double(cycle) * 5)
-                    let status = udpDescription(result)
+                    let status = [udpDescription(result), sample?.reason.map { state.t($0.textKey) }].compactMap { $0 }.joined(separator: " · ")
                     RoundedRectangle(cornerRadius: 1)
                         .fill(udpLevel(result).color(colors))
                         .frame(maxWidth: .infinity).frame(height: 6)
@@ -165,7 +167,7 @@ struct DashboardNetworkDetail: View {
 
     private func udpDescription(_ result: NetworkSample.UDP) -> String {
         switch result {
-        case .reply(let latency): milliseconds(latency)
+        case .reply(let latency): state.t("ui.hostNet.status.passed") + " · " + milliseconds(latency)
         case .failed: state.t("ui.hostNet.status.failed")
         case .unknown: state.t("ui.hostNet.status.unverified")
         }
@@ -174,28 +176,22 @@ struct DashboardNetworkDetail: View {
     private var ipv6: some View {
         let status = state.networkIPv6["status"]?.text
         let applying = state.networkApplyingIPv6
-        let statusKey = if applying { "ui.net.applying" }
-            else if status == "enabled" { "ui.net.enabled" }
-            else if status == "disabled" { "ui.net.disabled" }
-            else if status == "mixed" { "ui.net.mixed" }
-            else { "ui.net.unknown" }
         return HStack(spacing: 6) {
-            if status == "enabled" || status == "disabled" || applying {
+            if status != "mixed" || applying {
                 Toggle(state.t("ui.net.ipv6"), isOn: Binding(get: { status == "enabled" }, set: state.setDashboardIPv6))
-                    .toggleStyle(.switch).controlSize(.small)
-                    .disabled(!state.canChangeDashboardIPv6 || tasks.busy)
-            } else if status == "mixed" {
+                    .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
+                    .disabled(applying || !state.canChangeDashboardIPv6 || tasks.busy)
+            } else {
                 Menu(state.t("ui.net.ipv6")) {
                     Button(state.t("ui.net.enableAction")) { state.setDashboardIPv6(true) }
                     Button(state.t("ui.net.disableAction")) { state.setDashboardIPv6(false) }
                 }
                 .controlSize(.small).fixedSize()
                 .disabled(!state.canChangeDashboardIPv6 || tasks.busy)
-            } else {
-                Text(state.t("ui.net.ipv6")).font(TacticalTypography.caption)
-                Image(systemName: "switch.2").foregroundStyle(colors.unknown).accessibilityHidden(true)
             }
-            Text(state.t(statusKey)).font(TacticalTypography.caption).foregroundStyle(colors.muted).lineLimit(1)
+            if applying {
+                Text(state.t("ui.net.applying")).font(TacticalTypography.caption).foregroundStyle(colors.muted)
+            }
             if let error = state.networkError {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(colors.warning)
                     .help(error.message(language)).accessibilityLabel(error.message(language))
@@ -273,7 +269,7 @@ private struct LatencyTrend: View {
         let maximum = max(50, ceil((samples.compactMap { $0.udp.latency }.max() ?? 0) / 50) * 50)
         let start = end.addingTimeInterval(-Double(minutes * 60))
         let locale = Locale(identifier: language)
-        let time = Date.FormatStyle().hour().minute().locale(locale)
+        let time = minutes <= 1 ? Date.FormatStyle().minute().second().locale(locale) : Date.FormatStyle().hour().minute().locale(locale)
         let style = Date.FormatStyle().hour().minute().second().locale(locale)
         let window = DateInterval(start: start, end: end)
         VStack(spacing: 1) {
@@ -315,11 +311,12 @@ private struct LatencyTrend: View {
                         }
                     }
             }
-            .frame(height: 47)
+            .frame(height: 55)
             HStack {
                 Text(start.formatted(time))
                 Spacer()
-                Text(start.addingTimeInterval(window.duration / 2).formatted(time))
+                let middle = start.addingTimeInterval(window.duration / 2).formatted(time)
+                if middle != start.formatted(time) && middle != end.formatted(time) { Text(middle) }
                 Spacer()
                 Text(end.formatted(time))
             }

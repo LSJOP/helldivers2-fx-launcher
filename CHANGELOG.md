@@ -10,6 +10,15 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.3.1 — 2026-12-03
+
+<!-- highlights-en:start -->
+- Network checks follow the Mac’s current HTTPS and UDP routes independently.
+- The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.
+- Open Memory, DX11, and Network from the Dashboard with smoother transitions.
+- Read version highlights offline and open the project and full release notes from Settings.
+<!-- highlights-en:end -->
+
 ### v1.3.0 — 2026-12-03
 
 - Open Memory or Network from the Dashboard. The sidebar has five pages, and FX selection and controls are on the Dashboard.

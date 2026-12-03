@@ -49,7 +49,7 @@ struct HostNetworkObservation: Equatable {
                 reason = .confirming
             }
         case .inconclusive(let failure):
-            if failure == .proxyUnverified || validSince == nil || reason == failure {
+            if validSince == nil {
                 status = .unverified
                 rtt = nil
                 validSince = nil
@@ -111,6 +111,7 @@ struct NetworkSample: Equatable {
     let at: Date
     let boundary: Int
     let udp: UDP
+    var reason: HostProbeReason? = nil
 
     static func cycle(at date: Date) -> Int { Int(floor(date.timeIntervalSinceReferenceDate / 5)) }
 }
@@ -187,6 +188,9 @@ struct HostNetworkSnapshot: Equatable {
 
     var ipv4 = HostNetworkObservation()
     var udp = HostNetworkObservation()
+    var ipv6 = HostNetworkObservation()
+    var udpFamily: Int?
+    var ipv6Only = false
     var guest: HostNetworkStatus? = nil
     var probeAt: Date?
     var latency: Double?
@@ -194,10 +198,12 @@ struct HostNetworkSnapshot: Equatable {
     var probeNode: String?
     var metrics = NetworkMetrics()
     var multiplayer: Multiplayer {
-        if ipv4.reason == .ipv6Only { return .unavailable }
+        if ipv6Only || ipv4.reason == .ipv6Only { return .unavailable }
+        if udp.status == .passed && udpFamily == 6 { return .limited }
         if ipv4.status == .failed && udp.status == .failed { return .unavailable }
         if guest == .failed { return .limited }
-        switch (ipv4.status, udp.status) {
+        let ipv4Status: HostNetworkStatus = udp.status == .passed && udpFamily == 4 ? .passed : ipv4.status
+        switch (ipv4Status, udp.status) {
         case (.passed, .passed):
             switch guest {
             case .failed: return .limited
@@ -213,8 +219,20 @@ struct HostNetworkSnapshot: Equatable {
     }
 
     subscript(kind: HostProbeKind) -> HostNetworkObservation {
-        get { kind == .ipv4 ? ipv4 : udp }
-        set { if kind == .ipv4 { ipv4 = newValue } else { udp = newValue } }
+        get {
+            switch kind {
+            case .ipv4: ipv4
+            case .ipv6: ipv6
+            case .udp: udp
+            }
+        }
+        set {
+            switch kind {
+            case .ipv4: ipv4 = newValue
+            case .ipv6: ipv6 = newValue
+            case .udp: udp = newValue
+            }
+        }
     }
 }
 
@@ -236,7 +254,6 @@ final class HostNetworkMonitor: ObservableObject {
     private(set) var epoch = UUID()
     private(set) var routeRevision = 0
     private(set) var history = NetworkHistory()
-    private var ipv4Route: HostProbeOutcome.Route?
     private var udpRoute: HostProbeOutcome.Route?
     private var manualRound: Task<Void, Never>?
     private var activeRound: UUID?
@@ -382,20 +399,18 @@ final class HostNetworkMonitor: ObservableObject {
     private func invalidate() {
         epoch = UUID()
         markBoundary()
-        ipv4Route = nil
         udpRoute = nil
         lastRoundStart = nil
         manualRound?.cancel()
         manualRound = nil
         loop?.cancel()
+        activeRound = nil
         natCapability = .unverified
         needsNATCheck = true
         publish(HostNetworkSnapshot(), log: false)
     }
 
     private func restart(after delay: Duration) {
-        let previous = loop
-        let previousManual = manualRound
         invalidate()
         switch path?.status {
         case .unsatisfied:
@@ -405,8 +420,6 @@ final class HostNetworkMonitor: ObservableObject {
             publish(.init(ipv4: .checking, udp: .checking), log: false)
             let id = epoch
             loop = Task { [weak self] in
-                await previous?.value
-                await previousManual?.value
                 let clock = ContinuousClock()
                 var next = clock.now + delay
                 while !Task.isCancelled {
@@ -440,20 +453,60 @@ final class HostNetworkMonitor: ObservableObject {
         defer { if activeRound == round { activeRound = nil } }
         let started = Date()
         var current = snapshot
-        current.ipv4.expire(at: now)
-        current.udp.expire(at: now)
-        if current.ipv4.reason == .expired { current.exitProtocol = nil }
-        current.ipv4.beginRound()
-        current.udp.beginRound()
+        for kind in HostProbeKind.allCases {
+            current[kind].expire(at: now)
+            current[kind].beginRound()
+        }
+        current.exitProtocol = Self.exitProtocol(current)
+        if current.udp.status != .passed {
+            current.latency = nil
+            current.udpFamily = nil
+        }
         publish(current)
 
         let inspectNAT = needsNATCheck
         needsNATCheck = false
-        async let exit = HostNetworkProbe.run(.ipv4)
-        async let udp = HostNetworkProbe.run(.udp, inspectNAT: inspectNAT)
-        let (exitOutcome, udpOutcome) = await (exit, udp)
-        guard id == epoch, !Task.isCancelled else { return false }
+        await withTaskGroup(of: (HostProbeKind, HostProbeOutcome).self) { group in
+            for kind in HostProbeKind.allCases {
+                group.addTask { (kind, await HostNetworkProbe.run(kind, inspectNAT: inspectNAT)) }
+            }
+            for await (kind, outcome) in group {
+                guard id == epoch, !Task.isCancelled else { group.cancelAll(); return }
+                self.record(outcome, kind: kind, started: started, inspectNAT: inspectNAT)
+            }
+        }
+        return id == epoch && !Task.isCancelled
+    }
 
+    private static func exitProtocol(_ snapshot: HostNetworkSnapshot) -> String? {
+        if snapshot.ipv4.status == .passed {
+            return snapshot.ipv6.status == .passed ? "IPv4 / IPv6" : "IPv4"
+        }
+        return snapshot.ipv6.status == .passed || snapshot.ipv4.reason == .ipv6Only ? "IPv6" : nil
+    }
+
+    private func record(_ outcome: HostProbeOutcome, kind: HostProbeKind, started: Date, inspectNAT: Bool) {
+        guard outcome != .cancelled else { return }
+        var updated = snapshot
+        updated.probeAt = started
+        let route = outcome.verifiedRoute
+        switch kind {
+        case .ipv4, .ipv6:
+            // A single IPv6 response only describes that HTTPS request.
+            if case .ipv6Exit = outcome {
+                updated.ipv4.record(.inconclusive(.exitUnverified), kind: kind, now: .now, date: started)
+                updated.ipv6.record(.passed(), kind: .ipv6, now: .now, date: started)
+            } else {
+                updated[kind].record(outcome, kind: kind, now: .now, date: started)
+            }
+            updated.exitProtocol = Self.exitProtocol(updated)
+            publish(updated)
+            return
+        case .udp:
+            break
+        }
+
+        let udpOutcome = outcome
         if inspectNAT {
             if case .passed(_, let attributes, _) = udpOutcome {
                 natCapability = attributes ? .behaviorAttributesObserved : .noBehaviorAttributes
@@ -463,39 +516,31 @@ final class HostNetworkMonitor: ObservableObject {
             logger.info("STUN behavior discovery capability: \(self.natCapability.rawValue, privacy: .public)")
         }
 
-        let nextExit = exitOutcome.verifiedRoute
-        let nextUDP = udpOutcome.verifiedRoute
-        let routeChanged = (ipv4Route != nil && nextExit != nil && ipv4Route != nextExit) ||
-            (udpRoute != nil && nextUDP != nil && udpRoute != nextUDP)
+        let routeChanged = udpRoute != nil && route != nil && udpRoute != route
         if routeChanged {
             markBoundary()
-            logger.info("Verified network exit or STUN target changed")
+            updated.udp = HostNetworkObservation()
+            logger.info("Verified STUN exit or target changed")
         }
-        if let nextExit { ipv4Route = nextExit }
-        if let nextUDP { udpRoute = nextUDP }
+        if let route { udpRoute = route }
 
         let result: NetworkSample.UDP
         switch udpOutcome {
         case .passed(let rtt?, _, _): result = .reply(rtt)
-        case .rejected: result = .failed
+        case .rejected, .inconclusive(.timeout): result = .failed
         default: result = .unknown
         }
         let cycle = NetworkSample.cycle(at: started)
         let newCycle = history.latestCycle != cycle
-        history.record(.init(cycle: cycle, at: started, boundary: routeRevision, udp: result))
-
-        var updated = routeChanged ? HostNetworkSnapshot() : snapshot
-        updated.ipv4.record(exitOutcome, kind: .ipv4, now: .now, date: started)
-        updated.udp.record(udpOutcome, kind: .udp, now: .now, date: started)
-        updated.probeAt = started
-        updated.probeNode = nextUDP?.node ?? udpRoute?.node
-        updated.latency = result.latency
-        switch exitOutcome {
-        case .passed: updated.exitProtocol = "IPv4"
-        case .ipv6Exit: updated.exitProtocol = "IPv6"
-        default:
-            if updated.ipv4.status != .passed && updated.ipv4.reason != .ipv6Only { updated.exitProtocol = nil }
+        let reason: HostProbeReason? = switch outcome {
+        case .rejected(let reason), .inconclusive(let reason): reason
+        default: nil
         }
+        history.record(.init(cycle: cycle, at: started, boundary: routeRevision, udp: result, reason: reason))
+        updated.udp.record(outcome, kind: .udp, now: .now, date: started)
+        updated.probeNode = udpRoute?.node
+        updated.udpFamily = updated.udp.status == .passed ? udpRoute?.family : nil
+        updated.latency = updated.udp.rtt
         var metrics = NetworkMetrics(samples: history.samples(endingAt: started, minutes: 5),
                                      boundary: routeRevision, latency: result.latency)
         if newCycle || routeChanged {
@@ -507,12 +552,13 @@ final class HostNetworkMonitor: ObservableObject {
         metrics.rating = rating
         updated.metrics = metrics
         publish(updated)
-        return true
     }
 
     private func publish(_ observation: HostNetworkSnapshot, log: Bool = true) {
         var updated = observation
         updated.guest = guestStatus
+        updated.ipv6Only = path?.supportsIPv4 == false && updated.ipv4.status != .passed &&
+            updated.ipv6.status == .passed && updated.udpFamily == 6
         guard updated != snapshot else { return }
         if log && (snapshot.ipv4.status != updated.ipv4.status || snapshot.udp.status != updated.udp.status) {
             logger.info("Host IPv4=\(updated.ipv4.status.rawValue, privacy: .public) UDP=\(updated.udp.status.rawValue, privacy: .public)")

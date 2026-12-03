@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var compactSidebar = false
     var body: some View {
@@ -37,6 +38,8 @@ struct ContentView: View {
                 }
                 .tacticalHiddenScrollIndicators()
                 .id(state.selection)
+                .transition(.opacity.combined(with: .offset(y: 5)))
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.selection)
                 if tasks.busy && !(state.selection == .dashboard && state.environmentWorkflow.active) {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)

@@ -31,9 +31,9 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 - One-click launch starts or reuses the selected FX and reports verified game process progress in one place. The Dashboard shows native host memory pressure and swap activity.
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
-- Dashboard Network shows verified exits, UDP probe latency, jitter and loss, and a 60-minute history. SteamOS network paths and IPv6 are shown separately. Network checks are advisory.
-- Software Update checks Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
-- The five-page launcher gives the Dashboard one place to select FX, start the game, and switch between Memory and Network. Connection credentials are in Settings.
+- Dashboard Network shows HTTPS exits, independent UDP probe latency, jitter and loss, and a 60-minute history. SteamOS network paths and IPv6 are shown separately. Network checks are advisory.
+- Software Update shows offline release highlights and can check Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
+- The five-page launcher gives the Dashboard one place to select FX, start the game, and switch between Memory, DX11, and Network. Connection credentials are in Settings.
 
 ### Core features
 
@@ -41,7 +41,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 - **Guided first-time setup** checks your environment and automatically configures required components with your approval.
 - **FX management** finds installed FX copies and lets you select and open the one you use.
 - **Environment checks and repair** help identify missing or damaged components and repair supported configurations.
-- **Graphics and performance controls** let you switch between DX12 and experimental DX11 and adjust Apple Silicon gaming settings.
+- **Graphics and performance controls** let you switch between DX12 and DX11 and adjust Apple Silicon gaming settings.
 - **SteamOS password management** keeps password entry in Settings.
 - **App updates, 10 interface languages, logs and diagnostics** are available in the launcher. Check for updates in Settings → Software Update.
 
@@ -132,7 +132,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
 - 总览网络详情显示实际出口、UDP 探测延迟、抖动、丢包率及最多 60 分钟的记录。SteamOS 的网络路径和 IPv6 单独显示，网络检查仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
-- 五页启动器将 FX 选择、一键启动及内存与网络详情集中在总览。连接凭据在设置中管理。
+- 五页启动器将 FX 选择、一键启动及内存、DX11 和网络详情集中在总览。连接凭据在设置中管理。
 
 ### 核心功能
 

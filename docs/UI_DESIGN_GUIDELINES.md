@@ -58,3 +58,7 @@ Maintain all ten existing languages through the localization resources. User-vis
 ## Dashboard V003
 
 Use the shared scroll-indicator modifier at scene and sheet roots, in the nested log view and in editors. It combines SwiftUI’s hidden-indicator preference with window-scoped AppKit scroller flags. Keep the scroll containers, selection and scrolling behavior active. Use the Dashboard content width to reduce the hero and status-card height in compact layouts. Keep the full-width emblem asset in the compact sidebar and retain the existing safety confirmation with concise copy for FX launch.
+
+## Dashboard interaction
+
+Memory, DX11 and Network use one fixed detail panel. Multiplayer shows status. Use short native transitions for navigation and changes to controls, and respect Reduce Motion. Settings keeps release highlights with Software Update and the project link in About.

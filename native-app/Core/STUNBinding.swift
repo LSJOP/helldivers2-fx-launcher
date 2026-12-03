@@ -22,41 +22,56 @@ enum STUNBinding {
         return length % 4 == 0 && length + 20 == b.count
     }
     static func publicMapping(_ data: Data, transaction: [UInt8]) -> Bool {
-        mappedPublicIPv4(data, transaction: transaction) != nil
+        mappedPublicAddress(data, transaction: transaction)?.family == 4
     }
 
-    static func mappedPublicIPv4(_ data: Data, transaction: [UInt8]) -> IPv4Address? {
+    struct Mapping: Equatable {
+        let text: String
+        let family: Int
+    }
+
+    static func mappedPublicAddress(_ data: Data, transaction: [UInt8]) -> Mapping? {
         guard matchesSuccess(data, transaction: transaction) else { return nil }
         let bytes = Array(data)
         var offset = 20
-        var mapped: IPv4Address?
-        var xorMapped: IPv4Address?
-        var portValid = false
+        var mapped: Mapping?
+        var xorMapped: Mapping?
         while offset + 4 <= bytes.count {
             let kind = Int(bytes[offset]) * 256 + Int(bytes[offset + 1])
             let length = Int(bytes[offset + 2]) * 256 + Int(bytes[offset + 3])
             guard offset + 4 + length <= bytes.count else { return nil }
             if kind == 0x20 || kind == 1 {
-                guard length == 8, bytes[offset + 4] == 0, bytes[offset + 5] == 1 else { return nil }
+                guard length == 8 || length == 20, bytes[offset + 4] == 0 else { return nil }
+                let family = bytes[offset + 5]
+                guard (family == 1 && length == 8) || (family == 2 && length == 20) else { return nil }
                 var port = Int(bytes[offset + 6]) * 256 + Int(bytes[offset + 7])
-                var address = Array(bytes[(offset + 8)..<(offset + 12)])
+                var address = Array(bytes[(offset + 8)..<(offset + 4 + length)])
                 if kind == 0x20 {
-                    guard xorMapped == nil else { return nil }
                     port ^= 0x2112
                     for index in address.indices { address[index] ^= bytes[4 + index] }
-                    xorMapped = IPv4Address(Data(address))
-                } else {
-                    guard mapped == nil else { return nil }
-                    mapped = IPv4Address(Data(address))
                 }
                 guard port > 0 else { return nil }
-                portValid = true
+                let mapping: Mapping
+                if family == 1, let ip = IPv4Address(Data(address)), PublicNetworkAddress.isIPv4(ip) {
+                    mapping = .init(text: ip.debugDescription, family: 4)
+                } else if family == 2, let ip = IPv6Address(Data(address)), PublicNetworkAddress.isIPv6(ip) {
+                    mapping = .init(text: ip.debugDescription, family: 6)
+                } else {
+                    return nil
+                }
+                if kind == 0x20 {
+                    guard xorMapped == nil else { return nil }
+                    xorMapped = mapping
+                } else {
+                    guard mapped == nil else { return nil }
+                    mapped = mapping
+                }
             }
             offset += 4 + ((length + 3) / 4) * 4
         }
-        guard offset == bytes.count, portValid, let address = xorMapped ?? mapped else { return nil }
+        guard offset == bytes.count, let address = xorMapped ?? mapped else { return nil }
         if let xorMapped, let mapped, xorMapped != mapped { return nil }
-        return PublicNetworkAddress.isIPv4(address) ? address : nil
+        return address
     }
 
     /// Capability hints only. RFC 5780 probes require a trusted alternate address and one UDP socket.

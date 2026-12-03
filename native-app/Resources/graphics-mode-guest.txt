@@ -122,9 +122,20 @@ def has_dx11_argument(options):
     return True
 
 
+def migrate_legacy_proxy(options):
+    # The archived launcher inserted this exact token into its managed template.
+    # A standalone or user-authored proxy assignment has no ownership evidence.
+    prefix = ("VKD3D_CONFIG=single_queue https_proxy=http://192.168.127.254:7890 "
+              "FEX_NEEDSSECCOMP=1 FEX_DISKCACHE=0 WINEDEBUG=-all PROTON_USE_XALIA=0 "
+              "PROTON_LOG=1 PROTON_LOG_DIR=/tmp taskset -c $(cat /sys/devices/system/cpu/online) %command%")
+    if options == prefix or options.startswith(prefix + " ") or options.startswith(prefix + "\t"):
+        return options.replace(" https_proxy=http://192.168.127.254:7890", "", 1)
+    return options
+
+
 def restore_options(options, record):
     if options == record["launch_dxmt"]:
-        return record["launch"]
+        return migrate_legacy_proxy(record["launch"])
     words = launch_words(options)
     if "--use-d3d11" not in words:
         return options
@@ -469,7 +480,8 @@ def layer_helpers():
     return compat, title
 
 
-def main(action, expected_boot, revision, scope):
+def main(action, expected_boot, revision, scope, restore_tool="0"):
+    restore_tool = restore_tool == "1"
     revision = int(revision)
     require(revision > 0 and re.fullmatch(r"[a-f0-9]{64}", scope), "graphics_target_changed")
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
@@ -561,10 +573,12 @@ def main(action, expected_boot, revision, scope):
         return mutable_path(path, home), key, options, compat["mappings"](conf.read_text()).get(GAME)
 
     def steam_set(path, key, options, mapping):
-        for target, contents in ((conf, compat["set_mapping"](conf.read_text(), GAME, mapping)),
-                                 (path, title["vdf_set"](path.read_text(), key, options))):
-            if target.read_text() != contents:
-                write(target, contents)
+        mapping_before = conf.read_text()
+        if compat["mappings"](mapping_before).get(GAME) != mapping:
+            write(conf, compat["set_mapping"](mapping_before, GAME, mapping))
+        options_before = path.read_text()
+        if title["vdf_entries"](options_before)[0].get(key, (None,))[0] != options:
+            write(path, title["vdf_set"](options_before, key, options))
 
     def prefix_owned(path):
         return path.is_dir() and not path.is_symlink() and (path / ".hd2fx-dx11").is_file()
@@ -621,20 +635,19 @@ def main(action, expected_boot, revision, scope):
         require(gfx == "vulkan", "prepare_requires_vulkan_boot")
         ensure_idle()
         path, key, original_options, mapping = steam_values()
-        require(mapping and mapping["name"] == BASE, "steam_baseline_unverified")
-        options_dx11 = dx11_options(original_options)
+        require(not mapping or isinstance(mapping.get("name"), str), "steam_baseline_unverified")
+        options_dx11 = dx11_options(migrate_legacy_proxy(original_options))
         require(not live.exists() or (live / "pfx").is_dir(), "steam_prefix_unverified")
         require(not saved.exists() and not prefix_owned(live), "prefix_recovery_required")
         require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
         record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
-                      mapping=mapping, launch=original_options, launch_dxmt=options_dx11,
+                      mapping=mapping, launch=migrate_legacy_proxy(original_options), launch_dxmt=options_dx11,
                       original_prefix=live.exists(), phase="prepared", preserve_taa=True)
         write(receipt, json.dumps(record))
 
     if action == "prepare":
         require(gfx == "vulkan" and record["phase"] in {"prepared", "armed"}, "graphics_restore_required")
         ensure_idle()
-        ensure_tool()
         if not prefix_owned(live) and not parked.exists():
             with tempfile.TemporaryDirectory(dir=data) as root:
                 fresh = Path(root) / "prefix"
@@ -643,10 +656,15 @@ def main(action, expected_boot, revision, scope):
                 fresh.rename(parked)
 
         path, key, options, mapping = steam_values()
-        expected_mapping = {**record["mapping"], "name": TOOL}
-        require(str(path) == record["local"] and list(key) == record["key"] and
-                mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
-        expected_options = options if has_dx11_argument(options) else dx11_options(options)
+        expected_mapping = {**(record["mapping"] or {}), "name": TOOL}
+        require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
+        if not restore_tool and mapping != expected_mapping:
+            original_name = (record["mapping"] or {}).get("name")
+            if record["phase"] == "armed" or mapping != record["mapping"] or original_name not in (None, "", BASE):
+                expected_mapping = mapping
+        ensure_tool()
+        cleaned = migrate_legacy_proxy(options)
+        expected_options = cleaned if has_dx11_argument(cleaned) else dx11_options(cleaned)
         if (record["phase"] == "armed" and prefix_owned(live) and mapping == expected_mapping
                 and options == expected_options and scope_present()):
             return {"state": "armed", "boot": boot, "machine": machine}
@@ -675,10 +693,10 @@ def main(action, expected_boot, revision, scope):
             return {"state": "restored", "boot": boot, "machine": machine}
         stop_services()
         path, key, options, mapping = steam_values()
-        expected_mapping = {**record["mapping"], "name": TOOL}
-        require(str(path) == record["local"] and list(key) == record["key"] and
-                mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
-        restored_options = restore_options(options, record)
+        expected_mapping = {**(record["mapping"] or {}), "name": TOOL}
+        require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
+        restored_mapping = record["mapping"] if mapping == expected_mapping else mapping
+        restored_options = restore_options(migrate_legacy_proxy(options), record)
         # Leave scoped FX hooks armed until a Vulkan boot, or a Steam autostart could
         # run the global DXMT hook on the just-restored prefix before FX has quit.
         if gfx == "dxmt":
@@ -711,8 +729,8 @@ def main(action, expected_boot, revision, scope):
             require(not live.exists(), "prefix_recovery_required")
             saved.rename(live)
         require((not record["original_prefix"] or live.is_dir()) and not prefix_owned(live), "prefix_restore_unverified")
-        steam_set(path, key, restored_options, record["mapping"])
-        require(steam_values()[2:] == (restored_options, record["mapping"]), "steam_restore_unverified")
+        steam_set(path, key, restored_options, restored_mapping)
+        require(steam_values()[2:] == (restored_options, restored_mapping), "steam_restore_unverified")
         dropins(False)
         receipt.unlink()
         run("systemctl", "--user", "start", "--no-block", "steam.service")
@@ -723,7 +741,10 @@ def main(action, expected_boot, revision, scope):
             "graphics_mode_not_active")
     path, key, options, mapping = steam_values()
     require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
-    expected_mapping = {**record["mapping"], "name": TOOL}
+    recommended = {**(record["mapping"] or {}), "name": TOOL}
+    selected_name = (mapping or {}).get("name")
+    custom_tool = selected_name != TOOL and not restore_tool
+    expected_mapping = mapping if custom_tool or selected_name == TOOL else recommended
     marker = tool / "files/lib/wine/.steamac-dxmt"
     metal = tool / "files/lib/wine/x86_64-unix/winemetal.so"
 
@@ -740,7 +761,7 @@ def main(action, expected_boot, revision, scope):
         return prefix_dll.parent.is_dir() and not native_d3d11_matches(payload_dll, prefix_dll)
 
     def launch_complete():
-        return mapping == expected_mapping and has_dx11_argument(options)
+        return mapping == expected_mapping and has_dx11_argument(options) and migrate_legacy_proxy(options) == options
 
     if action == "runtime":
         require(launch_complete() and graphics_complete(), "dxmt_injection_unverified")
@@ -771,14 +792,33 @@ def main(action, expected_boot, revision, scope):
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, **fields}
 
-    links = foreign_prefix_links(live, tool)
-    needs_changes = not launch_complete() or not graphics_complete() or prefix_needs_repair() or bool(links)
+    def component_stamp():
+        critical = [tool / ".hd2fx-dx11", tool / "compatibilitytool.vdf", tool / "proton",
+                    tool / "files/lib/wine/x86_64-windows/ntdll.dll", marker, metal, tool_dll,
+                    payload_dll, payload / "x86_64-unix/winemetal.so"]
+        if prefix_dll.parent.is_dir():
+            critical.append(prefix_dll)
+        try:
+            stats = [path.stat() for path in critical]
+        except OSError:
+            return None
+        return [[item.st_dev, item.st_ino, item.st_size, item.st_ctime_ns] for item in stats]
+
+    stamp = None if custom_tool else component_stamp()
+    if (not custom_tool and stamp is not None and recorded_configuration and not pending and
+            stamp == record.get("components") and record.get("prefix_binding") == prefix_binding and
+            launch_complete() and scope_present()):
+        return result("configured", configuration_revision=revision, configuration_action="reused")
+
+    links = [] if custom_tool else foreign_prefix_links(live, tool)
+    components_ready = custom_tool or (graphics_complete() and not prefix_needs_repair() and not links)
+    needs_changes = not launch_complete() or not components_ready
     if not needs_changes and not pending:
-        if not recorded_configuration or record.get("prefix_binding") != prefix_binding:
+        if not recorded_configuration or record.get("prefix_binding") != prefix_binding or stamp != record.get("components"):
             # The verified active configuration only needs a receipt update.
-            record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding)
+            record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding, components=stamp)
             write(receipt, json.dumps(record))
-        return result("configured", configuration_revision=revision, configuration_action="verified")
+        return result("configured", configuration_revision=revision, configuration_action="preserved_user_tool" if custom_tool else "verified")
     if action == "verify":
         return result("configuration_update_required")
 
@@ -787,7 +827,7 @@ def main(action, expected_boot, revision, scope):
         if "audio" in pending:
             recover_duplex_audio(pending["audio"])
         before = pending["steam"]
-        if (options, mapping) == (before["target_options"], expected_mapping) and before["changed"]:
+        if (options, mapping) == (before["target_options"], before.get("target_mapping", expected_mapping)) and before["changed"]:
             stop_services()
             steam_set(path, key, before["options"], before["mapping"])
         else:
@@ -795,33 +835,37 @@ def main(action, expected_boot, revision, scope):
                     "steam_changed_during_migration")
         path, key, options, mapping = steam_values()
 
-    require(mapping in (record["mapping"], expected_mapping), "steam_settings_changed")
-    new_options = options if has_dx11_argument(options) else dx11_options(options)
+    cleaned = migrate_legacy_proxy(options)
+    new_options = cleaned if has_dx11_argument(cleaned) else dx11_options(cleaned)
     changed = (options, mapping) != (new_options, expected_mapping)
-    before = dict(options=options, mapping=mapping, target_options=new_options, changed=changed)
+    before = dict(options=options, mapping=mapping, target_options=new_options, target_mapping=expected_mapping, changed=changed)
     pending = dict(scope=scope, revision=revision, steam=before)
     record["configuration_pending"] = pending
     write(receipt, json.dumps(record))
     services_stopped = False
     try:
-        if changed or not graphics_complete() or prefix_needs_repair() or links:
+        if changed or not components_ready:
             stop_services()
             services_stopped = True
-            ensure_tool()
-            scope_services()
-            park_foreign_links(live, foreign_prefix_links(live, tool), data, tool)
+            if not custom_tool:
+                ensure_tool()
+                scope_services()
+                park_foreign_links(live, foreign_prefix_links(live, tool), data, tool)
             if changed:
                 steam_set(path, key, new_options, expected_mapping)
-            run("systemctl", "--user", "start", "steamac-gfx-path.service")
-            if prefix_needs_repair():
-                require(prefix_dll.parent.resolve().is_relative_to(live / "pfx"), "dxmt_prefix_dll_unverified")
-                restore_dxmt_d3d11(tool_dll, prefix_dll, payload_dll)
-            require(graphics_complete() and not prefix_needs_repair() and not foreign_prefix_links(live, tool) and
-                    steam_values()[2:] == (new_options, expected_mapping), "dxmt_configuration_unverified")
+            if not custom_tool:
+                run("systemctl", "--user", "start", "steamac-gfx-path.service")
+                if prefix_needs_repair():
+                    require(prefix_dll.parent.resolve().is_relative_to(live / "pfx"), "dxmt_prefix_dll_unverified")
+                    restore_dxmt_d3d11(tool_dll, prefix_dll, payload_dll)
+                require(graphics_complete() and not prefix_needs_repair() and not foreign_prefix_links(live, tool),
+                        "dxmt_configuration_unverified")
+            require(steam_values()[2:] == (new_options, expected_mapping), "dxmt_configuration_unverified")
             run("systemctl", "--user", "start", "--no-block", "steam.service")
             services_stopped = False
         record.pop("configuration_pending", None)
-        record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding)
+        record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding,
+                      components=None if custom_tool else component_stamp())
         write(receipt, json.dumps(record))
     except Exception:
         if changed:
@@ -835,7 +879,7 @@ def main(action, expected_boot, revision, scope):
         if services_stopped:
             run("systemctl", "--user", "start", "--no-block", "steam.service")
         raise
-    return result("configured", configuration_revision=revision, configuration_action="applied")
+    return result("configured", configuration_revision=revision, configuration_action="preserved_user_tool" if custom_tool else "applied")
 
 
 if __name__ == "__main__":

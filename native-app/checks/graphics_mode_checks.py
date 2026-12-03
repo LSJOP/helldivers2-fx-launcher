@@ -10,6 +10,17 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    def test_managed_proxy_migration(self):
+        token = " https_proxy=http://192.168.127.254:7890"
+        legacy = ("VKD3D_CONFIG=single_queue" + token +
+                  " FEX_NEEDSSECCOMP=1 FEX_DISKCACHE=0 WINEDEBUG=-all PROTON_USE_XALIA=0"
+                  " PROTON_LOG=1 PROTON_LOG_DIR=/tmp taskset -c $(cat /sys/devices/system/cpu/online) %command%")
+        options = legacy + ' --sample "keep spacing"'
+        migrate = MODULE["migrate_legacy_proxy"]
+        self.assertEqual(migrate(options), options.replace(token, '', 1))
+        self.assertEqual(migrate(migrate(options)), migrate(options))
+        self.assertEqual(migrate(token.strip() + " %command%"), token.strip() + " %command%")
+
     def test_managed_prefix_parks_and_retargets_foreign_builtin_links(self):
         with tempfile.TemporaryDirectory() as root:
             fixture = Path(root).resolve()

@@ -236,7 +236,9 @@ struct TacticalButtonStyle: ButtonStyle {
                                         lineWidth: focused ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border))
             .contentShape(shape)
             .onHover { hovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: TacticalControlMetrics.transition), value: hovered)
+            .scaleEffect(configuration.isPressed && enabled && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
 

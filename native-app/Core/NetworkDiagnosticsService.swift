@@ -89,16 +89,13 @@ enum NetworkDiagnosticsService {
         var services: [String: JSONValue] = [:]
         for (name, host) in [("steam", "store.steampowered.com"), ("playfab", "title.playfabapi.com")] {
             try context.check()
-            let direct = classifyCurl(try bound.transport.run(guestCurl(host: host, proxy: nil), timeout: 5, context: context))
-            let status: NetworkDiagnosticStatus
-            if direct == .pass || direct == .unsupported {
-                status = direct
-            } else {
-                let proxy = classifyCurl(try bound.transport.run(guestCurl(host: host, proxy: "http://192.168.127.254:7890"),
-                                                                  timeout: 5, context: context))
-                status = proxy == .pass ? .pass : direct
+            do {
+                let reply = try bound.transport.run(guestCurl(host: host, proxy: nil), timeout: 5, context: context)
+                services[name] = .string(classifyCurl(reply).rawValue)
+            } catch {
+                try context.check()
+                services[name] = .string((error as? CoreError)?.code == "TIMEOUT" ? "TIMEOUT" : "NOT_TESTED")
             }
-            services[name] = .string(status.rawValue)
         }
         try bound.verify(context)
         return services

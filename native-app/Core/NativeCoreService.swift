@@ -80,7 +80,7 @@ actor NativeCoreService {
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "graphics_mode", "graphics_consent_revision", "graphics_launch", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -357,7 +357,8 @@ actor NativeCoreService {
             let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
             let fx = try LaunchService.selectedFX(request)
             let launch = params["graphics_launch"]?.boolean == true
-            var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx)
+            var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
+                                                     restoreTool: params["graphics_restore_tool"]?.boolean == true)
             if let previousBoot = result.removeValue(forKey: "previous_boot")?.text,
                let binding = try? credentialTarget(params, context: context),
                binding["guest_boot"]?.text == result["boot"]?.text,
@@ -1009,7 +1010,11 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         backend.expectedGuestBoot = session.boot
         let fexSnapshot = try backend.snapshot()
         try FEXWorkflow.requireCompatible(fexSnapshot)
-        try LaunchService.compatibility(state)
+        if let tool = fexSnapshot.values["tool"], !tool.isEmpty, tool != LaunchService.verifiedTool {
+            emit("INFO", "compatibility_tool_preserved", ["configuration_action": .string("preserved_user_tool")])
+        } else {
+            try LaunchService.compatibility(state)
+        }
         guard LaunchService.launchOptionsReady(fexSnapshot.values["launch"]) else {
             throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("steam_launch_options_action_required")])
         }

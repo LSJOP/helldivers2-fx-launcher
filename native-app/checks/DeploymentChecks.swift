@@ -62,7 +62,7 @@ final class FileDeploymentBackend: DeploymentBackend {
             let dir = root.appendingPathComponent(UUID().uuidString); try CoreFS.ensurePrivateDirectory(dir)
             let snapshot = DeploymentSnapshot(target: "fixture-target", boot: UUID().uuidString, revision: "",
                 fxVersion: "1.9.8", osVersion: "0.4.5", architecture: "aarch64", steamRunning: false, gameRunning: false,
-                freeBytes: 128 * 1_048_576, facts: ["steam": "present", "game": "present", "ipv4": "available", "gvproxy": "available"], values: ["launch": "%command%", "tool": "other-tool"])
+                freeBytes: 128 * 1_048_576, facts: ["steam": "present", "game": "present", "ipv4": "available", "gvproxy": "available"], values: ["launch": "%command%", "tool": ""])
             let backend = try FileDeploymentBackend(dir.appendingPathComponent("config.json"), state: snapshot)
             let service = EnvironmentDeploymentService(backend: backend, receipts: .init(directory: dir.appendingPathComponent("receipts")))
             return (backend, service, DeploymentPlanBuilder.build(try backend.snapshot(), profile: profile))
@@ -106,6 +106,23 @@ final class FileDeploymentBackend: DeploymentBackend {
         complete.values["launch"] = try LaunchOptionsAdapter.merge("%command%", managed: profile.launchOptions)
         complete.values["tool"] = profile.protonVersion
         try check(DeploymentPlanBuilder.build(complete, profile: profile).detectionState == .Ready, "full plan is ready only with verified components and matching launch options")
+        var userTool = complete
+        userTool.values["tool"] = "user-selected-proton"
+        let preserved = DeploymentPlanBuilder.build(userTool, profile: profile)
+        try check(preserved.detectionState == .Ready && preserved.executable.isEmpty,
+                  "a user-selected compatibility tool produces zero configuration writes")
+        let proxy = " https_proxy=http://192.168.127.254:7890"
+        let legacy = "VKD3D_CONFIG=single_queue" + proxy
+            + " FEX_NEEDSSECCOMP=1 FEX_DISKCACHE=0 WINEDEBUG=-all PROTON_USE_XALIA=0"
+            + " PROTON_LOG=1 PROTON_LOG_DIR=/tmp taskset -c $(cat /sys/devices/system/cpu/online) %command%"
+        let suffix = #" --label "keep spaces" --use-d3d11"#
+        let migrated = LaunchOptionsAdapter.migrateLegacyProxy(legacy + suffix)
+        try check(migrated == legacy.replacingOccurrences(of: proxy, with: "") + suffix
+                  && LaunchOptionsAdapter.migrateLegacyProxy(migrated) == migrated,
+                  "historical managed proxy removal preserves arguments and is idempotent")
+        let userProxy = String(proxy.dropFirst()) + " %command%"
+        try check(LaunchOptionsAdapter.migrateLegacyProxy(userProxy) == userProxy,
+                  "a standalone identical proxy assignment is kept without ownership evidence")
         var beforeGameInstall = complete
         beforeGameInstall.facts["game"] = "missing"
         beforeGameInstall.values.removeValue(forKey: "launch")

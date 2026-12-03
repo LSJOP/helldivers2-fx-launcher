@@ -1,7 +1,7 @@
 "updates.section" = "软件更新";
 "updates.currentVersion" = "当前 App 版本";
 "updates.automaticChecks" = "自动检查更新";
-"updates.checkNow" = "检查更新…";
+"updates.checkNow" = "检查更新";
 "updates.unconfigured" = "签名更新服务未配置，可手动检查 GitHub 发布。";
 "updates.ready" = "可以检查更新";
 "updates.checking" = "正在检查更新…";

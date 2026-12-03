@@ -262,7 +262,7 @@ private struct ConfigurationBackupView: View {
     init(state: AppState) { self.state = state; self._tasks = ObservedObject(wrappedValue: state.tasks) }
     private var backups: [[String: JSONValue]] { state.operationResult["backups"]?.array.map(\.object) ?? [] }
     var body: some View {
-        TacticalPanel(number: "6", title: state.t("ui.native.backup"), symbol: "externaldrive") {
+        TacticalPanel(number: "4", title: state.t("ui.native.backup"), symbol: "externaldrive") {
             Text(state.t("ui.native.backupHelp")).font(TacticalTypography.caption).foregroundStyle(.secondary)
             HStack {
                 TacticalButton(title: state.t("ui.native.backupCreate"), symbol: "plus", disabledReason: tasks.busy ? state.t("ui.016") : nil) {
@@ -303,6 +303,7 @@ private extension Dictionary where Key == String, Value == JSONValue {
 
 /// Read only signed bundle resources, never the development checkout.
 struct BuildIdentityView: View {
+    @Environment(\.colorScheme) private var scheme
     @ObservedObject var state: AppState
     private var metadata: [String: JSONValue] {
         guard let url = Bundle.main.url(forResource: "BuildMetadata", withExtension: "json"),
@@ -321,12 +322,24 @@ struct BuildIdentityView: View {
                 ("ui.build.path", Bundle.main.bundleURL.path)]
     }
     var body: some View {
-        TacticalPanel(number: "7", title: state.t("ui.build.about"), symbol: "info.circle") {
+        TacticalPanel(number: "5", title: state.t("ui.build.about"), symbol: "info.circle") {
             Text(state.t("ui.brand.name")).font(TacticalTypography.body.weight(.semibold))
             ForEach(rows.prefix(2), id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
             TacticalDivider()
+            let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
+            Link(destination: repository) {
+                Label(repository.absoluteString, systemImage: "arrow.up.right.square")
+                    .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
+            }
+            .tint(TacticalColors(scheme: scheme).accent)
+            .contextMenu {
+                Button(state.t("ui.build.copyLink")) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(repository.absoluteString, forType: .string)
+                }
+            }
             Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
             Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
             Button(state.t("ui.build.copy")) {

@@ -1,7 +1,7 @@
 "updates.section" = "Software Update";
 "updates.currentVersion" = "Current App version";
 "updates.automaticChecks" = "Automatically check for updates";
-"updates.checkNow" = "Check for Updates…";
+"updates.checkNow" = "Check for Updates";
 "updates.unconfigured" = "Signed update service is not configured. Manual GitHub release checks are available.";
 "updates.ready" = "Ready to check for updates";
 "updates.checking" = "Checking for updates…";

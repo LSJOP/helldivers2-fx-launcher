@@ -114,6 +114,7 @@ struct DeploymentOperation: Codable, Identifiable, Equatable {
     var advisory: Bool { component == "ipv6" }
     // A successful bounded observation is independent of permission to deploy changes.
     var detectionPassed: Bool {
+        if component == "tool" && currentVersion == "user_selection" { return true }
         if ["fex", "proton"].contains(component) && currentVersion == "verified" { return true }
         return ["steam", "game", "vulkan", "kosmickrisp", "network", "gvproxy", "ipv4", "ipv6", "launch"].contains(component)
             && ["present", "configured", "available"].contains(currentVersion)
@@ -184,13 +185,16 @@ enum DeploymentPlanBuilder {
                 if let emulator = snapshot.facts["fex_managed_emulator"], emulator.hasSuffix("/HD2FXLauncher/compatibility/FEX-RF/emulator.json") {
                     managed["PRESSURE_VESSEL_EMULATOR"] = emulator
                 }
-                let after = try LaunchOptionsAdapter.merge(before, managed: managed)
+                let after = try LaunchOptionsAdapter.merge(LaunchOptionsAdapter.migrateLegacyProxy(before), managed: managed)
                 var changes = before == after ? [:] : ["launch": after]
                 if !changes.isEmpty, snapshot.values["launch_present"] != nil { changes["launch_present"] = "true" }
                 add("launch", target: "profile-v1", changes: changes, block: snapshot.values["launch"] == nil ? "USER_ACTION_REQUIRED" : snapshot.steamRunning && snapshot.facts["steam_api"] != "available" ? "STEAM_API_UNAVAILABLE" : nil,
                     restart: !changes.isEmpty && snapshot.facts["fex_managed_emulator"] != nil, observed: snapshot.values["launch"] != nil && changes.isEmpty ? "configured" : nil)
             } catch { add("launch", target: "profile-v1", block: "LAUNCH_OPTIONS_CONFLICT") }
-            if snapshot.values["tool"] != profile.protonVersion {
+            let tool = snapshot.values["tool"]
+            if let tool, !tool.isEmpty, tool != profile.protonVersion {
+                add("tool", target: tool, observed: "user_selection")
+            } else if tool != profile.protonVersion {
                 var changes = ["tool": profile.protonVersion]
                 if snapshot.values["tool_present"] != nil { changes["tool_present"] = "true" }
                 let installing = (snapshot.values["proton_package"] == "missing" || ProtonJERelease.damagedState(snapshot.values["proton_package"])) && profile.protonVersion == ProtonJERelease.version
@@ -216,6 +220,16 @@ enum DeploymentPlanBuilder {
 /// Only leading simple assignments are managed. Shell operators/quoted variables remain
 /// untouched; duplicate/conflicting managed assignments stop the transaction.
 enum LaunchOptionsAdapter {
+    static func migrateLegacyProxy(_ options: String) -> String {
+        let assignment = " https_proxy=http://192.168.127.254:7890"
+        let template = "VKD3D_CONFIG=single_queue" + assignment
+            + " FEX_NEEDSSECCOMP=1 FEX_DISKCACHE=0 WINEDEBUG=-all PROTON_USE_XALIA=0"
+            + " PROTON_LOG=1 PROTON_LOG_DIR=/tmp taskset -c $(cat /sys/devices/system/cpu/online) %command%"
+        guard options == template || options.hasPrefix(template + " ") || options.hasPrefix(template + "\t"),
+              let occurrence = options.range(of: assignment) else { return options }
+        return options.replacingCharacters(in: occurrence, with: "")
+    }
+
     static func merge(_ original: String, managed: [String: String]) throws -> String {
         guard original.utf8.count < 16384, !original.contains("\n"), !original.contains("\r"),
               !CoreRedaction.containsSecret(original) else { throw CoreError("LAUNCH_OPTIONS_CONFLICT") }

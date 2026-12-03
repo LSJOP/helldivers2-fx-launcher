@@ -4,6 +4,7 @@ import SwiftUI
 struct SoftwareUpdateView: View {
     @ObservedObject var manager: AppUpdateManager
     let language: String
+    @Environment(\.colorScheme) private var scheme
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var installTitle: String {
         switch manager.status {
@@ -18,8 +19,14 @@ struct SoftwareUpdateView: View {
         }
     }
     var body: some View {
-        TacticalPanel(number: "4", title: text(.section), symbol: "arrow.down.circle") {
+        TacticalPanel(number: "3", title: text(.section), symbol: "arrow.down.circle") {
             TacticalInfoRow(title: text(.currentVersion), value: manager.version)
+            if manager.version == "1.3.1" {
+                summary(StableUpdateHighlights.installed(language))
+            }
+            if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + manager.version) {
+                releaseLink(current)
+            }
             if manager.configuration.previewEnabled {
                 Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
                     if manager.channel == NativeReleaseService.testChannel {
@@ -31,6 +38,7 @@ struct SoftwareUpdateView: View {
                 }.disabled(!manager.canCheck)
             }
             Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { manager.setAutomaticChecks($0) }))
+                .toggleStyle(.switch).tint(TacticalColors(scheme: scheme).yellow)
                 .disabled(!manager.isConfigured).accessibilityIdentifier("updates.automatic")
             Picker(NativeStrings.text("ui.update.frequency", language: language), selection: Binding(
                 get: { manager.interval }, set: { manager.setInterval($0) }
@@ -46,10 +54,13 @@ struct SoftwareUpdateView: View {
                     .accessibilityIdentifier("updates.check")
                 if manager.canCancelOperation { Button(text(.cancel)) { manager.cancel() } }
             }
-            Text(text(manager.status)).accessibilityIdentifier("updates.status")
+            if manager.status != .ready {
+                Text(text(manager.status)).accessibilityIdentifier("updates.status")
+            }
             if let candidate = manager.candidate {
-                Text(candidate.manifest.version + " (" + String(candidate.manifest.build) + ")").font(.headline)
-                Link(text(.releaseNotes), destination: candidate.release.html_url)
+                TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
+                summary(StableUpdateHighlights.remote(candidate.release.body, language: language))
+                releaseLink(candidate.release.html_url)
                 TacticalButton(title: installTitle, symbol: "arrow.down.app", primary: true,
                                disabledReason: manager.canStartInstall ? nil : text(manager.canCheck ? .trustBlocked : manager.status)) {
                     manager.downloadAndInstall()
@@ -66,8 +77,39 @@ struct SoftwareUpdateView: View {
             if !manager.isConfigured { TacticalWarningBanner(text: text(.trustBlocked)) }
         }
     }
+
+    private func releaseLink(_ url: URL) -> some View {
+        Link(destination: url) {
+            Label(NativeStrings.text("ui.update.fullNotes", language: language), systemImage: "arrow.up.right.square")
+        }
+        .tint(TacticalColors(scheme: scheme).accent)
+    }
+
+    private func summary(_ items: [String]) -> some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            Text("• " + item).font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
 }
 
+
+private enum StableUpdateHighlights {
+    static func installed(_ language: String) -> [String] {
+        ["ui.update.highlights.1.3.1.1", "ui.update.highlights.1.3.1.2",
+         "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"].map { NativeStrings.text($0, language: language) }
+    }
+
+    static func remote(_ body: String?, language: String) -> [String] {
+        let code = language == "zh-CN" ? "zh-CN" : "en"
+        guard let body, let start = body.range(of: "<!-- highlights-\(code):start -->"),
+              let end = body.range(of: "<!-- highlights-\(code):end -->",
+                                   range: start.upperBound..<body.endIndex) else { return [] }
+        let items = body[start.upperBound..<end.lowerBound].split(whereSeparator: \.isNewline)
+            .filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
+        return (3...5).contains(items.count) && items.allSatisfy { $0.count <= 240 } ? items : []
+    }
+}
 
 struct UpdateReminderPresenter: View {
     @ObservedObject var manager: AppUpdateManager
