@@ -1,5 +1,10 @@
 # HD2FXNative 接续开发交接
 
+## Proton-FX Compatible v0.3.0 候选接入 · 2026-12-03
+
+在现有图形运行模式卡片选择 Proton-JE 或 Proton-FX。核心读实际 Steam 553850 映射，通过已认证 Guest 核对版本和组件，游戏空闲时安全停启 Steam 完成切换。使用 Proton-FX 启动时由兼容工具维护 DX11，启动器保持 Proton-JE 的原 DX11 偏好。另置的私有安装输入及校验方式见 Proton-FX 接口文档。实机验证包含独立工具的 EAC 301、舰桥和正常关闭。DEV 串口验证了候选的 Guest 切换代码，App 到 Guest 的完整 SSH 链路尚未验收。[Proton-FX 接口](https://github.com/LSJOP/Proton-FX/blob/v0.3.0/docs/integration/launcher-integration.md)
+
+
 ## v1.3.1 网络、Proton 与总览 · 2026-12-03
 
 - 同一宿主监测进程实际覆盖系统代理无 TUN、TUN、完全直连及恢复原设置，确认五秒采样继续运行。HTTPS 根据系统代理策略执行，STUN 使用系统 UDP 路由。独立记录 HTTPS、UDP 和 Guest 证据。直连测试期间 IPv6 未验证。

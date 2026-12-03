@@ -350,7 +350,7 @@ enum GraphicsModeService {
     }
 
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -369,8 +369,9 @@ enum GraphicsModeService {
         return state
     }
 
-    static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false) throws -> [String: JSONValue] {
-        if mode == .dx11 { try capability(fx, context: request.context) }
+    static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false, compatibleAction: String? = nil,
+                    compatibleBoot: String? = nil) throws -> [String: JSONValue] {
+        if mode == .dx11 && compatibleAction == nil { try capability(fx, context: request.context) }
         _ = try LaunchResources.verifiedForLaunch()
         guard let network = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         try CoreFS.ensurePrivateDirectory(directory)
@@ -446,6 +447,51 @@ enum GraphicsModeService {
             try start(target, record: record, request: request, fx: fx, transport: transport)
         }
         var (session, machine, runningMode) = try connect()
+        if let compatibleAction {
+            guard compatibleBoot == nil || compatibleBoot == session.boot else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            if compatibleAction == "fx_auto",
+               try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX {
+                return ["state": .string("other_tool")]
+            }
+            guard ["fx_select", "je_select", "fx_auto"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
+                throw CoreError("INVALID_ARGUMENT")
+            }
+            if compatibleAction != "je_select" { try capability(fx, context: request.context) }
+            let path = try observedDisk(fx, context: request.context)
+            let binding = Transaction(fxPath: fx.path, disk: path, diskIdentity: try id(ofDisk: path),
+                                      machine: machine, executable: executable, revision: revision, stage: .armed,
+                                      launchOverrides: [], originalPreferenceDomain: nil)
+            func compatibleWorker(_ action: String) throws -> [String: JSONValue] {
+                _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
+                                            hostIdentity: hostIdentity)
+                guard try observedDisk(fx, context: request.context) == binding.disk else { throw CoreError("TARGET_CHANGED") }
+                let value = try worker(action, boot: session.boot, record: binding, configurationRevision: configurationRevision,
+                                       transport: transport, context: request.context)
+                guard value["machine"]?.text == binding.machine else { throw CoreError("TARGET_CHANGED") }
+                return value
+            }
+            var value = try compatibleWorker(compatibleAction)
+            if value["state"]?.text == "other_tool" { return value }
+            if launch {
+                stage("StartingSteam")
+                try SetupVMReboot.wait(context: request.context, seconds: 100) {
+                    try GuestService.steamReady(GuestService.state(transport, context: request.context))
+                }
+            }
+            if launch {
+                value = try compatibleWorker("fx_verify")
+                stage("LaunchingGame")
+                let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
+                let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
+                value["game_process_detected"] = .bool(count > 0)
+                value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
+                value["game_process_count"] = .number(Double(count))
+                if count > 0, let runtime = try? compatibleWorker("fx_runtime") {
+                    value.merge(runtime) { _, observed in observed }
+                }
+            }
+            return value
+        }
         guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX else {
             throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
         }

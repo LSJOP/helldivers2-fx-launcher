@@ -121,9 +121,14 @@ struct DashboardView: View {
             TacticalInfoRow(title: state.t("ui.graphics.state"), value: state.t(state.compatibilityStatusKey ?? state.graphicsStatusKey))
             if state.effectiveDXMT || state.compatibilityTool == nil {
                 TacticalInfoRow(title: state.t("ui.graphics.backend"),
-                                value: state.compatibilityTool == .protonJE && state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.368"))
+                                value: state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.368"))
             }
-            if let notice = state.compatibilityNoticeKey {
+            if state.compatibilityTool == .protonFX, let error = state.graphicsError {
+                let reason = error.details["reason"]?.text
+                let message = reason == "proton_fx_not_installed" ? "ui.graphics.toolMissing"
+                    : (reason == "proton_fx_runtime_missing" ? "ui.graphics.fxRuntimeMissing" : "ui.graphics.failure")
+                TacticalWarningBanner(text: state.t(message), isError: true)
+            } else if let notice = state.compatibilityNoticeKey {
                 Text(state.t(notice)).font(TacticalTypography.caption).foregroundStyle(c.muted)
             } else {
                 if state.graphicsPreservedTool {

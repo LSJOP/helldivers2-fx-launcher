@@ -86,12 +86,11 @@ final class AppState: ObservableObject {
 
     func selectCompatibilityTool(_ tool: CompatibilityTool) {
         guard canSelectCompatibilityTool else { return }
-        if tool == .protonJE && steamUsesProtonFX {
-            graphicsError = ErrorState("PROTON_FX_HANDOFF_REQUIRED")
+        guard fxSelection.selected != nil else {
+            previewProtonFX = tool == .protonFX
             return
         }
-        previewProtonFX = tool == .protonFX && !steamUsesProtonFX
-        if graphicsError?.code == "PROTON_FX_HANDOFF_REQUIRED" { graphicsError = nil }
+        startEnvironmentWorkflow(launchGame: false, compatibilitySelection: tool)
     }
 
     var effectiveDXMT: Bool {
@@ -110,7 +109,11 @@ final class AppState: ObservableObject {
     var compatibilityStatusKey: String? {
         if steamCompatibility["unreadable"]?.boolean == true { return "ui.graphics.toolUnreadable" }
         if compatibilityTool == .protonFX {
+            if graphicsError != nil { return "ui.graphics.toolUnreadable" }
+            if environmentWorkflow.active { return "ui.graphics.updatingCompatibility" }
             if steamCompatibility["fx_installed"]?.boolean == false { return "ui.graphics.toolMissing" }
+            if graphicsRuntimeVerified { return "ui.graphics.dxmtLastLaunch" }
+            if steamCompatibility["fx_applied"]?.boolean == true { return "ui.graphics.configuredDX11" }
             return steamUsesProtonFX ? "ui.graphics.toolUnverified" : "ui.graphics.pending"
         }
         return externalSteamTool == nil ? nil : "ui.graphics.toolUnverified"
@@ -123,7 +126,13 @@ final class AppState: ObservableObject {
 
     private func observeCompatibility(_ binding: [String: JSONValue]) {
         let report = binding["steam_compatibility"]?.object ?? [:]
-        if report != steamCompatibility { steamCompatibility = report }
+        var observed = report
+        if observed["tool"] == steamCompatibility["tool"], observed["fx_version"] == steamCompatibility["fx_version"] {
+            observed["fx_applied"] = steamCompatibility["fx_applied"]
+        } else {
+            resetGraphicsObservation()
+        }
+        if observed != steamCompatibility { steamCompatibility = observed }
         if steamUsesProtonFX { previewProtonFX = false }
     }
 
@@ -163,7 +172,12 @@ final class AppState: ObservableObject {
     var dx11DashboardStatus: DashboardStatus {
         if let key = compatibilityStatusKey {
             let failed = key == "ui.graphics.toolUnreadable" || (steamUsesProtonFX && key == "ui.graphics.toolMissing")
-            return DashboardStatus(tone: failed ? .failed : .unknown, textKey: key)
+            let tone: DashboardStatus.Tone
+            if failed { tone = .failed }
+            else if environmentWorkflow.active { tone = .working }
+            else if graphicsRuntimeVerified && !stale { tone = .success }
+            else { tone = .unknown }
+            return DashboardStatus(tone: tone, textKey: key)
         }
         let confirmedError = ["GRAPHICS_RECOVERY_REQUIRED", "GRAPHICS_PROFILE_CONFLICT"].contains(graphicsError?.code ?? "")
             || ["graphics_mode_not_active", "dxmt_injection_unverified", "dxmt_configuration_changed_after_steam_start"]
@@ -939,14 +953,49 @@ final class AppState: ObservableObject {
             workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at)
         }
     }
-    func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false) {
-        guard !tasks.busy else { return }
-        if compatibilityTool == .protonFX {
-            graphicsError = ErrorState("PROTON_FX_HANDOFF_REQUIRED")
-            dashboardDetail = .dx11
-            return
+    private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID) async throws -> Bool {
+        var params = input
+        params["compatible_action"] = .string(action)
+        params["graphics_launch"] = .bool(launch)
+        if launch { launchSession.begin(root: runtimeRoot, taskID: taskID) }
+        let reply = try await core.request("compatible_apply", timeout: 480, params: params) { [weak self] event in
+            Task { @MainActor in
+                guard let self, self.environmentWorkflow.taskID == taskID else { return }
+                if let stage = event["graphics_stage"]?.text { self.graphicsStage = stage }
+                if launch { self.launchSession.consume(event) }
+            }
         }
-        if graphicsChoice == .dx11,
+        if reply.result["state"]?.text == "other_tool" { return false }
+        guard reply.result["state"]?.text == "configured", let tool = reply.result["tool"]?.text else {
+            throw ErrorState("GRAPHICS_TRANSACTION_FAILED")
+        }
+        steamCompatibility["tool"] = .string(tool)
+        let compatible = tool == GuestService.protonFX
+        steamCompatibility["fx_applied"] = .bool(compatible)
+        if compatible {
+            steamCompatibility["fx_version"] = reply.result["runtime_version"]
+            steamCompatibility["fx_installed"] = .bool(true)
+        }
+        previewProtonFX = false
+        graphicsStage = nil
+        environmentWorkflow.evidence.merge(reply.result) { _, current in current }
+        if launch {
+            dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
+            graphicsRuntimeVerified = dxmtProcess != nil
+            launchSession.complete(reply.result, at: reply.observedAt)
+            recordLaunch()
+            guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
+        }
+        environmentWorkflow.completedSteps = launch ? 6 : 5
+        environmentWorkflow.phase = .completed
+        firstRunState = .Completed
+        return true
+    }
+
+    func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
+                                  compatibilitySelection: CompatibilityTool? = nil) {
+        guard !tasks.busy else { return }
+        if compatibilitySelection == nil, compatibilityTool != .protonFX, graphicsChoice == .dx11,
            UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
             graphicsConsentWorkflow = launchGame
             graphicsRiskPrompt = true
@@ -997,6 +1046,14 @@ final class AppState: ObservableObject {
                 var connection = try await self.credentialInput(credentialQuery)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
+                if let selection = compatibilitySelection {
+                    _ = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
+                                                       launch: false, input: input, taskID: taskID)
+                    return
+                }
+                if launchGame, try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID) {
+                    return
+                }
                 if resumeGraphics {
                     try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
@@ -1532,7 +1589,7 @@ final class AppState: ObservableObject {
             let inspectTool = selection == .dashboard
             query["observe_compatibility"] = .bool(inspectTool)
             query["observe_game"] = .bool(inspectTool || updates.awaitingReminder || gameRunningForUpdate == true || gameExitArmedRoot == root)
-            query["observe_dxmt"] = .bool(graphicsChoice == .dx11)
+            query["observe_dxmt"] = .bool(effectiveDXMT)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }

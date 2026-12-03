@@ -1,5 +1,10 @@
 # HD2FXNative 开发状态
 
+## Proton-FX 独立运行时接入 · 2026-12-03
+
+- 启动候选沿用总览图形运行模式卡片。读取 Steam 的 553850 映射和工具版本。切换前核对游戏进程，安全停启 Steam 并只更新该游戏。Proton-FX 启动前重新核对映射和所装组件。DX11 的环境和游戏参数由 Proton-FX 入口管理。
+- 独立版 v0.3.0 在 DEV 完成官方 Steam 启动、EAC 301、舰桥、采购菜单和正常关闭。候选启动器可使用已核验的本地私有安装包。安装所需的 JE 归档和 RF FEX 由 DEV 或部署方分别预置。Launcher SSH 端到端与实时状态截图仍需独立验收。保留原 Proton-JE 和 Native Experimental 路线。 [Proton-FX 接口和部署记录](https://github.com/LSJOP/Proton-FX/blob/dev/core/docs/integration/launcher-integration.md)
+
 ## Proton-FX Compatible 接续 · 2026-12-03
 
 - 总览现有的图形运行模式卡片承载 Proton-JE / Proton-FX 控件、运行时版本和配置状态。读取已连接 Guest 的 Steam AppID 553850 配置与注册信息，Steam 指向其它工具时展示其实际标识。用户尝试选择 Proton-FX 时，DX11 显示开启并锁定。返回 Proton-JE 选项后重新显示之前保存的 DX11 偏好。配置、已安装目录和进程验证各自独立呈现。

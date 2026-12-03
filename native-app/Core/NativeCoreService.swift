@@ -21,6 +21,7 @@ actor NativeCoreService {
     struct Operation { let method: String; let scope: String; let confirmation: Bool; let external: Bool }
 
     static let operations: [Operation] = [
+        Operation(method: "compatible_apply", scope: "performance", confirmation: true, external: true),
         Operation(method: "graphics_apply", scope: "performance", confirmation: true, external: true),
         Operation(method: "first_run_fex_audit", scope: "setup", confirmation: true, external: true),
         Operation(method: "first_run_fex_build", scope: "setup", confirmation: true, external: true),
@@ -349,6 +350,18 @@ actor NativeCoreService {
             let fx = selectedFXURL(params)
             let disk = try fx.flatMap { try graphicsDisk($0, context: context) }
             return try GraphicsModeService.report(fx: fx, disk: disk)
+        case "compatible_apply":
+            guard let action = params["compatible_action"]?.text else { throw CoreError("INVALID_ARGUMENT") }
+            let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
+            let fx = try LaunchService.selectedFX(request)
+            if let expected = params["credential_host_identity"]?.text {
+                guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+                }
+            }
+            return try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
+                                               request: request, fx: fx, compatibleAction: action,
+                                               compatibleBoot: params["credential_guest_boot"]?.text)
         case "graphics_apply":
             guard let raw = params["graphics_mode"]?.text, let mode = GraphicsMode(rawValue: raw) else { throw CoreError("INVALID_ARGUMENT") }
             guard mode != .dx11 || params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision else {

@@ -481,6 +481,135 @@ def layer_helpers():
     return compat, title
 
 
+COMPATIBLE = "proton-fx-compatible-reclaim"
+COMPATIBLE_NTDLL = "d3fe6e87c505b6c01024d0046d3a9806a6027cd17e09844e8637bcfe965129bb"
+
+
+COMPATIBLE_INSTALLER = {
+    "VERSION": "d915cc95d6ca8f47ae297713ed46d4e5c5d99ddd29fc3c61e263bdf305f2b5b0",
+    "assemble_compatible.py": "f8082f830f77de319de79a9ce054057ef67128bd353147cf85ef38614def7aab",
+    "compatible.json": "7ea2e2961cd7d48bc5b2df17a6aa607682cf2a7b4a6e18be59b578e71a9616bb",
+    "compatible_profile.py": "1582fbeb4840113f82d8ec242b72b2cfa74961da0959f1d50f79575b3161a891",
+    "dev_steam.py": "e9446fa97a42eab8f448f3f5be61a0ce8b2f1019aa371f5ce2cff07a9ff0b4d1",
+    "manage_compatible.py": "64b24bb38c500c4e2115ea21232df5e8cee4b57c7863722d254740118c6f4b97",
+    "ntdll.so": "d3fe6e87c505b6c01024d0046d3a9806a6027cd17e09844e8637bcfe965129bb",
+    "protonfx_version.py": "18f816efe8bd62e336f60b49396ca37c28d03cf44d30f9621f6df34ade98963d",
+    "run-proton-fx": "ed90633fc1233293d14468053c1297f3452a98e208b990956a2e77014330195e",
+}
+
+
+def install_compatible(steam):
+    home = Path.home().resolve()
+    inbox = mutable_path(home / ".local/state/proton-fx/launcher-inbox", home)
+    installer = inbox / "installer"
+    archive = inbox / "proton-je-11.0-20261014-3.tar.xz"
+    rf = inbox / "rf-fex"
+    require(all(path.exists() and path.resolve() == path for path in (installer, archive, rf)),
+            "proton_fx_not_installed")
+    # A private installer can be supplied separately. The launcher trusts only
+    # these reviewed members and executes them from a fresh private directory.
+    with tempfile.TemporaryDirectory(dir=inbox, prefix="verified-") as folder:
+        stage = Path(folder)
+        for name, digest in COMPATIBLE_INSTALLER.items():
+            source = installer / name
+            require(source.is_file() and source.resolve() == source, "proton_fx_integrity")
+            path = stage / name
+            shutil.copyfile(source, path)
+            require(sha(path) == digest, "proton_fx_integrity")
+        command = "import sys; from pathlib import Path; from manage_compatible import manage; manage('install', *(Path(a) for a in sys.argv[1:]))"
+        installed = subprocess.run([sys.executable, "-E", "-c", command, str(steam), str(archive),
+                                    str(rf), str(stage / "ntdll.so")], cwd=stage, capture_output=True, timeout=140)
+        require(installed.returncode == 0, "proton_fx_deployment_failed")
+
+
+def compatible_action(action, steam, conf, compat, boot, machine):
+    before = compat["mappings"](conf.read_text()).get(GAME)
+    if action == "fx_auto":
+        if not before or before.get("name") != COMPATIBLE:
+            return {"state": "other_tool", "boot": boot, "machine": machine}
+        action = "fx_verify"
+    selected = COMPATIBLE if action != "je_select" else TOOL
+    root = mutable_path(steam / "compatibilitytools.d" / selected, Path.home().resolve())
+    registration = root / "compatibilitytool.vdf"
+    if action == "fx_select" and not (root / "tool/proton").is_file():
+        ensure_idle()
+        os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+        os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
+        stop_services()
+        try:
+            install_compatible(steam)
+        finally:
+            run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
+    require(registration.is_file() and f'"{selected}"' in registration.read_text(),
+            "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
+    result = {"state": "configured", "boot": boot, "machine": machine, "tool": selected}
+    if selected == COMPATIBLE:
+        receipt_file = root / ".proton-fx-compatible.json"
+        require(receipt_file.is_file() and receipt_file.resolve() == receipt_file, "proton_fx_not_installed")
+        receipt = json.loads(receipt_file.read_text())
+        require(receipt.get("schema") == 2 and receipt.get("tool") == COMPATIBLE, "proton_fx_not_installed")
+        core = "tool/files/lib/wine/x86_64-unix/ntdll.so"
+        checksums = receipt.get("sha256", {})
+        required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
+                    "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX"}
+        require(required <= checksums.keys() and checksums.get(core) == COMPATIBLE_NTDLL, "proton_fx_integrity")
+        for relative, digest in checksums.items():
+            file = root / relative
+            require(file.is_relative_to(root) and file.resolve() == file and file.is_file()
+                    and sha(file) == digest, "proton_fx_integrity")
+        require(os.access(root / "run-proton-fx", os.X_OK), "proton_fx_integrity")
+        runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+        require(os.access(runtime, os.X_OK), "proton_fx_runtime_missing")
+        result["runtime_version"] = receipt["version"]
+    if action in {"fx_verify", "fx_runtime"}:
+        require(before and before.get("name") == selected, "steam_compatibility_changed")
+        if action == "fx_runtime":
+            metal = root / "tool/files/lib/wine/x86_64-unix/winemetal.so"
+            d3d11 = root / "tool/files/lib/wine/dxvk/x86_64-windows/d3d11.dll"
+            deadline = time.monotonic() + 18
+            while time.monotonic() < deadline:
+                for pid in run("pgrep", "-u", str(os.getuid()), "-ix", "helldivers2.exe", optional=True).split():
+                    try:
+                        process = Path("/proc") / pid
+                        ticks = game_start_ticks(pid)
+                        args = (process / "cmdline").read_bytes().split(b"\0")
+                        with (process / "maps").open() as maps:
+                            paths = {line.split(maxsplit=5)[-1].strip() for line in maps}
+                        prefix_dll = next((Path(name) for name in paths
+                                           if "-proton-fx-reclaim/pfx/" in name and name.endswith("/d3d11.dll")), d3d11)
+                        if (ticks and b"--use-d3d11" in args and str(root / core) in paths and str(metal) in paths
+                                and str(prefix_dll) in paths and sha(prefix_dll) == sha(d3d11)
+                                and ticks == game_start_ticks(pid)):
+                            result.update(renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}")
+                            return result
+                    except (OSError, UnicodeError):
+                        continue
+                time.sleep(0.5)
+        return result
+    ensure_idle()
+    if before and before.get("name") == selected:
+        return result
+    changed = None
+    settings = {"name": selected, "config": "", "priority": "250"}
+    os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+    os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
+    try:
+        stop_services()
+        old = conf.read_text()
+        require(compat["mappings"](old).get(GAME) == before, "steam_compatibility_changed")
+        require(conf.stat().st_nlink == 1, "steam_compatibility_changed")
+        changed = compat["set_mapping"](old, GAME, settings)
+        write(conf, changed)
+        require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
+        run("systemctl", "--user", "start", "--no-block", "steam.service")
+    except Exception:
+        if changed is not None and conf.read_text() == changed:
+            write(conf, old)
+        run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
+        raise
+    return result
+
+
 def main(action, expected_boot, revision, scope, restore_tool="0"):
     restore_tool = restore_tool == "1"
     revision = int(revision)
@@ -503,6 +632,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(steam.is_relative_to(home), "steam_root_unverified")
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
     conf = mutable_path(steam / "config/config.vdf", home)
+    if action in {"fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto"}:
+        return compatible_action(action, steam, conf, compat, boot, machine)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
     folders.update(Path(v[0]) for k, v in libraries.items() if len(k) == 3 and k[-1] == "path")
