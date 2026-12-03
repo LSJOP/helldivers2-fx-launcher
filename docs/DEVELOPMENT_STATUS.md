@@ -2,8 +2,12 @@
 
 ## v1.3.0 总览、网络与内存
 
-五页导航与首页内存和网络详情共用区域已在 `dev/core` 实现。网络质量使用 UDP 探测的五分钟统计和当前网络范围；最长趋势独立显示 60 分钟。SteamOS IPv6 沿用已验证的运行时事务和配置快照。资源监测及回收能力、实验性 Wine 模块的兼容边界见[交接记录](NATIVE_APP_DEVELOPMENT_HANDOFF.md#v130-dashboard-and-release-handoff--2026-12-03)。
+v1.3.0（2026120301）为 Stable / Latest。arm64 构建与打包由 Native CI 完成，本地保管的 Ed25519 密钥签署同一份产物。发布工作流验证了公开 DMG、Core ZIP、完整 ZIP、两套更新清单和 SHA-256。总览实拍覆盖简体中文深色宽窗和英文浅色窄窗。FX 1.9.17 实机进入 DX11 舰桥，启动进度条结束后隐藏。SteamOS IPv6 通过总览切换四项运行时值并恢复原值。普通窗口关闭和 Steam 停止未退出本次游戏，测试以本次游戏进程的 TERM 结束。手动和自动回收均报告当时没有可回收的启动器资源。[Stable](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.3.0) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46932988864) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/46934997810)
 
+相同英文深色宽窗各约 40 秒的整 App 实测中，v1.2.8 内存页为 0.0147% 单核 CPU 和 79.34 MiB footprint 中位数，v1.3.0 内存页为 0.0144% 和 83.99 MiB。v1.3.0 网络页显示 60 分钟范围时为 0.0341% 和 89.49 MiB，观察到 188.52 MiB 的短时峰值，网络共收 82,293 B、发 31,071 B。720 点 Canvas 离屏渲染中位数 0.068 ms、p95 0.157 ms。实际多人与 NAT 类型未验证。系统 Swap 主动回收与实验性 Wine 优化维持原范围。[交接记录](NATIVE_APP_DEVELOPMENT_HANDOFF.md#v130-dashboard-and-release-handoff--2026-12-03)。
+
+
+v1.2.8 正式 App 的独立安装副本于 13:27（北京时间）通过公开 Stable 入口发现 v1.3.0，完成组件下载、签名和组装验证、原子替换及启动确认。新进程运行 2026120301，二进制与已验签的发布产物一致。首次测试遇到 GitHub 公开 Releases 列表短时未收录新版本，随后遇到本机代理出口的匿名限流。列表收录、限额恢复后重试通过。
 
 ## 2026-12-02 · v1.2.8 host memory and one-click launch
 
