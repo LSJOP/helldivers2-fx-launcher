@@ -17,6 +17,7 @@ class GraphicsChecks(unittest.TestCase):
             inbox = home / ".local/state/proton-fx/launcher-inbox"
             installer = inbox / "installer"
             installer.mkdir(parents=True)
+            inbox.chmod(0o700)
             (inbox / "rf-fex").mkdir()
             (inbox / "proton-je-11.0-20261014-3.tar.xz").touch()
             source = installer / "run-proton-fx"

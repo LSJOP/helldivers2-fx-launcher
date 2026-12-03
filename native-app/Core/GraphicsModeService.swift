@@ -350,7 +350,7 @@ enum GraphicsModeService {
     }
 
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -358,7 +358,7 @@ enum GraphicsModeService {
         context.record("graphics_" + operation)
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
         let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
-        let result = try transport.run(command, timeout: 200, context: context)
+        let result = try transport.run(command, timeout: 420, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
             let reason = state["error"]?.text ?? "worker_failed"
@@ -453,7 +453,7 @@ enum GraphicsModeService {
                try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX {
                 return ["state": .string("other_tool")]
             }
-            guard ["fx_select", "je_select", "fx_auto"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
+            guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
                 throw CoreError("INVALID_ARGUMENT")
             }
             if compatibleAction != "je_select" { try capability(fx, context: request.context) }

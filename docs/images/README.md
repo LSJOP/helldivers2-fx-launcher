@@ -134,3 +134,5 @@ Dashboard V002 visual review is indexed in [Dashboard V002 screenshots](reviews/
 The integrated Dashboard V003 captures are indexed in [Dashboard V003 screenshots](reviews/dashboard-v003/README.md). The six bilingual README pages were re-reviewed from the integrated 1.0.4 Debug App. The scroll audit recorded top, middle and bottom offsets for the six pages and nested log view.
 
 2026-12-03 Proton-FX integration review. Isolated App windows were visually reviewed in Simplified Chinese in both themes and in English at a narrow light window size. The two selector states show configuration and renderer evidence as pending or unverified. These candidate images are stored with local evidence and their hashes are in the manifest. The README images document the published v1.3.1 build.
+
+Proton-FX Stable maintenance adds buttons only for an observed update or rollback on the selected Compatible Guest. The isolated idle README captures have neither state and keep their existing provenance. Live maintenance-state capture is pending.

@@ -124,6 +124,16 @@ struct DashboardView: View {
                 TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
                                 value: state.compatibilityVersionText)
             }
+            if state.compatibilityTool == .protonFX {
+                if state.protonFXUpdateAvailable == true {
+                    Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
+                        .disabled(!state.canSelectCompatibilityTool)
+                }
+                if state.protonFXRollbackAvailable {
+                    Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
+                        .disabled(!state.canSelectCompatibilityTool)
+                }
+            }
             if state.compatibilityTool == .protonFX, let error = state.graphicsError {
                 let message = switch error.details["reason"]?.text {
                 case "proton_fx_not_installed": "ui.graphics.toolMissing"

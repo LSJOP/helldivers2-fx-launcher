@@ -120,6 +120,16 @@ final class AppState: ObservableObject {
         return latest > installed
     }
 
+    var protonFXRollbackAvailable: Bool {
+        steamCompatibility["fx_rollback_available"]?.boolean == true
+    }
+
+    func manageProtonFX(rollback: Bool) {
+        guard canSelectCompatibilityTool, steamUsesProtonFX,
+              rollback ? protonFXRollbackAvailable : protonFXUpdateAvailable == true else { return }
+        startEnvironmentWorkflow(launchGame: false, compatibleMaintenance: rollback ? "fx_rollback" : "fx_update")
+    }
+
     var protonFXUpdateStatus: String? {
         if protonFXUpdateChecking { return UpdateString.checking.text(languageCode) }
         switch protonFXUpdateAvailable {
@@ -1030,6 +1040,7 @@ final class AppState: ObservableObject {
         if compatible {
             steamCompatibility["fx_version"] = reply.result["runtime_version"]
             steamCompatibility["fx_installed"] = .bool(true)
+            steamCompatibility["fx_rollback_available"] = reply.result["rollback_available"]
             checkProtonFXUpdate()
         }
         previewProtonFX = false
@@ -1049,7 +1060,7 @@ final class AppState: ObservableObject {
     }
 
     func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
-                                  compatibilitySelection: CompatibilityTool? = nil) {
+                                  compatibilitySelection: CompatibilityTool? = nil, compatibleMaintenance: String? = nil) {
         guard !tasks.busy else { return }
         if compatibilitySelection == nil, compatibilityTool != .protonFX, graphicsChoice == .dx11,
            UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
@@ -1102,6 +1113,10 @@ final class AppState: ObservableObject {
                 var connection = try await self.credentialInput(credentialQuery)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
+                if let compatibleMaintenance {
+                    _ = try await self.applyCompatible(compatibleMaintenance, launch: false, input: input, taskID: taskID)
+                    return
+                }
                 if let selection = compatibilitySelection {
                     _ = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
                                                        launch: false, input: input, taskID: taskID)
@@ -1312,7 +1327,7 @@ final class AppState: ObservableObject {
                 self.appendLog("environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
-                if requestedMode == .dx11 || resumeGraphics || compatibilitySelection != nil
+                if requestedMode == .dx11 || resumeGraphics || compatibilitySelection != nil || compatibleMaintenance != nil
                     || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {
                     self.graphicsError = failure
                     self.graphicsConfigured = nil

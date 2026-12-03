@@ -12,6 +12,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import tarfile
+from urllib.request import urlopen
 import time
 
 GAME = "553850"
@@ -498,29 +500,99 @@ COMPATIBLE_INSTALLER = {
 }
 
 
-def install_compatible(steam):
+PUBLIC_COMPATIBLE_SIGNER = 'proton-fx namespaces="proton-fx-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN05A71v4FJxNFcwNDCrC7zHWLsHgeGy23DAkzVMCYSY'
+
+def public_compatible(stage, inbox, home):
+    base = "https://github.com/LSJOP/Proton-FX/releases"
+    api = "https://api.github.com/repos/LSJOP/Proton-FX/releases/latest"
+
+    def fetch(url, target, limit):
+        with urlopen(url, timeout=30) as response, target.open("xb") as out:
+            written = 0
+            while chunk := response.read(1024 * 1024):
+                written += len(chunk)
+                require(written <= limit, "proton_fx_integrity")
+                out.write(chunk)
+
+    fetch(api, stage / "latest.json", 512 * 1024)
+    release = json.loads((stage / "latest.json").read_text())
+    tag = release["tag_name"]
+    require(re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)
+            and release["draft"] is False and release["prerelease"] is False, "proton_fx_integrity")
+    version = tag[1:]
+    name = f"proton-fx-{version}-compatible-installer"
+    download = f"{base}/download/{tag}"
+    for asset, limit in (("SHA256SUMS", 8192), ("SHA256SUMS.sig", 8192),
+                         ("build-manifest.json", 128 * 1024), (f"{name}.tar.gz", 8 * 1024 * 1024)):
+        fetch(f"{download}/{asset}", stage / asset, limit)
+    signer = stage / "release-signers"
+    signer.write_text(PUBLIC_COMPATIBLE_SIGNER + "\n")
+    with (stage / "SHA256SUMS").open("rb") as checksums:
+        verified = subprocess.run(["ssh-keygen", "-Y", "verify", "-f", str(signer), "-I", "proton-fx",
+                                   "-n", "proton-fx-release", "-s", str(stage / "SHA256SUMS.sig")],
+                                  stdin=checksums, capture_output=True, timeout=10)
+    require(verified.returncode == 0, "proton_fx_integrity")
+    hashes = {}
+    for line in (stage / "SHA256SUMS").read_text().splitlines():
+        match = re.fullmatch(r"([a-f0-9]{64})  ([A-Za-z0-9_.-]+)", line)
+        require(match and match[2] not in hashes, "proton_fx_integrity")
+        hashes[match[2]] = match[1]
+    for asset in ("build-manifest.json", f"{name}.tar.gz"):
+        require(sha(stage / asset) == hashes.get(asset), "proton_fx_integrity")
+    record = json.loads((stage / "build-manifest.json").read_text())
+    require((record.get("version"), record.get("git_tag"), record.get("route")) == (version, tag, "compatible")
+            and record["tools"]["compatible"]["id"] == COMPATIBLE, "proton_fx_integrity")
+    with tarfile.open(stage / f"{name}.tar.gz", "r:gz") as bundle:
+        for item in COMPATIBLE_INSTALLER:
+            member = bundle.getmember(f"{name}/{item}")
+            require(member.isfile() and member.size <= 4 * 1024 * 1024, "proton_fx_integrity")
+            with bundle.extractfile(member) as source, (stage / item).open("xb") as output:
+                shutil.copyfileobj(source, output)
+    require((stage / "VERSION").read_text().strip() == version, "proton_fx_integrity")
+    (stage / "run-proton-fx").chmod(0o755)
+    je = json.loads((stage / "compatible.json").read_text())["proton_je"]
+    require(je["archive_name"] == "proton-je-11.0-20261014-3.tar.xz" and
+            je["archive_url"] == "https://github.com/jegglest/proton-je/releases/download/proton-je-11.0-20261014-3/" + je["archive_name"],
+            "proton_fx_integrity")
+    archive = mutable_path(inbox / je["archive_name"], home)
+    if not archive.is_file():
+        staged = stage / je["archive_name"]
+        fetch(je["archive_url"], staged, 348245820)
+        require(sha(staged) == je["archive_sha256"], "proton_fx_integrity")
+        staged.replace(archive)
+    rf = mutable_path(home / ".local/share/HD2FXLauncher/compatibility/FEX-RF", home)
+    require(rf.is_dir(), "proton_fx_rf_missing")
+    return archive, rf
+
+def install_compatible(steam, operation="install"):
     home = Path.home().resolve()
     inbox = mutable_path(home / ".local/state/proton-fx/launcher-inbox", home)
     installer = inbox / "installer"
     archive = inbox / "proton-je-11.0-20261014-3.tar.xz"
     rf = inbox / "rf-fex"
-    require(all(path.exists() and path.resolve() == path for path in (installer, archive, rf)),
-            "proton_fx_not_installed")
-    # A private installer can be supplied separately. The launcher trusts only
-    # these reviewed members and executes them from a fresh private directory.
+    inbox.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(inbox.stat().st_mode & 0o077 == 0, "proton_fx_integrity")
     with tempfile.TemporaryDirectory(dir=inbox, prefix="verified-") as folder:
         stage = Path(folder)
-        for name, digest in COMPATIBLE_INSTALLER.items():
-            source = installer / name
-            require(source.is_file() and source.resolve() == source, "proton_fx_integrity")
-            path = stage / name
-            shutil.copyfile(source, path)
-            require(sha(path) == digest, "proton_fx_integrity")
-            if name == "run-proton-fx":
-                path.chmod(0o755)
-        command = "import sys; from pathlib import Path; from manage_compatible import manage; manage('install', *(Path(a) for a in sys.argv[1:]))"
-        installed = subprocess.run([sys.executable, "-E", "-c", command, str(steam), str(archive),
-                                    str(rf), str(stage / "ntdll.so")], cwd=stage, capture_output=True, timeout=140)
+        if operation == "install" and all(path.exists() and path.resolve() == path for path in (installer, archive, rf)):
+            for name, digest in COMPATIBLE_INSTALLER.items():
+                source = installer / name
+                require(source.is_file() and source.resolve() == source, "proton_fx_integrity")
+                path = stage / name
+                shutil.copyfile(source, path)
+                require(sha(path) == digest, "proton_fx_integrity")
+                if name == "run-proton-fx":
+                    path.chmod(0o755)
+        else:
+            archive, rf = public_compatible(stage, inbox, home)
+        if operation == "update":
+            installed_version = json.loads((steam / "compatibilitytools.d" / COMPATIBLE / ".proton-fx-compatible.json").read_text())["version"]
+            next_version = (stage / "VERSION").read_text().strip()
+            require(tuple(map(int, next_version.split("."))) > tuple(map(int, installed_version.split("."))), "proton_fx_no_update")
+        command = "import sys; from pathlib import Path; from manage_compatible import manage; manage(sys.argv[1], *(Path(a) for a in sys.argv[2:]))"
+        installed = subprocess.run([sys.executable, "-E", "-c", command, "rollback" if operation == "rollback" else "install",
+                                    str(steam), str(archive), str(rf), str(stage / "ntdll.so")],
+                                   cwd=stage, capture_output=True, timeout=140)
         require(installed.returncode == 0, "proton_fx_deployment_failed")
 
 
@@ -533,13 +605,15 @@ def compatible_action(action, steam, conf, compat, boot, machine):
     selected = COMPATIBLE if action != "je_select" else TOOL
     root = mutable_path(steam / "compatibilitytools.d" / selected, Path.home().resolve())
     registration = root / "compatibilitytool.vdf"
-    if action == "fx_select" and not (root / "tool/proton").is_file():
+    if action in {"fx_update", "fx_rollback"}:
+        require(before and before.get("name") == COMPATIBLE, "steam_compatibility_changed")
+    if action in {"fx_update", "fx_rollback"} or (action == "fx_select" and not (root / "tool/proton").is_file()):
         ensure_idle()
         os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
         os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
         stop_services()
         try:
-            install_compatible(steam)
+            install_compatible(steam, {"fx_update": "update", "fx_rollback": "rollback"}.get(action, "install"))
         finally:
             run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
     require(registration.is_file() and f'"{selected}"' in registration.read_text(),
@@ -554,7 +628,7 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         checksums = receipt.get("sha256", {})
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
                     "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX"}
-        require(required <= checksums.keys() and checksums.get(core) == COMPATIBLE_NTDLL, "proton_fx_integrity")
+        require(required <= checksums.keys() and isinstance(checksums.get(core), str), "proton_fx_integrity")
         for relative, digest in checksums.items():
             file = root / relative
             require(file.is_relative_to(root) and file.resolve() == file and file.is_file()
@@ -563,6 +637,8 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
         require(os.access(runtime, os.X_OK), "proton_fx_runtime_missing")
         result["runtime_version"] = receipt["version"]
+        previous = steam / ("." + COMPATIBLE) / "previous/.proton-fx-compatible.json"
+        result["rollback_available"] = previous.is_file() and previous.resolve() == previous
     if action in {"fx_verify", "fx_runtime"}:
         require(before and before.get("name") == selected, "steam_compatibility_changed")
         if action == "fx_runtime":
@@ -634,7 +710,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(steam.is_relative_to(home), "steam_root_unverified")
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
     conf = mutable_path(steam / "config/config.vdf", home)
-    if action in {"fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto"}:
+    if action in {"fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto", "fx_update", "fx_rollback"}:
         return compatible_action(action, steam, conf, compat, boot, machine)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
@@ -1065,6 +1141,6 @@ if __name__ == "__main__":
     except Refused as error:
         print(json.dumps({"error": str(error)}))
         sys.exit(1)
-    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+    except (OSError, ValueError, KeyError, tarfile.TarError, subprocess.SubprocessError):
         print(json.dumps({"error": "graphics_transaction_incomplete"}))
         sys.exit(1)

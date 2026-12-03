@@ -69,6 +69,10 @@ for tool in proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proto
   printf 'installed=%s\n' "$tool"
   [ ! -L "$root" ] || continue
   if [ "$tool" = proton-fx-compatible-reclaim ]; then
+    previous="$S/.proton-fx-compatible-reclaim/previous"
+    if [ -x "$previous/tool/proton" ] && [ -f "$previous/.proton-fx-compatible.json" ] && [ ! -L "$previous" ]; then
+      printf 'fx_rollback_available=1\n'
+    fi
     receipt="$root/.proton-fx-compatible.json"
     if [ -f "$receipt" ] && [ ! -L "$receipt" ]; then
       if [ -x "$root/tool/proton" ]; then
@@ -196,6 +200,7 @@ enum GuestService {
         var report: [String: JSONValue] = [
             "tool": .string(try mappedTool(fields["config"]) ?? ""),
             "fx_installed": .bool(installed.contains(protonFX)),
+            "fx_rollback_available": .bool(fields["fx_rollback_available"] == "1"),
             "je_installed": .bool(installed.contains(protonJE)),
             "je_stock_installed": .bool(installed.contains(ProtonJERelease.version))
         ]
