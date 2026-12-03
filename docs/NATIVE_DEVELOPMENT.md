@@ -2,7 +2,7 @@
 
 ## Dashboard telemetry and Stable CI
 
-Use the AppState-owned memory and network monitors. Render history only while Network is selected. Keep five-second probe buckets in one 720-slot buffer and roll network metrics over the current path in a fixed five-minute window. The persisted time-range preference only filters the chart. Missing and inconclusive UDP results remain gaps. A network route or probe-target change starts a new metrics segment.
+Use the AppState-owned memory and network monitors. Render history only for the currently visible Memory or Network detail. Keep the bounded memory usage history on the existing adaptive sampler. Keep five-second probe buckets in one 720-slot buffer and roll network metrics over the current path in a fixed five-minute window. The persisted time-range preference only filters the chart. Missing and inconclusive UDP results remain gaps. A network route or probe-target change starts a new metrics segment.
 
 Use the selected FX and authenticated SteamOS connection for Guest evidence. Read IPv6 on the connection event and before or after writes as required. Treat mixed runtime values explicitly. Reuse the four-setting transaction, snapshot and rollback. The host probe and Guest TLS diagnostics stay advisory. No UI refresh runs an independent sampler.
 

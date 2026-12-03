@@ -1,5 +1,9 @@
 # Localized Native screenshots / 本地化原生截图
 
+## v1.4.0 UI candidate · 2026-12-04
+
+The Mac review used local arm64 Release build 2026120401. The five real windows and the interaction recording are indexed under the candidate review in the [manifest](manifest.json). The profile reads live host telemetry with no selected FX. UDP measurements were unavailable and the Proton-FX choice was pending application. Published README images retain their release provenance.
+
 ## v1.3.1 Dashboard
 
 The README uses Actions-built arm64 v1.3.1 build 2026120302 in real Simplified Chinese dark and English light windows. The capture profiles use independent preferences, live Mac readings and a disconnected Guest.

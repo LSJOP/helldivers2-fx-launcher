@@ -1,5 +1,12 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.4.0 UI 候选 · 2026-12-04
+
+- arm64 Release 候选构建 2026120401，源码 `6710b5f`，使用 `dev/core` 既有工作树。本地签名、构建元数据及嵌入组件完整性通过。正式 v1.4.0 Stable / Latest 继续使用发布构建 2026120303。
+- 侧栏去编号，复用仓库品牌及独立插画。首页四张状态卡与响应式双列配置区已更新，默认内存详情，顶部内存与网络互斥切换。状态、已安装版本和趋势由实际采样及既有观察驱动。
+- Mac 实拍验收包含中文深色内存、网络和 Proton-FX，中文浅色，以及英文窄窗。英文网络卡长文案换行通过复验。隔离副本确认默认面板、互斥及重复点击、Proton-FX 固定 DX11 与回切 JE 开关。截图和 12 秒录屏在 `HD2-App-Builds/Build-Work/v1.4.0-ui-candidate-2026120401/Captures`，来源与摘要见[截图清单](images/manifest.json)。
+- IPv4 实测通过。UDP 未测得，网络实拍保留空趋势。Proton-FX 截图展示等待应用，运行时版本未验证。DX12/VKD3D 的进程证据分支通过定向样例，本轮不启动游戏或重新执行 Guest 部署及升级验收。远端检查见 [dev/core Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions?query=branch%3Adev%2Fcore)。
+
 ## v1.4.0 Stable · 2026-12-04
 
 发布源码 `d1bda8e`（构建 2026120303）。当前接续见[交接](NATIVE_APP_DEVELOPMENT_HANDOFF.md)。本节保留可复用的发布、实机及升级证据，旧版本按问题查阅。
