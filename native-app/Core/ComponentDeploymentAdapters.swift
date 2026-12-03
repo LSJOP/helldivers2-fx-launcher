@@ -250,6 +250,43 @@ enum ProtonJERelease {
         }
         return data
     }
+    static func seedCompatibleArchive(transport: SSHTransport, boot: String, context: CoreContext) throws {
+        let name = version + ".tar.xz"
+        guard UUID(uuidString: boot) != nil,
+              let local = Bundle.main.resourceURL?.appendingPathComponent("Deployment/Proton-JE/" + name),
+              CoreFS.noSymlink(local), FileManager.default.isReadableFile(atPath: local.path) else { return }
+        let stage = UUID().uuidString.lowercased()
+        let head = """
+        set -eu
+        [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 4
+        inbox="$HOME/.local/state/proton-fx/launcher-inbox"
+        cached="$inbox/\(name)"
+        [ "$(realpath -m "$inbox")" = "$inbox" ] || exit 4
+        pending="$inbox/.je-\(stage)"
+        """ + "\n"
+        let prepare = try transport.run(head + """
+        if [ -f "$cached" ] && [ ! -L "$cached" ]; then exit 0; fi
+        umask 077
+        mkdir -p "$inbox"
+        [ "$(stat -c %a "$inbox")" = 700 ] || exit 4
+        mkdir "$pending"
+        printf '%s/payload\n' "$pending"
+        """, timeout: 10, context: context)
+        guard prepare.status == 0 else { throw CoreError("PROTON_FX_CACHE_FAILED") }
+        let path = prepare.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !path.isEmpty else { return }
+        defer {
+            _ = try? transport.run(head + "rm -f -- \"$pending/payload\"; rmdir -- \"$pending\"", timeout: 5, context: nil)
+        }
+        try transport.upload(local, to: path, context: context)
+        let complete = try transport.run(head + """
+        [ ! -L "$pending" ] && [ -f "$pending/payload" ] && [ ! -L "$pending/payload" ] || exit 4
+        [ "$(sha256sum "$pending/payload" | cut -d' ' -f1)" = "\(digest)" ] || exit 4
+        if [ ! -e "$cached" ]; then ln -- "$pending/payload" "$cached"; fi
+        """, timeout: 30, context: context)
+        guard complete.status == 0 else { throw CoreError("PROTON_FX_CACHE_FAILED") }
+    }
+
     static func damagedState(_ state: String?) -> Bool {
         guard let state, state.hasPrefix("damaged:") else { return false }
         return ApprovedArtifact.hash(String(state.dropFirst("damaged:".count)))
@@ -1078,6 +1115,17 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
 }
 
 extension FEXWorkflow {
+    static func prepareCompatibleInputs(backend: SSHEnvironmentBackend, needsRF: Bool,
+                                        progress: (String) -> Void) throws {
+        let snapshot = try backend.snapshot()
+        guard !snapshot.gameRunning else { throw CoreError("GAME_RUNNING") }
+        try SteamRuntime4.ensure(backend, snapshot: snapshot, progress: progress)
+        if needsRF {
+            let (package, _) = try bundledPackage(context: backend.context)
+            _ = try bundleReplay(backend: backend, package: package)
+        }
+    }
+
     /// First run uses the same identity-bound transaction for the bundle and its signed fallback.
     static func repair(backend: SSHEnvironmentBackend,
                        emit: (String, String, [String: JSONValue]) -> Void) throws -> [String: JSONValue] {

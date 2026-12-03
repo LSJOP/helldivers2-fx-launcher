@@ -328,7 +328,7 @@ import ApplicationServices
                     }
                 }
                 if name == "dashboard-proton-fx", args.contains("--runtime-version-fixture"),
-                   state.compatibilityVersionText != "v0.3.1 · " + state.t("ui.graphics.updateAvailable") {
+                   state.compatibilityVersionText != "v0.3.1" {
                     throw ErrorState("GRAPHICS_VERSION_STATE")
                 }
                 state.selection = page

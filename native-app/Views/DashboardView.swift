@@ -56,7 +56,7 @@ struct DashboardView: View {
     private var dx11Card: some View {
         let status = state.dx11DashboardStatus
         return DashboardStatusCard(title: "DX11", value: state.t(status.textKey), symbol: "cpu", tone: status.tone,
-                                   compact: compactOverview, selected: state.dashboardDetail == .dx11)
+                                   compact: compactOverview)
             .accessibilityIdentifier("dashboard.dx11")
     }
     private var compatibilityPicker: some View {
@@ -105,34 +105,56 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 9) {
             Label(state.t("ui.graphics.title"), systemImage: "display").font(TacticalTypography.module)
             compatibilityPicker
-            switch state.compatibilityTool {
-            case .protonJE:
-                Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
-                    get: { state.effectiveDXMT }, set: state.selectDXMT
-                ))
-                .toggleStyle(.switch).tint(c.yellow)
-                .disabled(!state.canSelectCompatibilityTool)
-                .accessibilityIdentifier("graphics.dxmt")
-            case .protonFX:
-                TacticalInfoRow(title: state.t("ui.graphics.mode"), value: "DirectX 11 (DXMT)")
-            case nil:
-                if let steamTool = state.externalSteamTool {
-                    TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
-                }
-            }
-            if state.compatibilityTool != nil {
-                TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
-                                value: state.compatibilityVersionText)
-            }
-            if state.compatibilityTool == .protonFX {
-                if state.protonFXUpdateAvailable == true {
-                    Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
+            if let tool = state.compatibilityTool {
+                HStack(spacing: 12) {
+                    Text(state.t("ui.graphics.toggle")).foregroundStyle(c.muted)
+                    Spacer(minLength: 6)
+                    switch tool {
+                    case .protonJE:
+                        Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
+                            get: { state.effectiveDXMT }, set: state.selectDXMT
+                        ))
+                        .labelsHidden().toggleStyle(.switch).tint(c.yellow)
                         .disabled(!state.canSelectCompatibilityTool)
+                        .accessibilityIdentifier("graphics.dxmt")
+                        .transition(.opacity)
+                    case .protonFX:
+                        Text(state.t("ui.graphics.enabled")).foregroundStyle(c.text)
+                            .fixedSize().transition(.opacity)
+                    }
                 }
-                if state.protonFXRollbackAvailable {
-                    Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
+                .frame(minHeight: 26)
+                HStack(spacing: 12) {
+                    Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
+                    Spacer(minLength: 6)
+                    Text(state.compatibilityVersionText).monospacedDigit()
+                    if tool == .protonFX, state.protonFXUpdateAvailable == true {
+                        Text(state.t("ui.graphics.updateAvailable"))
+                            .font(TacticalTypography.caption.weight(.semibold))
+                            .foregroundStyle(c.accent)
+                    }
+                    if tool == .protonFX, state.protonFXUpdateAvailable == true || state.protonFXRollbackAvailable {
+                        Menu {
+                            if state.protonFXUpdateAvailable == true {
+                                Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
+                            }
+                            if state.protonFXRollbackAvailable {
+                                Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .menuStyle(.borderlessButton).fixedSize()
                         .disabled(!state.canSelectCompatibilityTool)
+                        .accessibilityLabel("Proton-FX")
+                        .accessibilityIdentifier("graphics.proton-fx-actions")
+                    }
                 }
+                .frame(minHeight: 20)
+                .textSelection(.enabled)
+                .accessibilityElement(children: .combine)
+            } else if let steamTool = state.externalSteamTool {
+                TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
             }
             if state.compatibilityTool == .protonFX, let error = state.graphicsError {
                 let message = switch error.details["reason"]?.text {
@@ -161,6 +183,7 @@ struct DashboardView: View {
                 }
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.compatibilityTool)
         .accessibilityIdentifier("dashboard.dx11-detail")
     }
 
@@ -353,7 +376,7 @@ struct DashboardView: View {
     }
     private var launchControls: some View {
         VStack(alignment: .leading, spacing: 6) {
-            launchButton.frame(maxWidth: 570)
+            launchButton.frame(maxWidth: .infinity)
             if state.environmentWorkflow.launchesGame || state.operationError != nil {
                 LaunchProgressView(state: state)
             }
@@ -565,7 +588,7 @@ private struct DashboardStatusCard: View {
         let card = DashboardCard(title: title, symbol: symbol, compact: compact, selected: selected) {
             Text(value).font(.system(size: 13, weight: .medium)).lineLimit(2).minimumScaleFactor(0.8)
         } trailing: {
-            DashboardLED(tone: tone)
+            DashboardLED(tone: tone, animateWorking: title == "DX11")
         }
         .accessibilityElement(children: .combine)
 
@@ -621,6 +644,7 @@ private extension DashboardCard where Trailing == EmptyView {
 
 private struct DashboardLED: View {
     let tone: DashboardStatus.Tone
+    var animateWorking = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
 
@@ -628,7 +652,7 @@ private struct DashboardLED: View {
         let c = TacticalColors(scheme: scheme)
         switch tone {
         case .success: return c.success
-        case .working: return c.accent
+        case .working, .pending: return c.accent
         case .failed: return c.error
         case .unknown: return c.unknown
         }
@@ -636,7 +660,15 @@ private struct DashboardLED: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(color.opacity(tone == .unknown ? 0 : 0.12)).frame(width: 20, height: 20)
+            let halo = Circle().fill(color.opacity(tone == .unknown ? 0 : 0.12)).frame(width: 20, height: 20)
+            if animateWorking && tone == .working && !reduceMotion {
+                halo.phaseAnimator([false, true]) { shape, expanded in
+                    shape.scaleEffect(expanded ? 1.25 : 1)
+                        .opacity(expanded ? 0.4 : 1)
+                } animation: { _ in .easeInOut(duration: 0.65) }
+            } else {
+                halo
+            }
             Circle().fill(color).frame(width: 12, height: 12)
         }
         .frame(width: 20, height: 20)

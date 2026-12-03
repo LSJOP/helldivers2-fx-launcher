@@ -133,14 +133,15 @@ struct EnvironmentWorkflow {
 
 // Scope each LED to the fact it actually observes. No EAC/multiplayer success probe exists.
 struct DashboardStatus: Equatable {
-    enum Tone { case success, working, failed, unknown }
+    enum Tone { case success, working, pending, failed, unknown }
     let tone: Tone
     let textKey: String
-    static func dx11(enabled: Bool, checking: Bool, active: Bool, invalid: Bool) -> Self {
+    static func dx11(enabled: Bool, checking: Bool, active: Bool, invalid: Bool, pending: Bool = false) -> Self {
         guard enabled else { return Self(tone: .unknown, textKey: "ui.dashboard.dx11.disabled") }
         if checking { return Self(tone: .working, textKey: "ui.dashboard.dx11.checking") }
         if invalid { return Self(tone: .failed, textKey: "ui.dashboard.dx11.inactive") }
         if active { return Self(tone: .success, textKey: "ui.dashboard.dx11.active") }
+        if pending { return Self(tone: .pending, textKey: "ui.graphics.pending") }
         return Self(tone: .unknown, textKey: "ui.368")
     }
     /// Presentation-only target binding: completed workflow evidence must not

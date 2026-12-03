@@ -133,7 +133,11 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
             guard url.query == nil else { return false }
             switch url.host {
             case "api.github.com": return url.path == "/repos/\(protonFXRepository)/releases/latest"
-            case "github.com": return url.path.hasPrefix("/\(protonFXRepository)/releases/download/v")
+            case "github.com":
+                let releases = "/\(protonFXRepository)/releases"
+                return url.path == releases + "/latest" || url.path.hasPrefix(releases + "/download/v")
+                    || redirect && url.path.range(of: "^" + releases + #"/tag/v[0-9]+\.[0-9]+\.[0-9]+$"#,
+                                                  options: .regularExpression) != nil
             default: return false
             }
         }
@@ -161,6 +165,15 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
     private func validate(_ response: URLResponse, limit: Int64) throws {
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, let url = response.url, Self.trusted(url, redirect: true, protonFX: protonFX) else { throw NativeUpdateFailure.network }
         guard response.expectedContentLength <= limit else { throw NativeUpdateFailure.malformed }
+    }
+    func protonFXLatestTagURL() async throws -> URL {
+        let url = URL(string: "https://github.com/\(Self.protonFXRepository)/releases/latest")!
+        let session = session(); defer { session.invalidateAndCancel() }
+        let (_, response) = try await session.bytes(for: request(url))
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let final = http.url, Self.trusted(final, redirect: true, protonFX: true),
+              final.path.hasPrefix("/\(Self.protonFXRepository)/releases/tag/") else { throw NativeUpdateFailure.network }
+        return final
     }
     func data(from url: URL, limit: Int) async throws -> Data {
         let session = session(); defer { session.invalidateAndCancel() }
@@ -223,14 +236,26 @@ struct ProtonFXReleaseService {
     func latestVersion() async throws -> String {
         let repository = NativeUpdateHTTP.protonFXRepository
         let api = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
-        let release = try JSONDecoder().decode(NativeRelease.self, from: await transport.data(from: api, limit: 512 * 1024))
-        let tag = release.tag_name
+        let release: NativeRelease?
+        let tag: String
+        do {
+            let listing = try await transport.data(from: api, limit: 512 * 1024)
+            let decoded = try JSONDecoder().decode(NativeRelease.self, from: listing)
+            guard !decoded.draft, !decoded.prerelease else { throw NativeUpdateFailure.malformed }
+            release = decoded
+            tag = decoded.tag_name
+        } catch NativeUpdateFailure.network {
+            guard let http = transport as? NativeUpdateHTTP else { throw NativeUpdateFailure.network }
+            release = nil
+            tag = try await http.protonFXLatestTagURL().lastPathComponent
+        }
         let version = String(tag.dropFirst())
-        guard tag.hasPrefix("v"), !release.draft, !release.prerelease, try NativeVersion(version).prerelease.isEmpty else {
+        guard tag.hasPrefix("v"), try NativeVersion(version).prerelease.isEmpty else {
             throw NativeUpdateFailure.malformed
         }
         let base = "https://github.com/\(repository)/releases/download/\(tag)/"
         func asset(_ name: String, limit: Int64 = .max) throws -> URL {
+            guard let release else { return URL(string: base + name)! }
             let matches = release.assets.filter { $0.name == name }
             guard matches.count == 1, matches[0].browser_download_url.absoluteString == base + name,
                   (1...limit).contains(matches[0].size) else { throw NativeUpdateFailure.missingAsset }

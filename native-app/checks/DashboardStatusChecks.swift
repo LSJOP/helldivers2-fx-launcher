@@ -73,6 +73,8 @@ import Foundation
                   .success, "ui.dashboard.dx11.active", "Verified DXMT process is green")
         try check(.dx11(enabled: true, checking: false, active: false, invalid: false),
                   .unknown, "ui.368", "No live renderer evidence is unverified")
+        try check(.dx11(enabled: true, checking: false, active: false, invalid: false, pending: true),
+                  .pending, "ui.graphics.pending", "Waiting for application is steady yellow")
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

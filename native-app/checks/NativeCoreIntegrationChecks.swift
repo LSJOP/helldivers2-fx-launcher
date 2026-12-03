@@ -28,6 +28,8 @@ struct NativeCoreIntegrationChecks {
         setenv("HD2FX_LAUNCH_RESOURCES", cwd + "/Resources/launch", 1)
         defer { try? FileManager.default.removeItem(at: root) }
 
+        let compatible = run("compatible_apply", ["compatible_action": .string("fx_select")])
+        ok(compatible.error == "CONFIRMATION_REQUIRED", "the Compatible action is admitted to the confirmation gate")
         let suffix = UUID().uuidString
         let sourceDomain = "local.hd2fx-check-source." + suffix
         let destinationDomain = "local.hd2fx-check-dx11." + suffix

@@ -141,7 +141,7 @@ final class AppState: ObservableObject {
 
     var compatibilityVersionText: String {
         if compatibilityTool == .protonFX {
-            return protonFXUpdateAvailable == true ? protonFXVersionText + " · " + t("ui.graphics.updateAvailable") : protonFXVersionText
+            return protonFXVersionText
         }
         let stockSelected = steamTool == ProtonJERelease.version
         let useStock = stockSelected || (steamTool?.isEmpty != false && steamCompatibility["je_installed"]?.boolean == false)
@@ -235,21 +235,19 @@ final class AppState: ObservableObject {
         return present
     }
     var dx11DashboardStatus: DashboardStatus {
-        if let key = compatibilityStatusKey {
-            let failed = key == "ui.graphics.toolUnreadable" || (steamUsesProtonFX && key == "ui.graphics.toolMissing")
-            let tone: DashboardStatus.Tone
-            if failed { tone = .failed }
-            else if environmentWorkflow.active { tone = .working }
-            else if graphicsRuntimeVerified && !stale { tone = .success }
-            else { tone = .unknown }
-            return DashboardStatus(tone: tone, textKey: key)
+        if compatibilityTool == .protonFX || compatibilityStatusKey != nil {
+            return .dx11(enabled: true, checking: environmentWorkflow.active && graphicsStage != nil,
+                         active: compatibilityTool == .protonFX && graphicsRuntimeVerified && !stale,
+                         invalid: graphicsError != nil || steamCompatibility["unreadable"]?.boolean == true,
+                         pending: compatibilityTool == .protonFX && (!steamUsesProtonFX || steamCompatibility["fx_installed"]?.boolean == false))
         }
         let confirmedError = ["GRAPHICS_RECOVERY_REQUIRED", "GRAPHICS_PROFILE_CONFLICT"].contains(graphicsError?.code ?? "")
             || ["graphics_mode_not_active", "dxmt_injection_unverified", "dxmt_configuration_changed_after_steam_start"]
                 .contains(graphicsError?.details["reason"]?.text ?? "")
         return .dx11(enabled: graphicsChoice == .dx11,
                      checking: environmentWorkflow.active && graphicsStage != nil,
-                     active: !stale && graphicsRuntimeVerified, invalid: dxmtBackendMismatch || confirmedError)
+                     active: !stale && graphicsRuntimeVerified, invalid: dxmtBackendMismatch || confirmedError,
+                     pending: graphicsChoice == .dx11 && graphicsConfigured != .dx11 && !stale && steamTool != nil)
     }
 
     var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.configuredDX11" : "ui.graphics.stable" }
@@ -325,17 +323,7 @@ final class AppState: ObservableObject {
         }
         let configured = mode == .dx11 ? "configured" : "restored"
         guard reply.result["state"]?.text == configured else { throw ErrorState("GRAPHICS_TRANSACTION_FAILED") }
-        if let transition = reply.result["reboot_transition"]?.object,
-           let old = transition["from"]?.text, let new = transition["to"]?.text,
-           let revision = input["credential_revision"]?.text,
-           let original = input["credential_host_identity"]?.text,
-           let identity = transition["host_identity"]?.text {
-            let target = runtimeRoot + "|" + revision + "|"
-            if credentials.scope == target + original {
-                if credentials.guestBoot == nil { try credentials.bindGuest(old) }
-                try credentials.acceptExpectedReboot(from: old, to: new, target: target + original, reboundTarget: target + identity)
-            }
-        }
+        try bindGraphicsReboot(reply.result, input: input)
         graphicsConfigured = mode
         graphicsHasTransaction = mode == .dx11
         let configurationAction = reply.result["configuration_action"]?.text
@@ -1018,18 +1006,33 @@ final class AppState: ObservableObject {
             workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at)
         }
     }
+    private func bindGraphicsReboot(_ result: [String: JSONValue], input: [String: JSONValue]) throws {
+        if let transition = result["reboot_transition"]?.object,
+           let old = transition["from"]?.text, let new = transition["to"]?.text,
+           let revision = input["credential_revision"]?.text,
+           let original = input["credential_host_identity"]?.text,
+           let identity = transition["host_identity"]?.text {
+            let target = runtimeRoot + "|" + revision + "|"
+            if credentials.scope == target + original {
+                if credentials.guestBoot == nil { try credentials.bindGuest(old) }
+                try credentials.acceptExpectedReboot(from: old, to: new, target: target + original, reboundTarget: target + identity)
+            }
+        }
+    }
+
     private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID) async throws -> Bool {
         var params = input
         params["compatible_action"] = .string(action)
         params["graphics_launch"] = .bool(launch)
         if launch { launchSession.begin(root: runtimeRoot, taskID: taskID) }
-        let reply = try await core.request("compatible_apply", timeout: 480, params: params) { [weak self] event in
+        let reply = try await core.request("compatible_apply", timeout: 1_050, params: params) { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 if let stage = event["graphics_stage"]?.text { self.graphicsStage = stage }
                 if launch { self.launchSession.consume(event) }
             }
         }
+        try bindGraphicsReboot(reply.result, input: input)
         if reply.result["state"]?.text == "other_tool" { return false }
         guard reply.result["state"]?.text == "configured", let tool = reply.result["tool"]?.text else {
             throw ErrorState("GRAPHICS_TRANSACTION_FAILED")
@@ -1662,6 +1665,7 @@ final class AppState: ObservableObject {
             query["observe_compatibility"] = .bool(true)
             query["observe_game"] = .bool(inspectTool || updates.awaitingReminder || gameRunningForUpdate == true || gameExitArmedRoot == root)
             query["observe_dxmt"] = .bool(effectiveDXMT)
+            query["observe_compatible_renderer"] = .bool(steamUsesProtonFX && dxmtProcess == nil)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }
@@ -1674,6 +1678,10 @@ final class AppState: ObservableObject {
             if let process = dxmtProcess,
                !running || binding["game_renderer_processes"]?.array.contains(.string(process)) != true {
                 resetGraphicsObservation()
+            }
+            if steamUsesProtonFX, let process = binding["compatible_dxmt_process"]?.text {
+                dxmtProcess = process
+                graphicsRuntimeVerified = true
             }
             let currentGame = running ? binding["game_running"]?.boolean : false
             let backend = binding["guest_graphics_backend"]?.text

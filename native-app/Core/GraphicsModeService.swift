@@ -82,6 +82,19 @@ enum GraphicsModeService {
         return state
     }
 
+    private static func compatibleReceipt(fx: URL, diskID: String) -> URL {
+        scopedReceipt(fx: fx, diskID: diskID).deletingPathExtension().appendingPathExtension("compatible-metal")
+    }
+
+    static func compatibleMetalRecord(fx: URL, disk: String?) throws -> Transaction? {
+        guard let disk, let identity = try? id(ofDisk: disk),
+              let record = try load(compatibleReceipt(fx: fx, diskID: identity)) else { return nil }
+        guard record.fxPath == fx.path, record.disk == disk, record.diskIdentity == identity else {
+            throw CoreError("TARGET_CHANGED")
+        }
+        return record
+    }
+
     static func report(fx: URL?, disk: String?) throws -> [String: JSONValue] {
         let state = try fx.flatMap { try load(fx: $0, disk: disk) }
         let support = fx.map { (try? capability($0)) != nil ? "available" : "unsupported" } ?? "unverified"
@@ -201,7 +214,7 @@ enum GraphicsModeService {
         try observedDisk(fx, rows: LaunchService.processTable(context: context), context: context, requireSignedLayer: true)
     }
 
-    private static func observedLaunch(_ fx: URL, context: CoreContext) throws -> (overrides: [String], domain: String?, drawables: String?) {
+    private static func observedLaunch(_ fx: URL, context: CoreContext) throws -> (overrides: [String], domain: String?, drawables: String?, environment: [String]) {
         let executable = LaunchService.normalizedExecutable(fx)
         let pid = try LaunchService.fxSupervisorPID(rows: LaunchService.processTable(context: context), executable: executable)
         var mib = [CTL_KERN, KERN_PROCARGS2, Int32(pid)]
@@ -244,7 +257,11 @@ enum GraphicsModeService {
         }
         let drawables = fields.dropFirst(argc + 1).first(where: { $0.hasPrefix("WMTR_DRAWABLES=") })
             .map { String($0.dropFirst("WMTR_DRAWABLES=".count)) }
-        return (overrides, domain, drawables)
+        let directorySettings = ["CFFIXED_USER_HOME", "STEAMAC_GAME_STATS_FILE", "STEAMAC_STREAM_DIR"]
+        let environment = directorySettings.compactMap { key in
+            fields.dropFirst(argc + 1).first { $0.hasPrefix(key + "=/") && !$0.contains(where: \.isNewline) }
+        }
+        return (overrides, domain, drawables, environment)
     }
 
     // FX reads these from its active defaults domain whenever no CLI override
@@ -288,7 +305,8 @@ enum GraphicsModeService {
         }
     }
 
-    static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL, transport: SSHTransport) throws {
+    static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL,
+                      transport: SSHTransport, compatibleEnvironment: [String]? = nil) throws {
         guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
@@ -298,11 +316,18 @@ enum GraphicsModeService {
         guard let wrapper = LaunchResources.wrapper else { throw CoreError("GVPROXY_UNAVAILABLE") }
         var arguments = ["--gvproxy", wrapper.path, "--ssh-port", String(transport.settings.port)]
         arguments += record.launchOverrides ?? []
+        let destinationDomain: String
+        if compatibleEnvironment != nil, let original = record.originalPreferenceDomain,
+           original != PerformanceDomain.name, original != profileDomain {
+            destinationDomain = original.hasSuffix(".hd2fx.graphics") ? original : original + ".hd2fx.graphics"
+        } else {
+            destinationDomain = profileDomain
+        }
         if mode == .dx11 {
             try capability(fx, context: request.context)
             let source = record.launchOverrides.map { _ in record.originalPreferenceDomain ?? PerformanceDomain.name }
-            try configureProfile(inheriting: source)
-            arguments.removeAll { $0 == "--no-sound" }
+            try configureProfile(inheriting: source, destinationDomain: destinationDomain)
+            if compatibleEnvironment == nil { arguments.removeAll { $0 == "--no-sound" } }
             for flag in ["--no-share", "--no-share-library"] where !arguments.contains(flag) { arguments.append(flag) }
             arguments += ["--wmtr-lib", wmtr(fx).path]
         } else {
@@ -311,9 +336,11 @@ enum GraphicsModeService {
         arguments += ["--disk", record.disk, "--disk", layer(fx).path + ":ro"]
         var environment: [String] = []
         if mode == .dx11 {
-            environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(profileDomain)", "--env", "WMTR_DRAWABLES=3"]
+            environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(destinationDomain)", "--env", "WMTR_DRAWABLES=3"]
+            for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         } else if let domain = record.originalPreferenceDomain {
             environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
+            for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         }
         let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
                                          timeout: 20, context: request.context)
@@ -324,7 +351,7 @@ enum GraphicsModeService {
         }
     }
 
-    private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest) throws {
+    private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest, persist: Bool = true) throws {
         let executable = LaunchService.normalizedExecutable(fx)
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true) == record.disk,
@@ -337,7 +364,7 @@ enum GraphicsModeService {
             // The verified FX release translates one SIGTERM to its ordinary guest power-key
             // shutdown. Recording it before dispatch avoids FX treating a retry as Force Quit.
             record.shutdownIdentity = identity
-            try save(record)
+            if persist { try save(record) }
             guard kill(pid_t(child.pid), SIGTERM) == 0 else { throw CoreError("GRAPHICS_RESTART_REQUIRED") }
         }
         try SetupVMReboot.wait(context: request.context, seconds: 165) {
@@ -346,17 +373,29 @@ enum GraphicsModeService {
             }
         }
         record.shutdownIdentity = nil
-        try save(record)
+        if persist { try save(record) }
     }
 
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
+        return try worker(operation, boot: boot, scope: scope, configurationRevision: configurationRevision,
+                          transport: transport, context: context, restoreTool: restoreTool)
+    }
+
+    static func observeCompatibleRenderer(boot: String, transport: SSHTransport, context: CoreContext) throws -> String? {
+        let state = try worker("fx_runtime_observe", boot: boot, scope: String(repeating: "0", count: 64),
+                               configurationRevision: 1, transport: transport, context: context)
+        return state["renderer"]?.text == "dxmt_confirmed" ? state["renderer_process"]?.text : nil
+    }
+
+    private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
+                               transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
+        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
         }
         context.record("graphics_" + operation)
-        let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
         let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 420, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
@@ -458,9 +497,10 @@ enum GraphicsModeService {
             }
             if compatibleAction != "je_select" { try capability(fx, context: request.context) }
             let path = try observedDisk(fx, context: request.context)
+            let original = try observedLaunch(fx, context: request.context)
             let binding = Transaction(fxPath: fx.path, disk: path, diskIdentity: try id(ofDisk: path),
                                       machine: machine, executable: executable, revision: revision, stage: .armed,
-                                      launchOverrides: [], originalPreferenceDomain: nil)
+                                      launchOverrides: original.overrides, originalPreferenceDomain: original.domain)
             func compatibleWorker(_ action: String) throws -> [String: JSONValue] {
                 _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
                                             hostIdentity: hostIdentity)
@@ -470,11 +510,61 @@ enum GraphicsModeService {
                 guard value["machine"]?.text == binding.machine else { throw CoreError("TARGET_CHANGED") }
                 return value
             }
-            var value = try compatibleWorker(compatibleAction)
+            if ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
+               try GuestService.compatibilityReport(transport, context: request.context)["fx_installed"]?.boolean != true {
+                _ = try compatibleWorker("idle")
+                try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
+            }
+            var value: [String: JSONValue]
+            stage("UpdatingDX11Configuration")
+            do {
+                value = try compatibleWorker(compatibleAction)
+            } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
+                && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {
+                let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
+                backend.expectedGuestBoot = session.boot
+                try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: error.details["reason"]?.text == "proton_fx_rf_missing") { phase in
+                    request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
+                }
+                value = try compatibleWorker(compatibleAction)
+            }
             if value["state"]?.text == "other_tool" { return value }
+            let previousBoot = session.boot
+            let standaloneMetal = compatibleReceipt(fx: fx, diskID: binding.diskIdentity)
+            if compatibleAction == "je_select", var restore = try compatibleMetalRecord(fx: fx, disk: path) {
+                guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
+                if runningMode == .dx11 {
+                    _ = try compatibleWorker("idle")
+                    stage("RestartingFX")
+                    try stop(&restore, fx: fx, request: request, persist: false)
+                    transport.closeMaster()
+                    try start(.dx12, record: restore, request: request, fx: fx, transport: transport,
+                              compatibleEnvironment: original.environment)
+                    (session, machine, runningMode) = try connect()
+                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx12 else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                }
+                value["boot"] = .string(session.boot)
+                try FileManager.default.removeItem(at: standaloneMetal)
+            }
             if launch {
-                guard runningMode == .dx11 else {
-                    throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("proton_fx_wmtr_unavailable")])
+                if runningMode != .dx11 {
+                    _ = try compatibleWorker("idle")
+                    if record == nil {
+                        let receipt = try JSONEncoder().encode(binding)
+                        try CoreFS.atomicWrite(receipt, to: standaloneMetal)
+                    }
+                    var restart = binding
+                    stage("RestartingFX")
+                    try stop(&restart, fx: fx, request: request, persist: false)
+                    transport.closeMaster()
+                    try start(.dx11, record: binding, request: request, fx: fx, transport: transport,
+                              compatibleEnvironment: original.environment)
+                    (session, machine, runningMode) = try connect()
+                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx11 else {
+                        throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("proton_fx_wmtr_unavailable")])
+                    }
                 }
                 stage("StartingSteam")
                 try SetupVMReboot.wait(context: request.context, seconds: 100) {
@@ -493,6 +583,7 @@ enum GraphicsModeService {
                     value.merge(runtime) { _, observed in observed }
                 }
             }
+            if previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
             return value
         }
         guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX else {

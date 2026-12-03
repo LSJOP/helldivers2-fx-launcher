@@ -79,9 +79,9 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_compatibility", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -359,9 +359,11 @@ actor NativeCoreService {
                     throw CoreError("CREDENTIAL_SCOPE_CHANGED")
                 }
             }
-            return try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
-                                               request: request, fx: fx, compatibleAction: action,
-                                               compatibleBoot: params["credential_guest_boot"]?.text)
+            var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
+                                                     request: request, fx: fx, compatibleAction: action,
+                                                     compatibleBoot: params["credential_guest_boot"]?.text)
+            bindGraphicsReboot(&result, params: params, context: context)
+            return result
         case "graphics_apply":
             guard let raw = params["graphics_mode"]?.text, let mode = GraphicsMode(rawValue: raw) else { throw CoreError("INVALID_ARGUMENT") }
             guard mode != .dx11 || params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision else {
@@ -372,13 +374,7 @@ actor NativeCoreService {
             let launch = params["graphics_launch"]?.boolean == true
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
                                                      restoreTool: params["graphics_restore_tool"]?.boolean == true)
-            if let previousBoot = result.removeValue(forKey: "previous_boot")?.text,
-               let binding = try? credentialTarget(params, context: context),
-               binding["guest_boot"]?.text == result["boot"]?.text,
-               binding["revision"]?.text == params["credential_revision"]?.text,
-               let boot = binding["guest_boot"], let identity = binding["identity"] {
-                result["reboot_transition"] = .object(["from": .string(previousBoot), "to": boot, "host_identity": identity])
-            }
+            bindGraphicsReboot(&result, params: params, context: context)
             if mode == .dx12, launch {
                 var rebound = params
                 rebound.removeValue(forKey: "credential_host_identity")
@@ -478,6 +474,17 @@ actor NativeCoreService {
                 "read_errors": .array(issues), "effective": .string("unverified"),
                 "can_apply": .bool(false), "can_restore": .bool(false),
                 "reason": .string("legacy_broad_profile_apply_disabled_use_scoped_performance_panel")]
+    }
+
+    private nonisolated static func bindGraphicsReboot(_ result: inout [String: JSONValue], params: [String: JSONValue],
+                                           context: CoreContext) {
+        if let previousBoot = result.removeValue(forKey: "previous_boot")?.text,
+           let binding = try? credentialTarget(params, context: context),
+           binding["guest_boot"]?.text == result["boot"]?.text,
+           binding["revision"]?.text == params["credential_revision"]?.text,
+           let boot = binding["guest_boot"], let identity = binding["identity"] {
+            result["reboot_transition"] = .object(["from": .string(previousBoot), "to": boot, "host_identity": identity])
+        }
     }
 
     static func credentialTarget(_ params: [String: JSONValue], context: CoreContext,
@@ -582,13 +589,23 @@ actor NativeCoreService {
             let report = (try? GuestService.compatibilityReport(transport, context: context)) ?? ["unreadable": .bool(true)]
             if (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
                 value["steam_compatibility"] = .object(report)
+                if params["observe_compatible_renderer"]?.boolean == true, report["tool"]?.text == GuestService.protonFX,
+                   value["guest_graphics_backend"]?.text == "dxmt", let processes = value["game_renderer_processes"]?.array,
+                   let boot = processes.first?.text?.split(separator: ":").first.map(String.init),
+                   let renderer = try? GraphicsModeService.observeCompatibleRenderer(boot: boot, transport: transport, context: context),
+                   processes.contains(.string(renderer)),
+                   (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
+                    value["compatible_dxmt_process"] = .string(renderer)
+                }
             }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
             _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
+            let hasJEProfile = try GraphicsModeService.load(fx: fx, disk: disk) != nil
+            let hasCompatibleProfile = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk) != nil
             value["guest_boot"] = try GuestService.inspect(transport, context: context,
-                allowDXMT: try GraphicsModeService.load(fx: fx, disk: disk) != nil)["boot"]
+                allowDXMT: hasJEProfile || hasCompatibleProfile)["boot"]
         }
         return value
     }

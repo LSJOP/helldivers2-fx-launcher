@@ -48,6 +48,8 @@ Reviewed six separate Mac App window captures for the existing graphics card. Th
 
 Candidate window captures cover both runtime selections in Simplified Chinese at 1280×900 (dark) and 850×850 (light), plus English at 850×850 (light). The graphics panel ends immediately below the visible controls. FX controls appear in the opening viewport. Candidate version fixtures exercise the UI with a controlled installed JE version, installed Proton-FX version and a different newer signed-release version. These images are local review material; published README images retain their release provenance.
 
+The final v1.4.0 review also checked the full-width launch button, matching two-runtime rows, a right-aligned JE switch and the highlighted update indicator. The runtime-version fixture controls the displayed version and update state. The PNGs remain in local candidate evidence.
+
 ## Reproduce safely
 
 1. Build the current source once with `bash native-app/script/build_and_run.sh --build-only`.

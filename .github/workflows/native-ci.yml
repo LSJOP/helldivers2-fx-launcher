@@ -86,7 +86,7 @@ jobs:
     runs-on: macos-26
     concurrency:
       group: native-build-${{ github.ref }}-${{ (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') && 'stable' || inputs.package && 'package' || 'checks' }}
-      cancel-in-progress: ${{ !(inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/dev/core' || !(inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
