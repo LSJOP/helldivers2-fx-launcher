@@ -1,6 +1,6 @@
 # HD2FXNative 开发状态
 
-## v1.3.1 开发候选 · 2026-12-03
+## v1.3.1 正式发布 · 2026-12-03
 
 - v1.3.0 在系统代理开启时把 UDP 通过隧道作为前提，HTTPS 还要求代理与隧道侧取证同时通过。系统代理、无 TUN 的路径因此会被弃用。旧图表灰色同时涵盖缺采样、被取消、服务失败、无回包和解析失败。历史时点没有逐轮日志可证明 04:38 的 UDP 是新采样。后续单请求直连复测中，旧端点 ipify 连接失败，1.1.1.1 超时。替换端点 v4.ident.me、ipv4.icanhazip.com 在相同测试路由均返回 HTTP 200。
 - 候选使用系统 HTTPS 会话与独立 UDP socket。5 秒一轮，路由与睡眠切换沿用系统通知并取消旧代任务。切换 IPv4 端点前，当前 Mac 在系统代理开启、默认 IPv4 物理路由下采样约 130 秒，独立取得 IPv4、IPv6 HTTPS 与 Cloudflare STUN IPv4 映射。观察到约 168–186 ms 的 STUN RTT。最终有效样本窗口为 0% 丢包、约 6.5 ms 抖动。该采样使用生产监测代码与无 Guest 的测试进程，不属于实机游戏或 App 升级验收。
@@ -8,6 +8,9 @@
 - 固定游戏代理来自历史 Python 启动器的 `PROXY_LAUNCH` 模板。仅迁移有明显归属的历史完整模板。独立设置及修改到无法确认归属的启动命令交由用户保留。已有无代理多人匹配为用户亲测证据。
 - DX11 Revision 3 检查实际 Steam 选择、配置、Prefix 绑定和关键文件身份。正常配置使用只读检查。首次、Revision 或文件变化继续验证完整性。用户自选工具为未验证，可从总览恢复推荐。生产工具仍为 Proton-JE + DXMT。
 - GitHub Actions 继续复用现有 Native CI、Stable 校验发布与独立 Wine Lab。候选构建受保护，普通过时检查可取消。系统 Swap、VirtIO Balloon 与实验渲染组件仍在研究。
+
+- Stable / Latest 发布了 2026120302。两套 Ed25519 更新清单、arm64 DMG、Core ZIP、完整 ZIP 和校验清单已通过发布工作流。公开 v1.3.0 隔离副本通过直连发现并完成安装，助手确认新版启动、代码签名和发布二进制一致。代理出口的 GitHub 匿名额度耗尽，且第一次安装在交换前回滚。清除同路径的测试进程后重试通过，已恢复原网络配置。[发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.3.1) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47047909569)
+- FX 1.9.17 一键启动到舰桥，观察到 DXMT 运行证据。对现有镜像只读核对了 Revision 3、专用 Proton、Prefix 绑定与启动参数。固定代理缺省，FEX 和 DX11 参数保留。普通退出操作未结束该游戏，随后只结束本次测试游戏进程。App 确认退出并触发自动回收，当时没有可回收资源，Swap 读数未变。首次部署、用户自选工具和损坏修复分支沿用自动化证据。未重复多人匹配。
 
 ## v1.3.0 总览、网络与内存
 
