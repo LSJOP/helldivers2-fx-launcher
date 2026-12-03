@@ -161,3 +161,5 @@ Stable publication uses `.github/workflows/native-release-check.yml`. The workfl
 4. The read-only verifier hashes the downloaded DMG, ZIPs, manifests and notices. It compares the pinned corresponding source against GitHub's digest and probes its public URL without transferring the entire source archive. Reused module assets are checked against the previous release's size and digest and probed at their pinned URL. GitHub's token does not require a repository secret for publication or README updates.
 
 正式发布先在本地使用已批准组件和现有 Ed25519 私钥准备带签名的草稿。从 main 打正式 Tag 后由 Actions 核验并发布。草稿晚于 Tag 准备好时，在 main 对同一 Tag 手动选择 `publish`。`verify` 为只读检查。若 Release 已发布且 README 同步失败，可以对仍为 Latest 的相同 Tag 重试。实际 FX、Guest、游戏及安装升级验收以真实本地记录为准。
+
+The independent Proton-FX Compatible feed uses the bundled Proton-FX release signer and verifies the signed checksum list before reading the runtime version. See the [Proton-FX Stable release](https://github.com/LSJOP/Proton-FX/releases/tag/v0.3.1) and the [installer contract](https://github.com/LSJOP/Proton-FX/blob/v0.3.1/docs/integration/launcher-integration.md).
