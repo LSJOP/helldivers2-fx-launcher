@@ -1,5 +1,11 @@
 # Localized Native screenshots / 本地化原生截图
 
+## v1.3.1 Dashboard
+
+The README uses Actions-built arm64 v1.3.1 build 2026120302 in real Simplified Chinese dark and English light windows. The capture profiles use independent preferences, live Mac readings and a disconnected Guest.
+
+README 的 v1.3.1 截图来自同一 Actions arm64 构建 2026120302 的真实窗口，覆盖简体中文深色宽窗和英文浅色窄窗。隔离副本读取实时 Mac 监测值，SteamOS 显示未连接。
+
 ## v1.3.0 Dashboard
 
 The README shows the Memory and Network panels in actual arm64 App windows. A separate capture bundle used the Actions-built App, with a wide dark Simplified Chinese window and a narrow light English window. Both used macOS memory readings and live host probes. The SteamOS and IPv6 fields reflect the disconnected Guest. Capture provenance and PNG hashes are in [manifest.json](manifest.json).

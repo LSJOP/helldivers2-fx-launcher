@@ -22,9 +22,9 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Launcher overview
 
-![Launcher overview](docs/images/en/v1.3.0/dashboard.png)
+![Launcher overview](docs/images/en/v1.3.1/dashboard.png)
 
-![Network details](docs/images/en/v1.3.0/dashboard-network.png)
+![Network details](docs/images/en/v1.3.1/dashboard-network.png)
 
 ### Release highlights
 
@@ -121,9 +121,9 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### 软件总览
 
-![启动器总览](docs/images/zh-CN/v1.3.0/dashboard.png)
+![启动器总览](docs/images/zh-CN/v1.3.1/dashboard.png)
 
-![网络详情](docs/images/zh-CN/v1.3.0/dashboard-network.png)
+![网络详情](docs/images/zh-CN/v1.3.1/dashboard-network.png)
 
 ### 版本亮点
 

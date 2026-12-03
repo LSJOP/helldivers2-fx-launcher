@@ -1,5 +1,12 @@
 # HD2FXNative 接续开发交接
 
+## v1.3.1 网络、Proton 与总览 · 2026-12-03
+
+- 同一宿主监测进程实际覆盖系统代理无 TUN、TUN、完全直连及恢复原设置，确认五秒采样继续运行。HTTPS 根据系统代理策略执行，STUN 使用系统 UDP 路由。独立记录 HTTPS、UDP 和 Guest 证据。直连测试期间 IPv6 未验证。
+- DX11 Revision 3 使用实际 Steam 选择和关键组件身份决定复用或修复。继续使用正式 Proton-JE + DXMT 配置。用户自选工具保留，并可从总览显式恢复推荐。历史固定代理只按已知旧模板迁移。
+- 离线简介和远程 Release Notes 用同一组中英变更，现有签名格式保持兼容。关于页面提供 GitHub 地址。总览固定区域切换内存、DX11、网络。性能页仍有实际 FX CPU、内存和图形配置项。
+- 发布资源通过现有 Native CI 构建，继续沿用批准的模块清单、现有本地 Ed25519 签名与 Stable 验证流程。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47045159282)
+
 ## v1.3.0 dashboard and release handoff · 2026-12-03
 
 - Five pages share a single navigation list. The Dashboard defaults to Memory and switches to Network without restarting a monitor. Keep dependent controls below the common panel. Launch progress is tied to the active workflow.
