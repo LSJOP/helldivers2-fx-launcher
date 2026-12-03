@@ -119,7 +119,7 @@ final class AppState: ObservableObject {
             return
         }
         setGraphicsChoice(enabled ? .dx11 : .dx12)
-        if enabled, fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: false) }
+        if enabled, fxSelection.selected != nil, gameRunningForUpdate != true { startEnvironmentWorkflow(launchGame: false) }
     }
 
     func acceptDXMTRisk() {
@@ -127,7 +127,7 @@ final class AppState: ObservableObject {
         let workflow = graphicsConsentWorkflow
         graphicsConsentWorkflow = nil
         setGraphicsChoice(.dx11)
-        if workflow != nil || fxSelection.selected != nil {
+        if workflow != nil || (fxSelection.selected != nil && gameRunningForUpdate != true) {
             startEnvironmentWorkflow(launchGame: workflow ?? false)
         }
     }
@@ -143,7 +143,7 @@ final class AppState: ObservableObject {
         graphicsError = nil
         graphicsStage = nil
         UserDefaults.standard.set(choice == .dx11, forKey: "DXMTRequested")
-        if choice == .dx12, graphicsHasTransaction {
+        if choice == .dx12, graphicsHasTransaction, gameRunningForUpdate != true {
             startEnvironmentWorkflow(launchGame: false)
         }
     }

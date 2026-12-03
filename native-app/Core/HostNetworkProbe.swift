@@ -49,20 +49,12 @@ enum HostNetworkProbe {
     struct ExitEndpoint: Sendable {
         let host: String
         let path: String
-        let trace: Bool
 
         func outcome(_ data: Data) -> HostProbeOutcome {
-            guard data.count <= 8192, let body = String(data: data, encoding: .utf8) else {
+            guard data.count <= 256, let body = String(data: data, encoding: .utf8) else {
                 return .inconclusive(.exitUnverified)
             }
-            let address: String
-            if trace {
-                let fields = body.split(whereSeparator: \.isNewline).filter { $0.hasPrefix("ip=") }
-                guard fields.count == 1 else { return .inconclusive(.exitUnverified) }
-                address = String(fields[0].dropFirst(3))
-            } else {
-                address = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            let address = body.trimmingCharacters(in: .whitespacesAndNewlines)
             if let ipv4 = IPv4Address(address), PublicNetworkAddress.isIPv4(ipv4) {
                 return .passed(route: .init(address: ipv4.debugDescription))
             }
@@ -93,14 +85,15 @@ enum HostNetworkProbe {
             return .combine(primary, backup)
         case .ipv4:
             return await run { backup in
-                await probeExit(backup ? .init(host: "1.1.1.1", path: "/cdn-cgi/trace", trace: true)
-                                       : .init(host: "api.ipify.org", path: "/", trace: false))
+                await probeExit(.init(host: backup ? "ipv4.icanhazip.com" : "v4.ident.me", path: "/"))
             }
         case .ipv6:
-            let result = await probeExit(.init(host: "api6.ipify.org", path: "/", trace: false))
-            if case .ipv6Exit(let address) = result { return .passed(route: .init(address: address, family: 6)) }
-            if case .passed = result { return .inconclusive(.exitUnverified) }
-            return result
+            return await run { backup in
+                let outcome = await probeExit(.init(host: backup ? "v6.ident.me" : "api6.ipify.org", path: "/"))
+                if case .ipv6Exit(let address) = outcome { return .passed(route: .init(address: address, family: 6)) }
+                if case .passed = outcome { return .inconclusive(.exitUnverified) }
+                return outcome
+            }
         }
     }
 

@@ -59,7 +59,7 @@ import Network
     }
 
     static func checkPublicExitEvidence() {
-        let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/", trace: false)
+        let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/")
         func result(_ address: String) -> HostProbeOutcome {
             endpoint.outcome(Data("\(address)\n".utf8))
         }
@@ -175,7 +175,7 @@ import Network
             }
             listener.start(queue: queue)
         }
-        let result = await HostNetworkProbe.probeExit(.init(host: "127.0.0.1:\(port)", path: "/", trace: false))
+        let result = await HostNetworkProbe.probeExit(.init(host: "127.0.0.1:\(port)", path: "/"))
         if case .passed = result { preconditionFailure("A plain TCP server must not verify IPv4 reachability") }
     }
 
