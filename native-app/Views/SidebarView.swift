@@ -120,6 +120,7 @@ struct SidebarView: View, Equatable {
                 Image("SidebarSoldiers").resizable().scaledToFill()
                     .frame(width: width, height: height, alignment: .center)
                     .clipped()
+                    .offset(y: -height * 0.065)
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
@@ -130,8 +131,8 @@ struct SidebarView: View, Equatable {
                         ], startPoint: .top, endPoint: .bottom)
                     }
                 Image("SidebarSuperEarthWordmark").resizable().scaledToFit()
-                    .frame(maxWidth: width * 0.86, maxHeight: height * 0.36)
-                    .padding(.bottom, min(26, height * 0.08))
+                    .frame(maxWidth: width * 0.86, maxHeight: height * 0.33)
+                    .padding(.bottom, min(20, height * 0.07))
             }
         }
         .allowsHitTesting(false)
