@@ -13,6 +13,7 @@ Exit 0 when all checks pass, 1 otherwise. Semantic consistency still needs human
 """
 import argparse
 from html.parser import HTMLParser
+import json
 import re
 import subprocess
 import sys
@@ -56,6 +57,17 @@ def released_entries(path):
     except OSError:
         return None
     return entries
+
+
+def release_highlights(path, language, version):
+    sections = re.split(r"(?m)(?=^### v)", path.read_text())
+    current = next((part for part in sections if part.startswith(f"### v{version} — ")), "")
+    match = re.search(rf"<!-- highlights-{language}:start -->\s*(.*?)\s*<!-- highlights-{language}:end -->",
+                      current, re.DOTALL)
+    if not match:
+        return []
+    return [line[2:] for line in match[1].splitlines() if line.startswith("- ")]
+
 
 
 def has_unreleased(path):
@@ -198,6 +210,18 @@ def main():
         zh_ver = [v for v, _ in zh_rel]
         check("Released version numbers match", en_ver == zh_ver, f"en={en_ver} zh={zh_ver}")
         check("Released dates match", en_rel == zh_rel, f"en={en_rel} zh={zh_rel}")
+        if en_ver:
+            version = en_ver[0]
+            catalog = json.loads((ROOT / "native-app/Resources/native-locales.json").read_text())
+            prefix = f"ui.update.highlights.{version}."
+            for language, path in (("en", CHANGELOG_EN), ("zh-CN", CHANGELOG_ZH)):
+                localized = catalog.get(language, {})
+                installed = [localized[key] for key in sorted(localized) if key.startswith(prefix)]
+                published = release_highlights(path, language, version)
+                if installed or published:
+                    check(f"{language} v{version} offline and release highlights match",
+                          3 <= len(installed) <= 5 and installed == published)
+
 
     # 5. Released versions must have a matching Git tag (no fabricated releases).
     tags = git_tags()

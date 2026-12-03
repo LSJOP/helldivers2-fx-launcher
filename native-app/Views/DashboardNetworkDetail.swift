@@ -34,7 +34,7 @@ struct DashboardNetworkDetail: View {
 
     var body: some View {
         let snapshot = monitor.snapshot
-        let end = Date()
+        let end = snapshot.probeAt ?? Date()
         let metrics = snapshot.metrics
         VStack(alignment: .leading, spacing: 7) {
             HStack {

@@ -147,7 +147,7 @@ final class FileDeploymentBackend: DeploymentBackend {
         missingProton.facts["proton_manifest"] = "UNKNOWN"
         missingProton.values["component.proton"] = "missing"
         missingProton.values["proton_package"] = "missing"
-        missingProton.values["tool"] = "other-tool"
+        missingProton.values["tool"] = ""
         let protonPlan = DeploymentPlanBuilder.build(missingProton, profile: profile)
         try check(protonPlan.operations.first { $0.id == "proton" }?.changes["proton_package"] == ProtonJERelease.digest,
                   "missing Proton gets an exact pinned install operation")
