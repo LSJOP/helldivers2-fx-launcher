@@ -67,6 +67,19 @@ for tool in proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proto
   root="$S/compatibilitytools.d/$tool"
   [ -d "$root" ] || continue
   printf 'installed=%s\n' "$tool"
+  [ ! -L "$root" ] || continue
+  if [ "$tool" = proton-fx-compatible-reclaim ]; then
+    receipt="$root/.proton-fx-compatible.json"
+    if [ -f "$receipt" ] && [ ! -L "$receipt" ]; then
+      if [ -x "$root/tool/proton" ]; then
+        printf 'fx_receipt='; head -c 8193 "$receipt" | base64 -w 0; printf '\n'
+      elif [ -x "$root/proton" ]; then
+        printf 'fx_legacy_receipt='; head -c 8193 "$receipt" | base64 -w 0; printf '\n'
+      fi
+    fi
+    continue
+  fi
+  [ -x "$root/proton" ] || continue
   file="$root/compatibilitytool.vdf"
   if [ -f "$file" ] && [ ! -L "$file" ]; then
     printf '%s=' "$tool"; head -c 8193 "$file" | base64 -w 0; printf '\n'
@@ -166,20 +179,39 @@ enum GuestService {
 
     static func compatibilityReport(_ transport: SSHTransport, context: CoreContext?) throws -> [String: JSONValue] {
         let result = try transport.run(GuestScripts.compatibility, timeout: 5, context: context)
-        if result.status == 3 { return [:] }
+        if result.status == 3 { return try parseCompatibilityReport("") }
         guard result.status == 0 else { throw CoreError("VDF_CONFLICT") }
+        return try parseCompatibilityReport(result.stdout)
+    }
+
+    static func parseCompatibilityReport(_ output: String) throws -> [String: JSONValue] {
         var fields: [String: String] = [:]
         var installed = Set<String>()
-        for line in result.stdout.split(separator: "\n") {
+        for line in output.split(separator: "\n") {
             let pair = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             guard pair.count == 2 else { throw CoreError("VDF_CONFLICT") }
             if pair[0] == "installed" { installed.insert(String(pair[1])) }
             else { fields[String(pair[0])] = String(pair[1]) }
         }
-        var report: [String: JSONValue] = ["tool": .string(try mappedTool(fields["config"]) ?? ""),
-                                           "fx_installed": .bool(installed.contains(protonFX))]
-        for (id, key) in [(protonJE, "je_version"), (ProtonJERelease.version, "je_stock_version"), (protonFX, "fx_version")] {
-            guard let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
+        var report: [String: JSONValue] = [
+            "tool": .string(try mappedTool(fields["config"]) ?? ""),
+            "fx_installed": .bool(installed.contains(protonFX)),
+            "je_installed": .bool(installed.contains(protonJE)),
+            "je_stock_installed": .bool(installed.contains(ProtonJERelease.version))
+        ]
+        if installed.contains(protonFX), let encoded = fields["fx_receipt"], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
+           let receipt = try? JSONDecoder().decode(ProtonFXReceipt.self, from: bytes),
+           receipt.schema == 2, receipt.tool == protonFX, (try? NativeVersion(receipt.version)) != nil {
+            report["fx_version"] = .string(receipt.version)
+        } else if installed.contains(protonFX), let encoded = fields["fx_legacy_receipt"],
+                  let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
+                  let receipt = try? JSONDecoder().decode(LegacyProtonFXReceipt.self, from: bytes),
+                  receipt.ntdll_sha256.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil,
+                  (try? NativeVersion(receipt.version)) != nil {
+            report["fx_version"] = .string(receipt.version)
+        }
+        for (id, key) in [(protonJE, "je_version"), (ProtonJERelease.version, "je_stock_version")] {
+            guard installed.contains(id), let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
                   let source = String(data: bytes, encoding: .utf8),
                   let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),
                   label.utf8.count <= 128, !label.contains(where: \.isNewline),
@@ -187,6 +219,17 @@ enum GuestService {
             report[key] = .string(String(label[range]))
         }
         return report
+    }
+
+    private struct ProtonFXReceipt: Decodable {
+        let schema: Int
+        let tool: String
+        let version: String
+    }
+
+    private struct LegacyProtonFXReceipt: Decodable {
+        let version: String
+        let ntdll_sha256: String
     }
 
     static func mappedTool(_ encoded: String?) throws -> String? {

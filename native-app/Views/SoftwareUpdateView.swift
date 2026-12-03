@@ -4,6 +4,9 @@ import SwiftUI
 struct SoftwareUpdateView: View {
     @ObservedObject var manager: AppUpdateManager
     let language: String
+    let protonFXVersion: String
+    let protonFXStatus: String?
+    let checkProtonFX: () -> Void
     @Environment(\.colorScheme) private var scheme
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var installTitle: String {
@@ -49,7 +52,10 @@ struct SoftwareUpdateView: View {
             .disabled(!manager.automaticChecks)
             .accessibilityIdentifier("updates.frequency")
             HStack {
-                TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise", disabledReason: manager.canCheck ? nil : text(.checking)) { manager.checkForUpdates() }
+                TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise", disabledReason: manager.canCheck ? nil : text(.checking)) {
+                    manager.checkForUpdates()
+                    checkProtonFX()
+                }
                     .accessibilityIdentifier("updates.check")
                 if manager.canCancelOperation { Button(text(.cancel)) { manager.cancel() } }
             }
@@ -74,6 +80,9 @@ struct SoftwareUpdateView: View {
             }
             if manager.cachedArchive != nil { Text(text(.downloaded)) }
             if !manager.isConfigured { TacticalWarningBanner(text: text(.trustBlocked)) }
+            TacticalDivider()
+            TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
+                .accessibilityIdentifier("updates.proton-fx")
         }
     }
 

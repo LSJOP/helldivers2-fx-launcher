@@ -2,6 +2,8 @@
 
 From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` and contains `HELLDIVERS 2 FX Launcher.app`. Signed update ZIPs retain their established archive root and executable names so the v1.3.1 installer can update the installed bundle in place. The existing bundle identifier, trust root and data domains apply to both paths.
 
+Proton-FX version discovery uses the independently signed public Stable manifest and a repository-scoped anonymous HTTPS client. An unreachable or unverified listing leaves status unverified. Only the active Guest's installed receipt supplies the installed version. Existing FX observation refreshes that version after Steam selection and Guest changes. The Settings check can retry the remote fetch explicitly. The public installer transaction has separate release acceptance.
+
 
 ## Component update schema 3
 

@@ -525,6 +525,41 @@ final class FileDeploymentBackend: DeploymentBackend {
             _ = try GuestService.mappedTool(encodeVDF(String(mapping.dropLast())))
         }
 
+        let jeID = GuestService.protonJE
+        let jeRegistration = """
+        "compatibilitytools" { "compat_tools" { "\(jeID)" { "display_name" "Proton-JE 11.1-20261202-4" } } }
+        """
+        let fxReceipt = #"{"schema":2,"tool":"proton-fx-compatible-reclaim","version":"0.3.7"}"#
+        let runtimeObservation = """
+        config=\(encodeVDF(mapping))
+        installed=\(jeID)
+        \(jeID)=\(encodeVDF(jeRegistration))
+        installed=\(GuestService.protonFX)
+        fx_receipt=\(encodeVDF(fxReceipt))
+        """
+        let versionReport = try GuestService.parseCompatibilityReport(runtimeObservation)
+        try check(versionReport["fx_version"]?.text == "0.3.7" &&
+                  versionReport["je_version"]?.text == "11.1-20261202-4", "both runtime versions come from installed metadata")
+        let updatedReceipt = encodeVDF(fxReceipt.replacingOccurrences(of: "0.3.7", with: "0.4.1"))
+        let switchedMapping = encodeVDF(mapping.replacingOccurrences(of: GuestService.protonFX, with: jeID))
+        let updatedReport = try GuestService.parseCompatibilityReport(runtimeObservation
+            .replacingOccurrences(of: encodeVDF(fxReceipt), with: updatedReceipt)
+            .replacingOccurrences(of: encodeVDF(mapping), with: switchedMapping))
+        try check(updatedReport["tool"]?.text == jeID && updatedReport["fx_version"]?.text == "0.4.1",
+                  "Steam selection changes and Compatible upgrades are observed independently")
+        let legacyReceipt = """
+        {"version":"0.2.0","ntdll_sha256":"\(String(repeating: "0", count: 64))"}
+        """
+        let rollback = try GuestService.parseCompatibilityReport("""
+        installed=\(GuestService.protonFX)
+        fx_legacy_receipt=\(encodeVDF(legacyReceipt))
+        """)
+        try check(rollback["fx_version"]?.text == "0.2.0", "version observation follows a rollback to a legacy Compatible installation")
+        let missing = try GuestService.parseCompatibilityReport("")
+        let unverified = try GuestService.parseCompatibilityReport("installed=\(GuestService.protonFX)\nfx_receipt=invalid")
+        try check(missing["fx_installed"]?.boolean == false && unverified["fx_installed"]?.boolean == true &&
+                  unverified["fx_version"] == nil, "missing installation differs from an unreadable version")
+
         try fails("VDF_CONFLICT", "duplicate VDF paths rejected") { _ = try SteamVDF("\"apps\" {} \"apps\" {}") }
         try fails("VDF_CONFLICT", "malformed VDF rejected") { _ = try SteamVDF("\"x\" {") }
         try fails("PROFILE_NOT_APPLICABLE", "network requires profile and consent") { _ = try NetworkConfigurationAdapter.ipv4Plan(current: ["lo": "0"], profileAllows: false, consent: true) }

@@ -26,6 +26,7 @@ parser.add_argument('--connection-settings-only',action='store_true',help='Captu
 parser.add_argument('--credentials-only',action='store_true',help='Capture only Settings and First-Run Setup, with no credential-store access')
 parser.add_argument('--manual-credentials',action='store_true',help='Capture manual password controls in the isolated review profile')
 parser.add_argument('--scroll-audit',action='store_true',help='Audit natural scroll extents and scroller visibility on all five pages')
+parser.add_argument('--runtime-version-fixture', action='store_true', help='Show controlled installed and latest runtime version values')
 parser.add_argument('--appearance',choices=['dark','light'],default='dark')
 parser.add_argument('--width',type=int,default=1180)
 parser.add_argument('--height',type=int,default=850)
@@ -51,6 +52,10 @@ if args.scroll_audit: launch_args.append('--scroll-audit')
 if args.manual_credentials: launch_args.append('--capture-manual-credentials')
 if args.connection_settings_only: launch_args.append('--connection-settings-only')
 if args.credentials_only: launch_args.append('--credentials-only')
+if args.runtime_version_fixture:
+    if not (args.dashboard_graphics or args.connection_settings_only):
+        parser.error('--runtime-version-fixture requires a graphics or settings capture')
+    launch_args.append('--runtime-version-fixture')
 subprocess.run(['/usr/bin/open','-n',str(bundle),'--args',*launch_args],check=True)
 seen=set();started=time.monotonic();deadline=started+240;reopened=False
 while time.monotonic()<deadline:

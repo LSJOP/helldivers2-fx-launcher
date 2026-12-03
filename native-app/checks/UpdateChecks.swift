@@ -52,6 +52,53 @@ final class ProgressRecorder: @unchecked Sendable {
             do { try await action(); throw NSError(domain: "missing failure: " + name, code: 1) }
             catch let error as NativeUpdateFailure { try check(error == code, name) }
         }
+        let fxFixture = FixtureTransport()
+        let fxAPI = URL(string: "https://api.github.com/repos/LSJOP/Proton-FX/releases/latest")!
+        let fxBase = "https://github.com/LSJOP/Proton-FX/releases/download/v0.3.1/"
+        let fxManifest = Data(#"{"git_tag":"v0.3.1","version":"0.3.1","route":"compatible","tools":{"compatible":{"id":"proton-fx-compatible-reclaim"}}}"#.utf8)
+        let fxArchive = "proton-fx-0.3.1-compatible-installer.tar.gz"
+        let fxSource = "wine-source-v0.3.1.tar.gz"
+        let fxFolder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: fxFolder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: fxFolder) }
+        let fxKey = fxFolder.appendingPathComponent("key")
+        let sums = fxFolder.appendingPathComponent("SHA256SUMS")
+        let signers = fxFolder.appendingPathComponent("signers")
+        func keygen(_ args: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
+            process.arguments = args
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run(); process.waitUntilExit()
+            try check(process.terminationStatus == 0, "isolated Proton-FX signature fixture")
+        }
+        try keygen(["-q", "-t", "ed25519", "-N", "", "-f", fxKey.path])
+        let publicKey = try String(contentsOf: fxKey.appendingPathExtension("pub"), encoding: .utf8)
+        try ("proton-fx namespaces=\"proton-fx-release\" " + publicKey).write(to: signers, atomically: true, encoding: .utf8)
+        let fxDigest = SHA256.hash(data: fxManifest).map { String(format: "%02x", $0) }.joined()
+        let sumText = "\(fxDigest)  build-manifest.json\n\(fxDigest)  \(fxArchive)\n\(fxDigest)  \(fxSource)\n"
+        try Data(sumText.utf8).write(to: sums)
+        try keygen(["-q", "-Y", "sign", "-f", fxKey.path, "-n", "proton-fx-release", sums.path])
+        let fxAssets: [String: Data] = [
+            "SHA256SUMS": Data(sumText.utf8), "SHA256SUMS.sig": try Data(contentsOf: sums.appendingPathExtension("sig")),
+            "build-manifest.json": fxManifest, fxArchive: Data([1]), fxSource: Data([1])
+        ]
+        fxFixture.responses[fxAPI] = try JSONSerialization.data(withJSONObject: [
+            "tag_name": "v0.3.1", "html_url": "https://github.com/LSJOP/Proton-FX/releases/tag/v0.3.1",
+            "draft": false, "prerelease": false,
+            "assets": fxAssets.map { ["name": $0.key, "browser_download_url": fxBase + $0.key, "size": $0.value.count] }
+        ])
+        for (name, data) in fxAssets { fxFixture.responses[URL(string: fxBase + name)!] = data }
+        let fxService = ProtonFXReleaseService(transport: fxFixture, signers: signers)
+        try check(try await fxService.latestVersion() == "0.3.1", "signed Compatible manifest establishes latest Proton-FX version")
+        try check(NativeUpdateHTTP.trusted(fxAPI, protonFX: true) && !NativeUpdateHTTP.trusted(fxAPI),
+                  "Proton-FX endpoint is scoped independently from App update traffic")
+        fxFixture.responses[URL(string: fxBase + "build-manifest.json")!] = Data("tampered".utf8)
+        try await failure(.integrity, "altered Proton-FX version metadata cannot mark an update available") {
+            _ = try await fxService.latestVersion()
+        }
+
         let digest = String(repeating: "a", count: 64)
         let assetBase = "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.1.0/"
         func artifact(_ name: String, size: Int64 = 90) -> ComponentUpdate.Artifact {

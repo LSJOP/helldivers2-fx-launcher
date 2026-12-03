@@ -301,6 +301,14 @@ import ApplicationServices
                     throw ErrorState("GRAPHICS_SELECTOR_STATE")
                 }
             }
+            if args.contains("--runtime-version-fixture") {
+                state.setRuntimeVersionFixture(report: [
+                    "je_installed": .bool(true), "je_version": .string("11.0-20261014-3"),
+                    "fx_installed": .bool(true), "fx_version": .string("0.3.1")
+                ], latest: "0.3.2")
+                guard state.compatibilityVersionText == "11.0-20261014-3",
+                      state.protonFXUpdateAvailable == true else { throw ErrorState("GRAPHICS_VERSION_STATE") }
+            }
             var scrollAudit: [String: [[String: Any]]] = [:]
             func scrollViews(_ view: NSView) -> [NSScrollView] {
                 let nested = view.subviews.flatMap(scrollViews)
@@ -318,6 +326,10 @@ import ApplicationServices
                           state.compatibilityStatusKey == "ui.graphics.pending" else {
                         throw ErrorState("GRAPHICS_SELECTOR_STATE")
                     }
+                }
+                if name == "dashboard-proton-fx", args.contains("--runtime-version-fixture"),
+                   state.compatibilityVersionText != "v0.3.1 · " + state.t("ui.graphics.updateAvailable") {
+                    throw ErrorState("GRAPHICS_VERSION_STATE")
                 }
                 state.selection = page
                 window.setContentSize(NSSize(width: width, height: height))
@@ -435,7 +447,8 @@ import ApplicationServices
                       "app_build":Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") ?? "unknown",
                       "hardware":"real_read_only", "guest_actions":"none", "credential_autoload":"disabled_by_process_argument",
                       "production_app_preferences":"unchanged", "capture_bundle_identifier":Bundle.main.bundleIdentifier ?? "unknown", "interactive_clicks":"NOT_TESTED",
-                      "scroll_audit": scrollAudit]
+                      "scroll_audit": scrollAudit,
+                      "runtime_version_fixture":args.contains("--runtime-version-fixture")]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "README_CAPTURE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject:result, options:[.prettyPrinted,.sortedKeys]) {
             try? data.write(to:directory.appendingPathComponent("readme-capture.json"))

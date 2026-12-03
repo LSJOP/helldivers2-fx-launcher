@@ -122,7 +122,7 @@ struct DashboardView: View {
             }
             if state.compatibilityTool != nil {
                 TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
-                                value: state.compatibilityVersion ?? state.t("ui.368"))
+                                value: state.compatibilityVersionText)
             }
             if state.compatibilityTool == .protonFX, let error = state.graphicsError {
                 let message = switch error.details["reason"]?.text {

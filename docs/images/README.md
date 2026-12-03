@@ -46,7 +46,7 @@ Reviewed six separate Mac App window captures for the existing graphics card. Th
 
 ### v1.4.0 compact graphics panel
 
-Candidate window captures cover both runtime selections in Simplified Chinese at 1280×900 (dark) and 850×850 (light), plus English at 850×850 (light). The graphics panel ends immediately below the visible controls. FX controls appear in the opening viewport. These candidate images are local review material; published README images retain their release provenance.
+Candidate window captures cover both runtime selections in Simplified Chinese at 1280×900 (dark) and 850×850 (light), plus English at 850×850 (light). The graphics panel ends immediately below the visible controls. FX controls appear in the opening viewport. Candidate version fixtures exercise the UI with a controlled installed JE version, installed Proton-FX version and a different newer signed-release version. These images are local review material; published README images retain their release provenance.
 
 ## Reproduce safely
 

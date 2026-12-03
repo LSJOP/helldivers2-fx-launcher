@@ -17,7 +17,9 @@ struct SettingsView: View {
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
-            SoftwareUpdateView(manager: state.updates, language: state.languageCode)
+            SoftwareUpdateView(manager: state.updates, language: state.languageCode,
+                               protonFXVersion: state.protonFXVersionText, protonFXStatus: state.protonFXUpdateStatus,
+                               checkProtonFX: { state.checkProtonFXUpdate(force: true) })
             ConfigurationBackupView(state: state)
             BuildIdentityView(state: state)
 
@@ -328,6 +330,7 @@ struct BuildIdentityView: View {
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
             TacticalDivider()
+            TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
             let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
             Link(destination: repository) {
                 Label(repository.absoluteString, systemImage: "arrow.up.right.square")

@@ -97,14 +97,73 @@ final class AppState: ObservableObject {
         compatibilityTool == .protonFX || graphicsChoice == .dx11
     }
 
-    var compatibilityVersion: String? {
-        switch compatibilityTool {
-        case .protonFX: return steamCompatibility["fx_version"]?.text
-        case .protonJE:
-            return steamCompatibility[steamTool == ProtonJERelease.version ? "je_stock_version" : "je_version"]?.text
-        case nil: return nil
+    @Published private(set) var protonFXUpdateChecking = false
+    @Published private var latestProtonFXVersion: String?
+    private var protonFXCheck: Task<Void, Never>?
+    private var lastProtonFXCheck: TimeInterval?
+
+    private var installedProtonFXVersion: String? {
+        guard steamCompatibility["fx_installed"]?.boolean == true,
+              let version = steamCompatibility["fx_version"]?.text,
+              (try? NativeVersion(version)) != nil else { return nil }
+        return version
+    }
+
+    var protonFXVersionText: String {
+        if let installedProtonFXVersion { return "v" + installedProtonFXVersion }
+        return t(steamCompatibility["fx_installed"]?.boolean == false ? "ui.graphics.toolMissing" : "ui.368")
+    }
+
+    var protonFXUpdateAvailable: Bool? {
+        guard let version = installedProtonFXVersion, let latestProtonFXVersion,
+              let installed = try? NativeVersion(version), let latest = try? NativeVersion(latestProtonFXVersion) else { return nil }
+        return latest > installed
+    }
+
+    var protonFXUpdateStatus: String? {
+        if protonFXUpdateChecking { return UpdateString.checking.text(languageCode) }
+        switch protonFXUpdateAvailable {
+        case true?: return t("ui.graphics.updateAvailable")
+        case false?: return UpdateString.upToDate.text(languageCode)
+        case nil: return installedProtonFXVersion == nil ? nil : t("ui.368")
         }
     }
+
+    var compatibilityVersionText: String {
+        if compatibilityTool == .protonFX {
+            return protonFXUpdateAvailable == true ? protonFXVersionText + " · " + t("ui.graphics.updateAvailable") : protonFXVersionText
+        }
+        let stockSelected = steamTool == ProtonJERelease.version
+        let useStock = stockSelected || (steamTool?.isEmpty != false && steamCompatibility["je_installed"]?.boolean == false)
+        let prefix = useStock ? "je_stock" : "je"
+        if let version = steamCompatibility[prefix + "_version"]?.text { return version }
+        return t(steamCompatibility[prefix + "_installed"]?.boolean == false ? "ui.graphics.toolMissing" : "ui.368")
+    }
+
+    func checkProtonFXUpdate(force: Bool = false) {
+        guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
+              protonFXCheck == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        // A failed fetch also uses the cooldown. The Settings action can explicitly retry.
+        if !force, let lastProtonFXCheck, now - lastProtonFXCheck < 3600 { return }
+        lastProtonFXCheck = now
+        protonFXUpdateChecking = true
+        protonFXCheck = Task { [weak self] in
+            let latest = try? await ProtonFXReleaseService().latestVersion()
+            guard let self, !Task.isCancelled else { return }
+            self.latestProtonFXVersion = latest
+            self.protonFXUpdateChecking = false
+            self.protonFXCheck = nil
+        }
+    }
+
+    #if DEBUG
+    func setRuntimeVersionFixture(report: [String: JSONValue], latest: String) {
+        guard NativeLocalization.isolatedUXSmoke else { return }
+        observeCompatibility(["steam_compatibility": .object(report)])
+        latestProtonFXVersion = latest
+    }
+    #endif
 
     var compatibilityStatusKey: String? {
         if steamCompatibility["unreadable"]?.boolean == true { return "ui.graphics.toolUnreadable" }
@@ -128,6 +187,7 @@ final class AppState: ObservableObject {
             resetGraphicsObservation()
         }
         if observed != steamCompatibility { steamCompatibility = observed }
+        if installedProtonFXVersion != nil { checkProtonFXUpdate() }
         if steamUsesProtonFX { previewProtonFX = false }
     }
 
@@ -970,6 +1030,7 @@ final class AppState: ObservableObject {
         if compatible {
             steamCompatibility["fx_version"] = reply.result["runtime_version"]
             steamCompatibility["fx_installed"] = .bool(true)
+            checkProtonFXUpdate()
         }
         previewProtonFX = false
         graphicsStage = nil
@@ -1583,7 +1644,7 @@ final class AppState: ObservableObject {
             var query = launch
             query["observe_only"] = .bool(true)
             let inspectTool = selection == .dashboard
-            query["observe_compatibility"] = .bool(inspectTool)
+            query["observe_compatibility"] = .bool(true)
             query["observe_game"] = .bool(inspectTool || updates.awaitingReminder || gameRunningForUpdate == true || gameExitArmedRoot == root)
             query["observe_dxmt"] = .bool(effectiveDXMT)
             let binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
@@ -1592,8 +1653,8 @@ final class AppState: ObservableObject {
             credentialDisk = binding["disk"]?.text
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
-            if inspectTool { observeCompatibility(binding) }
-            if !running { steamCompatibility = [:] }
+            if running { observeCompatibility(binding) }
+            else if !steamCompatibility.isEmpty { steamCompatibility = [:] }
             refreshGuestNetwork(launch: launch, binding: binding)
             if let process = dxmtProcess,
                !running || binding["game_renderer_processes"]?.array.contains(.string(process)) != true {
@@ -1897,7 +1958,17 @@ final class AppState: ObservableObject {
     }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
-    func endSession() { hostMemory.stop(); hostNetwork.stop(); updates.stop(); stopFXConnectionObservation(); tasks.cancel(); clearSessionCredentials() }
+    func endSession() {
+        hostMemory.stop()
+        hostNetwork.stop()
+        updates.stop()
+        protonFXCheck?.cancel()
+        protonFXCheck = nil
+        protonFXUpdateChecking = false
+        stopFXConnectionObservation()
+        tasks.cancel()
+        clearSessionCredentials()
+    }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {
