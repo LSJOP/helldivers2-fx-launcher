@@ -13,7 +13,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "86c40dfbf1cf53994dda2b275563c0ab29c620d7c03056d10927b81f5fb37708",
+  "reviewed_ui_source_sha256": "f8774e282a166478e442dc3413bfaf7392b631f62a6dd0580095362153fa5c11",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1251,6 +1251,56 @@
       "credential_autoload": "disabled in isolated capture"
     }
   ],
+  "proton_fx_standalone_selector_review": {
+    "scope": "Proton-FX candidate selector in isolated real App windows. UI previews show pending configuration with no connected Guest. The published v1.3.1 README captures retain their original provenance.",
+    "source_commit": "3be08541252a9283b6f35c0ff9df46d4c19b8970",
+    "app_build": "2026120302",
+    "capture_files": "Window captures and receipts kept in local project evidence.",
+    "captures": [
+      {
+        "language": "zh-CN",
+        "appearance": "dark",
+        "requested_size": [
+          1180,
+          850
+        ],
+        "captured_at": "2026-12-03T10:09:13Z",
+        "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.protonfxstandalonefinal",
+        "sha256": {
+          "dashboard-proton-je.png": "252ce2cb0e45b45e98af9afc9ab4ed33374acaf73ea744dd8d33ab047995eef8",
+          "dashboard-proton-fx.png": "39c614d839452e819cb437d7cf2b0f3e245d78349cac1ddb2b77b5ab913a74a1"
+        }
+      },
+      {
+        "language": "zh-CN",
+        "appearance": "light",
+        "requested_size": [
+          900,
+          720
+        ],
+        "captured_at": "2026-12-03T10:16:34Z",
+        "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.protonfxstandalonefinal",
+        "sha256": {
+          "dashboard-proton-je.png": "e903827abd2e66d8b282fb15841473f33c01b5c457018ce3b22a10d340c563bc",
+          "dashboard-proton-fx.png": "a0ba81052d533096ed65b638c2288bb528f3388a562d72e5f05a2aef030eb14e"
+        }
+      },
+      {
+        "language": "en",
+        "appearance": "light",
+        "requested_size": [
+          900,
+          720
+        ],
+        "captured_at": "2026-12-03T10:17:50Z",
+        "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.protonfxstandalonefinal",
+        "sha256": {
+          "dashboard-proton-je.png": "465fc5465495450c32e6171da6b0c94493b9af22b65b07ebb1a631e6651377e4",
+          "dashboard-proton-fx.png": "e70f801a740f83f263a25a2b180e707680bfddcf272d7fa0bbeb4cd9bb3981b4"
+        }
+      }
+    ]
+  },
   "review_scope": "2026-11-15: zh-CN/en seven real idle viewports reviewed for updated navigation; welcome final status layout recaptured. Completion and launch are separately labeled fixture previews. Follow-up cancellation text and duplicate-retry correction apply only outside the captured idle state; real idle screenshots retained with original provenance.",
   "dashboard_update_note": "v1.3.1 was captured from the Actions-built arm64 Release executable in isolated App windows. Simplified Chinese uses dark 1280 × 900, and English uses light 850 × 700. The Mac measurements are live and the SteamOS Guest is disconnected.",
   "ssh_settings_update_note": "2026-11-05: SSH settings screenshots from reviewed original dirty Debug build 2026110501; Dashboard remains build 2026110503. Entries retain individual source provenance.",

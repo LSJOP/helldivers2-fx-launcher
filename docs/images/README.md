@@ -128,3 +128,5 @@ The cancellation-label and duplicate-retry follow-up changes only non-idle workf
 Dashboard V002 visual review is indexed in [Dashboard V002 screenshots](reviews/dashboard-v002/README.md). The review includes the final three-action FX area, the gold emblem, the Environment diagnostics and the existing confirmation. The bilingual README windows were recaptured with the shared styling and new sidebar.
 
 The integrated Dashboard V003 captures are indexed in [Dashboard V003 screenshots](reviews/dashboard-v003/README.md). The six bilingual README pages were re-reviewed from the integrated 1.0.4 Debug App. The scroll audit recorded top, middle and bottom offsets for the six pages and nested log view.
+
+2026-12-03 Proton-FX integration review. Isolated App windows were visually reviewed in Simplified Chinese in both themes and in English at a narrow light window size. The two selector states show configuration and renderer evidence as pending or unverified. These candidate images are stored with local evidence and their hashes are in the manifest. The README images document the published v1.3.1 build.
