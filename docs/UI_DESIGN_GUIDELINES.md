@@ -44,7 +44,7 @@ Use the shared button loading state or a native progress indicator for ongoing w
 
 ## Localization and accessibility
 
-Maintain all ten existing languages through the localization resources. User-visible product names are `绝地潜兵 2 FX 启动器` and `HELLDIVERS 2 FX Launcher`; `HD2FXNative` is an internal engineering name. Avoid hardcoded user-visible prose; test long text at narrow widths without truncating meaningful information. Ordinary visual iterations review Chinese and English in both themes and window widths; widen the review for localization-system or other-language layout changes. Label controls for VoiceOver, hide decorative icons and artwork, preserve keyboard focus and shortcuts, and do not convey status by color alone.
+Maintain all ten existing languages through the localization resources. User-visible product names are `绝地潜兵2FX启动器` and `HELLDIVERS 2 FX Launcher`; `HD2FXNative` is an internal engineering name. Avoid hardcoded user-visible prose; test long text at narrow widths without truncating meaningful information. Ordinary visual iterations review Chinese and English in both themes and window widths; widen the review for localization-system or other-language layout changes. Label controls for VoiceOver, hide decorative icons and artwork, preserve keyboard focus and shortcuts, and do not convey status by color alone.
 
 ## New page checklist
 

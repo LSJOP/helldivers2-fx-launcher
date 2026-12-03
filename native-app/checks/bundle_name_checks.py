@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {
-    'en': 'HELLDIVERS 2 FX Launcher', 'zh-Hans': '绝地潜兵 2 FX 启动器',
+    'en': 'HELLDIVERS 2 FX Launcher', 'zh-Hans': '绝地潜兵2FX启动器',
     'zh-Hant': '絕地潛兵 2 FX 啟動器',
     **{language: 'HELLDIVERS 2 FX Launcher' for language in ('ja', 'ko', 'ru', 'es', 'de', 'fr', 'pt-BR')},
 }

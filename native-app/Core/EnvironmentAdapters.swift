@@ -737,6 +737,7 @@ extension NativeCoreService {
             let plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
             let policy = try EnvironmentProfile.bundled()
             let actual = try backend.snapshot()
+            guard actual.values["tool"] != GuestService.protonFX else { throw CoreError("PROTON_FX_HANDOFF_REQUIRED") }
             guard actual.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
             let rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)
             guard plan.profileID == policy.id, plan.profileVersion == policy.version else { throw CoreError("PROFILE_INVALID") }

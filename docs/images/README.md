@@ -40,6 +40,10 @@ Individual source baseline, dirty-source marker, capture timestamp, build, dimen
 
 Capture uses macOS `screencapture -x -o -l <this App window ID>` after selecting the actual target language/page. PNG bytes are copied unchanged: no AI-generated UI, text overlays, compositing, cropping or resizing. Generated illustration assets are rendered by the real application itself. Visual inspection checked language, primary labels/buttons, sensitive data and viewport boundaries. Scrollable content naturally extends outside the viewport; supplemental captures show the lower performance and update controls.
 
+### Proton-FX integration review · 2026-12-03
+
+Reviewed six separate Mac App window captures for the existing graphics card. The review covered Simplified Chinese at 1280×900 in dark mode and 850×850 in light mode, plus English at 850×850 in light mode. Each pair shows the Proton-JE selection and the pending Proton-FX selection. The capture profile used an empty runtime selection and credential autoload disabled. These captures are local candidate evidence. The README images continue to document the published releases. Reproduce the pair by adding `--dashboard-graphics` to the existing isolated capture command.
+
 ## Reproduce safely
 
 1. Build the current source once with `bash native-app/script/build_and_run.sh --build-only`.

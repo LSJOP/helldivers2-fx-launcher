@@ -117,7 +117,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ## 简体中文
 
-面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
+绝地潜兵2FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
 
 ### 软件总览
 

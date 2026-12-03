@@ -78,7 +78,7 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_compatibility", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
@@ -561,6 +561,14 @@ actor NativeCoreService {
                 value["game_renderer_processes"] = .array(lines.filter { $0.contains(":") }.map(JSONValue.string))
                 value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
                     .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
+            }
+        }
+        if params["observe_compatibility"]?.boolean == true, observedMaster != nil,
+           let gvproxy = LaunchResources.gvproxyBinary,
+           let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context) {
+            let report = (try? GuestService.compatibilityReport(transport, context: context)) ?? ["unreadable": .bool(true)]
+            if (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
+                value["steam_compatibility"] = .object(report)
             }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {

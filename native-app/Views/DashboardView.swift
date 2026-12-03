@@ -59,34 +59,89 @@ struct DashboardView: View {
                                    compact: compactOverview, selected: state.dashboardDetail == .dx11)
             .accessibilityIdentifier("dashboard.dx11")
     }
+    private var compatibilityPicker: some View {
+        let label = state.t("ui.graphics.tool")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(label).foregroundStyle(c.muted).fixedSize()
+                Spacer(minLength: 0)
+                compatibilitySegments
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).foregroundStyle(c.muted)
+                compatibilitySegments
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private var compatibilitySegments: some View {
+        HStack(spacing: 2) {
+            ForEach(AppState.CompatibilityTool.allCases, id: \.self) { tool in
+                let selected = state.compatibilityTool == tool
+                Button {
+                    state.selectCompatibilityTool(tool)
+                } label: {
+                    Text(tool.rawValue)
+                        .font(TacticalTypography.body.weight(.semibold))
+                        .foregroundStyle(selected ? c.ink : c.text)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 26)
+                        .background(selected ? c.yellow : c.elevated, in: RoundedRectangle(cornerRadius: 5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(c.secondary, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(c.line))
+        .fixedSize()
+        .disabled(!state.canSelectCompatibilityTool)
+    }
+
     private var graphicsDetail: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 9) {
             Label(state.t("ui.graphics.title"), systemImage: "display").font(TacticalTypography.module)
+            compatibilityPicker
             Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
-                get: { state.graphicsChoice == .dx11 }, set: state.selectDXMT
+                get: { state.effectiveDXMT }, set: state.selectDXMT
             ))
             .toggleStyle(.switch).tint(c.yellow)
-            .disabled(tasks.busy)
+            .disabled(tasks.busy || state.compatibilityTool != .protonJE)
             .accessibilityIdentifier("graphics.dxmt")
-            TacticalInfoRow(title: state.t("ui.graphics.mode"), value: state.graphicsChoice == .dx11 ? "DirectX 11" : "DirectX 12")
-            TacticalInfoRow(title: state.t("ui.graphics.state"), value: state.t(state.graphicsStatusKey))
-            if state.graphicsChoice == .dx11 {
+            if let steamTool = state.externalSteamTool {
+                TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
+            }
+            TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
+                            value: state.compatibilityVersion ?? state.t("ui.368"))
+            TacticalInfoRow(title: state.t("ui.graphics.mode"),
+                            value: state.compatibilityTool == nil ? state.t("ui.368") : (state.effectiveDXMT ? "DirectX 11" : "DirectX 12"))
+            TacticalInfoRow(title: state.t("ui.graphics.state"), value: state.t(state.compatibilityStatusKey ?? state.graphicsStatusKey))
+            if state.effectiveDXMT || state.compatibilityTool == nil {
                 TacticalInfoRow(title: state.t("ui.graphics.backend"),
-                                value: state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.hostNet.status.unverified"))
+                                value: state.compatibilityTool == .protonJE && state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.368"))
             }
-            if state.graphicsPreservedTool {
-                Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
-                TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
-                               disabledReason: tasks.busy ? state.t("ui.224") : nil) {
-                    state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
+            if let notice = state.compatibilityNoticeKey {
+                Text(state.t(notice)).font(TacticalTypography.caption).foregroundStyle(c.muted)
+            } else {
+                if state.graphicsPreservedTool {
+                    Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
+                    TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
+                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) {
+                        state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
+                    }
                 }
-            }
-            if state.graphicsError != nil {
-                TacticalWarningBanner(text: state.t("ui.graphics.failure"), isError: true)
-            }
-            if state.graphicsError != nil || (state.graphicsChoice == .dx12 && state.graphicsHasTransaction) {
-                TacticalButton(title: state.t("ui.graphics.restore"), symbol: "arrow.uturn.backward",
-                               disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.recoverDX12() }
+                if let error = state.graphicsError {
+                    TacticalWarningBanner(text: state.t(error.code == "PROTON_FX_HANDOFF_REQUIRED"
+                                                        ? "ui.graphics.fxHandoff" : "ui.graphics.failure"), isError: true)
+                }
+                if state.compatibilityTool == .protonJE
+                    && (state.graphicsError != nil || (state.graphicsChoice == .dx12 && state.graphicsHasTransaction)) {
+                    TacticalButton(title: state.t("ui.graphics.restore"), symbol: "arrow.uturn.backward",
+                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.recoverDX12() }
+                }
             }
         }
         .accessibilityIdentifier("dashboard.dx11-detail")

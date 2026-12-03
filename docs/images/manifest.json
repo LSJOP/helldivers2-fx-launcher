@@ -13,7 +13,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "215f593f60aeac88b4239384644511fb0db7c91ead182aede7a5b00599271c53",
+  "reviewed_ui_source_sha256": "86c40dfbf1cf53994dda2b275563c0ab29c620d7c03056d10927b81f5fb37708",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

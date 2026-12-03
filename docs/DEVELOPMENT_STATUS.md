@@ -1,5 +1,11 @@
 # HD2FXNative 开发状态
 
+## Proton-FX Compatible 接续 · 2026-12-03
+
+- 总览现有的图形运行模式卡片承载 Proton-JE / Proton-FX 控件、运行时版本和配置状态。读取已连接 Guest 的 Steam AppID 553850 配置与注册信息，Steam 指向其它工具时展示其实际标识。用户尝试选择 Proton-FX 时，DX11 显示开启并锁定。返回 Proton-JE 选项后重新显示之前保存的 DX11 偏好。配置、已安装目录和进程验证各自独立呈现。
+- Proton-FX v0.2.0 Compatible 为已记录实机验证的内部候选。包内 SHA-256 核对通过，工具 ID 为 `proton-fx-compatible-reclaim`。其管理脚本的写入路径只支持绑定的离线 DEV。两条 Proton-FX 分支目前均缺少 `docs/integration/launcher-integration.md`。本阶段交付界面和 Steam 只读观察。启动器遇到实际 Proton-FX 映射时暂停其启动流程，防止进入 Proton-JE 专用配置。等待交接定义部署、完整性核验、注册、更新、启动参数所有权及回退事务。 [Proton-FX 实机记录](https://github.com/LSJOP/Proton-FX/blob/v0.2.0/PROJECT_STATUS.md) · [Wine 构建](https://github.com/LSJOP/Proton-FX/actions/runs/46868331330)
+- 本阶段不安排发版。控件截图使用隔离窗口；实机双向写入、官方 Steam 游戏启动、EAC、舰桥、退出及 Proton-JE 回退等待完整接入后的 DEV 验收。
+
 ## v1.3.1 正式发布 · 2026-12-03
 
 - v1.3.0 在系统代理开启时把 UDP 通过隧道作为前提，HTTPS 还要求代理与隧道侧取证同时通过。系统代理、无 TUN 的路径因此会被弃用。旧图表灰色同时涵盖缺采样、被取消、服务失败、无回包和解析失败。历史时点没有逐轮日志可证明 04:38 的 UDP 是新采样。后续单请求直连复测中，旧端点 ipify 连接失败，1.1.1.1 超时。替换端点 v4.ident.me、ipv4.icanhazip.com 在相同测试路由均返回 HTTP 200。

@@ -506,6 +506,25 @@ final class FileDeploymentBackend: DeploymentBackend {
             }
             """).mostRecentSteamAccountID()
         }
+        let mapping = #"""
+        "InstallConfigStore" { "Software" { "Valve" { "Steam" { "CompatToolMapping" {
+          "0" { "name" "proton_experimental" }
+          "553850" { "name" "proton-fx-compatible-reclaim" }
+          "553851" { "name" "another-tool" }
+        } } } } }
+        """#
+        func encodeVDF(_ value: String) -> String { Data(value.utf8).base64EncodedString() }
+        try check(try GuestService.mappedTool(encodeVDF(mapping)) == GuestService.protonFX,
+                  "read only AppID 553850 from the Steam mapping")
+        try check(try GuestService.mappedTool(encodeVDF(mapping.replacingOccurrences(
+            of: GuestService.protonFX, with: "another-steam-tool"))) == "another-steam-tool",
+                  "preserve an external Steam selection")
+        try check(try GuestService.mappedTool(encodeVDF(mapping.replacingOccurrences(
+            of: "553850", with: "553849"))) == nil, "a missing title mapping does not read an adjacent title or Steam default")
+        try fails("VDF_CONFLICT", "reject a partially written Steam file") {
+            _ = try GuestService.mappedTool(encodeVDF(String(mapping.dropLast())))
+        }
+
         try fails("VDF_CONFLICT", "duplicate VDF paths rejected") { _ = try SteamVDF("\"apps\" {} \"apps\" {}") }
         try fails("VDF_CONFLICT", "malformed VDF rejected") { _ = try SteamVDF("\"x\" {") }
         try fails("PROFILE_NOT_APPLICABLE", "network requires profile and consent") { _ = try NetworkConfigurationAdapter.ipv4Plan(current: ["lo": "0"], profileAllows: false, consent: true) }

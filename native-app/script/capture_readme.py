@@ -19,6 +19,7 @@ parser.add_argument('--language',required=True,choices=apple_languages)
 parser.add_argument('--bootstrap-chinese',action='store_true',help='Use only with an isolated capture-copy bundle identifier')
 parser.add_argument('--fx-only',action='store_true',help='Capture only the Dashboard FX controls in an isolated read-only window')
 dashboard_review = parser.add_mutually_exclusive_group()
+dashboard_review.add_argument('--dashboard-graphics',action='store_true',help='Capture both runtime selector states in the graphics panel')
 dashboard_review.add_argument('--dashboard-network',action='store_true',help='Capture the Dashboard network detail')
 dashboard_review.add_argument('--dashboard-confirmation',action='store_true',help='Capture and dismiss the FX confirmation without executing it')
 parser.add_argument('--connection-settings-only',action='store_true',help='Capture the connection settings and product name')
@@ -43,6 +44,7 @@ launch_args=['--readme-screenshots',str(output),args.language,
              '-NativeRememberedRuntimeRoot','',
              '-NativeCredentialAutoLoadDisabled','YES','-ApplePersistenceIgnoreState','YES','-NSQuitAlwaysKeepsWindows','NO']
 if args.fx_only or args.dashboard_confirmation: launch_args.append('--fx-only')
+if args.dashboard_graphics: launch_args.append('--dashboard-graphics')
 if args.dashboard_network: launch_args.append('--dashboard-network')
 if args.dashboard_confirmation: launch_args.append('--dashboard-confirmation')
 if args.scroll_audit: launch_args.append('--scroll-audit')

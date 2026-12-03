@@ -54,6 +54,26 @@ printf '{"boot":"%s","marker":%s,"ipv6":{"all":"%s","default":"%s","eth0":"%s","
  "$boot" "$marker" "$ipv6_all" "$ipv6_default" "$ipv6_eth0" "$ipv6_lo" "$proxy" "$service" "$svc" "$gp" "$sp" "$login" "$apps" "$vulkan" "$fex" "$ntdll" "$(json_escape "$tool")" "$(json_escape "$launch")" "$u32" "$w32u" "$kb" "$u32s" "$uid"
 """#
 
+    static let compatibility = #"""
+set -eu
+S="$HOME/.local/share/Steam"
+config="$S/config/config.vdf"
+[ -d "$S" ] || exit 3
+if [ -e "$config" ]; then
+  [ -f "$config" ] && [ ! -L "$config" ] && [ "$(wc -c < "$config")" -le 262144 ] || exit 4
+  printf 'config='; base64 -w 0 "$config"; printf '\n'
+fi
+for tool in proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
+  root="$S/compatibilitytools.d/$tool"
+  [ -d "$root" ] || continue
+  printf 'installed=%s\n' "$tool"
+  file="$root/compatibilitytool.vdf"
+  if [ -f "$file" ] && [ ! -L "$file" ]; then
+    printf '%s=' "$tool"; head -c 8193 "$file" | base64 -w 0; printf '\n'
+  fi
+done
+"""#
+
     static let inspect = #"""
 set -u
 boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
@@ -141,6 +161,46 @@ struct GuestSession {
 }
 
 enum GuestService {
+    static let protonJE = ProtonJERelease.version + "-dxmt-local"
+    static let protonFX = "proton-fx-compatible-reclaim" // Proton-FX Compatible publication metadata.
+
+    static func compatibilityReport(_ transport: SSHTransport, context: CoreContext?) throws -> [String: JSONValue] {
+        let result = try transport.run(GuestScripts.compatibility, timeout: 5, context: context)
+        if result.status == 3 { return [:] }
+        guard result.status == 0 else { throw CoreError("VDF_CONFLICT") }
+        var fields: [String: String] = [:]
+        var installed = Set<String>()
+        for line in result.stdout.split(separator: "\n") {
+            let pair = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2 else { throw CoreError("VDF_CONFLICT") }
+            if pair[0] == "installed" { installed.insert(String(pair[1])) }
+            else { fields[String(pair[0])] = String(pair[1]) }
+        }
+        var report: [String: JSONValue] = ["tool": .string(try mappedTool(fields["config"]) ?? ""),
+                                           "fx_installed": .bool(installed.contains(protonFX))]
+        for (id, key) in [(protonJE, "je_version"), (ProtonJERelease.version, "je_stock_version"), (protonFX, "fx_version")] {
+            guard let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
+                  let source = String(data: bytes, encoding: .utf8),
+                  let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),
+                  label.utf8.count <= 128, !label.contains(where: \.isNewline),
+                  let range = label.range(of: #"[0-9]+\.[0-9]+(?:[.][0-9]+)?(?:-[A-Za-z0-9]+)*"#, options: .regularExpression) else { continue }
+            report[key] = .string(String(label[range]))
+        }
+        return report
+    }
+
+    static func mappedTool(_ encoded: String?) throws -> String? {
+        guard let encoded else { return nil }
+        guard let bytes = Data(base64Encoded: encoded), let source = String(data: bytes, encoding: .utf8) else {
+            throw CoreError("VDF_CONFLICT")
+        }
+        guard let tool = try SteamVDF(source).value(SteamVDF.toolPath) else { return nil }
+        guard tool.utf8.count <= 128, !tool.contains(where: { $0.isNewline || $0.isASCII && $0.asciiValue.map { $0 < 32 } == true }) else {
+            throw CoreError("VDF_CONFLICT")
+        }
+        return tool
+    }
+
     static func steamReady(_ state: [String: JSONValue]) -> Bool {
         state["steam_logged_on"]?.boolean == true && (state["steam_count"]?.integer ?? 0) > 0 && state["service"]?.text == "running"
     }

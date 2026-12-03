@@ -446,6 +446,9 @@ enum GraphicsModeService {
             try start(target, record: record, request: request, fx: fx, transport: transport)
         }
         var (session, machine, runningMode) = try connect()
+        guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX else {
+            throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
+        }
         let initialBoot = session.boot
         if record == nil {
             guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }

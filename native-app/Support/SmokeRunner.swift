@@ -283,6 +283,9 @@ import ApplicationServices
             let capturePages: [(Page, String)]
             if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
+            } else if args.contains("--dashboard-graphics") {
+                capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
+                state.dashboardDetail = .dx11
             } else if args.contains("--dashboard-network") {
                 capturePages = [(.dashboard, "dashboard-network")]
                 state.dashboardDetail = .network
@@ -292,6 +295,11 @@ import ApplicationServices
                 capturePages = pages.filter { $0.0 == .settings || $0.0 == .setup }
             } else {
                 capturePages = pages
+            }
+            if args.contains("--dashboard-graphics") {
+                guard state.compatibilityTool == .protonJE, state.effectiveDXMT else {
+                    throw ErrorState("GRAPHICS_SELECTOR_STATE")
+                }
             }
             var scrollAudit: [String: [[String: Any]]] = [:]
             func scrollViews(_ view: NSView) -> [NSScrollView] {
@@ -304,6 +312,13 @@ import ApplicationServices
                     .compactMap { $0 }.contains { !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0.01 }
             }
             for (page, name) in capturePages {
+                if name == "dashboard-proton-fx" {
+                    state.selectCompatibilityTool(.protonFX)
+                    guard state.compatibilityTool == .protonFX, state.effectiveDXMT,
+                          state.compatibilityStatusKey == "ui.graphics.pending" else {
+                        throw ErrorState("GRAPHICS_SELECTOR_STATE")
+                    }
+                }
                 state.selection = page
                 window.setContentSize(NSSize(width: width, height: height))
                 window.center()
