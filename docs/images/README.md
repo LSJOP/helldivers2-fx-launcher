@@ -1,5 +1,9 @@
 # Localized Native screenshots / 本地化原生截图
 
+## v1.4.0 sidebar review · 2026-12-04
+
+Local arm64 Release build 2026120402 supplied the two Simplified Chinese dark window captures and the 12-second App-only recording indexed in the [manifest](manifest.json). The Mac review also covered wide light and compact dark layouts. The sidebar artwork and brand held their positions during page and detail transitions. Published README images retain their release provenance.
+
 ## v1.4.0 UI candidate · 2026-12-04
 
 The Mac review used local arm64 Release build 2026120401. The five real windows and the interaction recording are indexed under the candidate review in the [manifest](manifest.json). The profile reads live host telemetry with no selected FX. UDP measurements were unavailable and the Proton-FX choice was pending application. Published README images retain their release provenance.

@@ -4,6 +4,8 @@ This is an unofficial launcher. HELLDIVERS 2 and related marks belong to their r
 
 The Dashboard illustration in `native-app/Assets.xcassets/HelldiverHero.imageset` is the user-supplied generated soldier image provided for integration on 2026-11-02. It is bundled unchanged, with layout gradients applied in SwiftUI. This records the supplied source and requested use; it does not claim a separate third-party redistribution license or ownership of depicted marks.
 
+The sidebar uses five PNGs supplied by the user in HD2_Separate_Assets.zip on 2026-12-04 (SHA-256 d10e41d823f42f25f2531b776873732bd4a644f2265184e55ac0cca60363b50c). The kit documentation identifies them as independent layers derived from a generated concept, including an approximation of the HELLDIVERS 2 mark. The launcher displays the supplied winged logo, FX badge, soldiers and flag, and the Super Earth crest and wordmark. The file bytes retain the supplied resolution and transparency. The App blends the artwork edges in SwiftUI. All depicted marks remain subject to their respective rights.
+
 A project-wide source license has not been selected. Do not assume redistribution rights beyond the rights actually granted by each owner. The read-only Core snapshot is pinned in the legacy-script submodule; its historical provenance and unresolved licensing notes remain in that archive.
 
 Sparkle 2.10.1 is integrated from the official sparkle-project/Sparkle package, pinned by Package.resolved. Its license and bundled third-party notices are retained in [Sparkle-LICENSE.txt](native-app/Localization/en.lproj/Sparkle-LICENSE.txt) and copied into the App resources. This dependency license does not grant a project-wide license to the Launcher.

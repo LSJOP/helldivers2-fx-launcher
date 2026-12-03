@@ -4,13 +4,12 @@
   "source_integration": "Dashboard V003 and FX environment branch merged. Twelve referenced bilingual idle windows recaptured from the clean merge build and reviewed. Unreferenced historical captures retain their provenance. The subsequent launch-control fix only changes the Dashboard after successful setup. Idle capture provenance is unchanged. The Bundle archive transfer state is shown only during active deployment. The captured idle pages are unaffected by that change. Bilingual real first-run idle windows recaptured on 2026-11-27 after removing the workflow approval sheets. The remaining README images show earlier idle views. The runtime install state is visible only during an active setup. The DXMT section reuses visually reviewed Chinese and English real acceptance windows dated 2026-11-28. The image records distinguish their feature snapshots from the v1.1.0 release build.",
   "candidate_review": {
     "app_version": "1.4.0",
-    "app_build": "2026120401",
-    "capture_source_commit": "6710b5fc625ffa0abd4924d86e00c167b8f029c3",
-    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.ui20261204final",
-    "evidence_directory": "Build-Work/v1.4.0-ui-candidate-2026120401/Captures",
-    "scope": "Five native arm64 Release candidate windows with isolated App data and live host samples. README images describe the published releases.",
-    "runtime_state": "No FX target was selected during capture. Proton-FX was selected in the UI, pending application. Guest runtime versions and renderer were unverified.",
-    "network_state": "IPv4 passed. No usable UDP reply was observed, so latency, loss, jitter and the plotted series were unavailable.",
+    "app_build": "2026120402",
+    "capture_source_commit": "e5d43a2086aee75af668c790e20b51c81bc37d03",
+    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.sidebar20261204final",
+    "evidence_directory": "Build-Work/v1.4.0-ui-candidate-2026120402/Captures",
+    "scope": "Two native arm64 Release windows plus the App-only interaction recording. Wide light and compact dark also reviewed. The Stable README preserves its original published captures.",
+    "runtime_state": "Isolated app profile, with no selected FX. IPv4 passed and UDP latency, loss, jitter and trend were unavailable.",
     "screenshots": [
       {
         "file": "zh-dark-memory.png",
@@ -24,8 +23,8 @@
           2560,
           1800
         ],
-        "captured_at": "2026-12-04T04:21:40+08:00",
-        "sha256": "5259c1308c904a420c72520081ab9c4434bec6a122ff77104a9e83d5ad521aca",
+        "captured_at": "2026-12-04T04:53:08+08:00",
+        "sha256": "fcf1de63c9d8b4b73ca4d64dea91f6400d4bbc78b5fd3a07bf819afdd91ed1a3",
         "visual_review": "PASS"
       },
       {
@@ -40,62 +39,15 @@
           2560,
           1800
         ],
-        "captured_at": "2026-12-04T04:21:42+08:00",
-        "sha256": "051839680102cab5df9d05f2ff8e4880239638f5b15ec829494449772e62cf8e",
-        "visual_review": "PASS"
-      },
-      {
-        "file": "zh-dark-proton-fx.png",
-        "language": "zh-CN",
-        "appearance": "dark",
-        "window_points": [
-          1280,
-          900
-        ],
-        "pixels": [
-          2560,
-          1800
-        ],
-        "captured_at": "2026-12-04T04:21:44+08:00",
-        "sha256": "6d24426c8cb53c329a4e0c247a138d122378b48ef8d7d6866889353f3d601ea0",
-        "visual_review": "PASS"
-      },
-      {
-        "file": "zh-light.png",
-        "language": "zh-CN",
-        "appearance": "light",
-        "window_points": [
-          1280,
-          900
-        ],
-        "pixels": [
-          2560,
-          1800
-        ],
-        "captured_at": "2026-12-04T04:22:06+08:00",
-        "sha256": "48a0940ec7e24a1dbd4fc65ed660915dcaf7ba2ccd98bc7eda84a6a1aa008d29",
-        "visual_review": "PASS"
-      },
-      {
-        "file": "en-narrow.png",
-        "language": "en",
-        "appearance": "dark",
-        "window_points": [
-          900,
-          995
-        ],
-        "pixels": [
-          1800,
-          1990
-        ],
-        "captured_at": "2026-12-04T04:22:21+08:00",
-        "sha256": "a3a5e3fd98d8e7a7136b8f893f7dd5957badea9ab5b928b291ad4420688ca18f",
+        "captured_at": "2026-12-04T04:53:13+08:00",
+        "sha256": "0715f51d822fa9a24ac9862f6cd46bbd402f947b1dda13ddc500ae9b3766ba83",
         "visual_review": "PASS"
       }
     ],
     "recording": {
-      "file": "interaction.mov",
-      "sha256": "9cdfe598018736e0451865acbd7dd39de6e846769baf09c025a6a054488ddf25"
+      "file": "sidebar-interaction.mov",
+      "sha256": "ab14e831f3419a6ce410fcf5db32f423ea7f845ca4be72f272ff1cc5538c2385",
+      "sidebar_geometry": "Brand and artwork regions registered at zero-pixel offsets in all 340 compared frames. Navigation and version accessibility frames matched across interactions."
     }
   },
   "capture_method": "macOS screencapture of real App window IDs",
@@ -103,7 +55,7 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "fcf096f4767c4128ba8bde313276b159b0594004b203e37aed34b425b56664ce",
+  "reviewed_ui_source_sha256": "4daff78380ecc1b05de29e5ff639be15f7fcfcc56f81c2e7e42b868ed349bafa",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1418,5 +1370,101 @@
     "reviewed_at": "2026-11-30T13:59:13+08:00",
     "base_candidate": "4dc5762e16512a39a96da7298483fd32e5e87952",
     "scope": "v1.2.1: Reviewed the real arm64 candidate overview on the active system proxy and TUN and isolated Debug previews of compatibility progress, verified IPv4/UDP and IPv6-only outcome. Each fixture is labelled on screen. Existing README images retain their original capture provenance."
+  },
+  "dashboard_bento_review": {
+    "app_version": "1.4.0",
+    "app_build": "2026120401",
+    "capture_source_commit": "6710b5fc625ffa0abd4924d86e00c167b8f029c3",
+    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.ui20261204final",
+    "evidence_directory": "Build-Work/v1.4.0-ui-candidate-2026120401/Captures",
+    "scope": "Five native arm64 Release candidate windows with isolated App data and live host samples. README images describe the published releases.",
+    "runtime_state": "No FX target was selected during capture. Proton-FX was selected in the UI, pending application. Guest runtime versions and renderer were unverified.",
+    "network_state": "IPv4 passed. No usable UDP reply was observed, so latency, loss, jitter and the plotted series were unavailable.",
+    "screenshots": [
+      {
+        "file": "zh-dark-memory.png",
+        "language": "zh-CN",
+        "appearance": "dark",
+        "window_points": [
+          1280,
+          900
+        ],
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T04:21:40+08:00",
+        "sha256": "5259c1308c904a420c72520081ab9c4434bec6a122ff77104a9e83d5ad521aca",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "zh-dark-network.png",
+        "language": "zh-CN",
+        "appearance": "dark",
+        "window_points": [
+          1280,
+          900
+        ],
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T04:21:42+08:00",
+        "sha256": "051839680102cab5df9d05f2ff8e4880239638f5b15ec829494449772e62cf8e",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "zh-dark-proton-fx.png",
+        "language": "zh-CN",
+        "appearance": "dark",
+        "window_points": [
+          1280,
+          900
+        ],
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T04:21:44+08:00",
+        "sha256": "6d24426c8cb53c329a4e0c247a138d122378b48ef8d7d6866889353f3d601ea0",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "zh-light.png",
+        "language": "zh-CN",
+        "appearance": "light",
+        "window_points": [
+          1280,
+          900
+        ],
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T04:22:06+08:00",
+        "sha256": "48a0940ec7e24a1dbd4fc65ed660915dcaf7ba2ccd98bc7eda84a6a1aa008d29",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "en-narrow.png",
+        "language": "en",
+        "appearance": "dark",
+        "window_points": [
+          900,
+          995
+        ],
+        "pixels": [
+          1800,
+          1990
+        ],
+        "captured_at": "2026-12-04T04:22:21+08:00",
+        "sha256": "a3a5e3fd98d8e7a7136b8f893f7dd5957badea9ab5b928b291ad4420688ca18f",
+        "visual_review": "PASS"
+      }
+    ],
+    "recording": {
+      "file": "interaction.mov",
+      "sha256": "9cdfe598018736e0451865acbd7dd39de6e846769baf09c025a6a054488ddf25"
+    }
   }
 }
