@@ -17,6 +17,8 @@ import time
 GAME = "553850"
 BASE = "proton-je-11.0-20261014-3"
 TOOL = BASE + "-dxmt-local"
+NTDLL = "files/lib/wine/x86_64-windows/ntdll.dll"
+NTDLL_HASH = "a699b73899f8a3ae464dd5ee237dd1f1f1587287a0941fbab5934698d633cbfe"
 LAYER = Path("/run/steamac/layer")
 FX = LAYER / "usr/lib/steamac"
 GAME_CONFIG = Path("pfx/drive_c/users/steamuser/AppData/Roaming/Arrowhead/Helldivers2/user_settings.config")
@@ -76,9 +78,8 @@ def mutable_path(path, home):
 
 def tool_source(steam):
     original = steam / "compatibilitytools.d" / BASE
-    core = original / "files/lib/wine/x86_64-windows/ntdll.dll"
-    require(core.is_file() and sha(core) ==
-            "a699b73899f8a3ae464dd5ee237dd1f1f1587287a0941fbab5934698d633cbfe", "unverified_proton")
+    core = original / NTDLL
+    require(core.is_file() and sha(core) == NTDLL_HASH, "unverified_proton")
     require(not (core.parent.parent / ".steamac-dxmt").exists(), "baseline_tool_already_modified")
     return original
 
@@ -572,10 +573,16 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
         path, key, options = select_vdf(steam, title["vdf_entries"])
         return mutable_path(path, home), key, options, compat["mappings"](conf.read_text()).get(GAME)
 
+    tool_writes = 0
+    tool_deploys = 0
+    tool_repairs = 0
+
     def steam_set(path, key, options, mapping):
+        nonlocal tool_writes
         mapping_before = conf.read_text()
         if compat["mappings"](mapping_before).get(GAME) != mapping:
             write(conf, compat["set_mapping"](mapping_before, GAME, mapping))
+            tool_writes += 1
         options_before = path.read_text()
         if title["vdf_entries"](options_before)[0].get(key, (None,))[0] != options:
             write(path, title["vdf_set"](options_before, key, options))
@@ -600,7 +607,16 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
         if before != "0":
             write(path, edit_taa(contents, before))
 
+    def critical_tool_health():
+        descriptor = tool / "compatibilitytool.vdf"
+        launcher = tool / "proton"
+        core = tool / NTDLL
+        return (descriptor.is_file() and f'"{TOOL}"' in descriptor.read_text(errors="replace"),
+                launcher.is_file() and os.access(launcher, os.X_OK),
+                core.is_file() and sha(core) == NTDLL_HASH)
+
     def ensure_tool():
+        nonlocal tool_deploys, tool_repairs
         if not tool.exists():
             base = mutable_path(tool_source(steam), home)
             with tempfile.TemporaryDirectory(dir=tool.parent) as root:
@@ -619,7 +635,33 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
                 write(descriptor, text)
                 write(clone / ".hd2fx-dx11", "1\n")
                 clone.rename(tool)
+                tool_deploys += 1
         require((tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
+        descriptor_ok, launcher_ok, core_ok = critical_tool_health()
+        if descriptor_ok and launcher_ok and core_ok:
+            return
+        base = mutable_path(tool_source(steam), home)
+        if not descriptor_ok:
+            descriptor = mutable_path(tool / "compatibilitytool.vdf", home)
+            contents = (base / descriptor.name).read_text().replace(f'"{BASE}"', f'"{TOOL}"')
+            require(f'"{TOOL}"' in contents, "compatibility_tool_manifest_invalid")
+            write(descriptor, contents)
+            tool_repairs += 1
+        for relative, healthy in (("proton", launcher_ok), (NTDLL, core_ok)):
+            if healthy:
+                continue
+            target = mutable_path(tool / relative, home)
+            source = base / relative
+            require(target.parent.resolve().is_relative_to(tool) and source.resolve().is_relative_to(base),
+                    "unsafe_proton_clone")
+            with tempfile.TemporaryDirectory(dir=target.parent) as root:
+                staged = Path(root) / target.name
+                shutil.copy2(source, staged)
+                with staged.open("rb") as handle:
+                    os.fsync(handle.fileno())
+                staged.replace(target)
+            tool_repairs += 1
+        require(all(critical_tool_health()), "unverified_proton")
 
     lock = (data / "lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -753,7 +795,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     prefix_dll = live / "pfx/drive_c/windows/system32/d3d11.dll"
 
     def graphics_complete():
-        return (scope_present() and marker.is_file() and metal.is_file() and
+        return (scope_present() and (tool / ".hd2fx-dx11").is_file() and all(critical_tool_health())
+                and marker.is_file() and metal.is_file() and
                 sha(metal) == sha(payload / "x86_64-unix/winemetal.so") and
                 native_d3d11_matches(payload_dll, tool_dll))
 
@@ -790,7 +833,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
                 "renderer": "dxmt_confirmed" if runtime.get("renderer_process") else "unverified",
                 "dxmt_modules_loaded": verified, **capture_metrics(), **runtime}
     def result(state, **fields):
-        return {"state": state, "boot": boot, "machine": machine, **fields}
+        return {"state": state, "boot": boot, "machine": machine, "compat_tool_writes": tool_writes,
+                "proton_deployments": tool_deploys, "proton_file_repairs": tool_repairs, **fields}
 
     def component_stamp():
         critical = [tool / ".hd2fx-dx11", tool / "compatibilitytool.vdf", tool / "proton",

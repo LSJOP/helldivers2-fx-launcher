@@ -187,7 +187,12 @@ final class AppState: ObservableObject {
         graphicsHasTransaction = mode == .dx11
         let configurationAction = reply.result["configuration_action"]?.text
         graphicsPreservedTool = configurationAction == "preserved_user_tool"
-        if let configurationAction { workflowLog(taskID, "Proton: " + configurationAction) }
+        if let configurationAction {
+            let writes = reply.result["compat_tool_writes"]?.integer ?? 0
+            let deployments = reply.result["proton_deployments"]?.integer ?? 0
+            let repairs = reply.result["proton_file_repairs"]?.integer ?? 0
+            workflowLog(taskID, "Proton: \(configurationAction), mapping writes \(writes), deployments \(deployments), file repairs \(repairs)")
+        }
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
         if let revision = reply.result["configuration_revision"]?.integer {
