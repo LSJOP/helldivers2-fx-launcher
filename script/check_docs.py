@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from sync_stable_release import BASE, TAG, updated_readme
+from sync_stable_release import BASE, TAG, dmg_name, updated_readme
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -156,7 +156,7 @@ def check_readme(path):
     try:
         version = re.search(r"Stable Release · v([0-9.]+)", header)[1]
         build, commit = re.search(r"`([0-9]+)` · .*?/commit/([a-f0-9]{40})", body).groups()
-        dmg = f"HD2FXNative-v{version}-macOS-arm64.dmg"
+        dmg = dmg_name(f"v{version}")
         if updated_readme(source, version, build, dmg, commit) != source:
             errors.append("stable version fields disagree")
         if source.count(f"{BASE}/download/v{version}/{dmg}") != 1:
@@ -236,7 +236,7 @@ def main():
                 if f"v{version}" not in tags and version not in tags:
                     missing.append(version)
         if args.allow_pending_tag and len(missing) == 1 and en_rel and missing[0] == en_rel[0][0]:
-            project = (ROOT / "native-app/HD2FXNative.xcodeproj/project.pbxproj").read_text()
+            project = (ROOT / "native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj").read_text()
             order = lambda version: tuple(map(int, version.split(".")))
             tagged = [order(tag.removeprefix("v")) for tag in tags
                       if TAG.fullmatch("v" + tag.removeprefix("v"))]

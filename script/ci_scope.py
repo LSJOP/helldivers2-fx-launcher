@@ -16,7 +16,7 @@ def scope(paths):
     native = ("full" if shared or any(not p.startswith(ui_only) for p in native_paths)
               else "ui" if native_paths else "none")
     docs = shared or bool(release_only.intersection(paths)) or any(p.startswith(("README", "CHANGELOG", "docs/", "script/check_docs"))
-                         or p.endswith(".md") or p == "native-app/HD2FXNative.xcodeproj/project.pbxproj"
+                         or p.endswith(".md") or p == "native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj"
                          for p in paths)
     return native, docs
 
@@ -31,11 +31,18 @@ def main():
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"])).split("\0")
         native, docs = scope([p for p in paths if p])
         if native != "none" and os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
-            project = "native-app/HD2FXNative.xcodeproj/project.pbxproj"
+            project = "native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj"
             version = r'MARKETING_VERSION = "([^"]+)"'
-            previous = subprocess.run(["git", "show", f"refs/remotes/origin/main:{project}"], capture_output=True, text=True)
-            old = previous.stdout if previous.returncode == 0 else subprocess.check_output(
-                ["git", "show", f"{base}:{project}"], text=True)
+            paths = [project, "native-app/HD2FXNative.xcodeproj/project.pbxproj"]
+            old = ""
+            for ref in ["refs/remotes/origin/main", base]:
+                for path in paths:
+                    previous = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True)
+                    if previous.returncode == 0:
+                        old = previous.stdout
+                        break
+                if old:
+                    break
             candidate = re.findall(version, old) != re.findall(version, Path(project).read_text())
     else:
         native, docs = "full", True

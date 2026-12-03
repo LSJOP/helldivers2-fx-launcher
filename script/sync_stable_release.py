@@ -19,6 +19,19 @@ REPO = "LSJOP/helldivers2-fx-launcher"
 BASE = f"https://github.com/{REPO}/releases"
 TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
+def branded_disk_image(tag):
+    match = TAG.fullmatch(tag)
+    if match is None:
+        raise ValueError("Invalid Stable tag")
+    return tuple(map(int, match.groups())) >= (1, 4, 0)
+
+
+def dmg_name(tag):
+    if branded_disk_image(tag):
+        return f"HELLDIVERS2-FX-Launcher-{tag}-arm64.dmg"
+    return f"HD2FXNative-{tag}-macOS-arm64.dmg"
+
+
 def run(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
@@ -104,7 +117,7 @@ def validate_release(release, assets_dir):
     if not TAG.fullmatch(tag) or release["prerelease"]:
         raise ValueError("A stable vMAJOR.MINOR.PATCH release is required")
     version = tag[1:]
-    dmg = f"HD2FXNative-{tag}-macOS-arm64.dmg"
+    dmg = dmg_name(tag)
     archive = f"HD2FXNative-{tag}-arm64.zip"
     names = [dmg, archive, "SHA256SUMS.txt", "update-manifest.json", "update-manifest.sig"]
     assets = release["assets"]
@@ -127,7 +140,8 @@ def validate_release(release, assets_dir):
             raise ValueError(f"Checksum file does not match {name}")
     manifest = json.loads((assets_dir / "update-manifest.json").read_bytes())
     commit = run("git", "rev-parse", f"{tag}^{{commit}}")
-    source = run("git", "show", f"{commit}:native-app/HD2FXNative.xcodeproj/project.pbxproj")
+    project = "Helldivers2FXLauncher" if branded_disk_image(tag) else "HD2FXNative"
+    source = run("git", "show", f"{commit}:native-app/{project}.xcodeproj/project.pbxproj")
     versions = re.findall(r'MARKETING_VERSION = "([^"]+)"', source)
     builds = re.findall(r'CURRENT_PROJECT_VERSION = "([^"]+)"', source)
     if not versions or set(versions) != {version} or not builds or set(builds) != {str(manifest["build"])}:
@@ -185,14 +199,14 @@ def replace_block(text, name, transform):
 def updated_readme(text, version, build, dmg, commit):
     if (not TAG.fullmatch(f"v{version}") or not re.fullmatch(r"[0-9]+", build)
             or not re.fullmatch(r"[a-f0-9]{40}", commit)
-            or dmg != f"HD2FXNative-v{version}-macOS-arm64.dmg"):
+            or dmg != dmg_name(f"v{version}")):
         raise ValueError("Invalid stable README fields")
     tag_pattern = TAG.pattern
     patterns = {
         "version": (r'(<p align="center">Stable Release · )' + tag_pattern + r'(</p>)',
                     lambda m: f"{m[1]}v{version}{m[5]}"),
         "download": (r'(<p align="center"><a href=")' + re.escape(BASE)
-                     + r'/download/(?P<tag>v[0-9]+\.[0-9]+\.[0-9]+)/HD2FXNative-(?P=tag)-macOS-arm64\.dmg'
+                     + r'/download/(?P<tag>v[0-9]+\.[0-9]+\.[0-9]+)/(?:HD2FXNative-(?P=tag)-macOS-arm64|HELLDIVERS2-FX-Launcher-(?P=tag)-arm64)\.dmg'
                      + r'("><img src="docs/assets/download-dmg(?:-zh-CN)?\.png" width="192" alt="[^"<>]+"></a></p>)',
                      lambda m: f"{m[1]}{BASE}/download/v{version}/{dmg}{m[3]}"),
         "build": (r'(Build|构建) `[0-9]+` · \[(Release commit|发布提交) `(?P<short>[a-f0-9]{7})`\]\('

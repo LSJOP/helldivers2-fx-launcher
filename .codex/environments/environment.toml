@@ -1,5 +1,5 @@
 version = 1
-name = "HELLDIVERS 2 Native App"
+name = "HELLDIVERS 2 FX Launcher"
 [setup]
 script = ""
 [[actions]]

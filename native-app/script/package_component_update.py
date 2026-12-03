@@ -153,6 +153,17 @@ def finalize(directory, key):
     (directory / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))
 
 
+def create_dmg(app, output, tag):
+    image = output / f"HELLDIVERS2-FX-Launcher-{tag}-arm64.dmg"
+    with tempfile.TemporaryDirectory(dir=output) as staging:
+        folder = Path(staging)
+        subprocess.run(["/usr/bin/ditto", str(app), str(folder / "HELLDIVERS 2 FX Launcher.app")], check=True)
+        (folder / "Applications").symlink_to("/Applications")
+        subprocess.run(["/usr/bin/hdiutil", "create", "-srcfolder", str(folder), "-format", "UDZO",
+                        "-volname", "HELLDIVERS 2 FX Launcher", str(image)], check=True)
+    return image
+
+
 def bridge(app, output, minimum, signing_key, make_dmg):
     with (app / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
@@ -205,9 +216,7 @@ def bridge(app, output, minimum, signing_key, make_dmg):
         (output / "update-manifest-v3.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
         sign(output, "update-manifest-v3", signing_key, info, archive)
         if make_dmg:
-            dmg = output / f"HD2FXNative-{tag}-macOS-arm64.dmg"
-            subprocess.run(["/usr/bin/hdiutil", "create", "-srcfolder", str(app), "-format", "UDZO",
-                            "-volname", "HELLDIVERS 2 FX Launcher", str(dmg)], check=True)
+            create_dmg(app, output, tag)
         artifacts = sorted(path for path in output.iterdir() if path.is_file())
         (output / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))
         for path in artifacts:
@@ -326,9 +335,7 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
             sign_manifests(output, manifest, info, signing_key, legacy=not local_test)
         print(f"App {target_size} bytes, Full ZIP {full.stat().st_size} bytes, Core ZIP {core_zip.stat().st_size} bytes")
         if dmg:
-            image = output / f"HD2FXNative-{tag}-macOS-arm64.dmg"
-            subprocess.run(["/usr/bin/hdiutil", "create", "-srcfolder", str(app), "-format", "UDZO",
-                            "-volname", "HELLDIVERS 2 FX Launcher", str(image)], check=True)
+            image = create_dmg(app, output, tag)
             print(f"DMG {image.stat().st_size} bytes")
         artifacts = sorted(path for path in output.iterdir() if path.is_file())
         (output / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))

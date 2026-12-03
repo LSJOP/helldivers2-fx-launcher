@@ -63,12 +63,12 @@ PYMODULES
     exit 0
 fi
 
-settings="$(xcodebuild -showBuildSettings -project native-app/HD2FXNative.xcodeproj \
-    -scheme HD2FXNative -configuration Release -destination 'platform=macOS,arch=arm64' \
+settings="$(xcodebuild -showBuildSettings -project native-app/Helldivers2FXLauncher.xcodeproj \
+    -scheme Helldivers2FXLauncher -configuration Release -destination 'platform=macOS,arch=arm64' \
     -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution -json)"
 read -r version build <<< "$(python3 -c '
 import json, sys
-settings = next(item["buildSettings"] for item in json.load(sys.stdin) if item["target"] == "HD2FXNative")
+settings = next(item["buildSettings"] for item in json.load(sys.stdin) if item["target"] == "Helldivers2FXLauncher")
 print(settings["MARKETING_VERSION"], settings["CURRENT_PROJECT_VERSION"])
 ' <<< "$settings")"
 HD2_SKIP_INTERNAL_LAUNCH=1 bash native-app/script/package_internal_dmg.sh "$output" "$version" "$build"

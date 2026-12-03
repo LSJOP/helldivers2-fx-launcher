@@ -5,7 +5,7 @@
     <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleName</key><string>HELLDIVERS 2 FX Launcher</string>
     <!-- Finder uses localized names only when the base display name matches the physical bundle. -->
-    <key>CFBundleDisplayName</key><string>HD2FXNative</string>
+    <key>CFBundleDisplayName</key><string>HELLDIVERS 2 FX Launcher</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>

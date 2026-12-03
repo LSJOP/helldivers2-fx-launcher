@@ -8,6 +8,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+<!-- highlights-en:start -->
+- The compact graphics card brings FX controls into view sooner.
+- Settings links to the Proton-FX project.
+- New installers use the HELLDIVERS 2 FX Launcher name.
+<!-- highlights-en:end -->
+
 ## Releases
 
 ### v1.3.1 — 2026-12-03

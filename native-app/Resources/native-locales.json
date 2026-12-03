@@ -92,8 +92,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "Enable DirectX 11 (DXMT)",
     "ui.graphics.mode": "Mode",
-    "ui.graphics.state": "Configuration",
-    "ui.graphics.backend": "Graphics backend",
     "ui.graphics.stable": "DirectX 12 · Stable",
     "ui.graphics.configuredDX11": "DirectX 11 configured",
     "ui.dashboard.dx11.active": "Active",
@@ -569,7 +567,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "The compact graphics card brings FX controls into view sooner.",
+    "ui.update.highlights.1.4.0.2": "Settings links to the Proton-FX project.",
+    "ui.update.highlights.1.4.0.3": "New installers use the HELLDIVERS 2 FX Launcher name."
   },
   "zh-CN": {
     "ui.network.range60": "最近 60 分钟",
@@ -664,8 +665,6 @@
     "ui.graphics.fxHandoff": "DX11 由 Proton-FX 管理。",
     "ui.graphics.toggle": "启用 DirectX 11（DXMT）",
     "ui.graphics.mode": "运行模式",
-    "ui.graphics.state": "配置状态",
-    "ui.graphics.backend": "图形后端",
     "ui.graphics.stable": "DirectX 12 · 稳定模式",
     "ui.graphics.configuredDX11": "DirectX 11 已配置",
     "ui.dashboard.dx11.active": "已生效",
@@ -1093,7 +1092,7 @@
     "ui.setup.state.CheckingSteam": "重启后正在等待 Steam 设置就绪",
     "ui.credentials.storageIssue": "本机密码存储不可用。可手动输入继续；保存或删除操作尚未完成。",
     "ui.fex.unverified": "FX 来源未验证",
-    "ui.brand.name": "绝地潜兵2FX启动器",
+    "ui.brand.name": "绝地潜兵2 FX启动器",
     "ui.dashboard.connected": "已连接",
     "ui.dashboard.process": "已发现进程",
     "ui.logs.autoScroll": "自动滚动",
@@ -1108,7 +1107,7 @@
     "ui.logs.alreadyRunning": "游戏进程已运行，未发送新请求",
     "ui.logs.processOnly": "已检测到游戏进程；窗口、EAC 和实际进入游戏仍待验证",
     "ui.art.creditTitle": "美术作品鸣谢",
-    "ui.art.welcomeTitle": "欢迎使用绝地潜兵2FX启动器",
+    "ui.art.welcomeTitle": "欢迎使用绝地潜兵2 FX启动器",
     "ui.art.welcomeDetail": "准备所选 FX 环境，检查游戏组件并验证配置结果。",
     "ui.art.completedTitle": "环境配置流程已完成",
     "ui.update.verifying": "正在验证…",
@@ -1141,7 +1140,10 @@
     "ui.update.highlights.1.3.1.1": "网络检测独立使用 Mac 当前的 HTTPS 和 UDP 路径。",
     "ui.update.highlights.1.3.1.2": "启动器复用推荐的 DX11 兼容工具，并保留你在 Steam 中手动选择的工具。",
     "ui.update.highlights.1.3.1.3": "在总览切换内存、DX11 和网络详情，界面过渡更流畅。",
-    "ui.update.highlights.1.3.1.4": "在设置中离线查看版本简介，并打开项目主页和完整更新日志。"
+    "ui.update.highlights.1.3.1.4": "在设置中离线查看版本简介，并打开项目主页和完整更新日志。",
+    "ui.update.highlights.1.4.0.1": "精简图形运行模式卡片，让 FX 控制更早出现在首屏。",
+    "ui.update.highlights.1.4.0.2": "设置现已提供 Proton-FX 项目入口。",
+    "ui.update.highlights.1.4.0.3": "新安装镜像使用 HELLDIVERS 2 FX Launcher 名称。"
   },
   "ja": {
     "ui.network.range60": "Last 60 Minutes",
@@ -1236,8 +1238,6 @@
     "ui.graphics.fxHandoff": "DX11 は Proton-FX が管理します。",
     "ui.graphics.toggle": "DirectX 11（DXMT）を有効にする",
     "ui.graphics.mode": "動作モード",
-    "ui.graphics.state": "設定状況",
-    "ui.graphics.backend": "グラフィックバックエンド",
     "ui.graphics.stable": "DirectX 12 · 安定版",
     "ui.graphics.configuredDX11": "DirectX 11 を設定済み",
     "ui.dashboard.dx11.active": "有効",
@@ -1713,7 +1713,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "グラフィックカードを小さくし、FX コントロールを上部に表示します。",
+    "ui.update.highlights.1.4.0.2": "設定に Proton-FX プロジェクトへのリンクを追加しました。",
+    "ui.update.highlights.1.4.0.3": "新しいインストーラーは HELLDIVERS 2 FX Launcher の名前を使用します。"
   },
   "ko": {
     "ui.network.range60": "Last 60 Minutes",
@@ -1808,8 +1811,6 @@
     "ui.graphics.fxHandoff": "DX11은 Proton-FX가 관리합니다.",
     "ui.graphics.toggle": "DirectX 11(DXMT) 활성화",
     "ui.graphics.mode": "실행 모드",
-    "ui.graphics.state": "구성 상태",
-    "ui.graphics.backend": "그래픽 백엔드",
     "ui.graphics.stable": "DirectX 12 · 안정 모드",
     "ui.graphics.configuredDX11": "DirectX 11 구성 완료",
     "ui.dashboard.dx11.active": "적용됨",
@@ -2285,7 +2286,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "그래픽 카드가 작아져 FX 제어가 더 위에 표시됩니다.",
+    "ui.update.highlights.1.4.0.2": "설정에 Proton-FX 프로젝트 링크를 추가했습니다.",
+    "ui.update.highlights.1.4.0.3": "새 설치 프로그램은 HELLDIVERS 2 FX Launcher 이름을 사용합니다."
   },
   "ru": {
     "ui.network.range60": "Last 60 Minutes",
@@ -2380,8 +2384,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "Включить DirectX 11 (DXMT)",
     "ui.graphics.mode": "Режим работы",
-    "ui.graphics.state": "Состояние конфигурации",
-    "ui.graphics.backend": "Графический бэкенд",
     "ui.graphics.stable": "DirectX 12 · Стабильный режим",
     "ui.graphics.configuredDX11": "DirectX 11 настроен",
     "ui.dashboard.dx11.active": "Активен",
@@ -2857,7 +2859,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "Компактная карточка графики поднимает элементы управления FX.",
+    "ui.update.highlights.1.4.0.2": "В настройках появилась ссылка на проект Proton-FX.",
+    "ui.update.highlights.1.4.0.3": "Новые установщики используют имя HELLDIVERS 2 FX Launcher."
   },
   "es": {
     "ui.network.range60": "Last 60 Minutes",
@@ -2952,8 +2957,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "Activar DirectX 11 (DXMT)",
     "ui.graphics.mode": "Modo de ejecución",
-    "ui.graphics.state": "Configuración",
-    "ui.graphics.backend": "Motor gráfico",
     "ui.graphics.stable": "DirectX 12 · Estable",
     "ui.graphics.configuredDX11": "DirectX 11 configurado",
     "ui.dashboard.dx11.active": "Activo",
@@ -3429,7 +3432,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "La tarjeta gráfica compacta muestra antes los controles de FX.",
+    "ui.update.highlights.1.4.0.2": "Los ajustes incluyen un enlace al proyecto Proton-FX.",
+    "ui.update.highlights.1.4.0.3": "Los nuevos instaladores usan el nombre HELLDIVERS 2 FX Launcher."
   },
   "de": {
     "ui.network.range60": "Last 60 Minutes",
@@ -3524,8 +3530,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "DirectX 11 (DXMT) aktivieren",
     "ui.graphics.mode": "Betriebsmodus",
-    "ui.graphics.state": "Konfiguration",
-    "ui.graphics.backend": "Grafik-Backend",
     "ui.graphics.stable": "DirectX 12 · Stabil",
     "ui.graphics.configuredDX11": "DirectX 11 konfiguriert",
     "ui.dashboard.dx11.active": "Aktiv",
@@ -4001,7 +4005,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "Die kompakte Grafikkarte rückt die FX-Steuerung nach oben.",
+    "ui.update.highlights.1.4.0.2": "Die Einstellungen verlinken auf das Proton-FX-Projekt.",
+    "ui.update.highlights.1.4.0.3": "Neue Installationspakete heißen HELLDIVERS 2 FX Launcher."
   },
   "fr": {
     "ui.network.range60": "Last 60 Minutes",
@@ -4096,8 +4103,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "Activer DirectX 11 (DXMT)",
     "ui.graphics.mode": "Mode d’exécution",
-    "ui.graphics.state": "Configuration",
-    "ui.graphics.backend": "Moteur graphique",
     "ui.graphics.stable": "DirectX 12 · Stable",
     "ui.graphics.configuredDX11": "DirectX 11 configuré",
     "ui.dashboard.dx11.active": "Actif",
@@ -4573,7 +4578,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "La carte graphique compacte remonte les commandes FX.",
+    "ui.update.highlights.1.4.0.2": "Les réglages incluent un lien vers le projet Proton-FX.",
+    "ui.update.highlights.1.4.0.3": "Les nouveaux installateurs utilisent le nom HELLDIVERS 2 FX Launcher."
   },
   "pt-BR": {
     "ui.network.range60": "Last 60 Minutes",
@@ -4668,8 +4676,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "Ativar DirectX 11 (DXMT)",
     "ui.graphics.mode": "Modo de execução",
-    "ui.graphics.state": "Configuração",
-    "ui.graphics.backend": "Mecanismo gráfico",
     "ui.graphics.stable": "DirectX 12 · Estável",
     "ui.graphics.configuredDX11": "DirectX 11 configurado",
     "ui.dashboard.dx11.active": "Ativo",
@@ -5145,7 +5151,10 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "O cartão de gráficos compacto traz os controles do FX para cima.",
+    "ui.update.highlights.1.4.0.2": "As configurações incluem um link para o projeto Proton-FX.",
+    "ui.update.highlights.1.4.0.3": "Os novos instaladores usam o nome HELLDIVERS 2 FX Launcher."
   },
   "zh-TW": {
     "ui.network.range60": "Last 60 Minutes",
@@ -5240,8 +5249,6 @@
     "ui.graphics.fxHandoff": "Proton-FX manages DirectX 11.",
     "ui.graphics.toggle": "啟用 DirectX 11（DXMT）",
     "ui.graphics.mode": "執行模式",
-    "ui.graphics.state": "設定狀態",
-    "ui.graphics.backend": "圖形後端",
     "ui.graphics.stable": "DirectX 12 · 穩定模式",
     "ui.graphics.configuredDX11": "DirectX 11 已設定",
     "ui.dashboard.dx11.active": "已生效",
@@ -5717,6 +5724,9 @@
     "ui.update.highlights.1.3.1.1": "Network checks follow the Mac’s current HTTPS and UDP routes independently.",
     "ui.update.highlights.1.3.1.2": "The launcher reuses the recommended DX11 tool and preserves your Steam tool selection.",
     "ui.update.highlights.1.3.1.3": "Open Memory, DX11, and Network from the Dashboard with smoother transitions.",
-    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings."
+    "ui.update.highlights.1.3.1.4": "Read version highlights offline and open the project and full release notes from Settings.",
+    "ui.update.highlights.1.4.0.1": "精簡圖形模式卡片，讓 FX 控制更早出現在畫面上。",
+    "ui.update.highlights.1.4.0.2": "設定新增 Proton-FX 專案連結。",
+    "ui.update.highlights.1.4.0.3": "新安裝映像使用 HELLDIVERS 2 FX Launcher 名稱。"
   }
 }

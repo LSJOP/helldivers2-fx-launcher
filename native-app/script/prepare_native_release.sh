@@ -33,7 +33,7 @@ STAGING="$(cd "$STAGING" && pwd)"
 # Freeze caller-owned history: later edits must not change what we verify/reuse.
 HISTORY="$STAGING/previous-appcast.xml"
 cp "$EXISTING_FEED" "$HISTORY"
-xcodebuild -project "$APP_ROOT/HD2FXNative.xcodeproj" -scheme HD2FXNative -configuration Release \
+xcodebuild -project "$APP_ROOT/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher -configuration Release \
     -destination 'generic/platform=macOS' -archivePath "$STAGING/Launcher.xcarchive" \
     -derivedDataPath "$STAGING/DerivedData" \
     MARKETING_VERSION="$RELEASE_VERSION" CURRENT_PROJECT_VERSION="$RELEASE_BUILD" \

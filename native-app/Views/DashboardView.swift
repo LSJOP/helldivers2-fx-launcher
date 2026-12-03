@@ -34,7 +34,7 @@ struct DashboardView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity)
-            .frame(height: compactOverview ? 328 : 318, alignment: .topLeading)
+            .frame(height: state.dashboardDetail == .dx11 ? nil : (compactOverview ? 328 : 318), alignment: .topLeading)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: state.dashboardDetail)
             .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
             .overlay(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
@@ -105,23 +105,24 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 9) {
             Label(state.t("ui.graphics.title"), systemImage: "display").font(TacticalTypography.module)
             compatibilityPicker
-            Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
-                get: { state.effectiveDXMT }, set: state.selectDXMT
-            ))
-            .toggleStyle(.switch).tint(c.yellow)
-            .disabled(tasks.busy || state.compatibilityTool != .protonJE)
-            .accessibilityIdentifier("graphics.dxmt")
-            if let steamTool = state.externalSteamTool {
-                TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
+            switch state.compatibilityTool {
+            case .protonJE:
+                Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
+                    get: { state.effectiveDXMT }, set: state.selectDXMT
+                ))
+                .toggleStyle(.switch).tint(c.yellow)
+                .disabled(!state.canSelectCompatibilityTool)
+                .accessibilityIdentifier("graphics.dxmt")
+            case .protonFX:
+                TacticalInfoRow(title: state.t("ui.graphics.mode"), value: "DirectX 11 (DXMT)")
+            case nil:
+                if let steamTool = state.externalSteamTool {
+                    TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
+                }
             }
-            TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
-                            value: state.compatibilityVersion ?? state.t("ui.368"))
-            TacticalInfoRow(title: state.t("ui.graphics.mode"),
-                            value: state.compatibilityTool == nil ? state.t("ui.368") : (state.effectiveDXMT ? "DirectX 11" : "DirectX 12"))
-            TacticalInfoRow(title: state.t("ui.graphics.state"), value: state.t(state.compatibilityStatusKey ?? state.graphicsStatusKey))
-            if state.effectiveDXMT || state.compatibilityTool == nil {
-                TacticalInfoRow(title: state.t("ui.graphics.backend"),
-                                value: state.graphicsRuntimeVerified ? "DXMT" : state.t("ui.368"))
+            if state.compatibilityTool != nil {
+                TacticalInfoRow(title: state.t("ui.graphics.toolVersion"),
+                                value: state.compatibilityVersion ?? state.t("ui.368"))
             }
             if state.compatibilityTool == .protonFX, let error = state.graphicsError {
                 let message = switch error.details["reason"]?.text {
@@ -131,9 +132,7 @@ struct DashboardView: View {
                 default: "ui.graphics.failure"
                 }
                 TacticalWarningBanner(text: state.t(message), isError: true)
-            } else if let notice = state.compatibilityNoticeKey {
-                Text(state.t(notice)).font(TacticalTypography.caption).foregroundStyle(c.muted)
-            } else {
+            } else if state.compatibilityTool != .protonFX {
                 if state.graphicsPreservedTool {
                     Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
                     TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",

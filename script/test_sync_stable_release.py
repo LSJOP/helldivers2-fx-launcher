@@ -19,7 +19,7 @@ class StableReleaseChecks(unittest.TestCase):
         self.tag = "v9.1.0"
         self.commit = "a" * 40
         self.archive = f"HD2FXNative-{self.tag}-arm64.zip"
-        self.dmg = f"HD2FXNative-{self.tag}-macOS-arm64.dmg"
+        self.dmg = f"HELLDIVERS2-FX-Launcher-{self.tag}-arm64.dmg"
         plist = dict(CFBundleShortVersionString="9.1.0", CFBundleVersion="123",
                      CFBundleIdentifier="com.lsjop.helldivers2fx.native.phase1", SUPublicEDKey="public-key")
         with zipfile.ZipFile(self.root / self.archive, "w") as archive:
@@ -115,7 +115,7 @@ class StableReleaseChecks(unittest.TestCase):
                 version = re.search(r"Stable Release · v([0-9.]+)", doc)[1]
                 build, commit = re.search(r"`([0-9]+)` · .*?/commit/([a-f0-9]{40})", doc).groups()
                 restore = sync.updated_readme(original, version, build,
-                                             f"HD2FXNative-v{version}-macOS-arm64.dmg", commit)
+                                             sync.dmg_name(f"v{version}"), commit)
                 self.assertEqual(restore, doc)
                 for bad in (
                     doc.replace("<!-- stable-download:end -->", ""),

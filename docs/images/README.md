@@ -44,6 +44,10 @@ Capture uses macOS `screencapture -x -o -l <this App window ID>` after selecting
 
 Reviewed six separate Mac App window captures for the existing graphics card. The review covered Simplified Chinese at 1280×900 in dark mode and 850×850 in light mode, plus English at 850×850 in light mode. Each pair shows the Proton-JE selection and the pending Proton-FX selection. The capture profile used an empty runtime selection and credential autoload disabled. These captures are local candidate evidence. The README images continue to document the published releases. Reproduce the pair by adding `--dashboard-graphics` to the existing isolated capture command.
 
+### v1.4.0 compact graphics panel
+
+Candidate window captures cover both runtime selections in Simplified Chinese at 1280×900 (dark) and 850×850 (light), plus English at 850×850 (light). The graphics panel ends immediately below the visible controls. FX controls appear in the opening viewport. These candidate images are local review material; published README images retain their release provenance.
+
 ## Reproduce safely
 
 1. Build the current source once with `bash native-app/script/build_and_run.sh --build-only`.

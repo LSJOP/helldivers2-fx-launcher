@@ -1,5 +1,8 @@
 # Launcher updates / 启动器更新
 
+From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` and contains `HELLDIVERS 2 FX Launcher.app`. Signed update ZIPs retain their established archive root and executable names so the v1.3.1 installer can update the installed bundle in place. The existing bundle identifier, trust root and data domains apply to both paths.
+
+
 ## Component update schema 3
 
 Schema 3 extends the Ed25519-signed `update-manifest.json`. Sign the exact bytes with the existing update key. The signed manifest authorizes the full ZIP by exact length and SHA-256. Keep the independent whole-ZIP Ed25519 signature and 512 MiB limit for schema 2. Schema 3 caps signed, transport and installer ZIP sizes at 2 GiB. ZIP preflight also caps expansion at 2 GiB and fewer than 20,000 entries.

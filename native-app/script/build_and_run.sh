@@ -10,7 +10,7 @@ mkdir -p "$ROOT_DIR/build" "$ROOT_DIR/evidence"
 # Stop only this exact app binary, never FX/Steam/Python or another checkout.
 /usr/bin/pkill -f "^${APP_BUNDLE}/Contents/MacOS/${APP_NAME}([[:space:]]|$)" >/dev/null 2>&1 || true
 if /usr/bin/xcodebuild -version >"$ROOT_DIR/evidence/xcode-toolchain.txt" 2>&1; then
-    /usr/bin/xcodebuild -project "$ROOT_DIR/HD2FXNative.xcodeproj" -scheme HD2FXNative -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$ROOT_DIR/build/DerivedData" CONFIGURATION_BUILD_DIR="$ROOT_DIR/build/Debug" CODE_SIGNING_ALLOWED=NO build >"$ROOT_DIR/evidence/xcode-debug.txt" 2>&1
+    /usr/bin/xcodebuild -project "$ROOT_DIR/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher -configuration Debug -destination 'platform=macOS,arch=arm64' -derivedDataPath "$ROOT_DIR/build/DerivedData" CONFIGURATION_BUILD_DIR="$ROOT_DIR/build/Debug" CODE_SIGNING_ALLOWED=NO build >"$ROOT_DIR/evidence/xcode-debug.txt" 2>&1
     echo "Xcode Debug build completed: $APP_BUNDLE"
 else
     echo "Complete Xcode is required to resolve and embed Sparkle. No standalone Swift fallback is available." >&2

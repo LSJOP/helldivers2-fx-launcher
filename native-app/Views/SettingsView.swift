@@ -340,6 +340,15 @@ struct BuildIdentityView: View {
                     NSPasteboard.general.setString(repository.absoluteString, forType: .string)
                 }
             }
+            Link(destination: URL(string: "https://github.com/LSJOP/Proton-FX")!) {
+                Label {
+                    Text(verbatim: "Proton-FX · GitHub")
+                } icon: {
+                    Image(systemName: "arrow.up.right.square")
+                }
+                .font(TacticalTypography.caption)
+            }
+            .tint(TacticalColors(scheme: scheme).accent)
             Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
             Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
             Button(state.t("ui.build.copy")) {

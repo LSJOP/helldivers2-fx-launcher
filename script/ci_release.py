@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from sync_stable_release import (
-    BASE, REPO, ROOT, TAG, release_for, run, sha256_file, updated_readme,
+    BASE, REPO, ROOT, TAG, dmg_name, release_for, run, sha256_file, updated_readme,
     validate_release, verify_public_asset,
 )
 
@@ -47,7 +47,7 @@ def published_manifest(release, directory):
 
 
 def readme_changes(version, build, commit):
-    dmg = f"HD2FXNative-v{version}-macOS-arm64.dmg"
+    dmg = dmg_name(f"v{version}")
     return {
         path: updated_readme(path.read_text(), version, build, dmg, commit)
         for path in (ROOT / "README.md", ROOT / "README.zh-CN.md")
@@ -66,7 +66,7 @@ def stage_hosted_artifacts(tag, commit, release, latest, run_id):
         raise ValueError("Hosted artifacts must come from successful Native CI at the exact tag commit")
 
     base = f"HD2FXNative-{tag}"
-    binary_names = [f"{base}-arm64.zip", f"{base}-core-arm64.zip", f"{base}-macOS-arm64.dmg"]
+    binary_names = [f"{base}-arm64.zip", f"{base}-core-arm64.zip", dmg_name(tag)]
     approvals = json.loads(run("git", "show", f"{commit}:native-app/Resources/distribution-approvals-v1.json"))
     proton = next(item for item in approvals["components"] if item["id"] == "proton-je")
     source = proton["correspondingSourceArchive"]
@@ -144,10 +144,12 @@ def verify_release():
     if publishing and version <= version_order(latest["tag_name"]):
         raise ValueError("The new Stable version must increase")
     if publishing:
+        if version == (1, 4, 0):
+            run(sys.executable, str(ROOT / "script/check_proton_fx_release.py"))
         candidate_run = os.environ.get("CANDIDATE_RUN")
         names = {asset["name"] for asset in release["assets"]}
         binary_names = {f"HD2FXNative-{tag}-arm64.zip", f"HD2FXNative-{tag}-core-arm64.zip",
-                        f"HD2FXNative-{tag}-macOS-arm64.dmg"}
+                        dmg_name(tag)}
         if not candidate_run and (not binary_names.issubset(names)
                                   or not any(name.endswith("-corresponding-source.tar.xz") for name in names)):
             endpoint = f"repos/{REPO}/actions/workflows/native-ci.yml/runs"

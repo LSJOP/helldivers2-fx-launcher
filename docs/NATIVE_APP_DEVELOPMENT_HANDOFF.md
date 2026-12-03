@@ -1,4 +1,8 @@
-# HD2FXNative 接续开发交接
+# 绝地潜兵2 FX启动器接续开发交接
+
+## v1.4.0 候选
+
+现有 `dev/core` 工作树保留原路径。当前 Xcode 工程为 `native-app/Helldivers2FXLauncher.xcodeproj`。新 DMG 内的 App 使用英文产品名称。旧版自动更新仍要求历史更新 ZIP 根目录及可执行文件名，更新助手沿用用户的安装路径。详见[开发状态](DEVELOPMENT_STATUS.md#v140-候选--2026-12-03)及[更新协议](NATIVE_UPDATES.md)。
 
 ## Proton-FX Compatible v0.3.0 候选接入 · 2026-12-03
 

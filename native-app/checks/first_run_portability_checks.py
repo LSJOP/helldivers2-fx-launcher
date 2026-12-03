@@ -56,7 +56,7 @@ def main() -> int:
         fail(errors, 'first run must consume the verified Bundle and signed release fallback')
 
     plist = plistlib.loads((ROOT / 'Info.plist').read_bytes())
-    project = (ROOT / 'HD2FXNative.xcodeproj/project.pbxproj').read_text()
+    project = (ROOT / 'Helldivers2FXLauncher.xcodeproj/project.pbxproj').read_text()
     expected_id = 'com.lsjop.helldivers2fx.native.phase1'
     if plist.get('CFBundleIdentifier') != '$(PRODUCT_BUNDLE_IDENTIFIER)':
         fail(errors, 'Info.plist no longer uses the stable bundle identifier setting')

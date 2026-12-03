@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = {
-    'en': 'HELLDIVERS 2 FX Launcher', 'zh-Hans': '绝地潜兵2FX启动器',
+    'en': 'HELLDIVERS 2 FX Launcher', 'zh-Hans': '绝地潜兵2 FX启动器',
     'zh-Hant': '絕地潛兵 2 FX 啟動器',
     **{language: 'HELLDIVERS 2 FX Launcher' for language in ('ja', 'ko', 'ru', 'es', 'de', 'fr', 'pt-BR')},
 }
@@ -32,7 +32,7 @@ def check(info, resources):
     assert set(info['CFBundleLocalizations']) == set(NAMES)
     assert info['CFBundleName'] == NAMES['en']
     # Finder localizes only when the unlocalized display name matches the .app filename.
-    assert info['CFBundleDisplayName'] == 'HD2FXNative'
+    assert info['CFBundleDisplayName'] == 'HELLDIVERS 2 FX Launcher'
     for locale, expected in NAMES.items():
         data = strings(resources / (locale + '.lproj') / 'InfoPlist.strings')
         assert data.get('CFBundleName') == data.get('CFBundleDisplayName') == expected, locale

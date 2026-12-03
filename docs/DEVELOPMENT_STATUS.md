@@ -1,4 +1,11 @@
-# HD2FXNative 开发状态
+# 绝地潜兵2 FX启动器开发状态
+
+## v1.4.0 候选 · 2026-12-03
+
+- 图形卡片按内容布局。Proton-JE 保留 DX11 开关。Proton-FX 显示固定的 DX11 图形模式，运行证据由顶部状态卡和日志报告。关于页面提供 Proton-FX 项目入口。
+- Xcode 工程、Target、Scheme 和 Swift 模块迁移至 Helldivers2FXLauncher。新安装镜像使用 `HELLDIVERS2-FX-Launcher-v1.4.0-arm64.dmg`，镜像内为 `HELLDIVERS 2 FX Launcher.app`。已有安装由原更新助手原位替换。更新 ZIP 根目录及可执行文件保留已发布 v1.3.1 更新客户端所需的名称，应用身份及数据路径依旧兼容。候选仍需实际升级验收。
+- Proton-FX v0.3.1 已提供签名分发协议和固定公钥。本项目增加公开 Stable 验证，核对签名、显式 Tag、资源摘要及 Compatible 安装包身份。上游仓库仍为私有。历史 Actions 存有待再分发审查的实验产物，且尚无公开 Stable 下载。启动器当前仍沿用已经验收的 DEV 本地安装接口。公开自动部署、独立升级及回退、FX 冷启动 Metal 自动恢复与候选端到端验收仍未完成。
+- v1.4.0 为开发候选。Stable 下载入口继续指向已发布版本。
 
 ## Proton-FX 独立运行时接入 · 2026-12-03
 

@@ -21,9 +21,8 @@ struct SoftwareUpdateView: View {
     var body: some View {
         TacticalPanel(number: "3", title: text(.section), symbol: "arrow.down.circle") {
             TacticalInfoRow(title: text(.currentVersion), value: manager.version)
-            if manager.version == "1.3.1" {
-                summary(StableUpdateHighlights.installed(language))
-            }
+            let highlights = StableUpdateHighlights.installed(manager.version, language: language)
+            if !highlights.isEmpty { summary(highlights) }
             if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + manager.version) {
                 releaseLink(current)
             }
@@ -95,9 +94,18 @@ struct SoftwareUpdateView: View {
 
 
 private enum StableUpdateHighlights {
-    static func installed(_ language: String) -> [String] {
-        ["ui.update.highlights.1.3.1.1", "ui.update.highlights.1.3.1.2",
-         "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"].map { NativeStrings.text($0, language: language) }
+    static func installed(_ version: String, language: String) -> [String] {
+        let keys: [String]
+        switch version {
+        case "1.3.1":
+            keys = ["ui.update.highlights.1.3.1.1", "ui.update.highlights.1.3.1.2",
+                    "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
+        case "1.4.0":
+            keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
+        default:
+            return []
+        }
+        return keys.map { NativeStrings.text($0, language: language) }
     }
 
     static func remote(_ body: String?, language: String) -> [String] {

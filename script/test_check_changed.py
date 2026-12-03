@@ -14,7 +14,7 @@ class SelectionTests(unittest.TestCase):
                            'native-app/Stores/AppState.swift',
                            'native-app/Views/DashboardView.swift',
                            'native-app/Core/GuestService.swift',
-                           'native-app/HD2FXNative.xcodeproj/project.pbxproj',
+                           'native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj',
                            'native-app/Resources/environment-profile-v1.json',
                            'native-app/unknown.swift'):
             with self.subTest(dependency=dependency):

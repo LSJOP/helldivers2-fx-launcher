@@ -119,11 +119,6 @@ final class AppState: ObservableObject {
         return externalSteamTool == nil ? nil : "ui.graphics.toolUnverified"
     }
 
-    var compatibilityNoticeKey: String? {
-        if compatibilityTool == .protonFX { return "ui.graphics.fxHandoff" }
-        return nil
-    }
-
     private func observeCompatibility(_ binding: [String: JSONValue]) {
         let report = binding["steam_compatibility"]?.object ?? [:]
         var observed = report
@@ -1837,7 +1832,7 @@ final class AppState: ObservableObject {
     }
     func firstRunDiagnosticReport() -> String {
         let info = Bundle.main.infoDictionary ?? [:]
-        let product = languageCode == "zh-CN" ? "绝地潜兵2FX启动器" : languageCode == "zh-TW" ? "絕地潛兵 2 FX 啟動器" : "HELLDIVERS 2 FX Launcher"
+        let product = languageCode == "zh-CN" ? "绝地潜兵2 FX启动器" : languageCode == "zh-TW" ? "絕地潛兵 2 FX 啟動器" : "HELLDIVERS 2 FX Launcher"
         let snapshot = firstRunPlan?.snapshot
         let failure = environmentWorkflow.failure
         let operations = firstRunPlan?.operations.map { operation in

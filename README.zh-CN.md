@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="绝地潜兵2FX启动器"></p>
+<p align="center"><img src="docs/assets/app-icon.png" width="128" alt="绝地潜兵2 FX启动器"></p>
 
-<h1 align="center">绝地潜兵2FX启动器</h1>
+<h1 align="center">绝地潜兵2 FX启动器</h1>
 
 <p align="center">Apple Silicon · macOS 14+ · arm64</p>
 
@@ -18,7 +18,7 @@
 
 ## 简体中文
 
-绝地潜兵2FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
+绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
 
 ### 软件总览
 

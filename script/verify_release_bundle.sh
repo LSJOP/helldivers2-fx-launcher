@@ -6,7 +6,11 @@ tag="${2:?Stable tag required}"
 commit="${3:?Source commit required}"
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 zip="$directory/HD2FXNative-$tag-arm64.zip"
-dmg="$directory/HD2FXNative-$tag-macOS-arm64.dmg"
+dmg="$directory/$(cd "$root/script" && python3 -c 'from sync_stable_release import dmg_name; import sys; print(dmg_name(sys.argv[1]))' "$tag")"
+mounted_app="HD2FXNative.app"
+if [[ "${dmg##*/}" == HELLDIVERS2-FX-Launcher-* ]]; then
+    mounted_app="HELLDIVERS 2 FX Launcher.app"
+fi
 scratch="$(mktemp -d)"
 mount="$scratch/mount"
 mounted=0
@@ -26,7 +30,7 @@ else
     hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
 fi
 mounted=1
-for app in "$scratch/zip/HD2FXNative.app" "$mount/HD2FXNative.app"; do
+for app in "$scratch/zip/HD2FXNative.app" "$mount/$mounted_app"; do
     "$root/native-app/script/check_release_bundle.sh" "$app"
     python3 - "$app/Contents/Resources/BuildMetadata.json" "$commit" <<'PYMETA'
 import json, sys

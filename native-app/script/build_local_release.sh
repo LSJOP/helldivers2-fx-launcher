@@ -11,7 +11,7 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-/usr/bin/xcodebuild -project "$ROOT_DIR/HD2FXNative.xcodeproj" -scheme HD2FXNative \
+/usr/bin/xcodebuild -project "$ROOT_DIR/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher \
   -configuration Release -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$OUTPUT_DIR/DerivedData" CONFIGURATION_BUILD_DIR="$OUTPUT_DIR/Products" \
   ${package_settings[@]+"${package_settings[@]}"} CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1

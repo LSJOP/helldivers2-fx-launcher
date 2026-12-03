@@ -100,7 +100,7 @@ import AppKit
 }
 
 @main
-struct HD2FXNativeApp: App {
+struct Helldivers2FXLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state = AppState()
     private var initialWindowSize: CGSize {

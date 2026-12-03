@@ -32,7 +32,7 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-xcodebuild -project "$root/HD2FXNative.xcodeproj" -scheme HD2FXNative \
+xcodebuild -project "$root/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher \
     -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
@@ -61,9 +61,9 @@ check_app "$app" > "$output/bundle-validation.log" 2>&1
 log 'Release bundle verified. Native Swift Core is bundled. Python Core files are excluded.'
 
 mkdir "$output/image-content" "$output/Installed"
-ditto "$app" "$output/image-content/HD2FXNative.app"
+ditto "$app" "$output/image-content/HELLDIVERS 2 FX Launcher.app"
 ln -s /Applications "$output/image-content/Applications"
-dmg="$output/HD2FXNative-v$version-macOS-arm64.dmg"
+dmg="$output/HELLDIVERS2-FX-Launcher-v$version-arm64.dmg"
 hdiutil create -srcfolder "$output/image-content" -volname 'HELLDIVERS 2 FX Launcher' \
     -format UDZO -ov "$dmg" > "$output/image.log" 2>&1
 log 'Ad hoc DMG. Gatekeeper and actual installation require separate acceptance.'
@@ -80,8 +80,8 @@ else
 fi
 mount_point="$output/mount"
 [[ "$(readlink "$mount_point/Applications")" = /Applications ]]
-installed="$output/Installed/HD2FXNative.app"
-ditto "$mount_point/HD2FXNative.app" "$installed"
+installed="$output/Installed/HELLDIVERS 2 FX Launcher.app"
+ditto "$mount_point/HELLDIVERS 2 FX Launcher.app" "$installed"
 check_app "$installed" >> "$output/install-test.log" 2>&1
 hdiutil detach "$mount_point" >> "$output/install-test.log" 2>&1
 mount_point=""

@@ -112,8 +112,8 @@ jobs:
           key: swift-module-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.id }}
       - name: Resolve pinned dependencies
         run: |
-          xcodebuild -resolvePackageDependencies -project native-app/HD2FXNative.xcodeproj \
-            -scheme HD2FXNative -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" \
+          xcodebuild -resolvePackageDependencies -project native-app/Helldivers2FXLauncher.xcodeproj \
+            -scheme Helldivers2FXLauncher -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" \
             -onlyUsePackageVersionsFromResolvedFile
       - name: Run affected fixtures
         run: |
