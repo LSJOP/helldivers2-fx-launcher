@@ -55,7 +55,8 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "reviewed_ui_source_sha256": "4daff78380ecc1b05de29e5ff639be15f7fcfcc56f81c2e7e42b868ed349bafa",
+  "v141_ui_review": "Build 2026120404 actual window verified the localized brand, version capsule, and mutually exclusive Memory and Network details. The About build and Software Update highlights were verified. Existing v1.4.0 screenshot and video source provenance remains recorded below and in candidate_review.",
+  "reviewed_ui_source_sha256": "6db047eded54560fbd35a441208dbab771cccf24cc28707680ca28842cc773da",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
