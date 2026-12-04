@@ -8,7 +8,11 @@ fi
 RELEASE_VERSION="$1"; RELEASE_BUILD="$2"; CHANNEL="$3"; TEAM="$4"; IDENTITY="$5"
 NOTARY_PROFILE="$6"; NOTES="$7"; STAGING="$8"; EXISTING_FEED="$9"
 APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-(cd "$APP_ROOT/.." && /usr/bin/python3 -I -B - <<'PY'
+(cd "$APP_ROOT/.." && if ! grep -qx 'HD2_UPDATE_DISTRIBUTION_READY = YES' "$APP_ROOT/Config/Updates.xcconfig"; then
+    echo 'Stable update packaging requires an accepted legacy upgrade path.' >&2
+    exit 2
+fi
+/usr/bin/python3 -I -B - <<'PY'
 from pathlib import Path
 root=Path('native-app/Resources/Deployment')
 blocked=[root/'RF-FEX',root/'RF-FEX.manifest.json']
@@ -33,13 +37,13 @@ STAGING="$(cd "$STAGING" && pwd)"
 # Freeze caller-owned history: later edits must not change what we verify/reuse.
 HISTORY="$STAGING/previous-appcast.xml"
 cp "$EXISTING_FEED" "$HISTORY"
-xcodebuild -project "$APP_ROOT/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher -configuration Release \
+xcodebuild -project "$APP_ROOT/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVERS 2 FX Launcher" -configuration Release \
     -destination 'generic/platform=macOS' -archivePath "$STAGING/Launcher.xcarchive" \
     -derivedDataPath "$STAGING/DerivedData" \
     MARKETING_VERSION="$RELEASE_VERSION" CURRENT_PROJECT_VERSION="$RELEASE_BUILD" \
     DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_IDENTITY="$IDENTITY" CODE_SIGNING_ALLOWED=YES \
     ENABLE_HARDENED_RUNTIME=YES HD2_UPDATE_CHANNEL=stable HD2_UPDATE_DISTRIBUTION_READY=YES archive
-APP="$STAGING/Launcher.xcarchive/Products/Applications/HD2FXNative.app"
+APP="$STAGING/Launcher.xcarchive/Products/Applications/HELLDIVERS 2 FX Launcher.app"
 /usr/bin/python3 - "$APP/Contents/Info.plist" "$CHANNEL" "$RELEASE_VERSION" "$RELEASE_BUILD" <<'PY'
 import base64,plistlib,sys
 with open(sys.argv[1],'rb') as f:p=plistlib.load(f)

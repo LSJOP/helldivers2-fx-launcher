@@ -36,6 +36,78 @@ class GraphicsChecks(unittest.TestCase):
                  mock.patch.object(MODULE["subprocess"], "run", side_effect=install):
                 MODULE["install_compatible"](home / "test-steam")
 
+    def compatible_fixture(self, directory):
+        home = Path(directory).resolve()
+        steam = home / "steam"
+        name = "proton-fx-compatible-reclaim"
+        root = steam / "compatibilitytools.d" / name
+        files = ("tool/files/lib/wine/x86_64-unix/ntdll.so", "run-proton-fx",
+                 "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
+                 "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX")
+        for relative in files:
+            file = root / relative
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(f'"{name}"')
+            file.chmod(0o755)
+        hashes = {relative: MODULE["sha"](root / relative) for relative in files}
+        (root / ".proton-fx-compatible.json").write_text(json.dumps(
+            {"schema": 2, "tool": name, "sha256": hashes, "version": "0.3.1"}))
+        conf = steam / "config.vdf"
+        conf.touch()
+        runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+        runtime.parent.mkdir(parents=True)
+        runtime.touch()
+        runtime.chmod(0o755)
+        def mapping(contents):
+            return {"553850": json.loads(contents)} if contents else {}
+        def set_mapping(contents, app_id, value):
+            self.assertEqual(app_id, "553850")
+            return json.dumps(value) if value else ""
+        return home, steam, conf, {"mappings": mapping, "set_mapping": set_mapping}, name, hashes
+
+    def test_renderer_observation_does_not_rehash_the_installed_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, steam, conf, compat, name, hashes = self.compatible_fixture(directory)
+            conf.write_text(json.dumps({"name": name}))
+            clock = mock.Mock(monotonic=mock.Mock(side_effect=[0, 1]))
+            sha = mock.Mock(wraps=MODULE["sha"])
+            with mock.patch.object(Path, "home", return_value=home), \
+                 mock.patch.dict(SCOPE, {"sha": sha, "time": clock}):
+                MODULE["compatible_action"]("fx_runtime_observe", steam, conf, compat, "boot", "machine")
+                sha.assert_not_called()
+                MODULE["compatible_action"]("fx_verify", steam, conf, compat, "boot", "machine")
+                self.assertEqual(sha.call_count, len(hashes))
+
+    def test_two_round_trips_restore_exact_je_mapping_and_preserve_prefixes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, steam, conf, compat, name, _ = self.compatible_fixture(directory)
+            base = MODULE["BASE"]
+            registration = steam / "compatibilitytools.d" / base / "compatibilitytool.vdf"
+            registration.parent.mkdir(parents=True)
+            registration.write_text(f'"{base}"')
+            prior = {"name": base, "config": "kept", "priority": "120"}
+            conf.write_text(json.dumps(prior))
+            prefixes = [steam / "steamapps/compatdata" / item for item in ("553850", "553850-proton-fx-reclaim")]
+            for prefix in prefixes:
+                prefix.mkdir(parents=True)
+            identities = [path.stat().st_ino for path in prefixes]
+            with mock.patch.object(Path, "home", return_value=home), mock.patch.dict(SCOPE, {
+                     "ensure_idle": mock.Mock(), "stop_services": mock.Mock(), "run": mock.Mock(),
+                     "install_compatible": mock.Mock(side_effect=AssertionError("unexpected installation"))}):
+                for number in range(2):
+                    boot = str(number)
+                    MODULE["compatible_action"]("fx_select", steam, conf, compat, boot, "machine")
+                    self.assertEqual(json.loads(conf.read_text())["name"], name)
+                    MODULE["compatible_action"]("je_select", steam, conf, compat, boot, "machine")
+                    self.assertEqual(json.loads(conf.read_text()), prior)
+                    self.assertEqual([path.stat().st_ino for path in prefixes], identities)
+
+                conf.write_text(json.dumps({"name": name}))
+                with mock.patch.dict(SCOPE, {"ensure_idle": mock.Mock(side_effect=MODULE["Refused"]("game_running"))}):
+                    with self.assertRaisesRegex(MODULE["Refused"], "game_running"):
+                        MODULE["compatible_action"]("je_select", steam, conf, compat, "boot", "machine")
+                self.assertEqual(json.loads(conf.read_text())["name"], name)
+
     def test_managed_proxy_migration(self):
         token = " https_proxy=http://192.168.127.254:7890"
         legacy = ("VKD3D_CONFIG=single_queue" + token +

@@ -16,7 +16,7 @@ class CIScopeTests(unittest.TestCase):
 
     def test_workflow_or_build_changes_run_full_checks(self):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))
-        self.assertEqual(scope(["native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj"]), ("full", True))
+        self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
 
 

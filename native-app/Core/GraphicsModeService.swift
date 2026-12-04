@@ -337,11 +337,10 @@ enum GraphicsModeService {
         var environment: [String] = []
         if mode == .dx11 {
             environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(destinationDomain)", "--env", "WMTR_DRAWABLES=3"]
-            for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         } else if let domain = record.originalPreferenceDomain {
             environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
-            for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         }
+        for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
                                          timeout: 20, context: request.context)
         guard opened.status == 0 else { throw CoreError("FX_START_FAILED") }
@@ -515,6 +514,25 @@ enum GraphicsModeService {
                 _ = try compatibleWorker("idle")
                 try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
             }
+            let previousBoot = session.boot
+            let standaloneMetal = compatibleReceipt(fx: fx, diskID: binding.diskIdentity)
+            let restoringMetal = compatibleAction == "je_select"
+                ? try compatibleMetalRecord(fx: fx, disk: path) : nil
+            if var restore = restoringMetal {
+                guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
+                if runningMode == .dx11 {
+                    _ = try compatibleWorker("idle")
+                    stage("RestartingFX")
+                    try stop(&restore, fx: fx, request: request, persist: false)
+                    transport.closeMaster()
+                    try start(.dx12, record: restore, request: request, fx: fx, transport: transport,
+                              compatibleEnvironment: original.environment)
+                    (session, machine, runningMode) = try connect()
+                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx12 else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                }
+            }
             var value: [String: JSONValue]
             stage("UpdatingDX11Configuration")
             do {
@@ -529,23 +547,7 @@ enum GraphicsModeService {
                 value = try compatibleWorker(compatibleAction)
             }
             if value["state"]?.text == "other_tool" { return value }
-            let previousBoot = session.boot
-            let standaloneMetal = compatibleReceipt(fx: fx, diskID: binding.diskIdentity)
-            if compatibleAction == "je_select", var restore = try compatibleMetalRecord(fx: fx, disk: path) {
-                guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
-                if runningMode == .dx11 {
-                    _ = try compatibleWorker("idle")
-                    stage("RestartingFX")
-                    try stop(&restore, fx: fx, request: request, persist: false)
-                    transport.closeMaster()
-                    try start(.dx12, record: restore, request: request, fx: fx, transport: transport,
-                              compatibleEnvironment: original.environment)
-                    (session, machine, runningMode) = try connect()
-                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx12 else {
-                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
-                    }
-                }
-                value["boot"] = .string(session.boot)
+            if restoringMetal != nil {
                 try FileManager.default.removeItem(at: standaloneMetal)
             }
             if launch {

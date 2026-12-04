@@ -31,7 +31,7 @@ else
 fi
 mounted=1
 for app in "$scratch/zip/HD2FXNative.app" "$mount/$mounted_app"; do
-    "$root/native-app/script/check_release_bundle.sh" "$app"
+    "$root/native-app/script/check_release_bundle.sh" "$app" --legacy-release
     python3 - "$app/Contents/Resources/BuildMetadata.json" "$commit" <<'PYMETA'
 import json, sys
 with open(sys.argv[1]) as stream:

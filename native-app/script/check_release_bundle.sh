@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Release resource-integrity gate. Verifies an app bundle without launching it.
-# Usage: check_release_bundle.sh <path-to-HD2FXNative.app>
+# Usage: check_release_bundle.sh <app> [--legacy-release]
 set -u
 APP="${1:?usage: check_release_bundle.sh <app>}"
 GVPROXY_SHA256="27136dd87a6e8c35c2607077a6303082e577751a9e31ebcaa1bd81c93cc58444"
@@ -40,6 +40,9 @@ has "$APP/Contents/Frameworks/Sparkle.framework" "SPARKLE EMBEDDED"
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 resources="$(cd "$APP/Contents/Resources" && pwd -P)"
+if [[ "${2:-}" != --legacy-release ]]; then
+  /usr/bin/python3 -I -B "$root/checks/bundle_name_checks.py" --app "$APP" && ok "PRODUCT NAME" || bad "PRODUCT NAME"
+fi
 deployment="$resources/Deployment"
 if [[ -L "$deployment" || -e "$deployment/SteamLinuxRuntime_4" || -L "$deployment/SteamLinuxRuntime_4" ]]; then
   bad "STEAM-MANAGED RUNTIME EXCLUDED"
@@ -80,9 +83,15 @@ PYMETA
 then ok "BUILD METADATA"; else bad "BUILD METADATA"; fi
 
 # Architecture and runtime dependencies.
-arch=$(/usr/bin/lipo -archs "$APP/Contents/MacOS/HD2FXNative" 2>/dev/null)
+name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist" 2>/dev/null)
+if [[ "$name" != "HELLDIVERS 2 FX Launcher" && ( "${2:-}" != --legacy-release || "$name" != HD2FXNative ) ]]; then
+  bad "EXECUTABLE NAME"
+  exit 1
+fi
+executable="$APP/Contents/MacOS/$name"
+arch=$(/usr/bin/lipo -archs "$executable" 2>/dev/null)
 [ "$arch" = "arm64" ] && ok "ARCHITECTURE arm64" || bad "ARCHITECTURE arm64 ($arch)"
-if /usr/bin/otool -L "$APP/Contents/MacOS/HD2FXNative" 2>/dev/null | grep -qi python; then bad "PYTHON RUNTIME DEPENDENCY"; else ok "PYTHON RUNTIME DEPENDENCY NONE"; fi
+if /usr/bin/otool -L "$executable" 2>/dev/null | grep -qi python; then bad "PYTHON RUNTIME DEPENDENCY"; else ok "PYTHON RUNTIME DEPENDENCY NONE"; fi
 
 # No Python/Bridge files or references in the bundle.
 pycount=$(find "$APP" -type f \( -name '*.py' -o -name '*.pyc' -o -name 'python*' \) 2>/dev/null | wc -l | tr -d ' ')

@@ -357,7 +357,7 @@ final class HostNetworkMonitor: ObservableObject {
         // The C callback is serialized with this service on the main dispatch queue.
         var context = SCDynamicStoreContext()
         context.info = Unmanaged.passUnretained(self).toOpaque()
-        guard let store = SCDynamicStoreCreate(nil, "HD2FXNative host network" as CFString, { _, _, info in
+        guard let store = SCDynamicStoreCreate(nil, "HELLDIVERS 2 FX Launcher host network" as CFString, { _, _, info in
             guard let info else { return }
             MainActor.assumeIsolated {
                 Unmanaged<HostNetworkMonitor>.fromOpaque(info).takeUnretainedValue().networkSettingsChanged()

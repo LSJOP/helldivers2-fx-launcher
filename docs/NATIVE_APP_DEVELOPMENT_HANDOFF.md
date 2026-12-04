@@ -1,9 +1,9 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
-## 当前 UI 候选 · 2026-12-04
+## 当前 v1.4.1 候选 · 2026-12-04
 
-- 源码 `e5d43a2`，本机 arm64 候选构建 2026120402。视觉验收及边界见[当前开发状态](DEVELOPMENT_STATUS.md#v140-ui-候选--2026-12-04)，截图、录屏和来源见[图像清单](images/manifest.json)。
-- 候选等待视觉确认。后续在 `dev/core` 原工作树接续。公开 Latest 继续指向 v1.4.0 Stable。
+- 在现有 `dev/core` 工作树接续。当前工程为 `native-app/HELLDIVERS 2 FX Launcher.xcodeproj`。
+- 回切和运行期观察的修改、离线验证及发布条件见[开发状态](DEVELOPMENT_STATUS.md#v141-候选--2026-12-04)。连续五次游戏验证、回切后的多人联机及旧版自动更新迁移是当前发布阻塞。Stable 下载保留 v1.4.0，视觉实拍及来源见[图像清单](images/manifest.json)。
 
 ## v1.4.0 Stable · 2026-12-04
 

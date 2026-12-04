@@ -236,11 +236,11 @@ def main():
                 if f"v{version}" not in tags and version not in tags:
                     missing.append(version)
         if args.allow_pending_tag and len(missing) == 1 and en_rel and missing[0] == en_rel[0][0]:
-            project = (ROOT / "native-app/Helldivers2FXLauncher.xcodeproj/project.pbxproj").read_text()
+            project = (ROOT / "native-app/Config/Updates.xcconfig").read_text()
             order = lambda version: tuple(map(int, version.split(".")))
             tagged = [order(tag.removeprefix("v")) for tag in tags
                       if TAG.fullmatch("v" + tag.removeprefix("v"))]
-            if set(re.findall(r'MARKETING_VERSION = "([^"]+)"', project)) == set(missing) \
+            if set(re.findall(r'(?m)^MARKETING_VERSION = ([0-9.]+)$', project)) == set(missing) \
                     and order(missing[0]) > max(tagged, default=(0, 0, 0)):
                 print(f"PENDING v{missing[0]} awaits its release tag")
                 missing.clear()

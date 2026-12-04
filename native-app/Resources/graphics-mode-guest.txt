@@ -629,8 +629,39 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         if not before or before.get("name") != COMPATIBLE:
             return {"state": "other_tool", "boot": boot, "machine": machine}
         action = "fx_verify"
-    selected = COMPATIBLE if action != "je_select" else TOOL
-    root = mutable_path(steam / "compatibilitytools.d" / selected, Path.home().resolve())
+    home = Path.home().resolve()
+    if action == "je_select" and (before or {}).get("name") != COMPATIBLE:
+        ensure_idle()
+        return {"state": "configured", "boot": boot, "machine": machine,
+                "tool": (before or {}).get("name", "")}
+
+    selection = mutable_path(home / ".local/state/HD2FXLauncher/proton-fx-selection", home)
+    selection_receipt = mutable_path(selection / "prior-mapping.json", home)
+    restored_mapping = None
+    if action == "je_select":
+        if selection_receipt.exists():
+            previous = json.loads(selection_receipt.read_text())
+            require(previous["machine"] == machine and previous["steam"] == str(steam),
+                    "steam_compatibility_changed")
+            restored_mapping = previous["mapping"]
+            require(restored_mapping is None or (
+                isinstance(restored_mapping, dict) and isinstance(restored_mapping.get("name"), str)
+                and restored_mapping["name"] != COMPATIBLE
+                and all(isinstance(value, str) for value in restored_mapping.values())),
+                "steam_compatibility_changed")
+        else:
+            # v1.4.0 did not save the previous mapping. Its existing JE DXMT
+            # transaction identifies whether the dedicated tool was prepared.
+            graphics = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1/receipt.json", home)
+            configured = json.loads(graphics.read_text()) if graphics.exists() else {}
+            require(not configured or configured["machine"] == machine, "graphics_target_changed")
+            if configured.get("phase") == "armed":
+                restored_mapping = {**(configured["mapping"] or {}), "name": TOOL}
+            else:
+                restored_mapping = {"name": BASE, "config": "", "priority": "250"}
+    selected = (restored_mapping or {}).get("name", "") if action == "je_select" else COMPATIBLE
+    registered = selected if selected in {COMPATIBLE, TOOL, BASE} else BASE
+    root = mutable_path(steam / "compatibilitytools.d" / registered, home)
     registration = root / "compatibilitytool.vdf"
     if action in {"fx_update", "fx_rollback"}:
         require(before and before.get("name") == COMPATIBLE, "steam_compatibility_changed")
@@ -643,10 +674,12 @@ def compatible_action(action, steam, conf, compat, boot, machine):
             install_compatible(steam, {"fx_update": "update", "fx_rollback": "rollback"}.get(action, "install"))
         finally:
             run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
-    require(registration.is_file() and f'"{selected}"' in registration.read_text(),
-            "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
+    if selected in {COMPATIBLE, TOOL, BASE}:
+        require(registration.is_file() and f'"{selected}"' in registration.read_text(),
+                "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
     result = {"state": "configured", "boot": boot, "machine": machine, "tool": selected}
     if selected == COMPATIBLE:
+        observing = action in {"fx_runtime", "fx_runtime_observe"}
         receipt_file = root / ".proton-fx-compatible.json"
         require(receipt_file.is_file() and receipt_file.resolve() == receipt_file, "proton_fx_not_installed")
         receipt = json.loads(receipt_file.read_text())
@@ -656,7 +689,9 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
                     "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX"}
         require(required <= checksums.keys() and isinstance(checksums.get(core), str), "proton_fx_integrity")
-        for relative, digest in checksums.items():
+        # The launch gate checks the entire payload before starting the game.
+        # Renderer observations only need the matching live process and DLL.
+        for relative, digest in (() if observing else checksums.items()):
             file = root / relative
             require(file.is_relative_to(root) and file.resolve() == file and file.is_file()
                     and sha(file) == digest, "proton_fx_integrity")
@@ -695,7 +730,7 @@ def compatible_action(action, steam, conf, compat, boot, machine):
     if before and before.get("name") == selected:
         return result
     changed = None
-    settings = {"name": selected, "config": "", "priority": "250"}
+    settings = restored_mapping if action == "je_select" else {"name": selected, "config": "", "priority": "250"}
     os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
     try:
@@ -703,6 +738,10 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         old = conf.read_text()
         require(compat["mappings"](old).get(GAME) == before, "steam_compatibility_changed")
         require(conf.stat().st_nlink == 1, "steam_compatibility_changed")
+        if action == "fx_select":
+            selection.mkdir(mode=0o700, parents=True, exist_ok=True)
+            require(selection.stat().st_mode & 0o077 == 0, "steam_compatibility_changed")
+            write(selection_receipt, json.dumps({"machine": machine, "steam": str(steam), "mapping": before}))
         changed = compat["set_mapping"](old, GAME, settings)
         write(conf, changed)
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")

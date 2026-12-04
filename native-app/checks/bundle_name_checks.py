@@ -27,12 +27,12 @@ def strings(path):
     converted = subprocess.check_output(['/usr/bin/plutil', '-convert', 'xml1', '-o', '-', str(path)])
     return plistlib.loads(converted)
 
-def check(info, resources):
+def check(info, resources, product_name):
     assert info['CFBundleDevelopmentRegion'] == 'en'
     assert set(info['CFBundleLocalizations']) == set(NAMES)
-    assert info['CFBundleName'] == NAMES['en']
+    assert info['CFBundleName'] == product_name
     # Finder localizes only when the unlocalized display name matches the .app filename.
-    assert info['CFBundleDisplayName'] == 'HELLDIVERS 2 FX Launcher'
+    assert info['CFBundleDisplayName'] == product_name
     for locale, expected in NAMES.items():
         data = strings(resources / (locale + '.lproj') / 'InfoPlist.strings')
         assert data.get('CFBundleName') == data.get('CFBundleDisplayName') == expected, locale
@@ -54,7 +54,22 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--app', type=Path, help='also check a built .app bundle')
     args = parser.parse_args()
-    check(plistlib.loads((ROOT / 'Info.plist').read_bytes()), ROOT / 'Localization')
+    config = (ROOT / 'Config/Updates.xcconfig').read_text()
+    product = re.search(r'^PRODUCT_NAME = (.+)$', config, re.M)[1]
+    assert product == NAMES['en']
+    assert re.search(r'^PRODUCT_MODULE_NAME = HELLDIVERS2FXLauncher$', config, re.M)
+    project = ROOT / (product + '.xcodeproj')
+    settings = (project / 'project.pbxproj').read_text()
+    assert f'name = "{product}"; productName = "{product}";' in settings
+    assert 'PRODUCT_NAME =' not in settings and 'HD2FXNative' not in settings
+    scheme = project / 'xcshareddata/xcschemes' / (product + '.xcscheme')
+    assert f'BuildableName="{product}.app" BlueprintName="{product}"' in scheme.read_text()
+    check(plistlib.loads((ROOT / 'Info.plist').read_bytes()), ROOT / 'Localization', '$(PRODUCT_NAME)')
     check_in_app_names()
     if args.app:
-        check(plistlib.loads((args.app / 'Contents/Info.plist').read_bytes()), args.app / 'Contents/Resources')
+        info = plistlib.loads((args.app / 'Contents/Info.plist').read_bytes())
+        assert args.app.name == product + '.app'
+        assert info['CFBundleExecutable'] == product
+        binary = args.app / 'Contents/MacOS' / product
+        assert binary.is_file() and not binary.is_symlink()
+        check(info, args.app / 'Contents/Resources', product)

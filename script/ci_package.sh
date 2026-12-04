@@ -2,7 +2,14 @@
 # Package an isolated, update-disabled App on a hosted runner.
 set -euo pipefail
 output="${1:?Expected a new absolute output directory}"
+product="$(sed -n 's/^PRODUCT_NAME = //p' native-app/Config/Updates.xcconfig)"
+[[ -n "$product" ]]
+
 if [[ "${2:-internal}" == stable-candidate ]]; then
+    if ! grep -qx 'HD2_UPDATE_DISTRIBUTION_READY = YES' native-app/Config/Updates.xcconfig; then
+        echo 'Stable update packaging requires an accepted legacy upgrade path.' >&2
+        exit 2
+    fi
     prior_tag="${HD2_PREVIOUS_STABLE_TAG:?Expected a previously published Stable tag}"
     work="$(mktemp -d)"
     work="$(cd "$work" && pwd -P)"
@@ -63,15 +70,9 @@ PYMODULES
     exit 0
 fi
 
-settings="$(xcodebuild -showBuildSettings -project native-app/Helldivers2FXLauncher.xcodeproj \
-    -scheme Helldivers2FXLauncher -configuration Release -destination 'platform=macOS,arch=arm64' \
-    -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution -json)"
-read -r version build <<< "$(python3 -c '
-import json, sys
-settings = next(item["buildSettings"] for item in json.load(sys.stdin) if item["target"] == "Helldivers2FXLauncher")
-print(settings["MARKETING_VERSION"], settings["CURRENT_PROJECT_VERSION"])
-' <<< "$settings")"
+version="$(sed -n 's/^MARKETING_VERSION = //p' native-app/Config/Updates.xcconfig)"
+build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcconfig)"
 HD2_SKIP_INTERNAL_LAUNCH=1 bash native-app/script/package_internal_dmg.sh "$output" "$version" "$build"
-bash native-app/script/package_update_zip.sh "$output/Products/HD2FXNative.app" "$output/HD2FXNative-v$version-arm64.zip"
+bash native-app/script/package_update_zip.sh "$output/Products/$product.app" "$output/HELLDIVERS2-FX-Launcher-v$version-arm64.zip"
 git rev-parse HEAD > "$output/SOURCE-COMMIT.txt"
 (cd "$output" && shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)

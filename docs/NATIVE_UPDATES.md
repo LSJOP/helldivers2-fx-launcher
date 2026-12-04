@@ -5,6 +5,10 @@ From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` 
 Proton-FX version discovery uses the independently signed public Stable manifest and a repository-scoped anonymous HTTPS client. An unreachable or unverified listing leaves status unverified. Only the active Guest's installed receipt supplies the installed version. Existing FX observation refreshes that version after Steam selection and Guest changes. The Settings check can retry the remote fetch explicitly. The public installer transaction has separate release acceptance.
 
 
+## v1.4.1 候选的旧名迁移
+
+v1.3.1 与 v1.4.0 的已发布更新助手要求 ZIP 内部使用 `HD2FXNative.app`，校验 App 的 `CFBundleExecutable` 必须为 `HD2FXNative`，并原位交换用户现有安装路径。单纯更换 ZIP 根目录、文件名或更新清单无法迁移这两个版本。当前候选以正式文件名构建和打包，Stable 分发仍需验收兼容签名载荷、旧版回滚、重启、配置及凭据和同目录唯一安装。
+
 ## Component update schema 3
 
 Schema 3 extends the Ed25519-signed `update-manifest.json`. Sign the exact bytes with the existing update key. The signed manifest authorizes the full ZIP by exact length and SHA-256. Keep the independent whole-ZIP Ed25519 signature and 512 MiB limit for schema 2. Schema 3 caps signed, transport and installer ZIP sizes at 2 GiB. ZIP preflight also caps expansion at 2 GiB and fewer than 20,000 entries.

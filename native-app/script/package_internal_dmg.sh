@@ -32,19 +32,19 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-xcodebuild -project "$root/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher \
+xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVERS 2 FX Launcher" \
     -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
     HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO \
     ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" build > "$output/build.log" 2>&1
-app="$output/Products/HD2FXNative.app"
+app="$output/Products/HELLDIVERS 2 FX Launcher.app"
 codesign --force --deep --sign - "$app"
 codesign -dv --verbose=4 "$app" > "$output/signature.log" 2>&1
 grep -q '^Signature=adhoc' "$output/signature.log"
 
 check_app() {
-    local bundle="$1" executable="$1/Contents/MacOS/HD2FXNative" plist="$1/Contents/Info.plist"
+    local bundle="$1" executable="$1/Contents/MacOS/HELLDIVERS 2 FX Launcher" plist="$1/Contents/Info.plist"
     "$root/script/check_release_bundle.sh" "$bundle"
     /usr/bin/python3 -I -B "$root/script/check_release_secrets.py" --path "$bundle"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version" ]]
@@ -61,7 +61,8 @@ check_app "$app" > "$output/bundle-validation.log" 2>&1
 log 'Release bundle verified. Native Swift Core is bundled. Python Core files are excluded.'
 
 mkdir "$output/image-content" "$output/Installed"
-ditto "$app" "$output/image-content/HELLDIVERS 2 FX Launcher.app"
+app_name="$(basename "$app")"
+ditto "$app" "$output/image-content/$app_name"
 ln -s /Applications "$output/image-content/Applications"
 dmg="$output/HELLDIVERS2-FX-Launcher-v$version-arm64.dmg"
 hdiutil create -srcfolder "$output/image-content" -volname 'HELLDIVERS 2 FX Launcher' \
@@ -80,8 +81,8 @@ else
 fi
 mount_point="$output/mount"
 [[ "$(readlink "$mount_point/Applications")" = /Applications ]]
-installed="$output/Installed/HELLDIVERS 2 FX Launcher.app"
-ditto "$mount_point/HELLDIVERS 2 FX Launcher.app" "$installed"
+installed="$output/Installed/$app_name"
+ditto "$mount_point/$app_name" "$installed"
 check_app "$installed" >> "$output/install-test.log" 2>&1
 hdiutil detach "$mount_point" >> "$output/install-test.log" 2>&1
 mount_point=""
@@ -96,7 +97,7 @@ fi
 # from any existing launcher. Check its full executable path, not just its name.
 open -n "$installed"
 sleep 5
-app_pid="$(ps -axo pid=,command= | awk -v app="$installed/Contents/MacOS/HD2FXNative" '
+app_pid="$(ps -axo pid=,command= | awk -v app="$installed/Contents/MacOS/HELLDIVERS 2 FX Launcher" '
     { pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0==app) print pid }
 ')"
 [[ "$app_pid" =~ ^[0-9]+$ ]]

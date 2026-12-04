@@ -28,6 +28,7 @@ jobs:
     outputs:
       native: ${{ steps.reuse.outputs.native || steps.scope.outputs.native }}
       candidate: ${{ steps.scope.outputs.candidate }}
+      internal: ${{ steps.scope.outputs.internal }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,12 +86,13 @@ jobs:
     if: needs.checks.outputs.native != 'none'
     runs-on: macos-26
     concurrency:
-      group: native-build-${{ github.ref }}-${{ (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') && 'stable' || inputs.package && 'package' || 'checks' }}
+      group: native-build-${{ github.ref }}-${{ (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') && 'stable' || (inputs.package || needs.checks.outputs.internal == 'true') && 'package' || 'checks' }}
       cancel-in-progress: ${{ github.ref == 'refs/heads/dev/core' || !(inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       PREPARE_STABLE: ${{ inputs.stable_candidate || needs.checks.outputs.candidate == 'true' }}
+      PACKAGE_INTERNAL: ${{ inputs.package || needs.checks.outputs.internal == 'true' }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -112,8 +114,8 @@ jobs:
           key: swift-module-cache-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.id }}
       - name: Resolve pinned dependencies
         run: |
-          xcodebuild -resolvePackageDependencies -project native-app/Helldivers2FXLauncher.xcodeproj \
-            -scheme Helldivers2FXLauncher -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" \
+          xcodebuild -resolvePackageDependencies -project "native-app/HELLDIVERS 2 FX Launcher.xcodeproj" \
+            -scheme "HELLDIVERS 2 FX Launcher" -clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" \
             -onlyUsePackageVersionsFromResolvedFile
       - name: Run affected fixtures
         run: |
@@ -128,10 +130,10 @@ jobs:
             python3 native-app/checks/dashboard_led_checks.py
           fi
       - name: Build arm64 Release and validate bundle
-        if: inputs.package != true && env.PREPARE_STABLE != 'true'
+        if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Build and verify internal DMG, ZIP and SHA-256
-        if: inputs.package == true && env.PREPARE_STABLE != 'true'
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
         run: bash script/ci_package.sh "$RUNNER_TEMP/hd2-package"
       - name: Assemble Stable DMG, Core ZIP and update assets
         if: env.PREPARE_STABLE == 'true' && github.event_name != 'pull_request'
@@ -159,7 +161,7 @@ jobs:
             ${{ runner.temp }}/hd2-package/*.log
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.package == true && env.PREPARE_STABLE != 'true' && success()
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && success()
         with:
           name: internal-arm64-package
           path: |

@@ -32,7 +32,7 @@ The v2 supplied kit SHA-256 is `892c9d8b576b424a0ca4202ab223cdffea6e673099107981
 
 Use the [V002 reference and tokens](design/Dashboard_UI_V002/README.md) for the combat and archive themes. Shared SwiftUI tokens own color, interaction surfaces and control geometry. Use fine vector strokes for the command panel and instance cards. The selected badge and operation target describe the path-bound selection, while status indicators retain service-evidence semantics.
 
-At content widths below 760 points, show up to two status columns, one FX instance column and adaptive action rows. Collapse the sidebar to 64 points at narrow window widths and retain accessible names, tooltips and keyboard shortcuts. Keep the existing soldier hero in a shorter banner. Show the approved cinematic city only when content width permits, with proportional clipping and the same original in both themes. Use the standalone Super Earth emblem in collapsed-icon mode and the combined wordmark in the expanded sidebar.
+At content widths below 760 points, show up to two status columns, one FX instance column and adaptive action rows. Collapse the sidebar to 64 points at narrow window widths and retain accessible names, tooltips and keyboard shortcuts. Keep the existing soldier hero in a shorter banner. Fade in the supplied soldier artwork when the sidebar has enough room for it and the full navigation. Use the standalone Super Earth emblem in collapsed-icon mode and the combined wordmark in the expanded sidebar.
 
 ## Artwork and attribution
 
@@ -52,7 +52,7 @@ Use the shared button loading state or a native progress indicator for ongoing w
 
 ## Localization and accessibility
 
-Maintain all ten existing languages through the localization resources. User-visible product names are `绝地潜兵2 FX启动器` and `HELLDIVERS 2 FX Launcher`; `HD2FXNative` is an internal engineering name. Avoid hardcoded user-visible prose; test long text at narrow widths without truncating meaningful information. Ordinary visual iterations review Chinese and English in both themes and window widths; widen the review for localization-system or other-language layout changes. Label controls for VoiceOver, hide decorative icons and artwork, preserve keyboard focus and shortcuts, and do not convey status by color alone.
+Maintain all ten existing languages through the localization resources. User-visible product names are `绝地潜兵2 FX启动器` and `HELLDIVERS 2 FX Launcher`; `HELLDIVERS2FXLauncher` is the Swift module name. Avoid hardcoded user-visible prose; test long text at narrow widths without truncating meaningful information. Ordinary visual iterations review Chinese and English in both themes and window widths; widen the review for localization-system or other-language layout changes. Label controls for VoiceOver, hide decorative icons and artwork, preserve keyboard focus and shortcuts, and do not convey status by color alone.
 
 ## New page checklist
 

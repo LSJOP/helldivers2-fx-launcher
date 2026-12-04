@@ -11,14 +11,14 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-/usr/bin/xcodebuild -project "$ROOT_DIR/Helldivers2FXLauncher.xcodeproj" -scheme Helldivers2FXLauncher \
+/usr/bin/xcodebuild -project "$ROOT_DIR/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVERS 2 FX Launcher" \
   -configuration Release -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$OUTPUT_DIR/DerivedData" CONFIGURATION_BUILD_DIR="$OUTPUT_DIR/Products" \
   ${package_settings[@]+"${package_settings[@]}"} CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1
-APP="$OUTPUT_DIR/Products/HD2FXNative.app"
+APP="$OUTPUT_DIR/Products/HELLDIVERS 2 FX Launcher.app"
 # No credentials, entitlements, or hardened-runtime exceptions are invented here.
 # Formal Developer ID distribution remains a separate workflow.
 /usr/bin/codesign --force --deep --sign - "$APP" > "$OUTPUT_DIR/signing.txt" 2>&1
 "$ROOT_DIR/script/check_release_bundle.sh" "$APP" > "$OUTPUT_DIR/release-validation.txt" 2>&1
-/usr/bin/shasum -a 256 "$APP/Contents/MacOS/HD2FXNative" > "$OUTPUT_DIR/executable-sha256.txt"
+/usr/bin/shasum -a 256 "$APP/Contents/MacOS/HELLDIVERS 2 FX Launcher" > "$OUTPUT_DIR/executable-sha256.txt"
 echo "$APP"

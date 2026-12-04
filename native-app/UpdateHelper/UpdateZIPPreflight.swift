@@ -4,7 +4,7 @@ import Foundation
 enum UpdateZIPPreflight {
     static let maximumArchiveBytes: Int64 = 2_147_483_648
     @discardableResult
-    static func validate(_ archive: URL) throws -> Int {
+    static func validate(_ archive: URL, expectedRoot: String = "HD2FXNative.app") throws -> Int {
         let metadata = try archive.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard metadata.isRegularFile == true, metadata.isSymbolicLink == false,
               let size = metadata.fileSize, (22...maximumArchiveBytes).contains(Int64(size)) else {
@@ -107,7 +107,7 @@ enum UpdateZIPPreflight {
         for (previous, next) in zip(ordered, ordered.dropFirst()) {
             guard previous.upperBound <= next.lowerBound else { try reject() }
         }
-        try UpdateArchivePathPolicy.validate(entries, expectedRoot: "HD2FXNative.app")
+        try UpdateArchivePathPolicy.validate(entries, expectedRoot: expectedRoot)
         return expanded
     }
 }
