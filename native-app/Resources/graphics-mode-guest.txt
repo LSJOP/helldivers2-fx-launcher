@@ -1069,6 +1069,16 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         write(receipt, json.dumps(record))
         return {"state": "armed", "boot": boot, "machine": machine}
 
+    if action == "resume_dx11":
+        require(gfx == "dxmt" and record and record["phase"] in {"armed", "restoring"}
+                and prefix_owned(live) and scope_present(), "graphics_recovery_required")
+        ensure_idle()
+        if record["phase"] == "restoring":
+            record["phase"] = "armed"
+            write(receipt, json.dumps(record))
+        run("systemctl", "--user", "start", "steam.service")
+        return {"state": "armed", "boot": boot, "machine": machine}
+
     if action == "restore":
         if record is None:
             return {"state": "restored", "boot": boot, "machine": machine}

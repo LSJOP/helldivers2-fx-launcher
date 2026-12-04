@@ -390,7 +390,7 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -796,26 +796,81 @@ enum GraphicsModeService {
             }
         }
         if mode == .dx12 {
-            stage("RestoringDX12")
-            if runningMode == .dx11 {
-                active.stage = .restoring
-                try save(active)
-                let pending = try worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
-                guard pending["state"]?.text == "restoring" else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            let fromDX11 = runningMode == .dx11
+            func runJEWorker(_ operation: String) throws -> [String: JSONValue] {
+                let value = try worker(operation, boot: session.boot, record: active, configurationRevision: configurationRevision,
+                                       transport: transport, context: request.context)
+                guard value["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
+                return value
+            }
+            func bootJE(_ target: GraphicsMode) throws {
                 transport.closeMaster()
-                try stop(&active, fx: fx, request: request)
-                try start(.dx12, record: active, request: request, fx: fx, transport: transport)
-                let previousBoot = session.boot
+                try start(target, record: active, request: request, fx: fx, transport: transport)
+                let oldBoot = session.boot
                 (session, machine, runningMode) = try connect()
-                guard session.boot != previousBoot, runningMode == .dx12 else { throw CoreError("TARGET_CHANGED") }
+                guard machine == active.machine, session.boot != oldBoot, runningMode == target else {
+                    throw CoreError("TARGET_CHANGED")
+                }
             }
-            var restored = try worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
-            guard restored["state"]?.text == "restored", restored["machine"]?.text == active.machine else {
-                throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+            func resumePreviousDX11() throws {
+                stage("RestoringEnvironment")
+                let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+                if processes.values.contains(where: {
+                    LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
+                }) {
+                    (session, machine, runningMode) = try connect()
+                    guard machine == active.machine else { throw CoreError("TARGET_CHANGED") }
+                } else {
+                    try bootJE(.dx12)
+                }
+                if runningMode == .dx12 {
+                    // Finish the idempotent, scoped restore before re-arming the old
+                    // DX11 prefix. A drifted mapping must never be overwritten.
+                    guard try runJEWorker("restore")["state"]?.text == "restored",
+                          try runJEWorker("prepare")["state"]?.text == "armed" else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                    _ = try runJEWorker("idle")
+                    transport.closeMaster()
+                    try stop(&active, fx: fx, request: request)
+                    try bootJE(.dx11)
+                }
+                guard try runJEWorker("resume_dx11")["state"]?.text == "armed",
+                      try runJEWorker("verify")["state"]?.text == "configured",
+                      try GuestService.compatibilityReport(transport, context: request.context)["tool"] == previousTool else {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                }
+                active.stage = .armed
+                try save(active)
             }
-            try FileManager.default.removeItem(at: activeReceipt)
-            if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
-            return restored
+            if fromDX11 { _ = try runJEWorker("idle") }
+            stage("UpdatingDX12Configuration")
+            do {
+                if fromDX11 {
+                    active.stage = .restoring
+                    try save(active)
+                    guard try runJEWorker("restore")["state"]?.text == "restoring" else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                    transport.closeMaster()
+                    try stop(&active, fx: fx, request: request)
+                    try bootJE(.dx12)
+                }
+                var restored = try runJEWorker("restore")
+                guard restored["state"]?.text == "restored" else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                try FileManager.default.removeItem(at: activeReceipt)
+                if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
+                return restored
+            } catch {
+                guard fromDX11 else { throw error }
+                if let failure = error as? CoreError,
+                   ["CANCELLED", "TARGET_CHANGED", "CREDENTIAL_SCOPE_CHANGED", "GAME_RUNNING"].contains(failure.code) {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string(failure.code)])
+                }
+                do { try resumePreviousDX11() }
+                catch { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                throw recovered(error)
+            }
         }
 
         func waitForSteam() throws {

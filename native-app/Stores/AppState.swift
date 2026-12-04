@@ -333,6 +333,7 @@ final class AppState: ObservableObject {
         case "RestoringEnvironment": return "ui.graphics.session.restoring"
         case "PreparingDXMT": return "ui.graphics.preparing"
         case "RestartingFX": return "ui.graphics.restarting"
+        case "UpdatingDX12Configuration": return "ui.graphics.session.applying"
         case "UpdatingDX11Configuration": return "ui.graphics.updatingCompatibility"
         case "VerifyingDXMT": return "ui.workflow.verifying"
         case "RestoringDX12": return "ui.graphics.session.restoring"

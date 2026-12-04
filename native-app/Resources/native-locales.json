@@ -593,7 +593,8 @@
     "ui.graphics.session.booting": "Starting SteamOS",
     "ui.update.highlights.1.5.0.1": "Waits for SteamOS sign-in and resumes the requested operation.",
     "ui.update.highlights.1.5.0.2": "Shows the active switch stage and measured download progress.",
-    "ui.update.highlights.1.5.0.3": "Removes public IPv6 and HTTP exit checks."
+    "ui.update.highlights.1.5.0.3": "Removes public IPv6 and HTTP exit checks.",
+    "ui.graphics.session.applying": "Applying graphics configuration"
   },
   "zh-CN": {
     "ui.dashboard.fxLauncher": "FX 启动器",
@@ -1189,7 +1190,8 @@
     "ui.graphics.session.booting": "正在启动 SteamOS",
     "ui.update.highlights.1.5.0.1": "等待 SteamOS 登录后自动继续原操作。",
     "ui.update.highlights.1.5.0.2": "切换时显示实际阶段和真实下载进度。",
-    "ui.update.highlights.1.5.0.3": "移除 IPv6 公网检测及 HTTP 出口查询。"
+    "ui.update.highlights.1.5.0.3": "移除 IPv6 公网检测及 HTTP 出口查询。",
+    "ui.graphics.session.applying": "正在应用图形配置"
   },
   "ja": {
     "ui.dashboard.fxLauncher": "FX ランチャー",
@@ -1785,7 +1787,8 @@
     "ui.graphics.session.booting": "正在啟動 SteamOS",
     "ui.update.highlights.1.5.0.1": "SteamOS のログイン後に操作を再開します。",
     "ui.update.highlights.1.5.0.2": "切り替え段階と実測のダウンロード進捗を表示します。",
-    "ui.update.highlights.1.5.0.3": "公開 IPv6 と HTTP 出口の確認を廃止しました。"
+    "ui.update.highlights.1.5.0.3": "公開 IPv6 と HTTP 出口の確認を廃止しました。",
+    "ui.graphics.session.applying": "グラフィック設定を適用中"
   },
   "ko": {
     "ui.dashboard.fxLauncher": "FX 런처",
@@ -2381,7 +2384,8 @@
     "ui.graphics.session.booting": "SteamOS を起動中",
     "ui.update.highlights.1.5.0.1": "SteamOS 로그인 후 요청한 작업을 재개합니다.",
     "ui.update.highlights.1.5.0.2": "전환 단계와 실제 다운로드 진행률을 표시합니다.",
-    "ui.update.highlights.1.5.0.3": "공용 IPv6 및 HTTP 출구 검사를 제거했습니다."
+    "ui.update.highlights.1.5.0.3": "공용 IPv6 및 HTTP 출구 검사를 제거했습니다.",
+    "ui.graphics.session.applying": "그래픽 설정 적용 중"
   },
   "ru": {
     "ui.dashboard.fxLauncher": "ЛАУНЧЕР FX",
@@ -2977,7 +2981,8 @@
     "ui.graphics.session.booting": "SteamOS 시작 중",
     "ui.update.highlights.1.5.0.1": "Операция продолжается после входа в SteamOS.",
     "ui.update.highlights.1.5.0.2": "При переключении видны этап и фактический ход загрузки.",
-    "ui.update.highlights.1.5.0.3": "Удалены проверки публичного IPv6 и выхода HTTP."
+    "ui.update.highlights.1.5.0.3": "Удалены проверки публичного IPv6 и выхода HTTP.",
+    "ui.graphics.session.applying": "Применение настроек графики"
   },
   "es": {
     "ui.dashboard.fxLauncher": "LANZADOR FX",
@@ -3573,7 +3578,8 @@
     "ui.graphics.session.booting": "Запуск SteamOS",
     "ui.update.highlights.1.5.0.1": "Reanuda la operación al iniciar sesión en SteamOS.",
     "ui.update.highlights.1.5.0.2": "Muestra la fase actual y el progreso real de descarga.",
-    "ui.update.highlights.1.5.0.3": "Elimina las comprobaciones de IPv6 público y de salida HTTP."
+    "ui.update.highlights.1.5.0.3": "Elimina las comprobaciones de IPv6 público y de salida HTTP.",
+    "ui.graphics.session.applying": "Aplicando la configuración gráfica"
   },
   "de": {
     "ui.dashboard.fxLauncher": "FX LAUNCHER",
@@ -4169,7 +4175,8 @@
     "ui.graphics.session.booting": "Iniciando SteamOS",
     "ui.update.highlights.1.5.0.1": "Setzt den Vorgang nach der SteamOS-Anmeldung fort.",
     "ui.update.highlights.1.5.0.2": "Zeigt den Wechselabschnitt und den gemessenen Downloadfortschritt.",
-    "ui.update.highlights.1.5.0.3": "Öffentliche IPv6- und HTTP-Ausgangsprüfungen entfallen."
+    "ui.update.highlights.1.5.0.3": "Öffentliche IPv6- und HTTP-Ausgangsprüfungen entfallen.",
+    "ui.graphics.session.applying": "Grafikeinstellungen werden angewendet"
   },
   "fr": {
     "ui.dashboard.fxLauncher": "LANCEUR FX",
@@ -4765,7 +4772,8 @@
     "ui.graphics.session.booting": "SteamOS wird gestartet",
     "ui.update.highlights.1.5.0.1": "Reprend l’opération après la connexion à SteamOS.",
     "ui.update.highlights.1.5.0.2": "Affiche l’étape de basculement et la progression réelle du téléchargement.",
-    "ui.update.highlights.1.5.0.3": "Supprime les vérifications IPv6 publiques et de sortie HTTP."
+    "ui.update.highlights.1.5.0.3": "Supprime les vérifications IPv6 publiques et de sortie HTTP.",
+    "ui.graphics.session.applying": "Application des paramètres graphiques"
   },
   "pt-BR": {
     "ui.dashboard.fxLauncher": "INICIALIZADOR FX",
@@ -5361,7 +5369,8 @@
     "ui.graphics.session.booting": "Démarrage de SteamOS",
     "ui.update.highlights.1.5.0.1": "Retoma a operação após o login no SteamOS.",
     "ui.update.highlights.1.5.0.2": "Mostra a etapa da troca e o progresso real do download.",
-    "ui.update.highlights.1.5.0.3": "Remove as verificações de IPv6 público e de saída HTTP."
+    "ui.update.highlights.1.5.0.3": "Remove as verificações de IPv6 público e de saída HTTP.",
+    "ui.graphics.session.applying": "Aplicando as configurações gráficas"
   },
   "zh-TW": {
     "ui.dashboard.fxLauncher": "FX 啟動器",
@@ -5957,6 +5966,7 @@
     "ui.graphics.session.booting": "Iniciando o SteamOS",
     "ui.update.highlights.1.5.0.1": "等待 SteamOS 登入後自動繼續原操作。",
     "ui.update.highlights.1.5.0.2": "切換時顯示實際階段和真實下載進度。",
-    "ui.update.highlights.1.5.0.3": "移除 IPv6 公網偵測及 HTTP 出口查詢。"
+    "ui.update.highlights.1.5.0.3": "移除 IPv6 公網偵測及 HTTP 出口查詢。",
+    "ui.graphics.session.applying": "正在套用圖形設定"
   }
 }
