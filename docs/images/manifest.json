@@ -56,38 +56,49 @@
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
   "v141_ui_review": {
-    "app_build": "2026120405",
+    "app_build": "2026120406",
     "app_version": "1.4.1",
-    "capture_source_commit": "b623be8",
-    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.acceptance141ui0405",
+    "capture_source_commit": "87d3880",
+    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.acceptance141final",
     "evidence_directory": "Build-Work/v1.4.1-2026120403/Live",
-    "scope": "Simplified Chinese Dashboard from the arm64 candidate. The isolated capture profile had no selected FX. Memory and Network details were mutually exclusive, and the rendered sidebar pixels below the title bar matched across both captures.",
+    "scope": "Simplified Chinese Dashboard and live card progress from the isolated arm64 candidate. Memory and Network details were mutually exclusive, and the rendered sidebar pixels below the title bar matched across the two idle detail states.",
     "screenshots": [
       {
-        "file": "2026120405-dashboard-memory.png",
-        "sha256": "8609195770cac07ca0488d87615e6846d454c20a74c1dc34abbdd2dfe53a815f",
+        "file": "2026120406-dashboard-memory.png",
+        "sha256": "f71626ead9fc9d6a7fa84cc3a8170309e333aa3293ba540c075af5d2498792ad",
         "language": "zh-CN",
         "pixels": [
           2560,
           1800
         ],
-        "captured_at": "2026-12-04T16:56:56.368958+08:00",
+        "captured_at": "2026-12-04T17:30:04.330718+08:00",
         "visual_review": "PASS"
       },
       {
-        "file": "2026120405-dashboard-network.png",
-        "sha256": "ecaea4c6ae4f5570f1a6532e0ff346a4b8681c4a2e218fdf6588a2edca9f9acc",
+        "file": "2026120406-dashboard-network.png",
+        "sha256": "f3f8fd029af5405df4f089c694e64f7ad1dd4e1e73210771509e1f12869da200",
         "language": "zh-CN",
         "pixels": [
           2560,
           1800
         ],
-        "captured_at": "2026-12-04T16:56:57.054537+08:00",
+        "captured_at": "2026-12-04T17:30:05.031019+08:00",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "2026120406-graphics-switch-progress.png",
+        "sha256": "aaf22a6f80df1ea4034448b354330240d1465e2c6ba6432969965eff61037e6b",
+        "language": "zh-CN",
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T17:28:20.147748+08:00",
         "visual_review": "PASS"
       }
     ]
   },
-  "reviewed_ui_source_sha256": "5d8deae4ad321265296ccbe34a4cbba3773a8782bda49513693deff11422f818",
+  "reviewed_ui_source_sha256": "fd43149c66c3175ccc7ad001d5b3758982f208515cf41973c9db32b0d2b1031b",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

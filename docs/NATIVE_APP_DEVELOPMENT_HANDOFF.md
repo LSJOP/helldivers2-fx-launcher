@@ -2,7 +2,7 @@
 
 ## 当前 v1.4.1 候选 · 2026-12-04
 
-- 在现有 `dev/core` 接续。候选构建 2026120405，应用源码 `b623be8`，工程为 `native-app/HELLDIVERS 2 FX Launcher.xcodeproj`。内部构建通过 Native CI。本轮游戏实机使用 2026120404。
+- 在现有 `dev/core` 接续。候选构建 2026120406，应用源码 `87d3880`，工程为 `native-app/HELLDIVERS 2 FX Launcher.xcodeproj`。内部构建通过 Native CI。游戏五轮实机与快速匹配使用 2026120404。旧安装器升级演练和完整兼容包校验使用 2026120405。
 - [开发状态](DEVELOPMENT_STATUS.md#v141-候选--2026-12-04)记录两套 Prefix、GUI 鉴权恢复、真实渲染器、退出异常、旧版升级验证范围及正式发布门槛。实拍和脱敏样本位于本机构建目录 `v1.4.1-2026120403/Live`。Stable 下载保留 v1.4.0。
 
 ## v1.4.0 Stable · 2026-12-04
