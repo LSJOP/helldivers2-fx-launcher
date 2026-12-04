@@ -1,5 +1,13 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.5.0 Stable · 2026-12-05
+
+- Stable / Latest 构建 2026120504，标签源码 `f90fbeb`。arm64 DMG、兼容 ZIP、两套 Ed25519 更新签名和 SHA-256 清单已完成发布校验。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.0) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47441958712) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47443602617)
+- 原失败的完整日志未找到。源码证实旧流程可在 SSH 可用后提前进入 Steam 用户服务操作。首配、切换和启动现按需等待已绑定的 SteamOS 本地用户会话。隔离 Guest 在已就绪状态完成 JE → 已安装的 Proton-FX v0.3.0。延迟登录、自动继续、超时、取消和目标更换使用夹具验证。图形夹具验证双向映射、Prefix 保留和注入 Steam 启动失败时的回退。未实机注入失败或启动游戏。
+- 图形卡片直接显示目标、实际阶段和可测量的字节进度。已检查中英文总览窗口。确认前保留实际选择，恢复未确认时锁定启动。
+- 常规测速统一为每五秒一个 IPv4 UDP STUN 请求。回环夹具验证 Socket 复用、应答校验、GeoIP、区域排序和顺序故障转移。移除公网 IPv6 和 HTTP 出口查询。SteamOS IPv6 保留本地读写。正式目录含 1 个 Cloudflare 全球引导节点和 0 个固定区域节点，大陆和香港暂无固定节点。公共引导节点的云端 Binding 通过，本机网络路径超时。 [节点维护](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47440968839)
+- 实机延迟登录、失败回退、跨区域公网故障转移与整 App 资源占用未测。未进行 EAC、舰桥或联机测试。
+
 ## v1.4.2 Stable · 2026-12-05
 
 - Stable / Latest 构建 2026120503，标签源码 `5668e55`。arm64 DMG、旧版兼容 ZIP、两套 Ed25519 签名更新清单及 SHA-256 清单已通过工作流验证。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.4.2) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47434004146) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47436344420)

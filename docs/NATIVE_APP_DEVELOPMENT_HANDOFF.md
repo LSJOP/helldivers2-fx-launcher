@@ -1,6 +1,11 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
-## 当前 v1.4.2 Stable · 2026-12-05
+## 当前 v1.5.0 Stable · 2026-12-05
+
+- 已发布构建 2026120504，标签源码 `f90fbeb`。继续使用现有 `dev/core` 工作目录。
+- SteamOS 就绪、Proton 切换、IPv4 UDP 服务和正式节点准入见[开发状态](DEVELOPMENT_STATUS.md#v150-stable--2026-12-05)。节点维护沿用 Native CI。固定区域的上线取决于节点许可、部署地区和可用性证据。
+
+## v1.4.2 Stable · 2026-12-05
 
 - 已发布构建 2026120503，标签源码 `5668e55`。继续使用固定 `dev/core`。游戏状态、SSH 复用和 Proton-FX 文件失效规则见[开发状态](DEVELOPMENT_STATUS.md#v142-stable--2026-12-05)。
 
