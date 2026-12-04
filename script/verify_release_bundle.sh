@@ -71,6 +71,10 @@ for app, executable in ((legacy, "HD2FXNative"), (canonical, "HELLDIVERS 2 FX La
     copy = scratch / executable
     shutil.copyfile(app / relative, copy)
     subprocess.run(["/usr/bin/codesign", "--remove-signature", str(copy)], check=True)
+    # Re-sign disposable copies with the same identifier so codesign
+    # normalizes Mach-O space allocated for the former signature.
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", "--identifier",
+                    "com.lsjop.helldivers2fx.release-verification", str(copy)], check=True)
     executables.append((copy.read_bytes(), inventory(app, (relative, "Contents/Info.plist", "Contents/_CodeSignature"))))
 if executables[0] != executables[1]:
     raise SystemExit("DMG and update ZIP have different code or resources")
