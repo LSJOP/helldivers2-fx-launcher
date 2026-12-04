@@ -158,6 +158,8 @@ struct UpdateReminderPreference: Codable {
     private var wakeObserver: NSObjectProtocol?
     private var automaticOperation = false
     private var running = false
+    private var gameplayActive = false
+    private var maintenanceResumedAt: Date?
     private var reminderBlocked = true
     private var reminderIsPresentable: Bool {
         automaticChecks && !reminderBlocked && !CoreWorkerStatus.isActive && canCheck
@@ -234,7 +236,7 @@ struct UpdateReminderPreference: Codable {
     }
 
     private func check(automatic: Bool) {
-        guard canCheck, operation == nil else { return }
+        guard !gameplayActive, canCheck, operation == nil else { return }
         let requestedChannel = automatic ? "stable" : channel
         if !automatic {
             errorCode = nil
@@ -336,8 +338,9 @@ struct UpdateReminderPreference: Codable {
     private func scheduleCheck(firstLaunchDelay: TimeInterval = 0) {
         automaticTask?.cancel()
         automaticTask = nil
-        guard running, automaticChecks else { return }
-        let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastStableCheck, interval: interval, now: Date()))
+        guard running, automaticChecks, !gameplayActive else { return }
+        let lastScheduled = [lastStableCheck, maintenanceResumedAt].compactMap { $0 }.max()
+        let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastScheduled, interval: interval, now: Date()))
         automaticTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard let self, self.running, self.automaticChecks else { return }
@@ -349,6 +352,17 @@ struct UpdateReminderPreference: Codable {
             }
             self.check(automatic: true)
         }
+    }
+
+    func setGameplayActive(_ active: Bool) {
+        guard gameplayActive != active else { return }
+        gameplayActive = active
+        if active {
+            if automaticOperation { operation?.cancel() }
+        } else {
+            maintenanceResumedAt = Date()
+        }
+        scheduleCheck()
     }
 
     func setReminderBlocked(_ blocked: Bool) {

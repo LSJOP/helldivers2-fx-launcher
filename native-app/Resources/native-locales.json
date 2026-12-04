@@ -568,9 +568,9 @@
     "ui.update.highlights.1.4.0.1": "The compact graphics card brings FX controls into view sooner.",
     "ui.update.highlights.1.4.0.2": "Settings links to the Proton-FX project.",
     "ui.update.highlights.1.4.0.3": "New installers use the HELLDIVERS 2 FX Launcher name.",
-    "ui.update.highlights.1.4.1.1": "Switching back from Proton-FX restores the previous Steam compatibility mapping.",
-    "ui.update.highlights.1.4.1.2": "The sidebar uses the supplied artwork and stays in place as the Dashboard changes.",
-    "ui.update.highlights.1.4.1.3": "The app bundle and executable use the official product name."
+    "ui.update.highlights.1.4.1.1": "Proton and graphics modes switch directly from the graphics card.",
+    "ui.update.highlights.1.4.1.2": "Game sessions pause environment checks and component maintenance.",
+    "ui.update.highlights.1.4.1.3": "New installers use the official name and offer a compatible update for older installations."
   },
   "zh-CN": {
     "ui.dashboard.fxLauncher": "FX 启动器",
@@ -1141,9 +1141,9 @@
     "ui.update.highlights.1.4.0.1": "精简图形运行模式卡片，让 FX 控制更早出现在首屏。",
     "ui.update.highlights.1.4.0.2": "设置现已提供 Proton-FX 项目入口。",
     "ui.update.highlights.1.4.0.3": "新安装镜像使用 HELLDIVERS 2 FX Launcher 名称。",
-    "ui.update.highlights.1.4.1.1": "从 Proton-FX 切回时恢复 Steam 原兼容工具映射。",
-    "ui.update.highlights.1.4.1.2": "侧栏使用原始美术素材，切换总览内容时保持位置。",
-    "ui.update.highlights.1.4.1.3": "App 和可执行文件统一使用正式产品名称。"
+    "ui.update.highlights.1.4.1.1": "Proton 与图形模式在图形卡片内直接切换。",
+    "ui.update.highlights.1.4.1.2": "游戏运行期间暂停环境校验和组件维护。",
+    "ui.update.highlights.1.4.1.3": "新安装包使用正式名称，并为旧版安装提供兼容更新。"
   },
   "ja": {
     "ui.dashboard.fxLauncher": "FX ランチャー",
@@ -1714,9 +1714,9 @@
     "ui.update.highlights.1.4.0.1": "グラフィックカードを小さくし、FX コントロールを上部に表示します。",
     "ui.update.highlights.1.4.0.2": "設定に Proton-FX プロジェクトへのリンクを追加しました。",
     "ui.update.highlights.1.4.0.3": "新しいインストーラーは HELLDIVERS 2 FX Launcher の名前を使用します。",
-    "ui.update.highlights.1.4.1.1": "Proton-FX から戻すと、Steam の以前の互換ツール設定を復元します。",
-    "ui.update.highlights.1.4.1.2": "サイドバーに提供されたイラストを使用し、ダッシュボードの切り替え時も位置を維持します。",
-    "ui.update.highlights.1.4.1.3": "アプリと実行ファイルに正式な製品名を使用します。"
+    "ui.update.highlights.1.4.1.1": "グラフィックカードから Proton と描画モードを直接切り替えられます。",
+    "ui.update.highlights.1.4.1.2": "ゲーム実行中は環境チェックとコンポーネントの保守を一時停止します。",
+    "ui.update.highlights.1.4.1.3": "新しいインストーラーは正式名称を使用し、旧バージョンには互換更新を提供します。"
   },
   "ko": {
     "ui.dashboard.fxLauncher": "FX 런처",
@@ -2287,9 +2287,9 @@
     "ui.update.highlights.1.4.0.1": "그래픽 카드가 작아져 FX 제어가 더 위에 표시됩니다.",
     "ui.update.highlights.1.4.0.2": "설정에 Proton-FX 프로젝트 링크를 추가했습니다.",
     "ui.update.highlights.1.4.0.3": "새 설치 프로그램은 HELLDIVERS 2 FX Launcher 이름을 사용합니다.",
-    "ui.update.highlights.1.4.1.1": "Proton-FX에서 돌아갈 때 Steam의 이전 호환 도구 매핑을 복원합니다.",
-    "ui.update.highlights.1.4.1.2": "사이드바에 제공된 일러스트를 사용하며 대시보드를 전환해도 위치가 유지됩니다.",
-    "ui.update.highlights.1.4.1.3": "앱과 실행 파일에 공식 제품 이름을 사용합니다."
+    "ui.update.highlights.1.4.1.1": "그래픽 카드에서 Proton과 그래픽 모드를 바로 전환할 수 있습니다.",
+    "ui.update.highlights.1.4.1.2": "게임 실행 중에는 환경 검사와 구성 요소 유지 관리가 일시 중지됩니다.",
+    "ui.update.highlights.1.4.1.3": "새 설치 프로그램은 공식 이름을 사용하며 이전 설치에 호환 업데이트를 제공합니다."
   },
   "ru": {
     "ui.dashboard.fxLauncher": "ЛАУНЧЕР FX",
@@ -2860,9 +2860,9 @@
     "ui.update.highlights.1.4.0.1": "Компактная карточка графики поднимает элементы управления FX.",
     "ui.update.highlights.1.4.0.2": "В настройках появилась ссылка на проект Proton-FX.",
     "ui.update.highlights.1.4.0.3": "Новые установщики используют имя HELLDIVERS 2 FX Launcher.",
-    "ui.update.highlights.1.4.1.1": "При выходе из Proton-FX восстанавливается прежняя настройка инструмента совместимости Steam.",
-    "ui.update.highlights.1.4.1.2": "Боковая панель использует предоставленную иллюстрацию и сохраняет положение при смене содержимого обзора.",
-    "ui.update.highlights.1.4.1.3": "Приложение и исполняемый файл используют официальное название продукта."
+    "ui.update.highlights.1.4.1.1": "Proton и режим графики переключаются прямо в карточке графики.",
+    "ui.update.highlights.1.4.1.2": "Во время игры проверки среды и обслуживание компонентов приостанавливаются.",
+    "ui.update.highlights.1.4.1.3": "Новые установщики используют официальное название и предлагают совместимое обновление для прежних установок."
   },
   "es": {
     "ui.dashboard.fxLauncher": "LANZADOR FX",
@@ -3433,9 +3433,9 @@
     "ui.update.highlights.1.4.0.1": "La tarjeta gráfica compacta muestra antes los controles de FX.",
     "ui.update.highlights.1.4.0.2": "Los ajustes incluyen un enlace al proyecto Proton-FX.",
     "ui.update.highlights.1.4.0.3": "Los nuevos instaladores usan el nombre HELLDIVERS 2 FX Launcher.",
-    "ui.update.highlights.1.4.1.1": "Al volver de Proton-FX, se restaura la asignación anterior de la herramienta de compatibilidad de Steam.",
-    "ui.update.highlights.1.4.1.2": "La barra lateral usa las ilustraciones proporcionadas y mantiene su posición al cambiar el contenido del panel.",
-    "ui.update.highlights.1.4.1.3": "La aplicación y el ejecutable usan el nombre oficial del producto."
+    "ui.update.highlights.1.4.1.1": "Cambia Proton y el modo gráfico directamente desde la tarjeta de gráficos.",
+    "ui.update.highlights.1.4.1.2": "Durante el juego se pausan las comprobaciones del entorno y el mantenimiento de componentes.",
+    "ui.update.highlights.1.4.1.3": "Los instaladores nuevos usan el nombre oficial y ofrecen actualizaciones compatibles con instalaciones anteriores."
   },
   "de": {
     "ui.dashboard.fxLauncher": "FX LAUNCHER",
@@ -4006,9 +4006,9 @@
     "ui.update.highlights.1.4.0.1": "Die kompakte Grafikkarte rückt die FX-Steuerung nach oben.",
     "ui.update.highlights.1.4.0.2": "Die Einstellungen verlinken auf das Proton-FX-Projekt.",
     "ui.update.highlights.1.4.0.3": "Neue Installationspakete heißen HELLDIVERS 2 FX Launcher.",
-    "ui.update.highlights.1.4.1.1": "Beim Wechsel von Proton-FX wird die vorherige Zuordnung des Steam-Kompatibilitätswerkzeugs wiederhergestellt.",
-    "ui.update.highlights.1.4.1.2": "Die Seitenleiste verwendet die bereitgestellte Illustration und bleibt bei Änderungen der Übersicht an ihrer Position.",
-    "ui.update.highlights.1.4.1.3": "App und ausführbare Datei verwenden den offiziellen Produktnamen."
+    "ui.update.highlights.1.4.1.1": "Proton und der Grafikmodus lassen sich direkt auf der Grafikkarte umschalten.",
+    "ui.update.highlights.1.4.1.2": "Während des Spiels pausieren Umgebungsprüfungen und Komponentenwartung.",
+    "ui.update.highlights.1.4.1.3": "Neue Installer nutzen den offiziellen Namen und bieten ein kompatibles Update für ältere Installationen."
   },
   "fr": {
     "ui.dashboard.fxLauncher": "LANCEUR FX",
@@ -4579,9 +4579,9 @@
     "ui.update.highlights.1.4.0.1": "La carte graphique compacte remonte les commandes FX.",
     "ui.update.highlights.1.4.0.2": "Les réglages incluent un lien vers le projet Proton-FX.",
     "ui.update.highlights.1.4.0.3": "Les nouveaux installateurs utilisent le nom HELLDIVERS 2 FX Launcher.",
-    "ui.update.highlights.1.4.1.1": "En quittant Proton-FX, le réglage précédent de l’outil de compatibilité Steam est restauré.",
-    "ui.update.highlights.1.4.1.2": "La barre latérale utilise les illustrations fournies et conserve sa position lors des changements du tableau de bord.",
-    "ui.update.highlights.1.4.1.3": "L’application et l’exécutable utilisent le nom officiel du produit."
+    "ui.update.highlights.1.4.1.1": "Basculez directement de Proton ou de mode graphique depuis la carte graphique.",
+    "ui.update.highlights.1.4.1.2": "Les vérifications de l’environnement et la maintenance des composants sont suspendues pendant le jeu.",
+    "ui.update.highlights.1.4.1.3": "Les nouveaux installateurs utilisent le nom officiel et proposent une mise à jour compatible avec les anciennes installations."
   },
   "pt-BR": {
     "ui.dashboard.fxLauncher": "INICIALIZADOR FX",
@@ -5152,9 +5152,9 @@
     "ui.update.highlights.1.4.0.1": "O cartão de gráficos compacto traz os controles do FX para cima.",
     "ui.update.highlights.1.4.0.2": "As configurações incluem um link para o projeto Proton-FX.",
     "ui.update.highlights.1.4.0.3": "Os novos instaladores usam o nome HELLDIVERS 2 FX Launcher.",
-    "ui.update.highlights.1.4.1.1": "Ao sair do Proton-FX, a associação anterior da ferramenta de compatibilidade do Steam é restaurada.",
-    "ui.update.highlights.1.4.1.2": "A barra lateral usa as ilustrações fornecidas e mantém a posição nas mudanças do painel.",
-    "ui.update.highlights.1.4.1.3": "O aplicativo e o executável usam o nome oficial do produto."
+    "ui.update.highlights.1.4.1.1": "Alterne o Proton e o modo gráfico diretamente no cartão de gráficos.",
+    "ui.update.highlights.1.4.1.2": "As verificações do ambiente e a manutenção dos componentes são pausadas durante o jogo.",
+    "ui.update.highlights.1.4.1.3": "Os novos instaladores usam o nome oficial e oferecem uma atualização compatível com instalações anteriores."
   },
   "zh-TW": {
     "ui.dashboard.fxLauncher": "FX 啟動器",
@@ -5725,8 +5725,8 @@
     "ui.update.highlights.1.4.0.1": "精簡圖形模式卡片，讓 FX 控制更早出現在畫面上。",
     "ui.update.highlights.1.4.0.2": "設定新增 Proton-FX 專案連結。",
     "ui.update.highlights.1.4.0.3": "新安裝映像使用 HELLDIVERS 2 FX Launcher 名稱。",
-    "ui.update.highlights.1.4.1.1": "從 Proton-FX 切回時會還原 Steam 原有的相容性工具對應。",
-    "ui.update.highlights.1.4.1.2": "側邊欄採用原始美術素材，切換總覽內容時保持位置。",
-    "ui.update.highlights.1.4.1.3": "App 和執行檔統一使用正式產品名稱。"
+    "ui.update.highlights.1.4.1.1": "Proton 與圖形模式可在圖形卡片內直接切換。",
+    "ui.update.highlights.1.4.1.2": "遊戲執行期間暫停環境檢查和元件維護。",
+    "ui.update.highlights.1.4.1.3": "新安裝套件使用正式名稱，並為舊版安裝提供相容更新。"
   }
 }

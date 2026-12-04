@@ -364,7 +364,10 @@ actor NativeCoreService {
             }
             var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
                                                      request: request, fx: fx, compatibleAction: action,
-                                                     compatibleBoot: params["credential_guest_boot"]?.text)
+                                                     compatibleBoot: params["credential_guest_boot"]?.text,
+                                                     beforeDispatch: { result in
+                                                         bindGraphicsReboot(&result, params: params, context: context)
+                                                     })
             bindGraphicsReboot(&result, params: params, context: context)
             return result
         case "graphics_apply":
@@ -373,7 +376,10 @@ actor NativeCoreService {
             let fx = try LaunchService.selectedFX(request)
             let launch = params["graphics_launch"]?.boolean == true
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
-                                                     restoreTool: params["graphics_restore_tool"]?.boolean == true)
+                                                     restoreTool: params["graphics_restore_tool"]?.boolean == true,
+                                                     beforeDispatch: { result in
+                                                         bindGraphicsReboot(&result, params: params, context: context)
+                                                     })
             bindGraphicsReboot(&result, params: params, context: context)
             if mode == .dx12, launch {
                 var rebound = params
@@ -567,43 +573,17 @@ actor NativeCoreService {
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
-        let observeDXMT = params["observe_dxmt"]?.boolean == true
-        let observeRenderer = params["observe_dashboard_renderer"]?.boolean == true
-        let observeIdentity = observeDXMT || observeRenderer || params["track_dashboard_renderer"]?.boolean == true
-        let gameProbe = observeIdentity
-            ? (observeRenderer ? "hd2_observe_renderer=1\n" : "") + Self.gameObservationScript
-            : "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe >/dev/null"
         if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
-           (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil,
-           let game = try? transport.run(gameProbe, timeout: 3, context: context),
-           [0, 1].contains(game.status) {
-            value["game_running"] = .bool(game.status == 0)
-            if observeIdentity {
-                let lines = game.stdout.split(separator: "\n").map(String.init)
-                let liveProcesses = lines.filter { $0.contains(":") && !$0.contains("=") }
-                value["game_renderer_processes"] = .array(liveProcesses.map(JSONValue.string))
-                if let dx12 = lines.first(where: { $0.hasPrefix("hd2.dx12=") })?.dropFirst("hd2.dx12=".count),
-                   liveProcesses.contains(String(dx12)) {
-                    value["dashboard_dx12_process"] = .string(String(dx12))
-                }
-                value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
-                    .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
-            }
+           (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil {
+            value.merge(try observeGame(params, transport: transport, context: context)) { _, observed in observed }
         }
-        if params["observe_compatibility"]?.boolean == true, observedMaster != nil,
+        if params["observe_compatibility"]?.boolean == true, value["game_running"]?.boolean != true, observedMaster != nil,
            let gvproxy = LaunchResources.gvproxyBinary,
            let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context) {
             let report = (try? GuestService.compatibilityReport(transport, context: context)) ?? ["unreadable": .bool(true)]
             if (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
                 value["steam_compatibility"] = .object(report)
-                if params["observe_compatible_renderer"]?.boolean == true, report["tool"]?.text == GuestService.protonFX,
-                   value["guest_graphics_backend"]?.text == "dxmt", let processes = value["game_renderer_processes"]?.array,
-                   let boot = processes.first?.text?.split(separator: ":").first.map(String.init),
-                   let renderer = try? GraphicsModeService.observeCompatibleRenderer(boot: boot, transport: transport, context: context),
-                   processes.contains(.string(renderer)),
-                   (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
-                    value["compatible_dxmt_process"] = .string(renderer)
-                }
+
             }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
@@ -613,6 +593,66 @@ actor NativeCoreService {
             let hasCompatibleProfile = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk) != nil
             value["guest_boot"] = try GuestService.inspect(transport, context: context,
                 allowDXMT: hasJEProfile || hasCompatibleProfile)["boot"]
+        }
+        return value
+    }
+
+    /// The selected VM and SSH master were already authenticated. Recheck the
+    /// endpoint and disk identity before using that connection for process state.
+    nonisolated func observeLiveGame(_ params: [String: JSONValue],
+                                     binding: [String: JSONValue]) async throws -> [String: JSONValue]? {
+        let context = CoreContext(timeout: 8)
+        let probe = Task.detached(priority: .utility) { () throws -> [String: JSONValue]? in
+            guard let fx = Self.selectedFXURL(params), let settings = binding["effective_ssh"]?.object,
+                  let master = binding["ssh_master"]?.integer, let disk = binding["disk_file_identity"]?.text,
+                  let gvproxy = LaunchResources.gvproxyBinary else { return nil }
+            context.verifiedSSHDiskFile = disk
+            var configuration: [String: JSONValue] = ["ssh": .object(settings)]
+            configuration["verified_ssh_image"] = binding["ssh_image_identity"]
+            let transport = SSHTransport.make(configuration)
+            guard transport.masterPID(context: context) == master,
+                  let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+            else { return nil }
+            let observation = try Self.observeGame(params, transport: transport, context: context)
+            guard (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint else { return nil }
+            var value = binding
+            for key in ["steam_compatibility", "game_running", "game_renderer_processes",
+                        "dashboard_dx12_process", "guest_graphics_backend", "compatible_dxmt_process"] { value.removeValue(forKey: key) }
+            value.merge(observation) { _, observed in observed }
+            return value
+        }
+        return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
+    }
+
+    private static func observeGame(_ params: [String: JSONValue], transport: SSHTransport,
+                                    context: CoreContext) throws -> [String: JSONValue] {
+        var value: [String: JSONValue] = [:]
+        let observeRenderer = params["observe_dashboard_renderer"]?.boolean == true
+        let observeCompatibleRenderer = params["observe_compatible_renderer"]?.boolean == true
+        let observeDXMT = params["observe_dxmt"]?.boolean == true
+        let observeIdentity = observeDXMT || observeRenderer || observeCompatibleRenderer || params["track_dashboard_renderer"]?.boolean == true
+        let gameProbe = observeIdentity
+            ? (observeRenderer ? "hd2_observe_renderer=1\n" : "") + Self.gameObservationScript
+            : GuestScripts.gameProcess
+        guard let game = try? transport.run(gameProbe, timeout: 3, context: context),
+              [0, 1].contains(game.status) else { return value }
+        value["game_running"] = .bool(game.status == 0)
+        if observeIdentity {
+            let lines = game.stdout.split(separator: "\n").map(String.init)
+            let liveProcesses = lines.filter { $0.contains(":") && !$0.contains("=") }
+            value["game_renderer_processes"] = .array(liveProcesses.map(JSONValue.string))
+            if let dx12 = lines.first(where: { $0.hasPrefix("hd2.dx12=") })?.dropFirst("hd2.dx12=".count),
+               liveProcesses.contains(String(dx12)) {
+                value["dashboard_dx12_process"] = .string(String(dx12))
+            }
+            value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
+                .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
+            if observeCompatibleRenderer, value["guest_graphics_backend"]?.text == "dxmt",
+               let boot = liveProcesses.first?.split(separator: ":").first.map(String.init),
+               let renderer = try? GraphicsModeService.observeCompatibleRenderer(boot: boot, transport: transport, context: context),
+               liveProcesses.contains(renderer) {
+                value["compatible_dxmt_process"] = .string(renderer)
+            }
         }
         return value
     }
@@ -1125,6 +1165,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         guard try backend.hostIdentity() == dispatchIdentity else { throw CoreError("TARGET_CHANGED") }
         try FEXWorkflow.requireCompatible(dispatchSnapshot)
         guard dispatchSnapshot.facts["fex_fingerprint"] == fexSnapshot.facts["fex_fingerprint"] else { throw CoreError("FEX_CHANGED") }
+        emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
         let launch = try GuestService.launchGame(transport, session: session, context: context)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),
                                                 "command_succeeded": .bool(launch["started"]?.boolean == true)])

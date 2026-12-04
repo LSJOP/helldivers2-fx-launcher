@@ -8,13 +8,21 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+## Releases
+
+### v1.4.1 — 2026-12-05
+
+<!-- highlights-en:start -->
+- Proton and graphics modes switch directly from the graphics card.
+- Game sessions pause environment checks and component maintenance.
+- New installers use the official name and offer a compatible update for older installations.
+<!-- highlights-en:end -->
+
 - Proton and graphics mode changes run directly, with progress and errors inside the graphics card.
 - Switching back from Proton-FX restores the previous Steam compatibility mapping.
 - The sidebar uses the supplied artwork and stays in place as the Dashboard changes.
 - The DMG uses the official app and executable names. The update ZIP retains the legacy entry point and migrates the old app name after installation.
-- Runtime monitoring leaves full Proton-FX integrity checks at the launch and maintenance boundaries. Multiplayer and the production update service are pending acceptance.
-
-## Releases
+- Environment checks, component maintenance and optional Guest probes pause during gameplay for both Proton modes. Multiplayer stability and normal exit remain partially verified. Quick match and exit stalled in the isolated test environment.
 
 ### v1.4.0 — 2026-12-04
 

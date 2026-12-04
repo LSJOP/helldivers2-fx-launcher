@@ -156,6 +156,8 @@ DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam 'steam://validate/4183110' >/d
 """#
     }
 
+    static let gameProcess = "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe"
+
     static func launchGame(boot: String) -> String {
         #"""
 set -u
@@ -344,8 +346,11 @@ enum GuestService {
             guard CoreClock.monotonic < deadline else { break }
             Thread.sleep(forTimeInterval: min(2, max(0, deadline - CoreClock.monotonic)))
             guard CoreClock.monotonic < deadline else { break }
-            let current = try state(transport, context: context, timeout: max(0.1, min(40, deadline - CoreClock.monotonic)))
-            if let count = current["game_count"]?.integer, count > 0 { return count }
+            let current = try transport.run(GuestScripts.gameProcess, timeout: max(0.1, min(5, deadline - CoreClock.monotonic)), context: context)
+            guard [0, 1].contains(current.status) else {
+                throw CoreError("GAME_START_FAILED", ["reason": .string("game_process_probe_failed")])
+            }
+            if current.status == 0 { return current.stdout.split(whereSeparator: \.isNewline).count }
             if CoreClock.monotonic >= nextNotice { onWaiting?(); nextNotice = CoreClock.monotonic + 15 }
         }
         throw CoreError("GAME_START_FAILED", ["reason": .string("game_process_not_observed")])

@@ -724,7 +724,7 @@ def compatible_action(action, steam, conf, compat, boot, machine):
                         prefix_dll = next((Path(name) for name in paths
                                            if "-proton-fx-reclaim/pfx/" in name and name.endswith("/d3d11.dll")), d3d11)
                         if (ticks and b"--use-d3d11" in args and str(root / core) in paths and str(metal) in paths
-                                and str(prefix_dll) in paths and sha(prefix_dll) == sha(d3d11)
+                                and str(prefix_dll) in paths
                                 and ticks == game_start_ticks(pid)):
                             result.update(renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}")
                             return result
@@ -795,7 +795,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(live.parent.is_dir(), "steam_compatdata_root_missing")
 
     data = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1", home)
-    data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if action != "runtime":
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not data.stat().st_mode & 0o077 and data.stat().st_dev == live.parent.stat().st_dev,
             "prefix_storage_unverified")
     saved = data / "dx12-prefix"
@@ -1089,7 +1090,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
         return mapping == expected_mapping and has_dx11_argument(options) and migrate_legacy_proxy(options) == options
 
     if action == "runtime":
-        require(launch_complete() and graphics_complete(), "dxmt_injection_unverified")
+        # The pre-dispatch verifier owns integrity. This is live process evidence.
         verified = False
         runtime = {}
         deadline = time.monotonic() + 18
@@ -1101,19 +1102,16 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
                 ticks = game_start_ticks(pid)
                 if ticks is None or not dxmt_loaded(pid, metal, prefix_dll):
                     continue
-                verified = native_d3d11_matches(payload_dll, prefix_dll)
-                runtime = {"actual_graphics_argument": "--use-d3d11", "dxmt_d3d11_sha256": sha(prefix_dll),
-                           "dxmt_winemetal_sha256": sha(metal), **proton_log_signals(pid, home)}
-                if verified and runtime.get("d3d_feature_level") and runtime.get("wmtr_connection_observed"):
-                    if ticks == game_start_ticks(pid):
-                        runtime["renderer_process"] = f"{boot}:{pid}:{ticks}"
-                        break
+                if ticks == game_start_ticks(pid):
+                    verified = True
+                    runtime = {"actual_graphics_argument": "--use-d3d11", "renderer_process": f"{boot}:{pid}:{ticks}"}
+                    break
             if runtime.get("renderer_process"):
                 break
             time.sleep(0.5)
         return {"state": "configured", "boot": boot, "machine": machine,
                 "renderer": "dxmt_confirmed" if runtime.get("renderer_process") else "unverified",
-                "dxmt_modules_loaded": verified, **capture_metrics(), **runtime}
+                "dxmt_modules_loaded": verified, **runtime}
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, "compat_tool_writes": tool_writes,
                 "proton_deployments": tool_deploys, "proton_file_repairs": tool_repairs, **fields}

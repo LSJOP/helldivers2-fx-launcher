@@ -407,7 +407,8 @@ enum GraphicsModeService {
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false, compatibleAction: String? = nil,
-                    compatibleBoot: String? = nil) throws -> [String: JSONValue] {
+                    compatibleBoot: String? = nil,
+                    beforeDispatch: (inout [String: JSONValue]) -> Void = { _ in }) throws -> [String: JSONValue] {
         if mode == .dx11 && compatibleAction == nil { try capability(fx, context: request.context) }
         _ = try LaunchResources.verifiedForLaunch()
         guard let network = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
@@ -624,7 +625,10 @@ enum GraphicsModeService {
                     try GuestService.steamReady(GuestService.state(transport, context: request.context))
                 }
                 try verifyCompatibleMapping()
+                if previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
+                beforeDispatch(&value)
                 stage("LaunchingGame")
+                request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
                 value["game_process_detected"] = .bool(count > 0)
@@ -634,7 +638,7 @@ enum GraphicsModeService {
                     value.merge(runtime) { _, observed in observed }
                 }
             }
-            if previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
+            if !launch, previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
             return value
         }
         guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX else {
@@ -762,7 +766,9 @@ enum GraphicsModeService {
         if launch {
             _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
                                         hostIdentity: hostIdentity)
+            beforeDispatch(&result)
             stage("LaunchingGame")
+            request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
             let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
             // Steam can run prerequisite installers before the first launch in a new DX11 prefix.
             let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context) {}
