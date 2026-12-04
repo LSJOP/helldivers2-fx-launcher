@@ -55,6 +55,10 @@ These screenshots show v1.3.1.
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
+### Dashboard · v1.5.0
+
+![Dashboard network status](docs/images/en/v1.5.0/dashboard-network.png)
+
 ### App screenshots · v1.1.2 archive
 
 | Setup and diagnostics | Launcher controls |
@@ -157,6 +161,10 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 ![DX12 42 FPS，DX11 + DXMT 98 FPS，舰桥帧率中位数。](docs/assets/bridge-fps-zh-CN.png)
 
 在这次短时舰桥测试中，DX11 + DXMT 的帧率中位数约为 DX12 的 **2.33 倍**。测试环境为 M4 Pro、24 GB 统一内存、FX 1.9.15、1280×800。两组的音频配置和宿主内存压力不同。结果仅适用于这台 Mac 和这个测试场景。实际任务、多人联机及双向语音在此配置下尚未验证。[测试报告和证据索引](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
+
+### 总览 · v1.5.0
+
+![总览网络状态](docs/images/zh-CN/v1.5.0/dashboard-network.png)
 
 ### 软件截图 · v1.1.2 归档
 
