@@ -624,14 +624,18 @@ def install_compatible(steam, operation="install"):
 
 def compatible_action(action, steam, conf, compat, boot, machine):
     before = compat["mappings"](conf.read_text()).get(GAME)
+    preflight = action == "je_preflight"
+    if preflight:
+        action = "je_select"
     auto = action == "fx_auto"
     if auto:
         if not before or before.get("name") != COMPATIBLE:
             return {"state": "other_tool", "boot": boot, "machine": machine}
         action = "fx_verify"
+    if action in {"fx_select", "je_select", "fx_update", "fx_rollback"}:
+        ensure_idle()
     home = Path.home().resolve()
     if action == "je_select" and (before or {}).get("name") != COMPATIBLE:
-        ensure_idle()
         return {"state": "configured", "boot": boot, "machine": machine,
                 "tool": (before or {}).get("name", "")}
 
@@ -701,6 +705,8 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         result["runtime_version"] = receipt["version"]
         previous = steam / ("." + COMPATIBLE) / "previous/.proton-fx-compatible.json"
         result["rollback_available"] = previous.is_file() and previous.resolve() == previous
+    if preflight:
+        return result
     if action in {"fx_verify", "fx_runtime", "fx_runtime_observe"}:
         require(before and before.get("name") == selected, "steam_compatibility_changed")
         if action in {"fx_runtime", "fx_runtime_observe"}:
@@ -745,7 +751,8 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         changed = compat["set_mapping"](old, GAME, settings)
         write(conf, changed)
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
-        run("systemctl", "--user", "start", "--no-block", "steam.service")
+        run("systemctl", "--user", "start", "steam.service")
+        require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
     except Exception:
         if changed is not None and conf.read_text() == changed:
             write(conf, old)
@@ -776,7 +783,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(steam.is_relative_to(home), "steam_root_unverified")
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
     conf = mutable_path(steam / "config/config.vdf", home)
-    if action in {"fx_select", "je_select", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"}:
+    if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"}:
         return compatible_action(action, steam, conf, compat, boot, machine)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}

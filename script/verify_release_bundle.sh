@@ -45,5 +45,35 @@ PYMETA
     grep '^CDHash=' <<< "$signature"
     cdhash="$(sed -n 's/^CDHash=//p' <<< "$signature")"
     if [[ -z "${previous_hash:-}" ]]; then previous_hash="$cdhash"; fi
-    test "$cdhash" = "$previous_hash"
+    if [[ "$app" == "$mount/$mounted_app" && "$cdhash" != "$previous_hash" ]]; then
+        python3 - "$root" "$scratch" "$app" <<'PYVARIANT'
+import plistlib
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+root, scratch, canonical = map(Path, sys.argv[1:])
+sys.path.insert(0, str(root / "native-app/script"))
+from package_component_update import inventory
+
+legacy = scratch / "zip/HD2FXNative.app"
+old = plistlib.loads((legacy / "Contents/Info.plist").read_bytes())
+new = plistlib.loads((canonical / "Contents/Info.plist").read_bytes())
+if (old.pop("HD2LegacyNameMigration", None) is not True
+        or old.pop("CFBundleExecutable", None) != "HD2FXNative"
+        or new.pop("CFBundleExecutable", None) != "HELLDIVERS 2 FX Launcher"
+        or old != new):
+    raise SystemExit("DMG and update ZIP have different sealed metadata")
+executables = []
+for app, executable in ((legacy, "HD2FXNative"), (canonical, "HELLDIVERS 2 FX Launcher")):
+    relative = "Contents/MacOS/" + executable
+    copy = scratch / executable
+    shutil.copyfile(app / relative, copy)
+    subprocess.run(["/usr/bin/codesign", "--remove-signature", str(copy)], check=True)
+    executables.append((copy.read_bytes(), inventory(app, (relative, "Contents/Info.plist", "Contents/_CodeSignature"))))
+if executables[0] != executables[1]:
+    raise SystemExit("DMG and update ZIP have different code or resources")
+PYVARIANT
+    fi
 done

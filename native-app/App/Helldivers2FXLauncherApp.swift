@@ -92,6 +92,31 @@ import AppKit
         }
     }
 
+    private static var checkedLegacyName = false
+    static func migrateLegacyName() async {
+        let bundle = Bundle.main
+        let location = bundle.bundleURL.resolvingSymlinksInPath()
+        guard !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
+              bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
+              !ProcessInfo.processInfo.arguments.contains("--skip-legacy-rename") else { return }
+        checkedLegacyName = true
+        let token = UUID().uuidString
+        let ready = location.deletingLastPathComponent()
+            .appendingPathComponent(".hd2fx-name-migration-" + token)
+            .appendingPathComponent("prepared")
+        let helper = Process()
+        helper.executableURL = location.appendingPathComponent("Contents/MacOS/HD2UpdateInstaller")
+        helper.arguments = ["--rename-legacy", String(getpid()), token]
+        do { try helper.run() } catch { return }
+        while helper.isRunning {
+            if FileManager.default.fileExists(atPath: ready.path) {
+                NSApp.terminate(nil)
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
     static var presentMainWindow: (() -> Void)?
     static var cancel: (() -> Void)?
     #if DEBUG
@@ -168,6 +193,7 @@ struct Helldivers2FXLauncherApp: App {
                 Task { await NativeLifecycle.recoverInterruptedUpdate() }
                 if !state.hasLoaded { state.refresh() }
                 await NativeLifecycle.confirmUpdateStartup()
+                await NativeLifecycle.migrateLegacyName()
                 #if DEBUG
                 await SmokeRunner.runIfRequested(state: state)
                 #endif

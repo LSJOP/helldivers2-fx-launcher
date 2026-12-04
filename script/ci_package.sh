@@ -22,7 +22,7 @@ if [[ "${2:-internal}" == stable-candidate ]]; then
         cp "$work/build/release-build.txt" "${RUNNER_TEMP:-/tmp}/hd2-candidate-build.txt"
         exit 1
     fi
-    app="$work/build/Products/HD2FXNative.app"
+    app="$work/build/Products/$product.app"
     python3 - "$app" "$work/previous" "$work" <<'PYMODULES'
 import json
 import plistlib
@@ -55,7 +55,7 @@ for name, relative in DESTINATIONS.items():
     stage = work / name
     stage.mkdir()
     subprocess.run(["ditto", "-x", "-k", str(archive), str(stage)], check=True)
-    source = stage / app.name / relative
+    source = stage / "HD2FXNative.app" / relative
     if inventory(source) != (module["treeSHA256"], artifact["expandedBytes"]):
         raise SystemExit("Previous Stable module inventory is invalid")
     target = app / relative

@@ -140,10 +140,14 @@ def validate_release(release, assets_dir):
             raise ValueError(f"Checksum file does not match {name}")
     manifest = json.loads((assets_dir / "update-manifest.json").read_bytes())
     commit = run("git", "rev-parse", f"{tag}^{{commit}}")
-    project = "Helldivers2FXLauncher" if branded_disk_image(tag) else "HD2FXNative"
-    source = run("git", "show", f"{commit}:native-app/{project}.xcodeproj/project.pbxproj")
-    versions = re.findall(r'MARKETING_VERSION = "([^"]+)"', source)
-    builds = re.findall(r'CURRENT_PROJECT_VERSION = "([^"]+)"', source)
+    config = run("git", "show", f"{commit}:native-app/Config/Updates.xcconfig")
+    versions = re.findall(r"(?m)^MARKETING_VERSION = ([0-9.]+)$", config)
+    builds = re.findall(r"(?m)^CURRENT_PROJECT_VERSION = ([0-9]+)$", config)
+    if not versions and not builds:
+        project = "Helldivers2FXLauncher" if branded_disk_image(tag) else "HD2FXNative"
+        source = run("git", "show", f"{commit}:native-app/{project}.xcodeproj/project.pbxproj")
+        versions = re.findall(r'MARKETING_VERSION = "([^"]+)"', source)
+        builds = re.findall(r'CURRENT_PROJECT_VERSION = "([^"]+)"', source)
     if not versions or set(versions) != {version} or not builds or set(builds) != {str(manifest["build"])}:
         raise ValueError("Tagged App project version or build does not match release")
     if (manifest.get("schema") not in (2, 3) or manifest.get("platform") != "macOS"
@@ -162,7 +166,6 @@ def validate_release(release, assets_dir):
             or plist.get("CFBundleVersion") != str(manifest["build"])
             or plist.get("CFBundleIdentifier") != manifest["bundleID"]):
         raise ValueError("Packaged App identity does not match release")
-    config = run("git", "show", f"{commit}:native-app/Config/Updates.xcconfig")
     key_match = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$", config)
     if not key_match or plist.get("SUPublicEDKey") != key_match.group(1):
         raise ValueError("App update key does not match the tagged source")

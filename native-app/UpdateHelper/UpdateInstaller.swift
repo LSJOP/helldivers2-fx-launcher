@@ -9,8 +9,11 @@ private let recoveryBusyExit: Int32 = 75
 enum UpdateInstaller {
     static func main() {
         do {
-            if CommandLine.arguments.dropFirst().first == "--recover" { try recover() }
-            else { try install() }
+            switch CommandLine.arguments.dropFirst().first {
+            case "--recover": try recover()
+            case "--rename-legacy": try renameLegacy()
+            default: try install()
+            }
         }
         catch {
             fputs("Update failed: \(error)\n", stderr)
@@ -111,6 +114,64 @@ enum UpdateInstaller {
         try exchange(parentFD, name, fd, staged.lastPathComponent, installedIdentity, oldIdentity)
         try launchAndConfirm(installed.appendingPathComponent(oldExecutable), directory: directory)
         try archiveTransaction(directory, parent: parent, message: "interrupted exchange rolled back and original confirmed")
+    }
+
+    private static func renameLegacy() throws {
+        let args = CommandLine.arguments
+        guard args.count == 4, let pid = Int32(args[2]), pid == getppid(),
+              let token = UUID(uuidString: args[3]), let running = NSRunningApplication(processIdentifier: pid)
+        else { throw NativeUpdateFailure.integrity }
+        let original = installedBundle
+        guard original.lastPathComponent == ComponentUpdate.rootName,
+              running.bundleURL?.resolvingSymlinksInPath() == original,
+              let bundle = Bundle(url: original),
+              bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
+              let identifier = bundle.bundleIdentifier,
+              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID].contains(identifier),
+              let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String,
+              let build = bundle.infoDictionary?["CFBundleVersion"] as? String,
+              let key = bundle.infoDictionary?["SUPublicEDKey"] as? String
+        else { throw NativeUpdateFailure.integrity }
+        let relativeExecutable = try validate(original, version: version, build: build, key: key, identifier: identifier)
+        let parent = original.deletingLastPathComponent()
+        let destination = parent.appendingPathComponent("HELLDIVERS 2 FX Launcher.app")
+        let from = original.lastPathComponent
+        let to = destination.lastPathComponent
+        let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        guard parentFD >= 0 else { throw NativeUpdateFailure.integrity }
+        defer { close(parentFD) }
+        var destinationInfo = stat()
+        guard fstatat(parentFD, to, &destinationInfo, AT_SYMLINK_NOFOLLOW) != 0, errno == ENOENT
+        else { return }
+        let originalIdentity = try identity(parentFD, from)
+        let directory = parent.appendingPathComponent(".hd2fx-name-migration-" + token.uuidString)
+        guard mkdirat(parentFD, directory.lastPathComponent, 0o700) == 0 else { throw POSIXError(.EACCES) }
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        // Keep the old update journal authoritative until the installed helper
+        // has confirmed the target and finished its exchange transaction.
+        let transaction = parent.appendingPathComponent(".HD2FXNative-update")
+        guard wait(seconds: 30, until: { !FileManager.default.fileExists(atPath: transaction.path) }),
+              try identity(parentFD, from) == originalIdentity else { throw NativeUpdateFailure.integrity }
+        try Data().write(to: directory.appendingPathComponent("prepared"), options: .withoutOverwriting)
+        guard wait(seconds: 30, until: { kill(pid, 0) == -1 && errno == ESRCH }),
+              !runningAt(original, identifier: identifier),
+              try identity(parentFD, from) == originalIdentity else { throw NativeUpdateFailure.integrity }
+        if renameatx_np(parentFD, from, parentFD, to, UInt32(RENAME_EXCL)) != 0 {
+            // A separately installed copy may appear after preparation.
+            try launchAndConfirm(original.appendingPathComponent(relativeExecutable), directory: directory,
+                                 skipLegacyRename: true)
+            return
+        }
+        do {
+            try launchAndConfirm(destination.appendingPathComponent(relativeExecutable), directory: directory)
+        } catch {
+            guard try identity(parentFD, to) == originalIdentity,
+                  renameatx_np(parentFD, to, parentFD, from, UInt32(RENAME_EXCL)) == 0 else { throw error }
+            try launchAndConfirm(original.appendingPathComponent(relativeExecutable), directory: directory,
+                                 skipLegacyRename: true)
+            throw error
+        }
     }
 
     private static func runningAt(_ installed: URL, identifier: String) -> Bool {
@@ -369,10 +430,11 @@ enum UpdateInstaller {
               bundle.infoDictionary?["CFBundleVersion"] as? String == build,
               bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
               bundle.infoDictionary?["SUPublicEDKey"] as? String == key,
-              bundle.infoDictionary?["CFBundleExecutable"] as? String == "HD2FXNative" else {
+              let executable = bundle.infoDictionary?["CFBundleExecutable"] as? String,
+              ["HD2FXNative", "HELLDIVERS 2 FX Launcher"].contains(executable) else {
             throw NativeUpdateFailure.integrity
         }
-        return "Contents/MacOS/HD2FXNative"
+        return "Contents/MacOS/" + executable
     }
 
     private static func identity(_ directory: Int32, _ name: String) throws -> (dev_t, ino_t) {
@@ -431,14 +493,16 @@ enum UpdateInstaller {
         return try file.read(upToCount: 128) ?? Data()
     }
 
-    private static func launchAndConfirm(_ executable: URL, directory: URL) throws {
+    private static func launchAndConfirm(_ executable: URL, directory: URL, skipLegacyRename: Bool = false) throws {
         let token = UUID().uuidString
         let receipt = directory.appendingPathComponent("startup-\(token)")
         let fd = open(receipt.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw NativeUpdateFailure.integrity }
         let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? output.close() }
-        let process = try spawn(executable.path, ["--confirm-update-startup", token], output: output)
+        var arguments = ["--confirm-update-startup", token]
+        if skipLegacyRename { arguments.append("--skip-legacy-rename") }
+        let process = try spawn(executable.path, arguments, output: output)
         let expected = Data("HD2_UPDATE_READY \(token)\n".utf8)
         var receiptTime: TimeInterval?
         var confirmed = false

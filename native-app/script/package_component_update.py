@@ -32,11 +32,13 @@ def digest(path):
         return sha.hexdigest()
 
 
-def inventory(directory):
+def inventory(directory, ignored=()):
     records = []
     size = 0
     for path in directory.rglob("*"):
         name = path.relative_to(directory).as_posix()
+        if any(name == item or name.startswith(item + "/") for item in ignored):
+            continue
         info = path.lstat()
         if stat.S_ISLNK(info.st_mode):
             target = os.readlink(path)
@@ -227,6 +229,31 @@ def bridge(app, output, minimum, signing_key, make_dmg):
 
 
 def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=None, prepare_only=False):
+    if local_test:
+        return package(app, output, minimum, True, previous, app if dmg else None, signing_key, prepare_only)
+    if app.name != "HELLDIVERS 2 FX Launcher.app" or app.resolve() != app or output.exists():
+        raise ValueError("A canonical signed App and a new output directory are required")
+    subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
+    with tempfile.TemporaryDirectory() as stage:
+        legacy = Path(stage).resolve() / "HD2FXNative.app"
+        make_legacy_variant(app, legacy)
+        return package(legacy, output, minimum, False, previous, app if dmg else None, signing_key, prepare_only)
+
+
+def make_legacy_variant(app, legacy):
+    subprocess.run(["/usr/bin/ditto", str(app), str(legacy)], check=True)
+    plist = legacy / "Contents/Info.plist"
+    info = plistlib.loads(plist.read_bytes())
+    if info["CFBundleExecutable"] != "HELLDIVERS 2 FX Launcher" or "HD2LegacyNameMigration" in info:
+        raise ValueError("Unexpected canonical bundle identity")
+    executable = legacy / "Contents/MacOS" / info["CFBundleExecutable"]
+    executable.rename(executable.with_name("HD2FXNative"))
+    info.update(CFBundleExecutable="HD2FXNative", HD2LegacyNameMigration=True)
+    plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(legacy)], check=True)
+
+
+def package(app, output, minimum, local_test, previous, dmg_app, signing_key, prepare_only):
     if app.name != "HD2FXNative.app" or app.resolve() != app or output.exists():
         raise ValueError("An absolute signed App path and a new output directory are required")
     with (app / "Contents/Info.plist").open("rb") as stream:
@@ -242,7 +269,7 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
             or any(os.environ.get(name) for name in ("CI", "GITHUB_ACTIONS"))):
             raise ValueError("Private fixtures require the isolated local test identity and ignored build directory")
     else:
-        subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
+        subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app), "--legacy-release"], check=True)
         if not signing_key and not prepare_only:
             raise ValueError("Public component updates require the pinned signing key")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], check=True)
@@ -273,6 +300,8 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
         full = output / f"HD2FXNative-{tag}-arm64.zip"
         zip_app(app, full)
         full_asset = asset(full, tag)
+        if not local_test and full_asset["length"] > 536_870_912:
+            raise ValueError("Full update ZIP exceeds the legacy client limit")
         if full_asset["expandedBytes"] != target_size:
             raise ValueError("Full ZIP inventory does not match the signed target")
         with tempfile.TemporaryDirectory(dir=output) as temporary:
@@ -334,8 +363,8 @@ def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=
         if signing_key:
             sign_manifests(output, manifest, info, signing_key, legacy=not local_test)
         print(f"App {target_size} bytes, Full ZIP {full.stat().st_size} bytes, Core ZIP {core_zip.stat().st_size} bytes")
-        if dmg:
-            image = create_dmg(app, output, tag)
+        if dmg_app:
+            image = create_dmg(dmg_app, output, tag)
             print(f"DMG {image.stat().st_size} bytes")
         artifacts = sorted(path for path in output.iterdir() if path.is_file())
         (output / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))

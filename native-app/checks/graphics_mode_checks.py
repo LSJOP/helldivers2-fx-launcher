@@ -78,6 +78,19 @@ class GraphicsChecks(unittest.TestCase):
                 MODULE["compatible_action"]("fx_verify", steam, conf, compat, "boot", "machine")
                 self.assertEqual(sha.call_count, len(hashes))
 
+    def test_failed_steam_start_rolls_back_mapping(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, steam, conf, compat, _, _ = self.compatible_fixture(directory)
+            prior = {"name": MODULE["BASE"], "config": "kept", "priority": "120"}
+            conf.write_text(json.dumps(prior))
+            steam_start = mock.Mock(side_effect=[OSError("start failed"), ""])
+            with mock.patch.object(Path, "home", return_value=home), mock.patch.dict(SCOPE, {
+                    "ensure_idle": mock.Mock(), "stop_services": mock.Mock(), "run": steam_start}):
+                with self.assertRaisesRegex(OSError, "start failed"):
+                    MODULE["compatible_action"]("fx_select", steam, conf, compat, "boot", "machine")
+            self.assertEqual(json.loads(conf.read_text()), prior)
+            self.assertEqual(steam_start.call_count, 2)
+
     def test_two_round_trips_restore_exact_je_mapping_and_preserve_prefixes(self):
         with tempfile.TemporaryDirectory() as directory:
             home, steam, conf, compat, name, _ = self.compatible_fixture(directory)

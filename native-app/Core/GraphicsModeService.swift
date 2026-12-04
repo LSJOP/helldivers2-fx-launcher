@@ -389,7 +389,7 @@ enum GraphicsModeService {
 
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -518,19 +518,27 @@ enum GraphicsModeService {
             let standaloneMetal = compatibleReceipt(fx: fx, diskID: binding.diskIdentity)
             let restoringMetal = compatibleAction == "je_select"
                 ? try compatibleMetalRecord(fx: fx, disk: path) : nil
-            if var restore = restoringMetal {
+            func restartCompatibleHost(_ mode: GraphicsMode, record: Transaction) throws {
+                var transition = record
+                let fromBoot = session.boot
+                _ = try compatibleWorker("idle")
+                stage("RestartingFX")
+                try stop(&transition, fx: fx, request: request, persist: false)
+                transport.closeMaster()
+                try start(mode, record: record, request: request, fx: fx, transport: transport,
+                          compatibleEnvironment: original.environment)
+                (session, machine, runningMode) = try connect()
+                guard session.boot != fromBoot, machine == binding.machine, runningMode == mode else {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                }
+            }
+            var leftStandaloneMetal = false
+            if let restore = restoringMetal {
                 guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
                 if runningMode == .dx11 {
-                    _ = try compatibleWorker("idle")
-                    stage("RestartingFX")
-                    try stop(&restore, fx: fx, request: request, persist: false)
-                    transport.closeMaster()
-                    try start(.dx12, record: restore, request: request, fx: fx, transport: transport,
-                              compatibleEnvironment: original.environment)
-                    (session, machine, runningMode) = try connect()
-                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx12 else {
-                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
-                    }
+                    _ = try compatibleWorker("je_preflight")
+                    try restartCompatibleHost(.dx12, record: restore)
+                    leftStandaloneMetal = true
                 }
             }
             var value: [String: JSONValue]
@@ -545,6 +553,19 @@ enum GraphicsModeService {
                     request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
                 }
                 value = try compatibleWorker(compatibleAction)
+            } catch {
+                if leftStandaloneMetal, let restore = restoringMetal {
+                    do {
+                        _ = try GuestService.verify(transport, session: session, context: request.context,
+                                                    allowDXMT: true, hostIdentity: hostIdentity)
+                        guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
+                                == GuestService.protonFX else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                        try restartCompatibleHost(.dx11, record: restore)
+                    } catch {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                }
+                throw error
             }
             if value["state"]?.text == "other_tool" { return value }
             if restoringMetal != nil {
@@ -574,7 +595,11 @@ enum GraphicsModeService {
                 }
             }
             if launch {
-                value = try compatibleWorker("fx_verify")
+                _ = try GuestService.verify(transport, session: session, context: request.context,
+                                            allowDXMT: true, hostIdentity: hostIdentity)
+                guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text == GuestService.protonFX else {
+                    throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("steam_compatibility_changed")])
+                }
                 stage("LaunchingGame")
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
