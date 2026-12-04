@@ -570,7 +570,10 @@
     "ui.update.highlights.1.4.0.3": "New installers use the HELLDIVERS 2 FX Launcher name.",
     "ui.update.highlights.1.4.1.1": "Proton and graphics modes switch directly from the graphics card.",
     "ui.update.highlights.1.4.1.2": "Game sessions pause environment checks and component maintenance.",
-    "ui.update.highlights.1.4.1.3": "New installers use the official name and offer a compatible update for older installations."
+    "ui.update.highlights.1.4.1.3": "New installers use the official name and offer a compatible update for older installations.",
+    "ui.update.highlights.1.4.2.1": "Gameplay and maintenance share one runtime state.",
+    "ui.update.highlights.1.4.2.2": "The launcher reuses SSH connections and checks only changed Proton-FX files.",
+    "ui.update.highlights.1.4.2.3": "Startup prioritizes the selected FX and checks the app signature in the background."
   },
   "zh-CN": {
     "ui.dashboard.fxLauncher": "FX 启动器",
@@ -1143,7 +1146,10 @@
     "ui.update.highlights.1.4.0.3": "新安装镜像使用 HELLDIVERS 2 FX Launcher 名称。",
     "ui.update.highlights.1.4.1.1": "Proton 与图形模式在图形卡片内直接切换。",
     "ui.update.highlights.1.4.1.2": "游戏运行期间暂停环境校验和组件维护。",
-    "ui.update.highlights.1.4.1.3": "新安装包使用正式名称，并为旧版安装提供兼容更新。"
+    "ui.update.highlights.1.4.1.3": "新安装包使用正式名称，并为旧版安装提供兼容更新。",
+    "ui.update.highlights.1.4.2.1": "游戏和维护任务共用同一运行状态。",
+    "ui.update.highlights.1.4.2.2": "启动器复用 SSH 连接，仅重新校验发生变化的 Proton-FX 文件。",
+    "ui.update.highlights.1.4.2.3": "启动时优先识别已选 FX，并在后台检查 App 签名。"
   },
   "ja": {
     "ui.dashboard.fxLauncher": "FX ランチャー",
@@ -1716,7 +1722,10 @@
     "ui.update.highlights.1.4.0.3": "新しいインストーラーは HELLDIVERS 2 FX Launcher の名前を使用します。",
     "ui.update.highlights.1.4.1.1": "グラフィックカードから Proton と描画モードを直接切り替えられます。",
     "ui.update.highlights.1.4.1.2": "ゲーム実行中は環境チェックとコンポーネントの保守を一時停止します。",
-    "ui.update.highlights.1.4.1.3": "新しいインストーラーは正式名称を使用し、旧バージョンには互換更新を提供します。"
+    "ui.update.highlights.1.4.1.3": "新しいインストーラーは正式名称を使用し、旧バージョンには互換更新を提供します。",
+    "ui.update.highlights.1.4.2.1": "ゲームと保守で実行状態を共有します。",
+    "ui.update.highlights.1.4.2.2": "SSH 接続を再利用し、変更された Proton-FX ファイルだけを再確認します。",
+    "ui.update.highlights.1.4.2.3": "起動時に選択済み FX を優先し、バックグラウンドでアプリ署名を確認します。"
   },
   "ko": {
     "ui.dashboard.fxLauncher": "FX 런처",
@@ -2289,7 +2298,10 @@
     "ui.update.highlights.1.4.0.3": "새 설치 프로그램은 HELLDIVERS 2 FX Launcher 이름을 사용합니다.",
     "ui.update.highlights.1.4.1.1": "그래픽 카드에서 Proton과 그래픽 모드를 바로 전환할 수 있습니다.",
     "ui.update.highlights.1.4.1.2": "게임 실행 중에는 환경 검사와 구성 요소 유지 관리가 일시 중지됩니다.",
-    "ui.update.highlights.1.4.1.3": "새 설치 프로그램은 공식 이름을 사용하며 이전 설치에 호환 업데이트를 제공합니다."
+    "ui.update.highlights.1.4.1.3": "새 설치 프로그램은 공식 이름을 사용하며 이전 설치에 호환 업데이트를 제공합니다.",
+    "ui.update.highlights.1.4.2.1": "게임과 유지 관리가 하나의 실행 상태를 공유합니다.",
+    "ui.update.highlights.1.4.2.2": "SSH 연결을 재사용하고 변경된 Proton-FX 파일만 다시 확인합니다.",
+    "ui.update.highlights.1.4.2.3": "시작 시 선택한 FX를 우선하고 앱 서명은 백그라운드에서 확인합니다."
   },
   "ru": {
     "ui.dashboard.fxLauncher": "ЛАУНЧЕР FX",
@@ -2862,7 +2874,10 @@
     "ui.update.highlights.1.4.0.3": "Новые установщики используют имя HELLDIVERS 2 FX Launcher.",
     "ui.update.highlights.1.4.1.1": "Proton и режим графики переключаются прямо в карточке графики.",
     "ui.update.highlights.1.4.1.2": "Во время игры проверки среды и обслуживание компонентов приостанавливаются.",
-    "ui.update.highlights.1.4.1.3": "Новые установщики используют официальное название и предлагают совместимое обновление для прежних установок."
+    "ui.update.highlights.1.4.1.3": "Новые установщики используют официальное название и предлагают совместимое обновление для прежних установок.",
+    "ui.update.highlights.1.4.2.1": "Игра и обслуживание используют единое состояние запуска.",
+    "ui.update.highlights.1.4.2.2": "Лаунчер повторно использует SSH и проверяет только изменённые файлы Proton-FX.",
+    "ui.update.highlights.1.4.2.3": "При запуске выбранный FX имеет приоритет, а подпись приложения проверяется в фоне."
   },
   "es": {
     "ui.dashboard.fxLauncher": "LANZADOR FX",
@@ -3435,7 +3450,10 @@
     "ui.update.highlights.1.4.0.3": "Los nuevos instaladores usan el nombre HELLDIVERS 2 FX Launcher.",
     "ui.update.highlights.1.4.1.1": "Cambia Proton y el modo gráfico directamente desde la tarjeta de gráficos.",
     "ui.update.highlights.1.4.1.2": "Durante el juego se pausan las comprobaciones del entorno y el mantenimiento de componentes.",
-    "ui.update.highlights.1.4.1.3": "Los instaladores nuevos usan el nombre oficial y ofrecen actualizaciones compatibles con instalaciones anteriores."
+    "ui.update.highlights.1.4.1.3": "Los instaladores nuevos usan el nombre oficial y ofrecen actualizaciones compatibles con instalaciones anteriores.",
+    "ui.update.highlights.1.4.2.1": "El juego y el mantenimiento comparten el estado de ejecución.",
+    "ui.update.highlights.1.4.2.2": "El iniciador reutiliza SSH y vuelve a verificar solo los archivos modificados de Proton-FX.",
+    "ui.update.highlights.1.4.2.3": "El inicio prioriza el FX seleccionado y comprueba la firma de la aplicación en segundo plano."
   },
   "de": {
     "ui.dashboard.fxLauncher": "FX LAUNCHER",
@@ -4008,7 +4026,10 @@
     "ui.update.highlights.1.4.0.3": "Neue Installationspakete heißen HELLDIVERS 2 FX Launcher.",
     "ui.update.highlights.1.4.1.1": "Proton und der Grafikmodus lassen sich direkt auf der Grafikkarte umschalten.",
     "ui.update.highlights.1.4.1.2": "Während des Spiels pausieren Umgebungsprüfungen und Komponentenwartung.",
-    "ui.update.highlights.1.4.1.3": "Neue Installer nutzen den offiziellen Namen und bieten ein kompatibles Update für ältere Installationen."
+    "ui.update.highlights.1.4.1.3": "Neue Installer nutzen den offiziellen Namen und bieten ein kompatibles Update für ältere Installationen.",
+    "ui.update.highlights.1.4.2.1": "Spiel und Wartung verwenden denselben Laufzeitstatus.",
+    "ui.update.highlights.1.4.2.2": "Der Launcher nutzt SSH-Verbindungen erneut und prüft nur geänderte Proton-FX-Dateien erneut.",
+    "ui.update.highlights.1.4.2.3": "Beim Start hat die FX-Auswahl Vorrang. Die App-Signatur wird im Hintergrund geprüft."
   },
   "fr": {
     "ui.dashboard.fxLauncher": "LANCEUR FX",
@@ -4581,7 +4602,10 @@
     "ui.update.highlights.1.4.0.3": "Les nouveaux installateurs utilisent le nom HELLDIVERS 2 FX Launcher.",
     "ui.update.highlights.1.4.1.1": "Basculez directement de Proton ou de mode graphique depuis la carte graphique.",
     "ui.update.highlights.1.4.1.2": "Les vérifications de l’environnement et la maintenance des composants sont suspendues pendant le jeu.",
-    "ui.update.highlights.1.4.1.3": "Les nouveaux installateurs utilisent le nom officiel et proposent une mise à jour compatible avec les anciennes installations."
+    "ui.update.highlights.1.4.1.3": "Les nouveaux installateurs utilisent le nom officiel et proposent une mise à jour compatible avec les anciennes installations.",
+    "ui.update.highlights.1.4.2.1": "Le jeu et la maintenance partagent le même état d’exécution.",
+    "ui.update.highlights.1.4.2.2": "Le lanceur réutilise les connexions SSH et vérifie à nouveau uniquement les fichiers Proton-FX modifiés.",
+    "ui.update.highlights.1.4.2.3": "Au démarrage, le FX sélectionné est prioritaire et la signature est vérifiée en arrière-plan."
   },
   "pt-BR": {
     "ui.dashboard.fxLauncher": "INICIALIZADOR FX",
@@ -5154,7 +5178,10 @@
     "ui.update.highlights.1.4.0.3": "Os novos instaladores usam o nome HELLDIVERS 2 FX Launcher.",
     "ui.update.highlights.1.4.1.1": "Alterne o Proton e o modo gráfico diretamente no cartão de gráficos.",
     "ui.update.highlights.1.4.1.2": "As verificações do ambiente e a manutenção dos componentes são pausadas durante o jogo.",
-    "ui.update.highlights.1.4.1.3": "Os novos instaladores usam o nome oficial e oferecem uma atualização compatível com instalações anteriores."
+    "ui.update.highlights.1.4.1.3": "Os novos instaladores usam o nome oficial e oferecem uma atualização compatível com instalações anteriores.",
+    "ui.update.highlights.1.4.2.1": "O jogo e a manutenção compartilham o mesmo estado de execução.",
+    "ui.update.highlights.1.4.2.2": "O inicializador reutiliza conexões SSH e verifica novamente apenas os arquivos alterados do Proton-FX.",
+    "ui.update.highlights.1.4.2.3": "A inicialização prioriza o FX selecionado e verifica a assinatura em segundo plano."
   },
   "zh-TW": {
     "ui.dashboard.fxLauncher": "FX 啟動器",
@@ -5727,6 +5754,9 @@
     "ui.update.highlights.1.4.0.3": "新安裝映像使用 HELLDIVERS 2 FX Launcher 名稱。",
     "ui.update.highlights.1.4.1.1": "Proton 與圖形模式可在圖形卡片內直接切換。",
     "ui.update.highlights.1.4.1.2": "遊戲執行期間暫停環境檢查和元件維護。",
-    "ui.update.highlights.1.4.1.3": "新安裝套件使用正式名稱，並為舊版安裝提供相容更新。"
+    "ui.update.highlights.1.4.1.3": "新安裝套件使用正式名稱，並為舊版安裝提供相容更新。",
+    "ui.update.highlights.1.4.2.1": "遊戲和維護共用同一執行狀態。",
+    "ui.update.highlights.1.4.2.2": "啟動器重用 SSH 連線，只重新驗證有變更的 Proton-FX 檔案。",
+    "ui.update.highlights.1.4.2.3": "啟動時優先辨識所選的 FX，並在背景檢查 App 簽章。"
   }
 }

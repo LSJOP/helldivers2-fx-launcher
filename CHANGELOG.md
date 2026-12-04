@@ -10,6 +10,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.4.2 — 2026-12-05
+
+<!-- highlights-en:start -->
+- Gameplay and maintenance share one runtime state.
+- The launcher reuses SSH connections and checks only changed Proton-FX files.
+- Startup prioritizes the selected FX and checks the app signature in the background.
+<!-- highlights-en:end -->
+
+- Multiplayer stability and normal game exit remain partially verified. This release includes no new live gameplay measurements.
+
 ### v1.4.1 — 2026-12-05
 
 <!-- highlights-en:start -->

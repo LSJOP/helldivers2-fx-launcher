@@ -126,7 +126,15 @@ enum FXDiscoveryService {
                 "multiplayer": .string("unverified")]
     }
 
-    static func scan(selectedPaths: [String], runtimeRoot: String?, directories: [URL]? = nil) -> [String: JSONValue] {
+    static func scan(selectedPaths: [String], runtimeRoot: String?, directories: [URL]? = nil,
+                     preferSelected: Bool = false) -> [String: JSONValue] {
+        if preferSelected, let path = selectedPaths.first, let selected = identity(of: path), selected.valid {
+            return ["candidates": .array([.object(candidate(selected))]),
+                    "scan_incomplete": .bool(true), "issues": .array([]),
+                    "scope": .string("remembered_application_metadata_only"),
+                    "compatibility": .string("unverified"),
+                    "runtime_selection": .string("not_required_bundled_resources")]
+        }
         var candidates: [[String: JSONValue]] = []
         var seenInodes = Set<String>()
         var incomplete = false

@@ -111,6 +111,8 @@ private enum StableUpdateHighlights {
                     "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
         case "1.4.0":
             keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
+        case "1.4.2":
+            keys = ["ui.update.highlights.1.4.2.1", "ui.update.highlights.1.4.2.2", "ui.update.highlights.1.4.2.3"]
         case "1.4.1":
             keys = ["ui.update.highlights.1.4.1.1", "ui.update.highlights.1.4.1.2", "ui.update.highlights.1.4.1.3"]
         default:

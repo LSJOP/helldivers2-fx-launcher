@@ -44,9 +44,9 @@ final class CoreContext: @unchecked Sendable {
         if isCancelled { throw CoreError("CANCELLED") }
         if CoreClock.monotonic >= deadline { throw CoreError("TIMEOUT") }
     }
-    func record(_ event: String) {
+    func record(_ event: String, count: Int = 1) {
         lock.lock(); defer { lock.unlock() }
-        counters[event, default: 0] += 1
+        counters[event, default: 0] += count
     }
     var measurements: [String: JSONValue] {
         lock.lock(); defer { lock.unlock() }

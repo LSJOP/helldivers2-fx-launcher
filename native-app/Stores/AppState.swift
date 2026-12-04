@@ -9,12 +9,56 @@ final class AppState: ObservableObject {
     @Published private(set) var autoReclaimMemory = UserDefaults.standard.object(forKey: "AutoReclaimMemoryOnGameExit") as? Bool ?? true
     @Published private(set) var memoryReclaimRunning = false
     @Published private(set) var memoryReclaimResult: String?
-    private var gameExitArmedRoot: String?
-    private var gameDispatchGrace: ContinuousClock.Instant?
-    private var liveGameBinding: [String: JSONValue]?
+    private enum GameRuntime: Equatable {
+        case unobserved, idle, dispatching(ContinuousClock.Instant), running, exiting
 
-    private var gameMaintenancePaused: Bool {
-        gameRunningForUpdate == true || (gameExitArmedRoot != nil && gameExitArmedRoot == runtimeRoot)
+        var locked: Bool {
+            switch self {
+            case .dispatching, .running, .exiting: return true
+            case .unobserved, .idle: return false
+            }
+        }
+    }
+
+    @Published private var gameRuntime: GameRuntime = .unobserved
+    private var liveGameBinding: [String: JSONValue]?
+    private var nextCompatibilityRead: ContinuousClock.Instant?
+    private var gameMaintenancePaused: Bool { gameRuntime.locked }
+    private var canPrepareEnvironment: Bool {
+        !gameMaintenancePaused && (selectedFXRunning != true || gameRuntime == .idle)
+    }
+    private var nextGuestProbe: ContinuousClock.Instant?
+
+    private func observeGame(running: Bool?, hostRunning: Bool) {
+        guard let running else {
+            if hostRunning, gameRuntime == .idle {
+                gameRuntime = .unobserved
+                updates.setGameplayActive(true)
+            }
+            return
+        }
+        let wasLocked = gameRuntime.locked
+        if running {
+            if !wasLocked { suspendGameMaintenance() }
+            if gameRuntime != .running { gameRuntime = .running }
+            return
+        }
+        if hostRunning {
+            if case .dispatching(let earliestExit) = gameRuntime, .now < earliestExit { return }
+            if gameRuntime == .running {
+                gameRuntime = .exiting
+                return
+            }
+        }
+        let didPlay = gameRuntime == .running || gameRuntime == .exiting
+        if gameRuntime != .idle { gameRuntime = .idle }
+        updates.setGameplayActive(false)
+        if didPlay {
+            nextCompatibilityRead = .now + .seconds(30)
+            nextGuestProbe = .now + .seconds(30)
+            if autoReclaimMemory { reclaimMemory(automatic: true) }
+            else { hostMemory.refresh() }
+        }
     }
 
     private func suspendGameMaintenance() {
@@ -29,8 +73,7 @@ final class AppState: ObservableObject {
 
     private func consumeLaunchEvent(_ event: [String: JSONValue]) {
         if event["kind"]?.text == "game_dispatch", launchSession.running {
-            gameExitArmedRoot = launchSession.root
-            gameDispatchGrace = .now + .seconds(30)
+            gameRuntime = .dispatching(.now + .seconds(30))
             suspendGameMaintenance()
         }
         launchSession.consume(event)
@@ -518,7 +561,7 @@ final class AppState: ObservableObject {
     }
 
     func firstRunAction(_ method: String, receipt: UUID? = nil, selected: Set<String> = []) {
-        guard !tasks.busy, !gameMaintenancePaused else { return }
+        guard !tasks.busy, canPrepareEnvironment else { return }
         recentReadyPlan = nil
         if method == "first_run_fex_install" { firstRunFEXRestore = receipt }
         let generation = UUID(); firstRunEventGeneration = generation
@@ -768,7 +811,7 @@ final class AppState: ObservableObject {
     func pageTitle(_ page: Page) -> String { page.title(languageCode) }
     func runOperation(_ method: String, params: [String: JSONValue] = [:]) {
         guard !tasks.busy else { return }
-        guard !gameMaintenancePaused || ["get_logs", "read_configuration"].contains(method) else {
+        guard canPrepareEnvironment || ["get_logs", "read_configuration"].contains(method) else {
             operationError = ErrorState("GAME_RUNNING", method: method)
             return
         }
@@ -1092,7 +1135,7 @@ final class AppState: ObservableObject {
     func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
                                   compatibilitySelection: CompatibilityTool? = nil, compatibleMaintenance: String? = nil,
                                   modeChange: GraphicsMode? = nil) {
-        guard !tasks.busy, !gameMaintenancePaused else { return }
+        guard !tasks.busy, canPrepareEnvironment else { return }
         guard fxSelection.selected != nil else {
             scanFX(workflow: launchGame ? .game : .setup)
             return
@@ -1387,7 +1430,13 @@ final class AppState: ObservableObject {
     @Published private(set) var credentialConnectionError: ErrorState?
     @Published private(set) var credentialDisk: String?
     @Published private(set) var selectedFXRunning: Bool?
-    @Published private(set) var gameRunningForUpdate: Bool?
+    var gameRunningForUpdate: Bool? {
+        switch gameRuntime {
+        case .idle: return false
+        case .running, .exiting: return true
+        case .dispatching, .unobserved: return nil
+        }
+    }
 
     var updateReminderBlocked: Bool {
         if tasks.busy || environmentWorkflow.active { return true }
@@ -1447,7 +1496,7 @@ final class AppState: ObservableObject {
 
     private func probeGuestNetwork(force: Bool = false) {
         guard !gameMaintenancePaused, let key = guestConnectionKey, var params = guestNetworkParameters,
-              guestProbeID == nil, !networkApplyingIPv6 else { return }
+              guestProbeID == nil, !networkApplyingIPv6, force || nextGuestProbe.map({ $0 <= .now }) != false else { return }
         let probeKey = key + "|" + String(hostNetwork.routeRevision)
         let now = ContinuousClock.now
         let age = lastGuestProbe.map { $0.duration(to: now) }
@@ -1558,8 +1607,10 @@ final class AppState: ObservableObject {
     private var lastConnectionKey: String?
     private var connectedMaster: Int?
     private var lastFailureKey: String?
+    private var lastLoggedConnectionFailure: String?
     private var retryIdentity: String?
-    private var connectionRetryDeadline: TimeInterval?
+    private var nextConnectionRetry: ContinuousClock.Instant?
+    private var connectionRetryDelay = 2
 
     private struct CredentialInput {
         let parameters: [String: JSONValue]
@@ -1650,18 +1701,20 @@ final class AppState: ObservableObject {
         graphicsConfigured = nil
         resetGraphicsObservation()
         clearNetworkState()
-        gameRunningForUpdate = nil
-        gameExitArmedRoot = nil
-        gameDispatchGrace = nil
+        gameRuntime = .unobserved
         liveGameBinding = nil
+        nextCompatibilityRead = nil
+        nextGuestProbe = nil
         updates.setGameplayActive(false)
         fxCredentialState = nil
         credentialSudoStatus = "idle"
         connectedMaster = nil
         lastConnectionKey = nil
         lastFailureKey = nil
+        lastLoggedConnectionFailure = nil
         retryIdentity = nil
-        connectionRetryDeadline = nil
+        nextConnectionRetry = nil
+        connectionRetryDelay = 2
     }
 
     private func observeFXConnection() {
@@ -1674,7 +1727,7 @@ final class AppState: ObservableObject {
         connectionMonitor = Task { [weak self] in
             while let self, !Task.isCancelled, self.runtimeRoot == root {
                 if !self.tasks.busy { await self.updateFXConnection() }
-                let delay: Duration = self.tasks.busy ? .milliseconds(250)
+                let delay: Duration = self.tasks.busy ? .seconds(2)
                     : self.credentialConnectionStatus == "waiting" ? .seconds(3) : .seconds(10)
                 do { try await Task.sleep(for: delay) } catch { return }
             }
@@ -1692,14 +1745,15 @@ final class AppState: ObservableObject {
             var query = launch
             query["observe_only"] = .bool(true)
             let inspectTool = selection == .dashboard
-            query["observe_compatibility"] = .bool(!gameMaintenancePaused)
+            let compatibilityDue = nextCompatibilityRead.map { $0 <= .now } ?? true
+            query["observe_compatibility"] = .bool(!gameMaintenancePaused && (explicit || inspectTool && compatibilityDue))
             query["observe_game"] = .bool(true)
             query["observe_dxmt"] = .bool(effectiveDXMT)
             query["observe_dashboard_renderer"] = .bool(inspectTool && dxmtProcess == nil && dashboardDX12Process == nil)
             query["track_dashboard_renderer"] = .bool(inspectTool && dashboardDX12Process != nil)
-            query["observe_compatible_renderer"] = .bool(steamUsesProtonFX && dxmtProcess == nil)
+            query["observe_compatible_renderer"] = .bool(inspectTool && dxmtProcess == nil && (steamUsesProtonFX || steamTool == nil))
             let binding: [String: JSONValue]
-            if gameMaintenancePaused, let liveGameBinding,
+            if !explicit, let liveGameBinding,
                let observation = try await core.observeLiveGame(query, binding: liveGameBinding) {
                 binding = observation
             } else {
@@ -1717,7 +1771,8 @@ final class AppState: ObservableObject {
                currentGame == false || binding["game_renderer_processes"]?.array.contains(.string(process)) == false {
                 resetGraphicsObservation()
             }
-            if steamUsesProtonFX, let process = binding["compatible_dxmt_process"]?.text {
+            if let process = binding["compatible_dxmt_process"]?.text {
+                if steamTool == nil { steamCompatibility["tool"] = .string(GuestService.protonFX) }
                 dxmtProcess = process
                 graphicsRuntimeVerified = true
             }
@@ -1729,46 +1784,31 @@ final class AppState: ObservableObject {
             let mismatch = compatibilityTool == .protonJE && graphicsChoice == .dx11
                 && currentGame == true && backend == "vulkan"
             if dxmtBackendMismatch != mismatch { dxmtBackendMismatch = mismatch }
-            let firstIdleObservation = gameRunningForUpdate == nil && currentGame == false && !gameMaintenancePaused
-            if let currentGame, currentGame || gameDispatchGrace.map({ $0 <= .now }) != false || !running {
-                if currentGame {
-                    if !gameMaintenancePaused { suspendGameMaintenance() }
-                    gameExitArmedRoot = root
-                }
-                gameDispatchGrace = nil
-                gameRunningForUpdate = currentGame
-                if !currentGame, gameExitArmedRoot == root {
-                    gameExitArmedRoot = nil
-                    updates.setGameplayActive(false)
-                    if autoReclaimMemory { reclaimMemory(automatic: true) }
-                    else { hostMemory.refresh() }
-                } else if !currentGame {
-                    updates.setGameplayActive(false)
-                }
-            }
+            let firstObservation = gameRuntime == .unobserved
+            observeGame(running: currentGame, hostRunning: running)
+            let firstIdleObservation = firstObservation && gameRuntime == .idle
             if firstIdleObservation { inspectTargetIfNeeded() }
             if !gameMaintenancePaused {
-                if running, binding["steam_compatibility"] != nil { observeCompatibility(binding) }
-                else if !running, !steamCompatibility.isEmpty { steamCompatibility = [:] }
-                refreshGuestNetwork(launch: launch, binding: binding)
+                if running, binding["steam_compatibility"] != nil {
+                    observeCompatibility(binding)
+                    nextCompatibilityRead = .now + .seconds(30)
+                } else if !running, !steamCompatibility.isEmpty {
+                    steamCompatibility = [:]
+                }
+                if currentGame == false { refreshGuestNetwork(launch: launch, binding: binding) }
             }
             let master = binding["ssh_master"]?.integer
             key = binding["identity"]?.text
             if !explicit && key == lastConnectionKey && master != nil && master == connectedMaster,
-               gameMaintenancePaused || credentialSudoStatus == "connected" || credentialSudoStatus == "failed" { return }
-            if !explicit && key == lastFailureKey { return }
-            if key != retryIdentity || (running && lastConnectionKey == key && connectedMaster != nil && master == nil) {
+               gameMaintenancePaused || currentGame == nil || credentialSudoStatus == "connected" || credentialSudoStatus == "failed" { return }
+            if !explicit, key != nil, key == lastFailureKey { return }
+            if key != retryIdentity || explicit {
                 retryIdentity = key
-                connectionRetryDeadline = ProcessInfo.processInfo.systemUptime + 120
+                nextConnectionRetry = nil
+                connectionRetryDelay = 2
                 if master == nil { connectedMaster = nil }
             }
-            if !explicit && running, let deadline = connectionRetryDeadline,
-               ProcessInfo.processInfo.systemUptime >= deadline {
-                lastFailureKey = key
-                credentialConnectionStatus = "failed"
-                credentialConnectionError = ErrorState("SSH_CONNECTION_TIMEOUT")
-                return
-            }
+            if !explicit, master == nil, nextConnectionRetry.map({ $0 > .now }) == true { return }
             if key != lastConnectionKey || master != connectedMaster {
                 credentials.invalidateLiveAuthorization()
                 credentialSudoStatus = "idle"
@@ -1831,16 +1871,15 @@ final class AppState: ObservableObject {
             }
             credentialIssue = nil
             credentialConnectionStatus = "connected"
+            lastLoggedConnectionFailure = nil
+            nextConnectionRetry = nil
+            connectionRetryDelay = 2
             let current = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             try Task.checkCancellation()
-            guard current["identity"]?.text == key else { return }
+            guard root == runtimeRoot, current["identity"]?.text == key else { return }
             liveGameBinding = current["ssh_master"] == nil ? nil : current
-            if current["game_running"]?.boolean == true {
-                gameRunningForUpdate = true
-                gameExitArmedRoot = root
-                suspendGameMaintenance()
-            }
-            if gameMaintenancePaused {
+            if current["game_running"]?.boolean == true { observeGame(running: true, hostRunning: true) }
+            if current["game_running"]?.boolean != false || gameMaintenancePaused {
                 lastConnectionKey = key
                 connectedMaster = current["ssh_master"]?.integer
                 return
@@ -1868,7 +1907,7 @@ final class AppState: ObservableObject {
             guard !Task.isCancelled, root == runtimeRoot else { return }
             let failure = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
             if ["BUSY", "CANCELLED"].contains(failure.code) { return }
-            resetGraphicsObservation()
+            if !gameMaintenancePaused { resetGraphicsObservation() }
             if failure.code == "CREDENTIAL_SCOPE_CHANGED" { return }
             if !sshConnected && ["ssh_listener_not_ready", "network_not_ready", "selected_fx_not_running"].contains(failure.details["reason"]?.text ?? "") {
                 credentialConnectionStatus = "waiting"
@@ -1885,17 +1924,25 @@ final class AppState: ObservableObject {
             } else {
                 credentialConnectionStatus = "failed"
             }
-            credentialConnectionError = failure
-            appendLog("FX connection: " + failure.code)
+            if credentialConnectionError?.code != failure.code {
+                credentialConnectionError = failure
+                if lastLoggedConnectionFailure != failure.code {
+                    lastLoggedConnectionFailure = failure.code
+                    appendLog("FX connection: " + failure.code)
+                }
+            }
             let transient = ["SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY"]
             if !transient.contains(failure.code) || failure.details["before_credentials"]?.boolean == false {
                 lastFailureKey = key
+            } else {
+                nextConnectionRetry = .now + .seconds(connectionRetryDelay)
+                connectionRetryDelay = min(connectionRetryDelay * 2, 60)
             }
         }
     }
 
     func setCredentialMode(_ mode: CredentialMode) {
-        guard credentials.mode != mode, !tasks.busy else { return }
+        guard credentials.mode != mode, !tasks.busy, !gameMaintenancePaused else { return }
         stopFXConnectionObservation()
         credentials.setMode(mode)
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(mode.rawValue, forKey: "SteamOSCredentialMode") }
@@ -1966,10 +2013,7 @@ final class AppState: ObservableObject {
 
     private func recordLaunch() {
         if launchSession.processDetected {
-            if !gameMaintenancePaused { suspendGameMaintenance() }
-            gameRunningForUpdate = true
-            gameDispatchGrace = nil
-            gameExitArmedRoot = launchSession.root
+            observeGame(running: true, hostRunning: true)
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
@@ -2049,6 +2093,8 @@ final class AppState: ObservableObject {
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
     func endSession() {
+        operationGeneration = UUID()
+        tasks.cancel()
         hostMemory.stop()
         hostNetwork.stop()
         updates.stop()
@@ -2056,18 +2102,18 @@ final class AppState: ObservableObject {
         protonFXCheck = nil
         protonFXUpdateChecking = false
         stopFXConnectionObservation()
-        tasks.cancel()
         clearSessionCredentials()
     }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {
-        guard !gameMaintenancePaused else { return }
+        guard canPrepareEnvironment else { return }
         if !hasLoaded, fxSelection.selectedPath != nil { updates.setGameplayActive(true) }
         inspectedTarget = nil
-        tasks.start { [weak self] in await self?.load() }
+        let initialLoad = !hasLoaded
+        tasks.start { [weak self] in await self?.load(initial: initialLoad) }
     }
-    private func load() async {
+    private func load(initial: Bool) async {
         refreshing = true
         defer { refreshing = false }
         error = nil
@@ -2075,10 +2121,12 @@ final class AppState: ObservableObject {
         var snapshot: [String: [String: JSONValue]] = [:]
         var snapshotTime: String?
         var failures: [String: String] = [:]
-        for method in ["handshake", "get_launcher_version", "get_system_info", "get_environment_status", "list_fx_versions", "get_logs", "get_legacy_catalog"] {
+        var methods = ["list_fx_versions", "get_launcher_version", "get_environment_status", "get_logs", "get_legacy_catalog"]
+        if !initial { methods += ["handshake", "get_system_info"] }
+        for method in methods {
             do {
                 try Task.checkCancellation()
-                let scanParams: [String: JSONValue] = method == "list_fx_versions" ? ["selected_paths": .array(fxSelection.scanPaths), "runtime_root": .string(runtimeRoot)] : [:]
+                let scanParams: [String: JSONValue] = method == "list_fx_versions" ? ["selected_paths": .array(fxSelection.scanPaths), "runtime_root": .string(runtimeRoot), "selected_only": .bool(initial)] : [:]
                 let reply = try await core.request(method, params: scanParams)
                 try validate(method, result: reply.result)
                 snapshot[method] = reply.result

@@ -14,7 +14,8 @@ actor NativeCoreService {
     private var backgroundInFlight = false
     private var sharedRequest: (method: String, params: [String: JSONValue], work: Task<CoreReply, Error>)?
     private static let shareableMethods: Set<String> = [
-        "credential_target", "fx_credential_secret", "test_ssh", "test_guest_sudo", "first_run_detect"
+        "credential_target", "fx_credential_secret", "test_ssh", "test_guest_sudo", "first_run_detect",
+        "list_fx_versions", "inspect_launch_target"
     ]
     private var logRing: [[String: JSONValue]] = []
 
@@ -80,7 +81,7 @@ actor NativeCoreService {
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision",
-        "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
+        "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
@@ -217,7 +218,8 @@ actor NativeCoreService {
             return DependencyProbe.summary(selectedFX: selectedFXURL(params))
         case "list_fx_versions":
             return FXDiscoveryService.scan(selectedPaths: params["selected_paths"]?.array.compactMap(\.text) ?? [],
-                                           runtimeRoot: params["runtime_root"]?.text)
+                                           runtimeRoot: params["runtime_root"]?.text,
+                                           preferSelected: params["selected_only"]?.boolean == true)
         case "get_logs":
             return ["entries": .array([]), "source": .string("native_core_session"),
                     "game_logs": .string("NOT_CAPTURED"), "next_cursor": .null]
@@ -573,17 +575,17 @@ actor NativeCoreService {
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
-        if params["observe_game"]?.boolean == true, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary,
-           (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil {
-            value.merge(try observeGame(params, transport: transport, context: context)) { _, observed in observed }
-        }
-        if params["observe_compatibility"]?.boolean == true, value["game_running"]?.boolean != true, observedMaster != nil,
-           let gvproxy = LaunchResources.gvproxyBinary,
-           let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context) {
-            let report = (try? GuestService.compatibilityReport(transport, context: context)) ?? ["unreadable": .bool(true)]
-            if (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
-                value["steam_compatibility"] = .object(report)
-
+        if (params["observe_game"]?.boolean == true || params["observe_compatibility"]?.boolean == true),
+           observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
+            let originalDisk = context.verifiedSSHDiskFile
+            context.verifiedSSHDiskFile = fileIdentity
+            defer { context.verifiedSSHDiskFile = originalDisk }
+            if let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context) {
+                let observation = try observeConnection(params, transport: transport, context: context)
+                if (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint {
+                    value["observed_endpoint"] = .string(endpoint)
+                    value.merge(observation) { _, observed in observed }
+                }
             }
         }
         if includeGuest, observedMaster != nil, let gvproxy = LaunchResources.gvproxyBinary {
@@ -605,15 +607,18 @@ actor NativeCoreService {
         let probe = Task.detached(priority: .utility) { () throws -> [String: JSONValue]? in
             guard let fx = Self.selectedFXURL(params), let settings = binding["effective_ssh"]?.object,
                   let master = binding["ssh_master"]?.integer, let disk = binding["disk_file_identity"]?.text,
+                  let endpoint = binding["observed_endpoint"]?.text,
+                  let revision = binding["revision"]?.text, try ConfigurationService.read().revision == revision,
                   let gvproxy = LaunchResources.gvproxyBinary else { return nil }
             context.verifiedSSHDiskFile = disk
             var configuration: [String: JSONValue] = ["ssh": .object(settings)]
             configuration["verified_ssh_image"] = binding["ssh_image_identity"]
             let transport = SSHTransport.make(configuration)
             guard transport.masterPID(context: context) == master,
-                  let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                  (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint
             else { return nil }
-            let observation = try Self.observeGame(params, transport: transport, context: context)
+            let observation = try Self.observeConnection(params, transport: transport, context: context)
+            guard observation["game_running"] != nil else { return nil }
             guard (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint else { return nil }
             var value = binding
             for key in ["steam_compatibility", "game_running", "game_renderer_processes",
@@ -624,6 +629,18 @@ actor NativeCoreService {
         return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
     }
 
+    private static func observeConnection(_ params: [String: JSONValue], transport: SSHTransport,
+                                          context: CoreContext) throws -> [String: JSONValue] {
+        var value = params["observe_game"]?.boolean == true
+            ? try observeGame(params, transport: transport, context: context) : [:]
+        // Require an affirmative idle observation before reading Steam files.
+        if params["observe_compatibility"]?.boolean == true, value["game_running"]?.boolean == false {
+            let report = (try? GuestService.compatibilityReport(transport, context: context)) ?? ["unreadable": .bool(true)]
+            value["steam_compatibility"] = .object(report)
+        }
+        return value
+    }
+
     private static func observeGame(_ params: [String: JSONValue], transport: SSHTransport,
                                     context: CoreContext) throws -> [String: JSONValue] {
         var value: [String: JSONValue] = [:]
@@ -632,7 +649,7 @@ actor NativeCoreService {
         let observeDXMT = params["observe_dxmt"]?.boolean == true
         let observeIdentity = observeDXMT || observeRenderer || observeCompatibleRenderer || params["track_dashboard_renderer"]?.boolean == true
         let gameProbe = observeIdentity
-            ? (observeRenderer ? "hd2_observe_renderer=1\n" : "") + Self.gameObservationScript
+            ? "hd2_observe_renderer=\(observeRenderer ? 1 : 0)\nhd2_observe_fx=\(observeCompatibleRenderer ? 1 : 0)\n" + Self.gameObservationScript
             : GuestScripts.gameProcess
         guard let game = try? transport.run(gameProbe, timeout: 3, context: context),
               [0, 1].contains(game.status) else { return value }
@@ -647,11 +664,9 @@ actor NativeCoreService {
             }
             value["guest_graphics_backend"] = lines.first(where: { $0.hasPrefix("steamac.gfx=") })
                 .map { .string(String($0.dropFirst("steamac.gfx=".count))) }
-            if observeCompatibleRenderer, value["guest_graphics_backend"]?.text == "dxmt",
-               let boot = liveProcesses.first?.split(separator: ":").first.map(String.init),
-               let renderer = try? GraphicsModeService.observeCompatibleRenderer(boot: boot, transport: transport, context: context),
-               liveProcesses.contains(renderer) {
-                value["compatible_dxmt_process"] = .string(renderer)
+            if let renderer = lines.first(where: { $0.hasPrefix("hd2.fx=") })?.dropFirst("hd2.fx=".count),
+               liveProcesses.contains(String(renderer)) {
+                value["compatible_dxmt_process"] = .string(String(renderer))
             }
         }
         return value
@@ -674,17 +689,27 @@ actor NativeCoreService {
             [ "$#" -ge 20 ] || continue
             identity="$boot:$pid:${20}"
             printf '%s\n' "$identity"
-            if [ "${hd2_observe_renderer:-0}" = 1 ] && [ -r "/proc/$pid/maps" ] &&
-                awk '
-                    tolower($0) ~ /\/d3d12(core)?\.dll( \(deleted\))?$/ { d3d12 = 1 }
-                    tolower($0) ~ /\/(lib)?vkd3d[^\/ ]*\.(dll|so)(\.[0-9]+)*( \(deleted\))?$/ { vkd3d = 1 }
-                    END { exit !(d3d12 && vkd3d) }
-                ' "/proc/$pid/maps" 2>/dev/null; then
-                read -r current < "/proc/$pid/stat" 2>/dev/null || continue
-                set -- ${current##*) }
-                [ "$#" -ge 20 ] && [ "$identity" = "$boot:$pid:${20}" ] &&
-                    printf 'hd2.dx12=%s\n' "$identity"
-            fi
+            [ "$hd2_observe_renderer$hd2_observe_fx" != 00 ] && [ -r "/proc/$pid/maps" ] || continue
+            mode=$(awk -v dx12="$hd2_observe_renderer" -v fx="$hd2_observe_fx" '
+                tolower($0) ~ /\/d3d12(core)?\.dll( \(deleted\))?$/ { d3d12 = 1 }
+                tolower($0) ~ /\/(lib)?vkd3d[^\/ ]*\.(dll|so)(\.[0-9]+)*( \(deleted\))?$/ { vkd3d = 1 }
+                $0 ~ /\/proton-fx-compatible-reclaim\/tool\/files\/lib\/wine\/x86_64-unix\/ntdll\.so$/ { wine = 1 }
+                $0 ~ /\/proton-fx-compatible-reclaim\/tool\/files\/lib\/wine\/x86_64-unix\/winemetal\.so$/ { metal = 1 }
+                $0 ~ /(-proton-fx-reclaim\/pfx\/|\/proton-fx-compatible-reclaim\/tool\/files\/lib\/wine\/dxvk\/).*\/d3d11\.dll$/ { dxmt = 1 }
+                END {
+                    if (fx && wine && metal && dxmt) print "fx"
+                    else if (dx12 && d3d12 && vkd3d) print "dx12"
+                }
+            ' "/proc/$pid/maps" 2>/dev/null)
+            case "$mode" in
+                fx) tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq -- --use-d3d11 || continue ;;
+                dx12) ;;
+                *) continue ;;
+            esac
+            read -r current < "/proc/$pid/stat" 2>/dev/null || continue
+            set -- ${current##*) }
+            [ "$#" -ge 20 ] && [ "$identity" = "$boot:$pid:${20}" ] &&
+                printf 'hd2.%s=%s\n' "$mode" "$identity"
         done
         exit 0
         """#

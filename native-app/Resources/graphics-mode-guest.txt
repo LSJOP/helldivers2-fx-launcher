@@ -1,4 +1,5 @@
 """Fixed SSH worker for the signed FX graphics layer."""
+import base64
 import ctypes
 import fcntl
 import hashlib
@@ -643,7 +644,26 @@ def install_compatible(steam, operation="install"):
         require(installed.returncode == 0, "proton_fx_deployment_failed")
 
 
-def compatible_action(action, steam, conf, compat, boot, machine):
+def verify_compatible_payload(root, checksums, prior):
+    def identity(file):
+        info = file.stat()
+        return [str(value) for value in (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)]
+
+    verified = {}
+    hashed = 0
+    for relative, digest in checksums.items():
+        file = root / relative
+        require(file.is_relative_to(root) and file.resolve() == file and file.is_file(), "proton_fx_integrity")
+        current = [digest, *identity(file)]
+        if prior.get(relative) != current:
+            require(sha(file) == digest and file.resolve() == file and identity(file) == current[1:],
+                    "proton_fx_integrity")
+            hashed += 1
+        verified[relative] = current
+    return verified, hashed
+
+
+def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
     if action in {"fx_runtime", "fx_runtime_observe"}:
         tool = steam / "compatibilitytools.d" / COMPATIBLE / "tool"
         return observe_dxmt(boot, machine, tool, 18 if action == "fx_runtime" else 0.5, compatible=True)
@@ -716,10 +736,13 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
                     "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX"}
         require(required <= checksums.keys() and isinstance(checksums.get(core), str), "proton_fx_integrity")
-        for relative, digest in checksums.items():
-            file = root / relative
-            require(file.is_relative_to(root) and file.resolve() == file and file.is_file()
-                    and sha(file) == digest, "proton_fx_integrity")
+        prior_files = {}
+        if prior and prior.get("version") == receipt["version"]:
+            prior_files = prior.get("files", {})
+        verified, hashed = verify_compatible_payload(root, checksums, prior_files)
+        result["verified_payload"] = {"version": receipt["version"], "files": verified}
+        result["payload_files_hashed"] = hashed
+        result["payload_files_reused"] = len(verified) - hashed
         require(os.access(root / "run-proton-fx", os.X_OK), "proton_fx_integrity")
         runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
         require(os.access(runtime, os.X_OK), "proton_fx_runtime_missing")
@@ -760,7 +783,7 @@ def compatible_action(action, steam, conf, compat, boot, machine):
     return result
 
 
-def main(action, expected_boot, revision, scope, restore_tool="0"):
+def main(action, expected_boot, revision, scope, restore_tool="0", verification="e30="):
     restore_tool = restore_tool == "1"
     revision = int(revision)
     require(revision > 0 and re.fullmatch(r"[a-f0-9]{64}", scope), "graphics_target_changed")
@@ -792,7 +815,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
     conf = mutable_path(steam / "config/config.vdf", home)
     if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
-        return compatible_action(action, steam, conf, compat, boot, machine)
+        prior = json.loads(base64.b64decode(verification, validate=True))
+        return compatible_action(action, steam, conf, compat, boot, machine, prior)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
     folders.update(Path(v[0]) for k, v in libraries.items() if len(k) == 3 and k[-1] == "path")

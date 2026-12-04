@@ -13,6 +13,11 @@ enum GraphicsModeService {
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
+    private static let compatibleVerification: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 8
+        return cache
+    }()
 
     struct Transaction: Codable {
         var fxPath: String
@@ -377,32 +382,41 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
         return try worker(operation, boot: boot, scope: scope, configurationRevision: configurationRevision,
-                          transport: transport, context: context, restoreTool: restoreTool)
-    }
-
-    static func observeCompatibleRenderer(boot: String, transport: SSHTransport, context: CoreContext) throws -> String? {
-        let state = try worker("fx_runtime_observe", boot: boot, scope: String(repeating: "0", count: 64),
-                               configurationRevision: 1, transport: transport, context: context)
-        return state["renderer"]?.text == "dxmt_confirmed" ? state["renderer_process"]?.text : nil
+                          transport: transport, context: context, restoreTool: restoreTool,
+                          executableDigest: record.executable + "|" + record.machine)
     }
 
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
-                               transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
+                               transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
+                               executableDigest: String? = nil) throws -> [String: JSONValue] {
         guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
         }
         context.record("graphics_" + operation)
-        let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) <<'HD2FX_GRAPHICS_PROGRAM'\n" + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
+        let cacheable = ["fx_select", "fx_verify", "fx_auto", "fx_update", "fx_rollback"].contains(operation)
+        let key = cacheable ? executableDigest.map { "\($0)|\(boot)|\(scope)|\(configurationRevision)" as NSString } : nil
+        if let key, operation == "fx_update" || operation == "fx_rollback" { compatibleVerification.removeObject(forKey: key) }
+        let prior = key.flatMap { compatibleVerification.object(forKey: $0) }.map { $0 as String } ?? "e30="
+        let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) '\(prior)' <<'HD2FX_GRAPHICS_PROGRAM'\n"
+            + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 420, context: context)
-        let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
+        var state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
             let reason = state["error"]?.text ?? "worker_failed"
             throw CoreError(reason == "steam_game_running" ? "GAME_RUNNING" : "GRAPHICS_TRANSACTION_FAILED",
                             ["reason": .string(reason)])
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
+        if let evidence = state.removeValue(forKey: "verified_payload")?.object, let key {
+            let data = Data(CoreJSON.encode(.object(evidence)).utf8)
+            if data.count <= 32_768 {
+                compatibleVerification.setObject(data.base64EncodedString() as NSString, forKey: key)
+            }
+        }
+        if let rehashed = state["payload_files_hashed"]?.integer, rehashed > 0 { context.record("proton_fx_files_hashed", count: rehashed) }
+        if let reused = state["payload_files_reused"]?.integer, reused > 0 { context.record("proton_fx_files_reused", count: reused) }
         return state
     }
 

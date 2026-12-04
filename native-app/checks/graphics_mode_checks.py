@@ -78,6 +78,28 @@ class GraphicsChecks(unittest.TestCase):
                 MODULE["compatible_action"]("fx_verify", steam, conf, compat, "boot", "machine")
                 self.assertEqual(sha.call_count, len(hashes))
 
+    def test_compatible_payload_reuses_only_files_with_the_same_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home, steam, conf, compat, name, hashes = self.compatible_fixture(directory)
+            conf.write_text(json.dumps({"name": name}))
+            with mock.patch.object(Path, "home", return_value=home):
+                verify = MODULE["compatible_action"]
+                result = verify("fx_verify", steam, conf, compat, "boot", "machine")
+                self.assertEqual(result["payload_files_hashed"], len(hashes))
+                prior = json.loads(json.dumps(result["verified_payload"]))
+                reused = verify("fx_verify", steam, conf, compat, "boot", "machine", prior)
+                self.assertEqual(reused["payload_files_reused"], len(hashes))
+                changed = steam / "compatibilitytools.d" / name / "tool/proton"
+                unchanged_bytes = changed.read_bytes()
+                changed.unlink()
+                changed.write_bytes(unchanged_bytes)
+                changed.chmod(0o755)
+                partial = verify("fx_verify", steam, conf, compat, "boot", "machine", prior)
+                self.assertEqual(partial["payload_files_hashed"], 1)
+                changed.write_bytes(b"unverified")
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                    verify("fx_verify", steam, conf, compat, "boot", "machine", prior)
+
     def test_failed_steam_start_rolls_back_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
             home, steam, conf, compat, _, _ = self.compatible_fixture(directory)

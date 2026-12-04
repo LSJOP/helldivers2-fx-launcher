@@ -149,6 +149,8 @@ struct UpdateReminderPreference: Codable {
     @Published private(set) var channel = "stable"
     let configuration = UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:])
     private var operation: Task<Void, Never>?
+    private var distributionCheck: Task<Void, Never>?
+    @Published private var verifiedLocalDistribution = false
     var canCancelOperation: Bool { operation != nil }
     private var automaticTask: Task<Void, Never>?
     private var reminderTimer: Task<Void, Never>?
@@ -165,16 +167,16 @@ struct UpdateReminderPreference: Codable {
         automaticChecks && !reminderBlocked && !CoreWorkerStatus.isActive && canCheck
     }
     private let preferences: UserDefaults
-    var isConfigured: Bool { configuration.isValid && configuration.distributionReady && UpdateConfiguration.trustedDistribution() }
-    var canDownload: Bool { candidate?.signatureVerified == true && cachedArchive == nil && canCheck }
+    var isConfigured: Bool { verifiedLocalDistribution }
+    var canDownload: Bool { !gameplayActive && candidate?.signatureVerified == true && cachedArchive == nil && canCheck }
     var canInstall: Bool {
-        guard [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
+        guard !gameplayActive, [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
               FileManager.default.fileExists(atPath: cachedArchive.path),
               isConfigured, canCheck, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
     var canStartInstall: Bool {
-        guard candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
+        guard !gameplayActive, candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
               isConfigured, canCheck, operation == nil, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
@@ -197,9 +199,6 @@ struct UpdateReminderPreference: Codable {
         super.init()
         if Bundle.main.bundleIdentifier == NativeReleaseService.testBundleID { channel = NativeReleaseService.testChannel }
         lastCheck = preferences.object(forKey: "NativeUpdateLastCheck") as? Date
-        guard isConfigured else { return }
-        status = .ready
-        automaticChecks = preferences.object(forKey: "NativeAutomaticUpdateChecks") as? Bool ?? true
         interval = UpdateCheckInterval(rawValue: preferences.integer(forKey: "NativeUpdateCheckHours")) ?? .six
         lastStableCheck = preferences.object(forKey: "NativeStableUpdateLastCheck") as? Date ?? lastCheck
         if let data = preferences.data(forKey: "NativeUpdateReminder") {
@@ -208,7 +207,22 @@ struct UpdateReminderPreference: Codable {
     }
 
     func start() {
-        guard !running, isConfigured, channel != NativeReleaseService.testChannel else { return }
+        guard !running, distributionCheck == nil, configuration.isValid, configuration.distributionReady else { return }
+        distributionCheck = Task { [weak self] in
+            let verifier = Task.detached(priority: .utility) { UpdateConfiguration.trustedDistribution() }
+            let trusted = await verifier.value
+            guard let self, !Task.isCancelled else { return }
+            self.distributionCheck = nil
+            guard trusted else { return }
+            self.verifiedLocalDistribution = true
+            if self.status == .unconfigured { self.status = .ready }
+            self.automaticChecks = self.preferences.object(forKey: "NativeAutomaticUpdateChecks") as? Bool ?? true
+            guard self.channel != NativeReleaseService.testChannel else { return }
+            self.startAutomaticChecks()
+        }
+    }
+
+    private func startAutomaticChecks() {
         running = true
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
@@ -222,6 +236,9 @@ struct UpdateReminderPreference: Codable {
 
     func stop() {
         running = false
+        distributionCheck?.cancel()
+        distributionCheck = nil
+        verifiedLocalDistribution = false
         automaticTask?.cancel()
         automaticTask = nil
         reminderTimer?.cancel()
@@ -461,6 +478,11 @@ struct UpdateReminderPreference: Codable {
     }
     private func handoffInstallation() {
         guard canInstall, let candidate, let cachedArchive else { return }
+        guard UpdateConfiguration.trustedDistribution() else {
+            verifiedLocalDistribution = false
+            status = .unconfigured
+            return
+        }
         canCheck = false
         status = .installing
         errorCode = nil
