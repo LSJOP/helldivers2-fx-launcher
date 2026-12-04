@@ -108,7 +108,7 @@ class GraphicsChecks(unittest.TestCase):
             steam_start = mock.Mock(side_effect=[OSError("start failed"), ""])
             with mock.patch.object(Path, "home", return_value=home), mock.patch.dict(SCOPE, {
                     "ensure_idle": mock.Mock(), "stop_services": mock.Mock(), "run": steam_start}):
-                with self.assertRaisesRegex(OSError, "start failed"):
+                with self.assertRaisesRegex(MODULE["Refused"], "restored:graphics_transaction_incomplete"):
                     MODULE["compatible_action"]("fx_select", steam, conf, compat, "boot", "machine")
             self.assertEqual(json.loads(conf.read_text()), prior)
             self.assertEqual(steam_start.call_count, 2)

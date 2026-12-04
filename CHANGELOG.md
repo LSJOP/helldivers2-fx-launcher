@@ -10,6 +10,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.5.0 — 2026-12-05
+
+<!-- highlights-en:start -->
+- Waits for SteamOS sign-in and resumes the requested operation.
+- Shows the active switch stage and measured download progress.
+- Removes public IPv6 and HTTP exit checks.
+<!-- highlights-en:end -->
+
+- Public STUN coverage depends on the verified node catalog. Measurements describe the tested Mac or SteamOS path.
+
 ### v1.4.2 — 2026-12-05
 
 <!-- highlights-en:start -->

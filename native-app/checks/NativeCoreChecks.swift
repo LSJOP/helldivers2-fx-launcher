@@ -400,6 +400,58 @@ func runChecks() {
         _ = try GuestService.parse("not json", expected: "GUEST_INSPECTION_FAILED")
     }
 
+    // SteamOS may authenticate SSH before local auto-login has supplied the user bus.
+    do {
+        let boot = UUID().uuidString
+        func response(_ status: Int32, _ output: String = "") -> CoreProcessResult {
+            .init(status: status, stdout: output, stderr: "", timedOut: false)
+        }
+        var calls = 0, waits = 0
+        let ready = try GuestService.awaitUserSession(boot: boot, context: CoreContext(timeout: 5),
+                                                       verifyEndpoint: { "instance-1" }, requireIdle: true,
+                                                       onWaiting: { waits += 1 }) { _, _ in
+            calls += 1
+            return response(0, boot)
+        }
+        check(ready == boot && calls == 1 && waits == 0, "ready SteamOS does not wait")
+        calls = 0
+        let delayed = try GuestService.awaitUserSession(boot: nil, context: CoreContext(timeout: 5),
+                                                         verifyEndpoint: { "instance-1" }, requireIdle: true,
+                                                         onWaiting: { waits += 1 }) { command, _ in
+            calls += 1
+            if calls == 1 { return response(10, boot) }
+            check(command.hasPrefix("set -- " + boot), "wait is tied to the original boot")
+            return response(0, boot)
+        }
+        check(delayed == boot && calls == 2 && waits == 1, "one event and one bounded wait resume the original request")
+        for (status, expected): (Int32, String) in [(11, "TARGET_CHANGED"), (12, "STEAMOS_START_FAILED"),
+                                                    (13, "GAME_RUNNING"), (124, "STEAMOS_LOGIN_TIMEOUT")] {
+            checkThrows(expected, "readiness returns " + expected) {
+                _ = try GuestService.awaitUserSession(boot: boot, context: CoreContext(timeout: 5),
+                                                      verifyEndpoint: { "instance-1" }, requireIdle: true,
+                                                      onWaiting: {}) { _, _ in response(status) }
+            }
+        }
+        let cancelled = CoreContext(timeout: 5)
+        checkThrows("CANCELLED", "cancelled readiness cannot proceed") {
+            _ = try GuestService.awaitUserSession(boot: boot, context: cancelled, verifyEndpoint: { "instance-1" },
+                                                  requireIdle: true, onWaiting: { cancelled.cancel() }) { _, _ in
+                try cancelled.check()
+                return response(10, boot)
+            }
+        }
+        var instance = "instance-1"
+        checkThrows("TARGET_CHANGED", "readiness rejects a replaced FX instance") {
+            _ = try GuestService.awaitUserSession(boot: boot, context: CoreContext(timeout: 5),
+                                                  verifyEndpoint: { instance }, requireIdle: true, onWaiting: {}) { _, _ in
+                instance = "instance-2"
+                return response(0, boot)
+            }
+        }
+    } catch {
+        check(false, "SteamOS readiness fixtures: " + String(describing: error))
+    }
+
     // MARK: Native dispatch contract
     let handshake = try! NativeCoreService.perform("handshake", params: [:], context: CoreContext(timeout: 5), onEvent: nil)
     check(handshake.result["protocol_min"]?.integer == 1, "handshake protocol")
@@ -428,7 +480,7 @@ func runChecks() {
     let nativeKeys = ["ui.native.backup", "ui.native.backupHelp", "ui.native.backupCreate",
                       "ui.native.backupNone", "ui.native.backupRestore", "ui.native.backupDone",
                       "ui.native.restoreDone", "ui.update.frequency", "ui.update.skipVersion",
-                      "ui.hostNet.reason.proxyUnverified"]
+                      "ui.network.stun.scope"]
     check(catalogs.allSatisfy { pair in nativeKeys.allSatisfy { pair.value[$0] != nil } }, "native keys complete")
 
     print("TOTAL \(passed) passed, \(failed) failed")

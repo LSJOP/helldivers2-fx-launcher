@@ -524,16 +524,32 @@ COMPATIBLE_INSTALLER = {
 
 PUBLIC_COMPATIBLE_SIGNER = 'proton-fx namespaces="proton-fx-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN05A71v4FJxNFcwNDCrC7zHWLsHgeGy23DAkzVMCYSY'
 
+def compatible_progress(stage, received=0, total=0):
+    print(f"HD2_PROGRESS {stage} {received} {total}", file=sys.stderr, flush=True)
+
+
 def public_compatible(stage, inbox, home, rollback=False):
     base = "https://github.com/LSJOP/Proton-FX/releases"
 
-    def fetch(url, target, limit):
+    def fetch(url, target, limit, stage=None):
+        if stage:
+            compatible_progress(stage)
         with urlopen(url, timeout=30) as response, target.open("xb") as out:
             written = 0
+            length = response.headers.get("Content-Length", "")
+            total = int(length) if length.isdecimal() and len(length) <= 9 else 0
+            if not 0 < total <= limit:
+                total = 0
+            last_percent = -5
             while chunk := response.read(1024 * 1024):
                 written += len(chunk)
                 require(written <= limit, "proton_fx_integrity")
                 out.write(chunk)
+                if stage and total and written <= total:
+                    percent = written * 100 // total
+                    if percent >= last_percent + 5 or written == total:
+                        last_percent = percent
+                        compatible_progress(stage, written, total)
 
     tag_pattern = r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
     cache = mutable_path(inbox / "verified-release", home)
@@ -559,7 +575,7 @@ def public_compatible(stage, inbox, home, rollback=False):
         if cached.is_file() and 0 < cached.stat().st_size <= limit:
             shutil.copyfile(cached, stage / asset)
         else:
-            fetch(f"{download}/{asset}", stage / asset, limit)
+            fetch(f"{download}/{asset}", stage / asset, limit, "DownloadingProtonFX" if asset.endswith(".tar.gz") else None)
     signer = stage / "release-signers"
     signer.write_text(PUBLIC_COMPATIBLE_SIGNER + "\n")
     with (stage / "SHA256SUMS").open("rb") as checksums:
@@ -603,7 +619,7 @@ def public_compatible(stage, inbox, home, rollback=False):
     archive = mutable_path(inbox / je["archive_name"], home)
     if not archive.is_file():
         staged = stage / je["archive_name"]
-        fetch(je["archive_url"], staged, 348245820)
+        fetch(je["archive_url"], staged, 348245820, "DownloadingProtonJE")
         require(sha(staged) == je["archive_sha256"], "proton_fx_integrity")
         staged.replace(archive)
     rf = mutable_path(home / ".local/share/HD2FXLauncher/compatibility/FEX-RF", home)
@@ -635,6 +651,7 @@ def install_compatible(steam, operation="install"):
             installed_version = json.loads((steam / "compatibilitytools.d" / COMPATIBLE / ".proton-fx-compatible.json").read_text())["version"]
             next_version = (stage / "VERSION").read_text().strip()
             require(tuple(map(int, next_version.split("."))) > tuple(map(int, installed_version.split("."))), "proton_fx_no_update")
+        compatible_progress("InstallingComponents")
         command = "import sys; from pathlib import Path; from manage_compatible import manage; manage(sys.argv[1], *(Path(a) for a in sys.argv[2:]))"
         args = ["rollback", str(steam)] if operation == "rollback" else [
             "install", str(steam), str(archive), str(rf), str(stage / "ntdll.so")
@@ -762,6 +779,7 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
     os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
     try:
+        compatible_progress("SwitchingEnvironment")
         stop_services()
         old = conf.read_text()
         require(compat["mappings"](old).get(GAME) == before, "steam_compatibility_changed")
@@ -775,11 +793,18 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
         run("systemctl", "--user", "start", "steam.service")
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
-    except Exception:
+    except Exception as failure:
+        compatible_progress("RestoringEnvironment")
         if changed is not None and conf.read_text() == changed:
             write(conf, old)
-        run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
-        raise
+        try:
+            require(compat["mappings"](conf.read_text()).get(GAME) == before, "graphics_recovery_required")
+            run("systemctl", "--user", "start", "steam.service")
+            require(compat["mappings"](conf.read_text()).get(GAME) == before, "graphics_recovery_required")
+        except Exception as recovery:
+            raise Refused("graphics_recovery_required") from recovery
+        reason = str(failure) if isinstance(failure, Refused) else "graphics_transaction_incomplete"
+        raise Refused("restored:" + reason) from failure
     return result
 
 

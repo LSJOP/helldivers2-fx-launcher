@@ -148,6 +148,13 @@ struct DashboardStatus: Equatable {
         case dxmt = "DX11 · DXMT"
         case vkd3d = "DX12 · VKD3D"
 
+        var titleKey: String {
+            switch self {
+            case .dxmt: "ui.graphics.session.dx11"
+            case .vkd3d: "ui.graphics.session.dx12"
+            }
+        }
+
         static func observed(dxmt: Bool, vkd3d: Bool, stale: Bool) -> Self? {
             guard !stale, dxmt != vkd3d else { return nil }
             return dxmt ? .dxmt : .vkd3d

@@ -67,12 +67,9 @@ struct DashboardView: View {
     }
 
     private var graphicsCard: some View {
-        let rendering = state.dashboardRenderer
         let status = state.graphicsDashboardStatus
         return DashboardSummary(title: state.t("ui.graphics.title"), symbol: "display", compact: compactOverview, statusBelowTitle: true) {
-            Text(rendering?.rawValue ?? state.t("ui.dashboard.noRenderer"))
-                .font(TacticalTypography.body.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
+            EmptyView()
         } status: {
             DashboardStatusPill(title: state.t(status.textKey), level: status.level)
         }
@@ -115,17 +112,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
             compatibilitySegments.padding(.bottom, 6)
-            if state.graphicsSwitching {
-                HStack(spacing: 8) {
-                    if !reduceMotion {
-                        ProgressView().controlSize(.small).accessibilityHidden(true)
-                    }
-                    Text(state.t("ui.workflow.deploying"))
-                        .font(TacticalTypography.caption)
-                        .foregroundStyle(c.muted)
-                }
-                .accessibilityIdentifier("graphics.switch-progress")
-            }
+            graphicsSwitchFeedback
             if let tool = state.compatibilityTool {
                 HStack(spacing: 8) {
                     Text(state.t("ui.dashboard.graphics.field")).foregroundStyle(c.muted)
@@ -179,36 +166,68 @@ struct DashboardView: View {
             } else if let steamTool = state.externalSteamTool {
                 TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
             }
-            if state.compatibilityTool == .protonFX, let error = state.graphicsError {
-                let message = switch error.details["reason"]?.text {
-                case "proton_fx_not_installed": "ui.graphics.toolMissing"
-                case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"
-                case "proton_fx_wmtr_unavailable": "ui.graphics.fxMetalMissing"
-                default: "ui.graphics.failure"
-                }
-                TacticalWarningBanner(text: state.t(message), isError: true)
-            } else if state.compatibilityTool != .protonFX {
-                if state.graphicsPreservedTool {
-                    Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
-                    TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
-                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) {
-                        state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
-                    }
-                }
-                if let error = state.graphicsError {
-                    TacticalWarningBanner(text: state.t(error.code == "PROTON_FX_HANDOFF_REQUIRED"
-                                                        ? "ui.graphics.fxHandoff" : "ui.graphics.failure"), isError: true)
-                }
-                if state.compatibilityTool == .protonJE
-                    && state.graphicsError?.code == "GRAPHICS_RECOVERY_REQUIRED" {
-                    TacticalButton(title: state.t("ui.graphics.restore"), symbol: "arrow.uturn.backward",
-                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.recoverDX12() }
+            if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
+                Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
+                TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
+                               disabledReason: tasks.busy ? state.t("ui.224") : nil) {
+                    state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
                 }
             }
+
         }
         .modifier(DashboardSurface(fillsHeight: wideOverview))
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.compatibilityTool)
         .accessibilityIdentifier("dashboard.graphics-configuration")
+    }
+
+    private var graphicsSwitchFeedback: some View {
+        Group {
+            if state.graphicsSwitching, let target = state.graphicsTarget {
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text(state.t("ui.graphics.session.switching") + " · " + target)
+                            .fontWeight(.semibold)
+                        Spacer(minLength: 2)
+                        if let fraction = state.graphicsFraction {
+                            Text(fraction.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+                        }
+                    }
+                    if let fraction = state.graphicsFraction {
+                        ProgressView(value: fraction).progressViewStyle(.linear).tint(c.yellow)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: fraction)
+                    } else if reduceMotion {
+                        Capsule().fill(c.yellow.opacity(0.65)).frame(height: 4)
+                    } else {
+                        ProgressView().progressViewStyle(.linear).tint(c.yellow)
+                    }
+                    if let stage = state.graphicsProgressKey { Text(state.t(stage)).foregroundStyle(c.muted) }
+                }
+                .accessibilityIdentifier("graphics.switch-progress")
+            } else if let error = state.graphicsError {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
+                        .fontWeight(.semibold)
+                    Text(error.message(state.languageCode)).foregroundStyle(c.muted)
+                    HStack {
+                        if let recovery = error.details["recovery"]?.text {
+                            Text(state.t(recovery == "restored" ? "ui.graphics.session.restored" : "ui.graphics.session.unchanged"))
+                        } else if state.graphicsRecoveryRequired {
+                            Text(state.t("ui.graphics.session.unconfirmed")).foregroundStyle(c.warning)
+                        }
+                        Spacer(minLength: 2)
+                        if state.graphicsTarget != nil && state.canRetryGraphicsSwitch {
+                            Button(state.t("ui.graphics.session.retry")) { state.retryGraphicsSwitch() }
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                .accessibilityIdentifier("graphics.switch-error")
+            }
+        }
+        .font(TacticalTypography.caption)
+        .transition(.opacity)
+        .frame(minHeight: 52, alignment: .topLeading)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.graphicsSwitching)
     }
 
     private var statusInputs: (LaunchSession, EnvironmentWorkflow, [String: JSONValue]) {
@@ -404,7 +423,7 @@ struct DashboardView: View {
     private var launchButton: some View {
         TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: state.environmentWorkflow.active && state.environmentWorkflow.launchesGame, fillsWidth: true) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
-            .disabled(tasks.busy)
+            .disabled(!state.canStartDashboardGame)
     }
 
 }
@@ -624,11 +643,8 @@ extension HostProbeReason {
         case .endpoint: return "ui.hostNet.reason.endpoint"
         case .confirming: return "ui.hostNet.reason.confirming"
         case .expired: return "ui.hostNet.reason.expired"
-        case .proxyUnverified: return "ui.hostNet.reason.proxyUnverified"
-        case .ipv6Only: return "ui.hostNet.reason.noRoute"
-        case .exitUnverified, .invalidMapping: return "ui.hostNet.reason.endpoint"
-        case .udpUnreachable, .timeout: return "ui.hostNet.reason.noReply"
-        case .tls: return "ui.hostNet.reason.tls"
+        case .invalidMapping: return "ui.hostNet.reason.endpoint"
+        case .timeout: return "ui.hostNet.reason.noReply"
         }
     }
 }

@@ -27,7 +27,6 @@ final class AppState: ObservableObject {
     private var canPrepareEnvironment: Bool {
         !gameMaintenancePaused && (selectedFXRunning != true || gameRuntime == .idle)
     }
-    private var nextGuestProbe: ContinuousClock.Instant?
 
     private func observeGame(running: Bool?, hostRunning: Bool) {
         guard let running else {
@@ -55,7 +54,6 @@ final class AppState: ObservableObject {
         updates.setGameplayActive(false)
         if didPlay {
             nextCompatibilityRead = .now + .seconds(30)
-            nextGuestProbe = .now + .seconds(30)
             if autoReclaimMemory { reclaimMemory(automatic: true) }
             else { hostMemory.refresh() }
         }
@@ -125,6 +123,23 @@ final class AppState: ObservableObject {
     @Published private(set) var graphicsRuntimeVerified = false
     @Published private(set) var graphicsStage: String?
     @Published private(set) var graphicsSwitching = false
+    @Published private(set) var graphicsTarget: String?
+    @Published private(set) var graphicsFraction: Double?
+    @Published private(set) var graphicsRecoveryRequired = false
+    private var retryGraphicsSelection: CompatibilityTool?
+    private var retryGraphicsMode: GraphicsMode?
+
+    var canStartDashboardGame: Bool {
+        !tasks.busy && !gameMaintenancePaused && !graphicsRecoveryRequired
+    }
+
+    var canRetryGraphicsSwitch: Bool { canSelectCompatibilityTool && (retryGraphicsSelection != nil || retryGraphicsMode != nil) }
+
+    func retryGraphicsSwitch() {
+        guard canRetryGraphicsSwitch else { return }
+        startEnvironmentWorkflow(launchGame: false, compatibilitySelection: retryGraphicsSelection,
+                                 modeChange: retryGraphicsMode)
+    }
     @Published private(set) var graphicsError: ErrorState?
     @Published private(set) var graphicsHasTransaction = false
     @Published private(set) var graphicsPreservedTool = false
@@ -150,7 +165,7 @@ final class AppState: ObservableObject {
     }
 
     var canSelectCompatibilityTool: Bool {
-        !tasks.busy && !gameMaintenancePaused && (fxSelection.selected == nil || gameRunningForUpdate == false)
+        !tasks.busy && !gameMaintenancePaused
     }
 
     func selectCompatibilityTool(_ tool: CompatibilityTool) {
@@ -279,13 +294,21 @@ final class AppState: ObservableObject {
     }
 
     var graphicsDashboardStatus: DashboardStatus {
-        let previous = dx11DashboardStatus
-        let graphicsPending = !stale && steamTool != nil && compatibilityTool == .protonJE
-            && graphicsChoice == .dx12 && (graphicsHasTransaction || graphicsConfigured == .dx11)
-        return DashboardStatus.graphics(renderer: dashboardRenderer, preferredDXMT: effectiveDXMT,
-                                        checking: environmentWorkflow.active && graphicsStage != nil,
-                                        invalid: previous.tone == .failed || graphicsError != nil,
-                                        pending: previous.tone == .pending || graphicsPending)
+        if graphicsRecoveryRequired && !graphicsSwitching {
+            return .init(tone: .failed, textKey: "ui.dashboard.abnormal")
+        }
+        if graphicsStage == "WaitingForSteamOSLogin" || environmentWorkflow.active && !environmentWorkflow.launchesGame && !graphicsSwitching {
+            return .init(tone: .working, textKey: "ui.graphics.session.preparing")
+        }
+        if graphicsSwitching { return .init(tone: .working, textKey: "ui.graphics.session.switching") }
+        if environmentWorkflow.active && environmentWorkflow.launchesGame {
+            return .init(tone: .working, textKey: "ui.workflow.launching")
+        }
+        if gameRuntime == .running || gameRuntime == .exiting {
+            if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
+            return .init(tone: .working, textKey: "ui.hostNet.status.checking")
+        }
+        return .init(tone: .unknown, textKey: "ui.graphics.session.idle")
     }
 
     private func resetGraphicsObservation() {
@@ -297,15 +320,32 @@ final class AppState: ObservableObject {
 
     var graphicsProgressKey: String? {
         switch graphicsStage {
+        case "StartingSteamOS": return "ui.graphics.session.booting"
+        case "WaitingForSteamOSLogin": return "ui.graphics.session.waiting"
+        case "PreparingEnvironment": return "ui.graphics.session.preparing"
+        case "ConnectingSteamOS": return "ui.workflow.connecting"
+        case "CheckingComponents": return "ui.workflow.detecting"
+        case "DownloadingProtonFX": return "ui.graphics.session.downloadFX"
+        case "DownloadingProtonJE": return "ui.graphics.session.downloadJE"
+        case "InstallingComponents": return "ui.workflow.deploying"
+        case "SwitchingEnvironment": return "ui.graphics.session.switching"
+        case "RestoringEnvironment": return "ui.graphics.session.restoring"
         case "PreparingDXMT": return "ui.graphics.preparing"
         case "RestartingFX": return "ui.graphics.restarting"
         case "UpdatingDX11Configuration": return "ui.graphics.updatingCompatibility"
         case "VerifyingDXMT": return "ui.workflow.verifying"
-        case "RestoringDX12": return "ui.graphics.restoring"
+        case "RestoringDX12": return "ui.graphics.session.restoring"
         case "StartingSteam", "LaunchingGame": return "ui.workflow.launching"
         case "StartingFX": return "ui.workflow.startingFX"
         default: return nil
         }
+    }
+
+    private func consumeGraphicsProgress(_ event: [String: JSONValue]) {
+        guard let stage = event["graphics_stage"]?.text else { return }
+        if graphicsStage != stage { graphicsStage = stage }
+        let fraction = event["graphics_fraction"]?.double
+        if graphicsFraction != fraction { graphicsFraction = fraction }
     }
 
     private func readGraphicsTransaction() async throws -> Bool {
@@ -379,7 +419,7 @@ final class AppState: ObservableObject {
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.recordMeasurements(event)
                 if let stage = event["graphics_stage"]?.text {
-                    self.graphicsStage = stage
+                    self.consumeGraphicsProgress(event)
                     self.workflowLog(taskID, stage)
                 } else {
                     if launch { self.consumeLaunchEvent(event) }
@@ -498,7 +538,6 @@ final class AppState: ObservableObject {
     @Published private(set) var networkError: ErrorState?
     @Published private(set) var networkApplyingIPv6 = false
     @Published private(set) var guestNetworkConnected = false
-    @Published private(set) var guestServices: [String: JSONValue] = [:]
     @Published var guestRestorePath = ""
     @Published var pendingAction: GUIAction?
     @Published private(set) var credentialIssue: ErrorState?
@@ -547,10 +586,11 @@ final class AppState: ObservableObject {
 
     private func workflowMeasurements(_ taskID: UUID) -> @Sendable ([String: JSONValue]) -> Void {
         { [weak self] event in
-            guard event["kind"]?.text == "work_measurements" else { return }
+            guard event["kind"]?.text == "work_measurements" || event["graphics_stage"] != nil else { return }
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.recordMeasurements(event)
+                self.consumeGraphicsProgress(event)
             }
         }
     }
@@ -858,7 +898,7 @@ final class AppState: ObservableObject {
                 let eventRedactor = redactor
                 let authInput = input
                 let credentialTarget = selectedRoot + "|" + (input["credential_revision"]?.text ?? "") + "|" + (input["credential_host_identity"]?.text ?? "")
-                let operationTimeout: TimeInterval = method == "launch_game" ? 600 : (method == "performance_apply" || method == "performance_restore" ? 900 : 90)
+                let operationTimeout: TimeInterval = method == "launch_game" ? 600 : (method == "start_steam" ? 220 : (method == "performance_apply" || method == "performance_restore" ? 900 : 90))
                 let reply = try await self.core.request(method, timeout: operationTimeout, params: input) { [weak self] event in
                     Task { @MainActor in
                         guard let self, self.operationGeneration == generation else { return }
@@ -950,6 +990,7 @@ final class AppState: ObservableObject {
         guard !tasks.busy else { return }
         operationError = nil; operationResult = [:]; operationEvents = []
         if action == .game {
+            guard canStartDashboardGame else { return }
             if fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: true) }
             else { scanFX(openingLaunch: true) }
             return
@@ -1098,7 +1139,7 @@ final class AppState: ObservableObject {
         let reply = try await core.request("compatible_apply", timeout: 1_050, params: params) { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                if let stage = event["graphics_stage"]?.text { self.graphicsStage = stage }
+                self.consumeGraphicsProgress(event)
                 if launch { self.consumeLaunchEvent(event) }
             }
         }
@@ -1135,7 +1176,7 @@ final class AppState: ObservableObject {
     func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
                                   compatibilitySelection: CompatibilityTool? = nil, compatibleMaintenance: String? = nil,
                                   modeChange: GraphicsMode? = nil) {
-        guard !tasks.busy, canPrepareEnvironment else { return }
+        guard !tasks.busy, !gameMaintenancePaused, !launchGame || canStartDashboardGame else { return }
         guard fxSelection.selected != nil else {
             scanFX(workflow: launchGame ? .game : .setup)
             return
@@ -1155,14 +1196,25 @@ final class AppState: ObservableObject {
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
         let requestedMode = modeChange ?? graphicsChoice
-        graphicsSwitching = compatibilitySelection != nil || modeChange != nil
+        graphicsSwitching = compatibilitySelection != nil || modeChange != nil || compatibleMaintenance != nil
+        retryGraphicsSelection = compatibilitySelection
+        retryGraphicsMode = modeChange
+        graphicsTarget = compatibilitySelection?.rawValue ?? modeChange.map { $0 == .dx11 ? "DirectX 11" : "DirectX 12" }
+        if compatibleMaintenance != nil { graphicsTarget = CompatibilityTool.protonFX.rawValue }
+        graphicsStage = "StartingFX"
+        graphicsFraction = nil
         graphicsError = nil
-        graphicsConfigured = nil
         resetGraphicsObservation()
         tasks.start { [weak self] in
             guard let self else { return }
-            defer { self.graphicsSwitching = false }
+            defer {
+                self.graphicsSwitching = false
+                self.graphicsStage = nil
+                self.graphicsFraction = nil
+                if self.environmentWorkflow.phase == .completed { self.graphicsRecoveryRequired = false }
+            }
             var resumeGraphics = self.graphicsHasTransaction
+            var mutationMayHaveStarted = false
             do {
                 resumeGraphics = try await self.readGraphicsTransaction()
                 try Task.checkCancellation()
@@ -1178,24 +1230,30 @@ final class AppState: ObservableObject {
                 try Task.checkCancellation()
                 self.environmentWorkflow.completedSteps = 1
                 self.workflowPhase(.connecting)
+                self.graphicsStage = "ConnectingSteamOS"
                 var credentialQuery = launch
                 if resumeGraphics { credentialQuery["observe_only"] = .bool(true) }
                 var connection = try await self.credentialInput(credentialQuery)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
                 if let compatibleMaintenance {
+                    mutationMayHaveStarted = true
                     _ = try await self.applyCompatible(compatibleMaintenance, launch: false, input: input, taskID: taskID)
                     return
                 }
                 if let selection = compatibilitySelection {
+                    mutationMayHaveStarted = true
                     _ = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
                                                        launch: false, input: input, taskID: taskID)
                     return
                 }
-                if launchGame, try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID) {
-                    return
+                if launchGame {
+                    mutationMayHaveStarted = self.compatibilityTool == .protonFX
+                    if try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID) { return }
+                    mutationMayHaveStarted = false
                 }
                 if resumeGraphics || modeChange == .dx12 {
+                    mutationMayHaveStarted = true
                     try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     if let modeChange { self.saveGraphicsChoice(modeChange) }
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
@@ -1204,6 +1262,7 @@ final class AppState: ObservableObject {
                     return
                 }
                 self.workflowPhase(.detecting)
+                self.graphicsStage = "CheckingComponents"
                 var raw: JSONValue
                 var plan: DeploymentPlan
                 if !launchGame, let recent = self.recentReadyPlan, recent.scope == target,
@@ -1229,6 +1288,7 @@ final class AppState: ObservableObject {
                         await self.credentials.authenticated(.ssh, value: password, target: target)
                     }
                 }
+                self.graphicsStage = "PreparingEnvironment"
                 if plan.snapshot.values["tool"] == GuestService.protonFX {
                     steamCompatibility["tool"] = .string(GuestService.protonFX)
                     throw ErrorState("PROTON_FX_HANDOFF_REQUIRED")
@@ -1371,6 +1431,7 @@ final class AppState: ObservableObject {
                 self.firstRunState = .Completed
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
+                    mutationMayHaveStarted = true
                     try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     if let modeChange { self.saveGraphicsChoice(modeChange) }
                     if launchGame { self.environmentWorkflow.completedSteps = 6 }
@@ -1400,10 +1461,16 @@ final class AppState: ObservableObject {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
                 if requestedMode == .dx11 || resumeGraphics || modeChange != nil || compatibilitySelection != nil || compatibleMaintenance != nil
                     || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {
-                    self.graphicsError = failure
-                    self.graphicsConfigured = nil
-                    self.graphicsStage = nil
-                    if failure.code != "CANCELLED", !self.gameMaintenancePaused { _ = try? await self.readGraphicsTransaction() }
+                    let recovery = failure.details["recovery"]?.text
+                    let unchanged = !mutationMayHaveStarted || recovery == "unchanged"
+                    if failure.code == "GRAPHICS_RECOVERY_REQUIRED" ||
+                        self.graphicsSwitching && mutationMayHaveStarted && !unchanged && recovery != "restored" {
+                        self.graphicsRecoveryRequired = true
+                    }
+                    var details = failure.details
+                    if unchanged && !self.graphicsRecoveryRequired { details["recovery"] = .string("unchanged") }
+                    self.graphicsError = ErrorState(failure.code, method: failure.method, details: details)
+                    if self.graphicsRecoveryRequired { self.graphicsConfigured = nil }
                 }
                 self.recentReadyPlan = nil
                 if self.environmentWorkflow.evidence["proton_repair"]?.text == "attempted" {
@@ -1485,6 +1552,7 @@ final class AppState: ObservableObject {
         if guestConnectionKey != key {
             clearNetworkState()
             guestConnectionKey = key
+            hostNetwork.recordGuest(.unverified)
         }
         var params = launch
         params["credential_host_identity"] = .string(identity)
@@ -1496,13 +1564,13 @@ final class AppState: ObservableObject {
 
     private func probeGuestNetwork(force: Bool = false) {
         guard !gameMaintenancePaused, let key = guestConnectionKey, var params = guestNetworkParameters,
-              guestProbeID == nil, !networkApplyingIPv6, force || nextGuestProbe.map({ $0 <= .now }) != false else { return }
-        let probeKey = key + "|" + String(hostNetwork.routeRevision)
+              guestProbeID == nil, !networkApplyingIPv6, !tasks.busy else { return }
+        let probeKey = key
         let now = ContinuousClock.now
         let age = lastGuestProbe.map { $0.duration(to: now) }
         let requested = force || guestRefreshPending
-        guard guestNetworkKey != probeKey || (requested && age.map({ $0 >= .seconds(10) }) != false) ||
-            (dashboardDetail == .network && selection == .dashboard && age.map({ $0 >= .seconds(120) }) == true) else { return }
+        guard (requested && age.map({ $0 >= .seconds(10) }) != false) ||
+              guestNetworkKey != probeKey && networkIPv6.isEmpty else { return }
         let id = UUID()
         let previous = guestNetworkTask
         guestProbeID = id
@@ -1511,6 +1579,7 @@ final class AppState: ObservableObject {
         guestRefreshPending = false
         let readIPv6 = networkIPv6.isEmpty || requested
         params["observe_ipv6"] = .bool(readIPv6)
+        params["observe_guest_network"] = .bool(force)
         let route = hostNetwork.routeRevision
         guestNetworkTask = Task { [weak self] in
             await previous?.value
@@ -1520,19 +1589,17 @@ final class AppState: ObservableObject {
             guard !Task.isCancelled, self.guestConnectionKey == key else { return }
             self.guestNetworkConnected = result?["vm"]?.boolean == true
             if readIPv6 { self.networkIPv6 = result?["ipv6"]?.object ?? [:] }
-            guard self.hostNetwork.routeRevision == route else { return }
+            guard self.hostNetwork.routeRevision == route, force else { return }
             let ipv4 = result?["ipv4"]?.text ?? "unverified"
             let udp = result?["udp"]?.text ?? "unverified"
-            self.guestServices = result?.filter { ["steam", "playfab"].contains($0.key) } ?? [:]
             let status: HostNetworkStatus = [ipv4, udp].contains("failed") ? .failed :
                 ipv4 == "passed" && udp == "passed" ? .passed : .unverified
             self.hostNetwork.recordGuest(status)
-            self.appendLog("Guest network IPv4=\(ipv4) UDP=\(udp) Steam=\(self.guestServices["steam"]?.text ?? "unknown") PlayFab=\(self.guestServices["playfab"]?.text ?? "unknown")")
+            self.appendLog("Guest network IPv4=\(ipv4) UDP=\(udp)")
         }
     }
 
     func refreshDashboardNetwork() {
-        guard !gameMaintenancePaused else { return }
         hostNetwork.refreshNow(inspectNAT: true)
         probeGuestNetwork(force: true)
     }
@@ -1561,9 +1628,7 @@ final class AppState: ObservableObject {
             guard let self, self.guestConnectionKey == key else { return }
             defer {
                 self.networkApplyingIPv6 = false
-                self.guestNetworkKey = nil
                 self.guestRefreshPending = true
-                self.hostNetwork.refreshNow()
             }
             do {
                 let reply = try await self.core.request("set_steamos_ipv6", timeout: 70, params: params)
@@ -1596,7 +1661,6 @@ final class AppState: ObservableObject {
         lastGuestProbe = nil
         guestRefreshPending = false
         guestNetworkConnected = false
-        guestServices = [:]
         networkIPv6 = [:]
         networkError = nil
         networkApplyingIPv6 = false
@@ -1697,14 +1761,15 @@ final class AppState: ObservableObject {
         steamCompatibility = [:]
         previewProtonFX = false
         graphicsPreservedTool = false
+        graphicsRecoveryRequired = false
         graphicsError = nil
+        graphicsTarget = nil
         graphicsConfigured = nil
         resetGraphicsObservation()
         clearNetworkState()
         gameRuntime = .unobserved
         liveGameBinding = nil
         nextCompatibilityRead = nil
-        nextGuestProbe = nil
         updates.setGameplayActive(false)
         fxCredentialState = nil
         credentialSudoStatus = "idle"
@@ -1720,9 +1785,6 @@ final class AppState: ObservableObject {
     private func observeFXConnection() {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               connectionMonitor == nil, fxSelection.selected != nil else { return }
-        hostNetwork.pathDidChange = { [weak self] in
-            self?.guestServices = [:]
-        }
         let root = runtimeRoot
         connectionMonitor = Task { [weak self] in
             while let self, !Task.isCancelled, self.runtimeRoot == root {

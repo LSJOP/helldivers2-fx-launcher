@@ -379,16 +379,17 @@ enum GraphicsModeService {
         if persist { try save(record) }
     }
 
-    private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false) throws -> [String: JSONValue] {
+    private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
+                               onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
         return try worker(operation, boot: boot, scope: scope, configurationRevision: configurationRevision,
                           transport: transport, context: context, restoreTool: restoreTool,
-                          executableDigest: record.executable + "|" + record.machine)
+                          executableDigest: record.executable + "|" + record.machine, onProgress: onProgress)
     }
 
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
-                               executableDigest: String? = nil) throws -> [String: JSONValue] {
+                               executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
         guard ["prepare", "restore", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
@@ -401,12 +402,20 @@ enum GraphicsModeService {
         let prior = key.flatMap { compatibleVerification.object(forKey: $0) }.map { $0 as String } ?? "e30="
         let command = "python3 -I - \(operation) \(boot) \(configurationRevision) \(scope) \(restoreTool ? 1 : 0) '\(prior)' <<'HD2FX_GRAPHICS_PROGRAM'\n"
             + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
-        let result = try transport.run(command, timeout: 420, context: context)
+        let result = try transport.run(command, timeout: 420, context: context, onStderrLine: onProgress)
         var state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
         if result.status != 0 || state["error"] != nil {
-            let reason = state["error"]?.text ?? "worker_failed"
-            throw CoreError(reason == "steam_game_running" ? "GAME_RUNNING" : "GRAPHICS_TRANSACTION_FAILED",
-                            ["reason": .string(reason)])
+            let reported = state["error"]?.text ?? "worker_failed"
+            let restored = reported.hasPrefix("restored:")
+            let reason = restored ? String(reported.dropFirst("restored:".count)) : reported
+            let code = switch reason {
+            case "steam_game_running": "GAME_RUNNING"
+            case "graphics_recovery_required": "GRAPHICS_RECOVERY_REQUIRED"
+            default: "GRAPHICS_TRANSACTION_FAILED"
+            }
+            var details: [String: JSONValue] = ["reason": .string(reason)]
+            if restored { details["recovery"] = .string("restored") }
+            throw CoreError(code, details)
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
         if let evidence = state.removeValue(forKey: "verified_payload")?.object, let key {
@@ -465,7 +474,7 @@ enum GraphicsModeService {
             try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context,
                                            requireCDP: false, allowPublisherNetwork: true)
         }
-        func connect() throws -> (GuestSession, String, GraphicsMode) {
+        func connect(expectedBoot: String? = nil) throws -> (GuestSession, String, GraphicsMode) {
             guard try ConfigurationService.read().revision == revision else { throw CoreError("CONFIG_CHANGED") }
             let openedDisk = try observedDisk(fx, context: request.context)
             if let record, openedDisk != record.disk {
@@ -474,10 +483,19 @@ enum GraphicsModeService {
             let endpoint = {
                 try LaunchService.endpointIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context)
             }
+            let initialEndpoint = try LaunchService.waitForSSHEndpoint(
+                fx: fx, gvproxy: network, transport: transport, context: request.context) {
+                    stage("StartingSteamOS")
+                }
+            stage("ConnectingSteamOS")
             transport.setSecret(password: request.password, passphrase: request.passphrase)
-            try transport.connectWhileGuestStarts(context: request.context, endpointIdentity: endpoint)
+            try transport.connectWhileGuestStarts(context: request.context, endpointIdentity: {
+                guard try endpoint() == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
+                return initialEndpoint
+            })
             let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
                                                    context: request.context, allowDXMT: true, hostIdentity: hostIdentity)
+            if let expectedBoot, session.boot != expectedBoot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             let result = try transport.run("cat /etc/machine-id", timeout: 10, context: request.context)
             let machine = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             guard result.status == 0, machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
@@ -487,6 +505,10 @@ enum GraphicsModeService {
                 guard machine == record.machine, try observedDisk(fx, context: request.context) == record.disk else {
                     throw CoreError("TARGET_CHANGED")
                 }
+            }
+            _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: request.context,
+                                                    verifyEndpoint: hostIdentity, requireIdle: true) {
+                stage("WaitingForSteamOSLogin")
             }
             return (session, machine, session.plan["graphics"]?.text == "dxmt" ? .dx11 : .dx12)
         }
@@ -498,16 +520,22 @@ enum GraphicsModeService {
             stage("StartingFX")
             try start(target, record: record, request: request, fx: fx, transport: transport)
         }
-        var (session, machine, runningMode) = try connect()
+        let initialConnection: (GuestSession, String, GraphicsMode)
+        do {
+            initialConnection = try connect(expectedBoot: compatibleBoot)
+        } catch let error as CoreError {
+            throw CoreError(error.code, error.details.merging(["recovery": .string("unchanged")]) { _, value in value })
+        }
+        var (session, machine, runningMode) = initialConnection
         if mode == .dx12, record == nil {
             guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
             return ["state": .string("restored")]
         }
         if let compatibleAction {
-            guard compatibleBoot == nil || compatibleBoot == session.boot else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
                 throw CoreError("INVALID_ARGUMENT")
             }
+            stage("CheckingComponents")
             let previousCompatibility = try GuestService.compatibilityReport(transport, context: request.context)
             let wasProtonFX = previousCompatibility["tool"]?.text == GuestService.protonFX
             if compatibleAction == "fx_auto", !wasProtonFX {
@@ -524,13 +552,24 @@ enum GraphicsModeService {
                                             hostIdentity: hostIdentity)
                 guard try observedDisk(fx, context: request.context) == binding.disk else { throw CoreError("TARGET_CHANGED") }
                 let value = try worker(action, boot: session.boot, record: binding, configurationRevision: configurationRevision,
-                                       transport: transport, context: request.context)
+                                       transport: transport, context: request.context, onProgress: { line in
+                    let fields = line.split(separator: " ")
+                    guard fields.count == 4, fields[0] == "HD2_PROGRESS",
+                          ["DownloadingProtonFX", "DownloadingProtonJE", "InstallingComponents",
+                           "SwitchingEnvironment", "RestoringEnvironment"].contains(String(fields[1])),
+                          let received = Int(fields[2]), let total = Int(fields[3]),
+                          0 <= received, received <= total else { return }
+                    var update: [String: JSONValue] = ["graphics_stage": .string(String(fields[1]))]
+                    if total > 0 { update["graphics_fraction"] = .number(Double(received) / Double(total)) }
+                    request.emit("INFO", String(fields[1]), update)
+                })
                 guard value["machine"]?.text == binding.machine else { throw CoreError("TARGET_CHANGED") }
                 return value
             }
             if ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
                previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
+                stage("PreparingEnvironment")
                 try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
             }
             let previousBoot = session.boot
@@ -561,7 +600,7 @@ enum GraphicsModeService {
                 }
             }
             var value: [String: JSONValue]
-            stage("UpdatingDX11Configuration")
+            stage("SwitchingEnvironment")
             do {
                 value = try compatibleWorker(compatibleAction)
             } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
@@ -574,12 +613,17 @@ enum GraphicsModeService {
                 value = try compatibleWorker(compatibleAction)
             } catch {
                 if leftStandaloneMetal, let restore = restoringMetal {
+                    stage("RestoringDX12")
                     do {
                         _ = try GuestService.verify(transport, session: session, context: request.context,
                                                     allowDXMT: true, hostIdentity: hostIdentity)
                         guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
                                 == GuestService.protonFX else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
                         try restartCompatibleHost(.dx11, record: restore)
+                        throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
+                                        ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
+                    } catch let recovered as CoreError where recovered.details["recovery"]?.text == "restored" {
+                        throw recovered
                     } catch {
                         throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
                     }
@@ -607,6 +651,7 @@ enum GraphicsModeService {
                     try restartCompatibleHost(.dx11, record: binding)
                     try verifyCompatibleMapping()
                 } catch {
+                    stage("RestoringDX12")
                     do {
                         let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
                         let active = processes.values.contains {
@@ -630,7 +675,8 @@ enum GraphicsModeService {
                     } catch {
                         throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
                     }
-                    throw error
+                    throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
+                                    ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
                 }
             }
             if launch {
@@ -695,7 +741,11 @@ enum GraphicsModeService {
                 if active.stage == .preparing, !request.context.isCancelled {
                     stage("RestoringDX12")
                     let rollback = try? worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
-                    if rollback?["state"]?.text == "restored" { try? FileManager.default.removeItem(at: activeReceipt) }
+                    guard rollback?["state"]?.text == "restored",
+                          rollback?["machine"]?.text == active.machine else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                    try FileManager.default.removeItem(at: activeReceipt)
+                    throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
+                                    ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
                 }
                 throw error
             }

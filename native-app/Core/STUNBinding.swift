@@ -2,9 +2,6 @@ import Foundation
 import Network
 
 enum STUNBinding {
-    static let primary = (host: "stun.cloudflare.com", port: UInt16(3478))
-    static let backup = (host: "stun.l.google.com", port: UInt16(19302))
-
     static func requestBytes(transaction: [UInt8]) -> [UInt8] { [0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42] + transaction }
     static func matchesSuccess(_ data: Data, transaction: [UInt8]) -> Bool {
         matches(data, transaction: transaction, type: 1)
@@ -54,8 +51,6 @@ enum STUNBinding {
                 let mapping: Mapping
                 if family == 1, let ip = IPv4Address(Data(address)), PublicNetworkAddress.isIPv4(ip) {
                     mapping = .init(text: ip.debugDescription, family: 4)
-                } else if family == 2, let ip = IPv6Address(Data(address)), PublicNetworkAddress.isIPv6(ip) {
-                    mapping = .init(text: ip.debugDescription, family: 6)
                 } else {
                     return nil
                 }
@@ -107,10 +102,4 @@ enum PublicNetworkAddress {
         }
     }
 
-    static func isIPv6(_ address: IPv6Address) -> Bool {
-        let bytes = Array(address.rawValue)
-        return bytes[0] & 0xe0 == 0x20 &&
-            Array(bytes.prefix(4)) != [0x20, 0x01, 0x0d, 0xb8] &&
-            !(bytes[0] == 0x3f && bytes[1] & 0xf0 == 0xf0)
-    }
 }

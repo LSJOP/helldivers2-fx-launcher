@@ -688,6 +688,11 @@ extension NativeCoreService {
         }
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         let existing = SSHTransport.make(request.configuration)
+        let waitsForLogin = ["first_run_detect", "first_run_deploy", "first_run_fex_repair"].contains(method)
+        let initialEndpoint = waitsForLogin ? try LaunchService.waitForSSHEndpoint(
+            fx: fx, gvproxy: gvproxy, transport: existing, context: context) {
+                emit("INFO", "Waiting for SteamOS SSH", ["graphics_stage": .string("StartingSteamOS")])
+            } : nil
         let reuseMaster = existing.masterPID(context: context) != nil
         let transport: SSHTransport
         if reuseMaster {
@@ -698,20 +703,32 @@ extension NativeCoreService {
             transport = try SSHTransport.connectIsolatedSetup(
                 request.configuration, password: request.password, passphrase: request.passphrase,
                 context: context, endpointIdentity: { candidate in
-                try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: candidate, context: context)
+                let endpoint = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: candidate, context: context)
+                guard initialEndpoint == nil || endpoint == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
+                return endpoint
             }, onRetry: { code, attempt in
                 emit("INFO", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
             })
         }
         var keepMaster = reuseMaster
         defer { if !keepMaster { transport.closeMaster() } }
+        var readyBoot = params["credential_guest_boot"]?.text
+        if waitsForLogin {
+            readyBoot = try GuestService.waitForUserSession(transport, boot: params["credential_guest_boot"]?.text,
+                                                    context: context, verifyEndpoint: {
+                try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                               context: context, requireCDP: false, allowPublisherNetwork: true)
+            }, requireIdle: true) {
+                emit("INFO", "Waiting for SteamOS login", ["graphics_stage": .string("WaitingForSteamOSLogin")])
+            }
+        }
         let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: context, revision: ConfigurationService.read().revision)
         backend.archiveProgress = { component, phase in
             emit("INFO", "Bundle archive stage", ["kind": .string("bundle_archive_stage"),
                 "component": .string(component), "archive_phase": .string(phase)])
         }
         backend.sudoPassword = request.sudoPassword
-        backend.expectedGuestBoot = params["credential_guest_boot"]?.text
+        backend.expectedGuestBoot = readyBoot
         if method.hasPrefix("first_run_fex_") {
             emit("INFO", "FX runtime workflow", ["deployment_state": .string(method == "first_run_fex_audit" ? "Checking" : "Deploying")])
             if method == "first_run_fex_repair" {

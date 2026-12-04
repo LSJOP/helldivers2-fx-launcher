@@ -23,6 +23,7 @@ indirect enum JSONValue: Codable, Sendable, Equatable {
         }
     }
     var text: String? { if case .string(let v) = self { return v }; return nil }
+    var double: Double? { if case .number(let v) = self { return v }; return nil }
     var integer: Int? { if case .number(let v) = self, v.isFinite, v >= 0, v < Double(Int.max), v.rounded() == v { return Int(v) }; return nil }
     var boolean: Bool? { if case .bool(let v) = self { return v }; return nil }
     var array: [JSONValue] { if case .array(let v) = self { return v }; return [] }
@@ -57,6 +58,19 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "FX_INTEGRITY_UNVERIFIED", "FEX_CHANGED", "FEX_INTEGRITY_FAILED": return NativeStrings.text("ui.fx.integrityFailed", language: language)
         case "FEX_INTEGRATION_MISSING", "FEX_ROOTFS_UNAVAILABLE", "FEX_RUNTIME_FAILED", "FEX_DEPENDENCY_FAILED", "FEX_TIMEOUT":
             return NativeStrings.text("ui.fx.checkFailed", language: language)
+        case "STEAMOS_LOGIN_TIMEOUT": return NativeStrings.text("ui.graphics.session.timeout", language: language)
+        case "STEAMOS_START_FAILED": return NativeStrings.text("ui.graphics.session.bootFailed", language: language)
+        case "GRAPHICS_RECOVERY_REQUIRED": return NativeStrings.text("ui.graphics.session.unconfirmed", language: language)
+        case "GRAPHICS_TRANSACTION_FAILED":
+            let key = switch details["reason"]?.text {
+            case "proton_fx_deployment_failed": "ui.graphics.session.installFailed"
+            case "proton_fx_not_installed": "ui.graphics.toolMissing"
+            case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"
+            case "proton_fx_wmtr_unavailable": "ui.graphics.fxMetalMissing"
+            case "proton_fx_integrity": "ui.fx.integrityFailed"
+            default: "ui.graphics.failure"
+            }
+            return NativeStrings.text(key, language: language)
         case "TIMEOUT": return NativeStrings.text("ui.344", language: language)
         case "CANCELLED": return NativeStrings.text("ui.345", language: language)
         case "PYTHON_UNAVAILABLE": return NativeStrings.text("ui.240", language: language)

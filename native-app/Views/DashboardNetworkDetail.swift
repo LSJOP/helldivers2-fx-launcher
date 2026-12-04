@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 func networkNumber(_ value: Double, language: String) -> String {
@@ -5,13 +6,9 @@ func networkNumber(_ value: Double, language: String) -> String {
 }
 
 extension HostNetworkSnapshot {
-    var dashboardIPv4: HostNetworkStatus {
-        if ipv6Only { return .failed }
-        return udp.status == .passed && udpFamily == 4 ? .passed : ipv4.status
-    }
+    var dashboardIPv4: HostNetworkStatus { ipv4.status }
 
-    // Without a reply, missed probes do not constitute a usable loss measurement.
-    var dashboardLoss: Double? { metrics.loss.flatMap { $0 < 1 ? $0 : nil } }
+    var dashboardLoss: Double? { metrics.loss }
 
     var dashboardQuality: (key: String, level: HostMemoryLevel) {
         if dashboardIPv4 == .failed || udp.status == .failed {
@@ -63,6 +60,7 @@ struct DashboardNetworkDetail: View {
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = true
 
     private let ranges = [
         1: "ui.network.range1", 5: "ui.network.range5", 10: "ui.network.range10",
@@ -76,7 +74,7 @@ struct DashboardNetworkDetail: View {
     var body: some View {
         let snapshot = monitor.snapshot
         let end = snapshot.probeAt ?? Date()
-        let history = monitor.history.samples(endingAt: end, minutes: range)
+        let history = visible ? monitor.history.samples(endingAt: end, minutes: range) : []
         let points = history.compactMap { sample -> DashboardTrendPoint? in
             guard let latency = sample.udp.latency else { return nil }
             return DashboardTrendPoint(at: sample.at, value: latency, series: sample.boundary, index: sample.cycle)
@@ -105,6 +103,7 @@ struct DashboardNetworkDetail: View {
                 })
                 metric("ui.network.jitter", snapshot.metrics.jitter.map { networkNumber($0, language: language) + " ms" })
             }
+            region(snapshot)
             HStack {
                 Text(state.t("ui.network.trend")).font(TacticalTypography.caption.weight(.semibold))
                 Spacer(minLength: 0)
@@ -127,6 +126,36 @@ struct DashboardNetworkDetail: View {
         }
         .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.network-detail")
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didChangeOcclusionStateNotification)) { notification in
+            guard let window = notification.object as? NSWindow,
+                  window.isMainWindow || window.identifier?.rawValue == "main" else { return }
+            visible = window.occlusionState.contains(.visible) && !window.isMiniaturized
+        }
+    }
+
+    private func region(_ snapshot: HostNetworkSnapshot) -> some View {
+        let active = monitor.nodes.first { $0.id == snapshot.probeNode }
+        let title = active.map { monitor.regionTitle($0, locale: locale) } ?? state.t("ui.dashboard.notMeasured")
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(state.t("ui.network.stun.node")).foregroundStyle(colors.muted)
+                Spacer(minLength: 2)
+                Menu {
+                    Button(state.t("ui.network.stun.auto")) { monitor.selectRegion(nil) }
+                    ForEach(monitor.regions, id: \.id) { node in
+                        Button(monitor.regionTitle(node, locale: locale)) { monitor.selectRegion(node.region) }
+                    }
+                } label: {
+                    Text(monitor.selectedRegion == nil ? state.t("ui.network.stun.auto") + " · " + title : title)
+                }
+                .controlSize(.small).fixedSize()
+                .disabled(monitor.regions.isEmpty)
+                .accessibilityIdentifier("dashboard.network.node")
+            }
+            metric("ui.network.stun.exit", snapshot.exitCountry.flatMap { locale.localizedString(forRegionCode: $0) })
+        }
+        .font(TacticalTypography.caption)
+        .help(state.t("ui.network.stun.scope"))
     }
 
     private func latency(_ snapshot: HostNetworkSnapshot) -> some View {

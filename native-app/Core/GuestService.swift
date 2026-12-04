@@ -304,6 +304,122 @@ enum GuestService {
         return plan
     }
 
+    private static let readySessions: NSCache<NSString, NSNumber> = {
+        let cache = NSCache<NSString, NSNumber>()
+        cache.countLimit = 8
+        return cache
+    }()
+
+    /// The SSH master can answer before the local desktop session has started.
+    /// One bounded command waits in the Guest, so it neither reconnects nor polls SSH.
+    static func waitForUserSession(_ transport: SSHTransport, boot: String?, context: CoreContext,
+                                   verifyEndpoint: () throws -> String, requireIdle: Bool = false,
+                                   onWaiting: () -> Void) throws -> String {
+        try context.check()
+        let identity = try verifyEndpoint()
+        let scope = identity + "|" + transport.settings.host + "|" + String(transport.settings.port) + "|" + transport.settings.username
+        let known = boot.map { (scope + "|" + $0) as NSString }
+        if let boot, let known, let deadline = readySessions.object(forKey: known),
+           CoreClock.monotonic < deadline.doubleValue {
+            // The current boot and process still match. Game idleness is checked by
+            // the read-before-write guards of each workflow.
+            context.record("steamos_session_reused")
+            return boot
+        }
+        let ready = try awaitUserSession(boot: boot, context: context, verifyEndpoint: {
+            guard try verifyEndpoint() == identity else { throw CoreError("TARGET_CHANGED") }
+            return identity
+        }, requireIdle: requireIdle, onWaiting: onWaiting) { command, timeout in
+            try transport.run(command, timeout: timeout, context: context)
+        }
+        readySessions.setObject(NSNumber(value: CoreClock.monotonic + 15), forKey: (scope + "|" + ready) as NSString)
+        return ready
+    }
+
+    static func awaitUserSession(boot: String?, context: CoreContext, verifyEndpoint: () throws -> String,
+                                 requireIdle: Bool, onWaiting: () -> Void,
+                                 probe: (String, TimeInterval) throws -> CoreProcessResult) throws -> String {
+        let endpoint = try verifyEndpoint()
+        if let boot, UUID(uuidString: boot) == nil { throw CoreError("TARGET_CHANGED") }
+        let expected = boot ?? ""
+        let script = #"""
+        expected="${1:-\#(expected)}"
+        uid=$(id -u)
+        check_session() {
+            boot=$(cat /proc/sys/kernel/random/boot_id) || return 12
+            [ -z "$expected" ] || [ "$expected" = "$boot" ] || return 11
+            case "$(systemctl is-system-running 2>/dev/null)" in
+                maintenance|stopping|offline) return 12 ;;
+            esac
+            if [ "\#(requireIdle ? 1 : 0)" = 1 ] && pgrep -x helldivers2.exe >/dev/null; then return 13; fi
+            [ -S "/run/user/$uid/bus" ] || { printf '%s\n' "$boot"; return 10; }
+            sessions=$(loginctl list-sessions --no-legend --no-pager 2>/dev/null |
+                awk -v uid="$uid" '$2 == uid { print $1 }')
+            for session in $sessions; do
+                info=$(loginctl show-session "$session" -p Remote -p Active -p Class 2>/dev/null) || continue
+                printf '%s\n' "$info" | grep -qx 'Remote=no' || continue
+                printf '%s\n' "$info" | grep -qx 'Active=yes' || continue
+                printf '%s\n' "$info" | grep -qx 'Class=user' || continue
+                export XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+                [ "$(systemctl --user show steam.service -p LoadState --value 2>/dev/null)" = loaded ] || continue
+                printf '%s\n' "$boot"
+                return 0
+            done
+            printf '%s\n' "$boot"
+            return 10
+        }
+        """# + "\n"
+        func run(_ command: String, expected: String?, timeout: TimeInterval) throws -> (ready: Bool, boot: String) {
+            let result: CoreProcessResult
+            do {
+                let binding = expected.map { "set -- " + $0 + "\n" } ?? ""
+                result = try probe(binding + script + command, timeout)
+            } catch let error as CoreError where error.code == "TIMEOUT" {
+                try context.check()
+                _ = try verifyEndpoint()
+                throw CoreError("STEAMOS_LOGIN_TIMEOUT")
+            }
+            try context.check()
+            if result.timedOut || result.status == 124 { throw CoreError("STEAMOS_LOGIN_TIMEOUT") }
+            switch result.status {
+            case 0, 10:
+                let observed = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard UUID(uuidString: observed) != nil, expected == nil || observed == expected,
+                      try verifyEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
+                return (result.status == 0, observed)
+            case 11: throw CoreError("TARGET_CHANGED")
+            case 12: throw CoreError("STEAMOS_START_FAILED")
+            case 13: throw CoreError("GAME_RUNNING")
+            case 255:
+                _ = try verifyEndpoint()
+                throw CoreError("SSH_DISCONNECTED")
+            default: throw CoreError("STEAMOS_START_FAILED", ["exit_code": .number(Double(result.status))])
+            }
+        }
+        try context.check()
+        let initial = try run("check_session\n", expected: boot, timeout: 12)
+        if initial.ready { return initial.boot }
+        onWaiting()
+        let wait = """
+        wait_session() {
+            for attempt in $(seq 1 40); do
+                output=$(check_session)
+                status=$?
+                if [ "$status" != 10 ]; then
+                    printf '%s\n' "$output"
+                    return "$status"
+                fi
+                sleep 3
+            done
+            return 124
+        }
+        wait_session
+        """ + "\n"
+        let ready = try run(wait, expected: initial.boot, timeout: 125)
+        guard ready.ready else { throw CoreError("STEAMOS_LOGIN_TIMEOUT") }
+        return ready.boot
+    }
+
     static func steam(_ transport: SSHTransport, session: GuestSession, context: CoreContext?) throws -> [String: JSONValue] {
         let result = try transport.run(GuestScripts.steam(boot: session.boot), timeout: 45, context: context)
         guard result.status == 0 else { throw CoreError("STEAM_START_FAILED") }

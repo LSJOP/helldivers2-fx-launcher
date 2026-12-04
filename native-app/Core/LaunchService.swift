@@ -187,13 +187,48 @@ enum LaunchService {
             let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
             guard try GraphicsModeService.id(ofDisk: disk) == expected else { throw CoreError("TARGET_CHANGED") }
         }
-        let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"], context: context)
+        let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"],
+                                            context: context, allowEmpty: true)
         guard !listeners.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_ready")]) }
         let network = try networkProcesses(fx: fx, supervisor: supervisor, rows: rows, context: context)
         guard !network.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("network_not_ready")]) }
         guard Set(listeners.keys).isSubset(of: Set(network.map(\.pid))) else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("ssh_listener_not_owned_by_fx")]) }
         let workers = network.sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.start)" }
         return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(workers)"
+    }
+
+    /// Only an incomplete listener for the same FX process is eligible for a startup wait.
+    static func waitForSSHEndpoint(fx: URL, gvproxy: URL, transport: SSHTransport,
+                                   context: CoreContext, onWaiting: () -> Void = {}) throws -> String {
+        let executable = normalizedExecutable(fx)
+        var instance: (pid: Int, start: String)?
+        let deadline = CoreClock.monotonic + 30
+        var didWait = false
+        while true {
+            try context.check()
+            let rows = try processTable(context: context)
+            let supervisor: Int
+            do { supervisor = try fxSupervisorPID(rows: rows, executable: executable) }
+            catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
+                throw CoreError("FX_NOT_RUNNING")
+            }
+            guard let start = rows[supervisor]?.start else { throw CoreError("FX_NOT_RUNNING") }
+            if let instance, instance.pid != supervisor || instance.start != start { throw CoreError("TARGET_CHANGED") }
+            instance = (supervisor, start)
+            do {
+                let endpoint = try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                guard endpoint.hasPrefix("\(supervisor)|\(start)|") else { throw CoreError("TARGET_CHANGED") }
+                return endpoint
+            } catch let error as CoreError where ["ssh_listener_not_ready", "network_not_ready"].contains(error.details["reason"]?.text ?? "") {
+                guard CoreClock.monotonic < deadline else { throw CoreError("STEAMOS_START_FAILED", error.details) }
+                if !didWait { didWait = true; onWaiting() }
+                let retry = min(deadline, CoreClock.monotonic + 2)
+                while CoreClock.monotonic < retry {
+                    try context.check()
+                    Thread.sleep(forTimeInterval: 0.1)
+                }
+            }
+        }
     }
 
     static func hostIdentity(fx: URL, gvproxy: URL, transport: SSHTransport, context: CoreContext?, requireCDP: Bool = true,
@@ -232,9 +267,11 @@ enum LaunchService {
         return "\(fxPID)|\(network.map(\.pid).sorted())|\(master)|\(peer)|\(rows[fxPID]?.start ?? "")"
     }
 
-    private static func fileDescriptors(arguments: [String], context: CoreContext?) throws -> [Int: [String]] {
+    private static func fileDescriptors(arguments: [String], context: CoreContext?, allowEmpty: Bool = false) throws -> [Int: [String]] {
         let result = try CoreProcess.run("/usr/sbin/lsof", arguments, timeout: 8, context: context)
-        guard result.status == 0 || !result.stdout.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        guard result.status == 0 || !result.stdout.isEmpty || (allowEmpty && result.status == 1 && result.stderr.isEmpty) else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED")
+        }
         var rows: [Int: [String]] = [:]
         var current: Int?
         for line in result.stdout.split(separator: "\n") {
@@ -405,7 +442,14 @@ enum LaunchService {
         let endpoint = {
             try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
         }
-        let initial = try endpoint()
+        let initial = try waitForSSHEndpoint(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context) {
+            request.emit("INFO", "Waiting for SteamOS SSH", ["graphics_stage": .string("StartingSteamOS")])
+        }
+        transport.setSecret(password: request.password, passphrase: request.passphrase)
+        try transport.connectWhileGuestStarts(context: request.context, endpointIdentity: {
+            guard try endpoint() == initial else { throw CoreError("TARGET_CHANGED") }
+            return initial
+        })
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
                                                context: request.context, verifyChallenge: {
             guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }

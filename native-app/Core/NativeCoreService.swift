@@ -82,7 +82,7 @@ actor NativeCoreService {
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
-        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
+        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6", "observe_guest_network",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "compatible_action", "graphics_mode", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
@@ -314,11 +314,9 @@ actor NativeCoreService {
             if params["observe_ipv6"]?.boolean == true, let snapshot = try? bound.read(context) {
                 result["ipv6"] = .object(SteamOSNetworkService.result(snapshot, bound: bound))
             }
-            if let evidence = try? NetworkDiagnosticsService.verifyGamePath(bound, context: context) {
+            if params["observe_guest_network"]?.boolean == true {
+                let evidence = try NetworkDiagnosticsService.verifyGamePath(bound, context: context)
                 result.merge(evidence) { _, new in new }
-            }
-            if let services = try? NetworkDiagnosticsService.dashboardServices(bound, context: context) {
-                result.merge(services) { _, new in new }
             }
             return result
         case "verify_guest_game_network":
@@ -379,6 +377,7 @@ actor NativeCoreService {
             let launch = params["graphics_launch"]?.boolean == true
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
                                                      restoreTool: params["graphics_restore_tool"]?.boolean == true,
+                                                     compatibleBoot: params["credential_guest_boot"]?.text,
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -1013,6 +1012,15 @@ actor NativeCoreService {
             }
             let (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport)
             if let expected = params["credential_guest_boot"]?.text, expected != session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            if ["start_steam", "launch_game"].contains(method), let gvproxy = LaunchResources.gvproxyBinary {
+                _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: context,
+                                                        verifyEndpoint: {
+                    try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                                   context: context, requireCDP: false, allowPublisherNetwork: true)
+                }, requireIdle: method == "launch_game") {
+                    emit("INFO", "Waiting for SteamOS login", ["graphics_stage": .string("WaitingForSteamOSLogin")])
+                }
+            }
             stageEmit("WaitingForGuest", "done")
             if transport.passwordWasSent {
                 emit("INFO", "Guest identity verified", ["kind": .string("credential_status"),

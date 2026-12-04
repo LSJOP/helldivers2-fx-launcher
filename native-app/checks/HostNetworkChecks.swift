@@ -7,10 +7,10 @@ import Network
         checkPublicExitEvidence()
         checkHistory()
         checkObservationHistory()
-        try await checkFallback()
+        try checkRegionalOrder()
+        checkGeoIP()
         try await checkUDP()
-        try await checkPlainTCPIsInsufficient()
-        print("PASS host network matrix, failure confirmation, expiry, rate, fallback, native UDP and authenticated IPv4")
+        print("PASS host network evidence, ring history, regional fallback, local GeoIP, and reused IPv4 STUN socket")
     }
 
     static func checkStateMatrix() {
@@ -22,8 +22,8 @@ import Network
         let inputs = [passed, blocked, working, idle]
         let expected: [[HostNetworkSnapshot.Multiplayer]] = [
             [.available, .limited, .checking, .unverified],
-            [.limited, .unavailable, .limited, .limited],
-            [.checking, .limited, .checking, .checking],
+            [.unavailable, .unavailable, .unavailable, .unavailable],
+            [.checking, .checking, .checking, .checking],
             [.unverified, .limited, .checking, .unverified]
         ]
         for (i, ipv4) in inputs.enumerated() {
@@ -59,21 +59,16 @@ import Network
     }
 
     static func checkPublicExitEvidence() {
-        let endpoint = HostNetworkProbe.ExitEndpoint(host: "example.org", path: "/")
-        func result(_ address: String) -> HostProbeOutcome {
-            endpoint.outcome(Data("\(address)\n".utf8))
-        }
-        precondition(result("8.8.4.4") == .passed(route: .init(address: "8.8.4.4")))
-        precondition(result("2001:4860:4860::8844") == .ipv6Exit("2001:4860:4860::8844"))
-        for privateAddress in ["192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1", "2001:db8::1", "::ffff:8.8.4.4"] {
-            precondition(result(privateAddress) == .inconclusive(.exitUnverified))
+        precondition(PublicNetworkAddress.isIPv4(IPv4Address("8.8.4.4")!))
+        for privateAddress in ["192.168.1.1", "100.64.0.1", "198.18.0.1", "192.0.2.1"] {
+            precondition(!PublicNetworkAddress.isIPv4(IPv4Address(privateAddress)!))
         }
         var passed = HostNetworkObservation()
         passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .failed).multiplayer == .limited)
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .unverified)
         var ipv6Only = HostNetworkObservation()
-        for _ in 0..<2 { ipv6Only.record(.rejected(.ipv6Only), kind: .ipv4, now: .now, date: Date()) }
+        for _ in 0..<2 { ipv6Only.record(.rejected(.noRoute), kind: .ipv4, now: .now, date: Date()) }
         precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .unavailable)
 
         let nonce = Array(repeating: UInt8(0), count: 12)
@@ -89,10 +84,7 @@ import Network
         message = Array(message[..<20])
         message[3] = 24
         message += [0, 0x20, 0, 20, 0, 2, 0x21, 0x13] + zip(address.rawValue, mask).map { $0 ^ $1 }
-        precondition(STUNBinding.mappedPublicAddress(Data(message), transaction: nonce)?.family == 6)
         precondition(!STUNBinding.publicMapping(Data(message), transaction: nonce))
-        precondition(HostNetworkSnapshot(udp: passed, udpFamily: 6).multiplayer == .limited)
-        precondition(HostNetworkSnapshot(udp: passed, udpFamily: 4).multiplayer == .available)
     }
 
     static func checkObservationHistory() {
@@ -120,8 +112,8 @@ import Network
         item.expire(at: start + .seconds(40))
         precondition(item.status == .unverified && item.reason == .expired)
         item.record(.passed(rtt: 1), kind: .udp, now: start, date: date)
-        item.record(.inconclusive(.proxyUnverified), kind: .udp, now: start, date: date)
-        precondition(item.status == .passed && item.reason == .proxyUnverified)
+        item.record(.inconclusive(.dns), kind: .udp, now: start, date: date)
+        precondition(item.status == .passed && item.reason == .dns)
         item.beginRound()
         precondition(item.status == .passed)
         let expired = item
@@ -129,54 +121,34 @@ import Network
         precondition(item == expired)
     }
 
-    static func checkFallback() async throws {
-        var calls: [Bool] = []
-        let success = await HostNetworkProbe.run { backup in
-            calls.append(backup)
-            return .passed(rtt: 11)
+    static func checkRegionalOrder() throws {
+        let source = URL(string: "https://example.org/")!
+        func node(_ id: String, _ region: String?, _ lat: Double?, _ lon: Double?, role: String = "primary") -> STUNNode {
+            .init(id: id, provider: "Fixture", region: region, country: nil, city: nil, latitude: lat, longitude: lon,
+                  host: "localhost", port: 3478, ipv4: true, stun: true, role: role,
+                  source: source, permission: source, available: true)
         }
-        precondition(success == .passed(rtt: 11) && calls == [false])
-
-        calls.removeAll()
-        let fallback = await HostNetworkProbe.run { backup in
-            calls.append(backup)
-            return backup ? .passed(rtt: 22) : .inconclusive(.noReply)
-        }
-        precondition(fallback == .passed(rtt: 22) && calls == [false, true])
-        precondition(HostProbeOutcome.combine(.inconclusive(.dns), .rejected(.denied)) == .inconclusive(.dns))
-        precondition(HostProbeOutcome.combine(.rejected(.noRoute), .rejected(.noRoute)) == .rejected(.noRoute))
-        precondition(HostProbeOutcome.combine(.inconclusive(.noReply), .inconclusive(.noReply)) == .inconclusive(.noReply))
+        let global = node("global", nil, nil, nil)
+        let east = node("tokyo", "jp", 35.7, 139.7)
+        let backup = node("tokyo-backup", "jp", 35.7, 139.7, role: "backup")
+        let south = node("singapore", "sg", 1.29, 103.85)
+        let catalog = [south, backup, east, global]
+        let location = UDPExitLocation(country: "JP", latitude: 35.7, longitude: 139.7)
+        let auto = STUNNode.order(catalog, region: nil, location: location)
+        precondition(auto == [east, backup, south, global])
+        precondition(STUNNode.order(catalog, region: nil, location: nil) == [global])
+        precondition(STUNNode.order(catalog, region: "sg", location: location) == [south])
+        precondition(STUNNode.fallback(after: east, tried: [east.id], order: auto) == backup)
+        precondition(STUNNode.fallback(after: backup, tried: [east.id, backup.id], order: auto) == south)
+        precondition(STUNNode.fallback(after: south, tried: [south.id], order: [south]) == nil)
     }
 
-    static func checkPlainTCPIsInsufficient() async throws {
-        let options = NWParameters.tcp
-        options.requiredInterfaceType = .loopback
-        let listener = try NWListener(using: options)
-        let queue = DispatchQueue(label: "host-network-plain-tcp-fixture")
-        defer { listener.cancel() }
-        let port: UInt16 = try await withCheckedThrowingContinuation { continuation in
-            listener.newConnectionHandler = { connection in
-                connection.start(queue: queue)
-                connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { _, _, _, _ in
-                    connection.send(content: Data("HTTP/1.0 200 OK\r\n\r\n".utf8),
-                                    completion: .contentProcessed { _ in connection.cancel() })
-                }
-            }
-            listener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    listener.stateUpdateHandler = nil
-                    continuation.resume(returning: listener.port!.rawValue)
-                case .failed(let error):
-                    listener.stateUpdateHandler = nil
-                    continuation.resume(throwing: error)
-                default: break
-                }
-            }
-            listener.start(queue: queue)
-        }
-        let result = await HostNetworkProbe.probeExit(.init(host: "127.0.0.1:\(port)", path: "/"))
-        if case .passed = result { preconditionFailure("A plain TCP server must not verify IPv4 reachability") }
+    static func checkGeoIP() {
+        let data = Data([8, 8, 4, 0, 8, 8, 4, 255, 74, 80, 9, 0, 0, 0, 9, 0, 0, 255, 83, 71])
+        let lookup = UDPExitGeoIP(ranges: data, centers: ["JP": [36, 138], "SG": [1.29, 103.85]])
+        precondition(lookup.lookup("8.8.4.255")?.country == "JP")
+        precondition(lookup.lookup("8.8.5.0") == nil)
+        precondition(lookup.lookup("9.0.0.0")?.country == "SG")
     }
 
     static func checkUDP() async throws {
@@ -184,14 +156,16 @@ import Network
         let port = try await server.start()
         defer { server.listener.cancel() }
         let endpoint: HostNetworkProbe.Endpoint = ("127.0.0.1", port)
-        let successful = await HostNetworkProbe.probeUDP(endpoint, inspectNAT: true)
+        let socket = HostNetworkProbe.Socket(endpoint)
+        defer { socket.close() }
+        let successful = await socket.probe(inspectNAT: true)
         guard case .passed(let rtt?, behaviorAttributes: true, _) = successful else {
             preconditionFailure("Expected a nonce-matched response with RFC 5780 attributes")
         }
         precondition(rtt >= 0)
-        let timeout = await HostNetworkProbe.probeUDP(endpoint, inspectNAT: false)
-        precondition(timeout == .inconclusive(.noReply), "The second request receives an invalid nonce")
-        let pending = Task { await HostNetworkProbe.probeUDP(endpoint, inspectNAT: false) }
+        let timeout = await socket.probe()
+        precondition(timeout == .rejected(.noReply), "The second request receives an invalid nonce")
+        let pending = Task { await socket.probe() }
         pending.cancel()
         let cancelled = await pending.value
         precondition(cancelled == .cancelled)

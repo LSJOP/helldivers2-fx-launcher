@@ -250,7 +250,8 @@ struct NavigationCommands: Commands {
                 .padding(8)
                 .background(.yellow)
             HStack(spacing: 0) {
-                SidebarView(state: state).frame(width: 240)
+                SidebarView(selection: state.selection ?? .dashboard, language: state.languageCode, compact: false) { _ in }
+                    .frame(width: 240)
                 ScrollView {
                     Group {
                         if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {

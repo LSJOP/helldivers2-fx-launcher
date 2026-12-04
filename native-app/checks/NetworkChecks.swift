@@ -146,17 +146,17 @@ import Foundation
    check(!script.contains("sudo") && !script.contains("disable_ipv6") && !script.contains("sysctl -w") && !script.contains("systemctl"), "diagnostic has no configuration mutator")
    if script.contains("pgrep") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
    if script.contains("curl") { return tlsPass }
-   if script.contains("/dev/udp") {
-    let octal = script.components(separatedBy: "printf")[1]
-    let regex = try NSRegularExpression(pattern: #"\\([0-7]{3})"#)
-    let ns = octal as NSString
-    let bytes = regex.matches(in: octal, range: NSRange(location: 0, length: ns.length)).compactMap { UInt8(ns.substring(with: $0.range(at: 1)), radix: 8) }
-    var reply = Array(bytes.prefix(20)); reply[0] = 1; reply[1] = 1
+   if script.contains("AF_INET") {
+    let hex = script.components(separatedBy: "fromhex(\"")[1].prefix(40)
+    var reply = stride(from: 0, to: 40, by: 2).map { UInt8(String(hex.dropFirst($0).prefix(2)), radix: 16)! }
+    reply[0] = 1; reply[1] = 1; reply[3] = 12
+    reply += [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
     return CoreProcessResult(status: 0, stdout: Data(reply).base64EncodedString(), stderr: "", timedOut: false)
    }
+
    return CoreProcessResult(status: 0, stdout: "InDatagrams=2\nOutDatagrams=3\ngame_sockets=0\nconnected_sockets=0\n", stderr: "", timedOut: false)
   }
-  let result = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: nil, context: CoreContext(timeout: 30), emit: { _,_,_ in }, hostProbe: { _,_ in tlsPass }, guestProbe: guest)
+  let result = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: nil, context: CoreContext(timeout: 30), emit: { _,_,_ in }, hostProbe: { _,_ in tlsPass }, guestProbe: guest, fixtureEndpoint: ("localhost", 3478))
   check(result["items"]!.array.allSatisfy { $0.object["status"]?.text == "PASS" }, "all four real probe algorithms with controlled responses")
   check(result["multiplayer"]?.text == "NOT_TESTED", "probe pass never becomes multiplayer pass")
   let paused = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: "SSH_DISCONNECTED", context: CoreContext(timeout: 5), emit: { _,_,_ in })
@@ -166,7 +166,7 @@ import Foundation
   let fail = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: nil, context: CoreContext(timeout: 30), emit: { _,_,_ in }, hostProbe: { _,_ in tlsFail }, guestProbe: { script,_,_ in
    if script.contains("pgrep") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
    return CoreProcessResult(status: script.contains("curl") ? 60 : 124, stdout: "", stderr: "", timedOut: false)
-  })
+  }, fixtureEndpoint: ("localhost", 3478))
   check(fail["items"]!.array[1].object["status"]?.text == "FAIL" && fail["items"]!.array[2].object["status"]?.text == "FAIL" && fail["items"]!.array[3].object["status"]?.text == "TIMEOUT", "TLS/PlayFab fail and UDP timeout remain separate")
   let source = try String(contentsOfFile: "Core/NativeCoreService.swift")
   let launch = source.components(separatedBy: "static func launchGame")[1]

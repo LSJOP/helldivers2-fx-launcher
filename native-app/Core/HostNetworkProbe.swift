@@ -1,269 +1,277 @@
 import Foundation
 import Network
-import OSLog
+import os
 
 enum HostProbeKind: String, CaseIterable, Sendable {
-    case ipv4, ipv6, udp
+    case ipv4, udp
 }
 
 enum HostProbeReason: String, Sendable {
-    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired, proxyUnverified, ipv6Only, invalidMapping, exitUnverified, udpUnreachable, tls, timeout
+    case offline, noRoute, denied, dns, noReply, endpoint, confirming, expired, invalidMapping, timeout
 }
 
 enum HostProbeOutcome: Equatable, Sendable {
     case passed(rtt: Double? = nil, behaviorAttributes: Bool = false, route: Route? = nil)
-    case ipv6Exit(String)
-
-    struct Route: Equatable, Sendable {
-        let address: String
-        var node: String? = nil
-        var family: Int? = nil
-    }
-
-    var verifiedRoute: Route? {
-        switch self {
-        case .passed(_, _, let route): route
-        case .ipv6Exit(let address): Route(address: address)
-        default: nil
-        }
-    }
     case rejected(HostProbeReason)
     case inconclusive(HostProbeReason)
     case cancelled
 
-    static func combine(_ primary: Self, _ backup: Self) -> Self {
-        if case .passed = backup { return backup }
-        if case .ipv6Exit = backup { return backup }
-        if case .cancelled = backup { return backup }
-        if case .rejected = primary, case .rejected = backup { return backup }
-        if case .inconclusive(let reason) = backup { return .inconclusive(reason) }
-        if case .inconclusive(let reason) = primary { return .inconclusive(reason) }
-        return .inconclusive(.endpoint)
+    struct Route: Equatable, Sendable {
+        let address: String
+        let node: String
+    }
+
+    var verifiedRoute: Route? {
+        if case .passed(_, _, let route) = self { return route }
+        return nil
+    }
+}
+
+struct STUNNode: Decodable, Equatable, Sendable {
+    let id: String
+    let provider: String
+    let region: String?
+    let country: String?
+    let city: String?
+    let latitude: Double?
+    let longitude: Double?
+    let host: String
+    let port: UInt16
+    let ipv4: Bool
+    let stun: Bool
+    let role: String
+    let source: URL
+    let permission: URL
+    let available: Bool
+
+    static func bundled() -> [Self] {
+        guard let url = Bundle.main.url(forResource: "stun-nodes-v1", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
+        return catalog.filter { $0.available && $0.ipv4 && $0.stun && $0.port > 0 }
+    }
+
+    static func order(_ nodes: [Self], region: String?, location: UDPExitLocation?) -> [Self] {
+        func priority(_ node: Self) -> Int { node.role == "backup" ? 1 : 0 }
+        if let region {
+            return nodes.filter { $0.region == region }.sorted { priority($0) < priority($1) }
+        }
+        let global = nodes.filter { $0.region == nil }.sorted { priority($0) < priority($1) }
+        guard let location else { return global }
+        let regions = Dictionary(grouping: nodes.filter { $0.region != nil }, by: \.region)
+        let regional = regions.values.map { $0.sorted { (priority($0), $0.id) < (priority($1), $1.id) } }
+            .sorted { lhs, rhs in
+                let left = lhs[0], right = rhs[0]
+                return (location.distance(to: left), left.id) < (location.distance(to: right), right.id)
+            }.flatMap { $0 }
+        return regional + global
+    }
+    static func fallback(after node: Self, tried: Set<String>, order: [Self]) -> Self? {
+        order.first { $0.region == node.region && !tried.contains($0.id) } ??
+            order.first { !tried.contains($0.id) }
+    }
+
+}
+
+struct UDPExitLocation: Equatable, Sendable {
+    let country: String
+    let latitude: Double
+    let longitude: Double
+
+    func distance(to node: STUNNode) -> Double {
+        guard let latitude = node.latitude, let longitude = node.longitude else { return .infinity }
+        let radians = Double.pi / 180
+        let a = pow(sin((latitude - self.latitude) * radians / 2), 2) +
+            cos(latitude * radians) * cos(self.latitude * radians) *
+            pow(sin((longitude - self.longitude) * radians / 2), 2)
+        return 2 * asin(sqrt(min(1, a)))
+    }
+}
+
+/// Each record is two big-endian IPv4 bounds followed by a two-byte ISO country code.
+/// The file is memory-mapped and searched in place. No address leaves the launcher.
+struct UDPExitGeoIP: Sendable {
+    private let ranges: Data
+    private let centers: [String: [Double]]
+
+    init(ranges: Data, centers: [String: [Double]]) {
+        self.ranges = ranges
+        self.centers = centers
+    }
+
+    static func bundled() -> Self? {
+        guard let url = Bundle.main.url(forResource: "geoip-v4-country", withExtension: "bin"),
+              let data = try? Data(contentsOf: url, options: .alwaysMapped),
+              let centerURL = Bundle.main.url(forResource: "geoip-country-centers", withExtension: "json"),
+              let centers = try? JSONDecoder().decode([String: [Double]].self, from: Data(contentsOf: centerURL)),
+              data.count.isMultiple(of: 10) else { return nil }
+        return .init(ranges: data, centers: centers)
+    }
+
+    func lookup(_ address: String) -> UDPExitLocation? {
+        guard let ip = IPv4Address(address) else { return nil }
+        let value = ip.rawValue.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        var low = 0, high = ranges.count / 10
+        while low < high {
+            let index = (low + high) / 2
+            let offset = index * 10
+            let start = ranges[offset..<(offset + 4)].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            let end = ranges[(offset + 4)..<(offset + 8)].reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            if value < start { high = index }
+            else if value > end { low = index + 1 }
+            else {
+                let country = String(decoding: ranges[(offset + 8)..<(offset + 10)], as: UTF8.self)
+                guard let center = centers[country], center.count == 2 else { return nil }
+                return .init(country: country, latitude: center[0], longitude: center[1])
+            }
+        }
+        return nil
     }
 }
 
 enum HostNetworkProbe {
     typealias Endpoint = (host: String, port: UInt16)
-    private static let logger = Logger(subsystem: "com.lsjop.helldivers2fx.native.phase1", category: "host-network")
 
-    struct ExitEndpoint: Sendable {
-        let host: String
-        let path: String
-
-        func outcome(_ data: Data) -> HostProbeOutcome {
-            guard data.count <= 256, let body = String(data: data, encoding: .utf8) else {
-                return .inconclusive(.exitUnverified)
-            }
-            let address = body.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let ipv4 = IPv4Address(address), PublicNetworkAddress.isIPv4(ipv4) {
-                return .passed(route: .init(address: ipv4.debugDescription))
-            }
-            if let ipv6 = IPv6Address(address), PublicNetworkAddress.isIPv6(ipv6) {
-                return .ipv6Exit(ipv6.debugDescription)
-            }
-            return .inconclusive(.exitUnverified)
-        }
-    }
-
-    private final class ExitDelegate: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-    }
-
-    static func run(_ kind: HostProbeKind, inspectNAT: Bool = false) async -> HostProbeOutcome {
-        switch kind {
-        case .udp:
-            let primary = await probeUDP(STUNBinding.primary, inspectNAT: inspectNAT)
-            if case .passed = primary { return primary }
-            guard primary != .cancelled, !Task.isCancelled else { return .cancelled }
-            let backup = await probeUDP(STUNBinding.backup, inspectNAT: inspectNAT)
-            if primary == .inconclusive(.noReply) && backup == .inconclusive(.noReply) {
-                return .inconclusive(.timeout)
-            }
-            return .combine(primary, backup)
-        case .ipv4:
-            return await run { backup in
-                await probeExit(.init(host: backup ? "ipv4.icanhazip.com" : "v4.ident.me", path: "/"))
-            }
-        case .ipv6:
-            return await run { backup in
-                let outcome = await probeExit(.init(host: backup ? "v6.ident.me" : "api6.ipify.org", path: "/"))
-                if case .ipv6Exit(let address) = outcome { return .passed(route: .init(address: address, family: 6)) }
-                if case .passed = outcome { return .inconclusive(.exitUnverified) }
-                return outcome
-            }
-        }
-    }
-
-    static func probeExit(_ endpoint: ExitEndpoint) async -> HostProbeOutcome {
-        guard !Task.isCancelled else { return .cancelled }
-        guard let url = URL(string: "https://" + endpoint.host + endpoint.path) else { return .inconclusive(.endpoint) }
-        // A fresh session uses current system proxy/PAC settings and cannot reuse an old connection.
-        let config = URLSessionConfiguration.ephemeral
-        config.urlCache = nil
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.timeoutIntervalForRequest = 2
-        config.timeoutIntervalForResource = 2
-        let session = URLSession(configuration: config, delegate: ExitDelegate(), delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
-        var request = URLRequest(url: url)
-        request.setValue("no-cache", forHTTPHeaderField: "Cache-Control")
-        let start = ContinuousClock.now
-        let outcome: HostProbeOutcome
-        do {
-            let (data, response) = try await session.data(for: request)
-            outcome = (response as? HTTPURLResponse)?.statusCode == 200 ? endpoint.outcome(data) : .inconclusive(.endpoint)
-        } catch let error as URLError {
-            outcome = switch error.code {
-            case .cancelled: .cancelled
-            case .dnsLookupFailed, .cannotFindHost: .inconclusive(.dns)
-            case .timedOut: .inconclusive(.timeout)
-            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid: .inconclusive(.tls)
-            case .notConnectedToInternet: .rejected(.noRoute)
-            default: .inconclusive(.endpoint)
-            }
-        } catch {
-            outcome = .inconclusive(.endpoint)
-        }
-        logger.debug("HTTPS \(endpoint.host, privacy: .public) \(summary(outcome), privacy: .public) \(start.duration(to: .now).description, privacy: .public)")
-        return outcome
-    }
-
-    private static func summary(_ outcome: HostProbeOutcome) -> String {
-        switch outcome {
-        case .passed: "passed"
-        case .ipv6Exit: "IPv6 exit"
-        case .rejected(let reason), .inconclusive(let reason): reason.rawValue
-        case .cancelled: "cancelled"
-        }
-    }
-
-    static func run(attempt: (Bool) async -> HostProbeOutcome) async -> HostProbeOutcome {
-        guard !Task.isCancelled else { return .cancelled }
-        let primary = await attempt(false)
-        if case .passed = primary { return primary }
-        if case .ipv6Exit = primary { return primary }
-        guard primary != .cancelled, !Task.isCancelled else { return .cancelled }
-        return .combine(primary, await attempt(true))
-    }
-
-    private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
-
-    static func probeUDP(_ endpoint: Endpoint, inspectNAT: Bool) async -> HostProbeOutcome {
-        guard !Task.isCancelled else { return .cancelled }
-        let start = ContinuousClock.now
-        let probe = Attempt(endpoint: endpoint, inspectNAT: inspectNAT)
-        let outcome: HostProbeOutcome = await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                queue.async { probe.start(continuation) }
-            }
-        } onCancel: {
-            queue.async { probe.finish(.cancelled) }
-        }
-        logger.debug("STUN \(endpoint.host, privacy: .public) \(summary(outcome), privacy: .public) \(start.duration(to: .now).description, privacy: .public)")
-        return outcome
-    }
-
-    // All socket and timer callbacks use the same serial utility queue.
-    private final class Attempt: @unchecked Sendable {
+    // Network.framework owns IPv4 DNS resolution and its system TTL cache.
+    // All connection, continuation and timer mutations use the same utility queue.
+    final class Socket: @unchecked Sendable {
+        private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
         private let connection: NWConnection
-        private let inspectNAT: Bool
-        private let probeNode: String
-        private let nonce = (0..<12).map { _ in UInt8.random(in: .min ... .max) }
-        private var continuation: CheckedContinuation<HostProbeOutcome, Never>?
-        private var timeout: DispatchWorkItem?
-        private var completed = false
-        private var sentAt: DispatchTime?
+        private let host: String
+        private var connected = false
+        private var receiving = false
+        private var terminalOutcome: HostProbeOutcome?
+        private var closed = false
+        private var active: Round?
 
-        init(endpoint: Endpoint, inspectNAT: Bool) {
-            self.inspectNAT = inspectNAT
-            probeNode = endpoint.host
+        private struct Round {
+            let id: UUID
+            let nonce: [UInt8]
+            let inspectNAT: Bool
+            let continuation: CheckedContinuation<HostProbeOutcome, Never>
+            let timeout: DispatchWorkItem
+            var sentAt: ContinuousClock.Instant?
+        }
+
+        init(_ endpoint: Endpoint) {
+            host = endpoint.host
+            let parameters = NWParameters.udp
+            (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
             connection = NWConnection(host: NWEndpoint.Host(endpoint.host),
-                                      port: NWEndpoint.Port(rawValue: endpoint.port)!, using: .udp)
-        }
-
-        func start(_ continuation: CheckedContinuation<HostProbeOutcome, Never>) {
-            guard !completed else { continuation.resume(returning: .cancelled); return }
-            self.continuation = continuation
-            let timeout = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.finish(.inconclusive(self.sentAt == nil ? .timeout : .noReply))
-            }
-            self.timeout = timeout
-            queue.asyncAfter(deadline: .now() + .milliseconds(1400), execute: timeout)
+                                      port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)
             connection.stateUpdateHandler = { [weak self] state in self?.observe(state) }
-            connection.start(queue: queue)
+            connection.start(queue: Self.queue)
         }
 
-        private func observe(_ state: NWConnection.State) {
-            guard !completed else { return }
-            switch state {
-            case .ready:
-                guard sentAt == nil else { return }
-                sentAt = .now()
-                connection.send(content: Data(STUNBinding.requestBytes(transaction: nonce)),
-                                completion: .contentProcessed { [weak self] error in
-                    if let error { self?.finish(Self.classify(error)) }
-                })
-                receive()
-            case .failed(let error), .waiting(let error):
-                finish(Self.classify(error))
-            case .cancelled:
-                finish(.cancelled)
-            default:
-                break
-            }
-        }
+        deinit { connection.cancel() }
 
-        private func receive() {
-            connection.receiveMessage { [weak self] data, _, _, error in
-                guard let self, !self.completed else { return }
-                if let data, let sentAt = self.sentAt, STUNBinding.matchesSuccess(data, transaction: self.nonce) {
-                    guard let address = STUNBinding.mappedPublicAddress(data, transaction: self.nonce) else {
-                        self.finish(.inconclusive(.invalidMapping))
-                        return
+        func probe(inspectNAT: Bool = false) async -> HostProbeOutcome {
+            let id = UUID()
+            let cancelled = OSAllocatedUnfairLock(initialState: false)
+            return await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    Self.queue.async { [self] in
+                        guard !cancelled.withLock({ $0 }), self.active == nil else {
+                            continuation.resume(returning: .cancelled)
+                            return
+                        }
+                        if let terminalOutcome = self.terminalOutcome {
+                            continuation.resume(returning: terminalOutcome)
+                            return
+                        }
+                        guard !self.closed else { continuation.resume(returning: .cancelled); return }
+                        let timeout = DispatchWorkItem { [weak self] in
+                            guard let self, let round = self.active, round.id == id else { return }
+                            self.finish(round.sentAt == nil ? .inconclusive(.timeout) : .rejected(.noReply))
+                        }
+                        self.active = Round(id: id, nonce: (0..<12).map { _ in UInt8.random(in: .min ... .max) },
+                                            inspectNAT: inspectNAT, continuation: continuation, timeout: timeout)
+                        Self.queue.asyncAfter(deadline: .now() + .milliseconds(1400), execute: timeout)
+                        if self.connected { self.send() }
                     }
-                    let elapsed = DispatchTime.now().uptimeNanoseconds - sentAt.uptimeNanoseconds
-                    self.finish(.passed(rtt: Double(elapsed) / 1_000_000,
-                                        behaviorAttributes: self.inspectNAT && STUNBinding.hasBehaviorAttributes(data),
-                                        route: .init(address: address.text, node: self.probeNode, family: address.family)))
-                } else if let data, STUNBinding.matchesError(data, transaction: self.nonce) {
-                    self.finish(.inconclusive(.endpoint))
-                } else if let error {
-                    self.finish(Self.classify(error))
-                } else {
-                    self.receive()
+                }
+            } onCancel: {
+                cancelled.withLock { $0 = true }
+                Self.queue.async {
+                    if self.active?.id == id { self.finish(.cancelled) }
                 }
             }
         }
 
-        private static func classify(_ error: NWError) -> HostProbeOutcome {
-            switch error {
-            case .posix(.ENETDOWN), .posix(.ENETUNREACH), .posix(.EAFNOSUPPORT):
-                return .rejected(.noRoute)
-            case .posix(.EACCES), .posix(.EPERM):
-                return .rejected(.denied)
-            case .posix(.ETIMEDOUT):
-                return .inconclusive(.noReply)
-            case .dns:
-                return .inconclusive(.dns)
-            default:
-                return .inconclusive(.endpoint)
+        func close() {
+            Self.queue.async {
+                self.closed = true
+                self.connection.cancel()
+                self.finish(.cancelled)
             }
         }
 
-        func finish(_ result: HostProbeOutcome) {
-            guard !completed else { return }
-            completed = true
-            timeout?.cancel()
-            timeout = nil
-            connection.stateUpdateHandler = nil
-            connection.cancel()
-            continuation?.resume(returning: result)
-            continuation = nil
+        private func observe(_ state: NWConnection.State) {
+            guard !closed else { return }
+            switch state {
+            case .ready:
+                if !receiving { receive() }
+                connected = true
+                send()
+            case .failed(let error), .waiting(let error):
+                connected = false
+                let result: HostProbeOutcome = switch error {
+                case .dns: .inconclusive(.dns)
+                case .posix(.ENETDOWN), .posix(.ENETUNREACH), .posix(.EAFNOSUPPORT): .rejected(.noRoute)
+                case .posix(.EACCES), .posix(.EPERM): .rejected(.denied)
+                default: .inconclusive(.endpoint)
+                }
+                if case .failed = state {
+                    closed = true
+                    terminalOutcome = result
+                    connection.cancel()
+                }
+                finish(result)
+            case .cancelled:
+                closed = true
+                finish(.cancelled)
+            default: break
+            }
+        }
+
+        private func send() {
+            guard let round = active, round.sentAt == nil else { return }
+            active?.sentAt = .now
+            connection.send(content: Data(STUNBinding.requestBytes(transaction: round.nonce)),
+                            completion: .contentProcessed { [weak self] error in
+                if error != nil, self?.active?.id == round.id { self?.finish(.inconclusive(.endpoint)) }
+            })
+        }
+
+        private func receive() {
+            receiving = true
+            connection.receiveMessage { [weak self] data, _, _, error in
+                guard let self, !self.closed else { return }
+                if let data, let round = self.active, let sentAt = round.sentAt,
+                   STUNBinding.matchesSuccess(data, transaction: round.nonce),
+                   let address = STUNBinding.mappedPublicAddress(data, transaction: round.nonce), address.family == 4 {
+                    let elapsed = sentAt.duration(to: .now).components
+                    let rtt = Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
+                    self.finish(.passed(rtt: rtt,
+                                        behaviorAttributes: round.inspectNAT && STUNBinding.hasBehaviorAttributes(data),
+                                        route: .init(address: address.text, node: self.host)))
+                }
+                self.receiving = false
+                if error == nil { self.receive() }
+                else {
+                    self.connection.cancel()
+                    self.closed = true
+                    self.terminalOutcome = .inconclusive(.endpoint)
+                    self.finish(.inconclusive(.endpoint))
+                }
+            }
+        }
+
+        private func finish(_ result: HostProbeOutcome) {
+            guard let round = active else { return }
+            active = nil
+            round.timeout.cancel()
+            round.continuation.resume(returning: result)
         }
     }
 }

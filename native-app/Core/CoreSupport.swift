@@ -260,7 +260,7 @@ enum CoreProcess {
     /// Runs a fixed absolute binary with an explicit argument vector; never a shell string.
     static func run(_ executable: String, _ arguments: [String], input: String? = nil,
                     timeout: TimeInterval = 10, environment: [String: String]? = nil,
-                    context: CoreContext? = nil) throws -> CoreProcessResult {
+                    context: CoreContext? = nil, onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
         try context?.check()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -304,6 +304,14 @@ enum CoreProcess {
         var out = Data(), err = Data()
         let deadline = min(context?.deadline ?? .greatestFiniteMagnitude, CoreClock.monotonic + timeout)
         var timedOut = false
+        var stderrOffset = 0
+        func reportStderr() {
+            guard let onStderrLine else { return }
+            while let end = err[stderrOffset...].firstIndex(of: 10) {
+                onStderrLine(String(decoding: err[stderrOffset..<end], as: UTF8.self))
+                stderrOffset = end + 1
+            }
+        }
         func drain(_ handle: FileHandle, into buffer: inout Data) throws {
             var chunk = [UInt8](repeating: 0, count: 8192)
             for _ in 0..<32 {
@@ -335,6 +343,7 @@ enum CoreProcess {
             }
             try drain(output.fileHandleForReading, into: &out)
             try drain(errors.fileHandleForReading, into: &err)
+            reportStderr()
             if !process.isRunning { break }
             Thread.sleep(forTimeInterval: 0.02)
         }
@@ -342,6 +351,7 @@ enum CoreProcess {
         for _ in 0..<3 {
             try drain(output.fileHandleForReading, into: &out)
             try drain(errors.fileHandleForReading, into: &err)
+            reportStderr()
             if !process.isRunning { break }
             Thread.sleep(forTimeInterval: 0.01)
         }

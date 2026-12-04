@@ -4,7 +4,9 @@
 
 Use the AppState-owned memory and network monitors. Render history only for the currently visible Memory or Network detail. Keep the bounded memory usage history on the existing adaptive sampler. Keep five-second probe buckets in one 720-slot buffer and roll network metrics over the current path in a fixed five-minute window. The persisted time-range preference only filters the chart. Missing and inconclusive UDP results remain gaps. A network route or probe-target change starts a new metrics segment.
 
-Use the selected FX and authenticated SteamOS connection for Guest evidence. Read IPv6 on the connection event and before or after writes as required. Treat mixed runtime values explicitly. Reuse the four-setting transaction, snapshot and rollback. The host probe and Guest TLS diagnostics stay advisory. No UI refresh runs an independent sampler.
+Use the selected FX and authenticated SteamOS connection for Guest evidence. Read IPv6 on the connection event and before or after writes as required. Treat mixed runtime values explicitly. Reuse the four-setting transaction, snapshot and rollback. IPv4 UDP STUN is the sole resident network quality probe. Reuse the approved node socket for one request per five seconds. Use the mapped exit for offline GeoIP, use sequential distance-ordered fallback, and keep Guest network checks advisory and on demand. Coalesce UI refresh into the sampler. IPv6 only reads or changes SteamOS local configuration.
+
+Use the shared SteamOS user-session gate before setup, Proton changes or launch. The authenticated command checks the bound boot and waits only on demand. Switch progress comes from the transaction, and rollback must be verified before launch is unlocked.
 
 Native CI routes static, localization and architecture tests from the changed files and cancels obsolete builds in the same lane. A marketing-version bump on `dev/core` prepares unsigned Stable DMG and ZIP assets from the reviewed public component modules. Use the signed draft verifier and promotion workflow for publication. The operator signs with the existing update key when there is no hosted signing key.
 

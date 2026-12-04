@@ -31,12 +31,6 @@ struct HostNetworkObservation: Equatable {
             reason = nil
             confirmedFailures = 0
             validSince = now
-        case .ipv6Exit:
-            status = .failed
-            rtt = nil
-            reason = .ipv6Only
-            confirmedFailures = 2
-            validSince = now
         case .rejected(let failure):
             confirmedFailures = min(2, confirmedFailures + 1)
             if confirmedFailures == 2 {
@@ -188,51 +182,21 @@ struct HostNetworkSnapshot: Equatable {
 
     var ipv4 = HostNetworkObservation()
     var udp = HostNetworkObservation()
-    var ipv6 = HostNetworkObservation()
-    var udpFamily: Int?
-    var ipv6Only = false
-    var guest: HostNetworkStatus? = nil
+    var guest: HostNetworkStatus?
     var probeAt: Date?
     var latency: Double?
-    var exitProtocol: String?
     var probeNode: String?
+    var exitCountry: String?
     var metrics = NetworkMetrics()
     var multiplayer: Multiplayer {
-        if ipv6Only || ipv4.reason == .ipv6Only { return .unavailable }
-        if udp.status == .passed && udpFamily == 6 { return .limited }
-        if ipv4.status == .failed && udp.status == .failed { return .unavailable }
+        if ipv4.reason == .offline || ipv4.reason == .noRoute { return .unavailable }
         if guest == .failed { return .limited }
-        let ipv4Status: HostNetworkStatus = udp.status == .passed && udpFamily == 4 ? .passed : ipv4.status
-        switch (ipv4Status, udp.status) {
-        case (.passed, .passed):
-            switch guest {
-            case .failed: return .limited
-            case .checking: return .checking
-            case .unverified: return .unverified
-            case nil, .passed: return .available
-            }
-        case (.failed, .failed): return .unavailable
-        case (.failed, _), (_, .failed): return .limited
-        case (.checking, _), (_, .checking): return .checking
-        default: return .unverified
-        }
-    }
-
-    subscript(kind: HostProbeKind) -> HostNetworkObservation {
-        get {
-            switch kind {
-            case .ipv4: ipv4
-            case .ipv6: ipv6
-            case .udp: udp
-            }
-        }
-        set {
-            switch kind {
-            case .ipv4: ipv4 = newValue
-            case .ipv6: ipv6 = newValue
-            case .udp: udp = newValue
-            }
-        }
+        if guest == .unverified { return .unverified }
+        if guest == .checking { return .checking }
+        if ipv4.status == .passed && udp.status == .passed { return .available }
+        if ipv4.status == .checking || udp.status == .checking { return .checking }
+        if udp.status == .failed { return .limited }
+        return .unverified
     }
 }
 
@@ -254,14 +218,43 @@ final class HostNetworkMonitor: ObservableObject {
     private(set) var epoch = UUID()
     private(set) var routeRevision = 0
     private(set) var history = NetworkHistory()
+    let nodes = STUNNode.bundled()
+    private lazy var geoIP = UDPExitGeoIP.bundled()
+    @Published private(set) var selectedRegion = UserDefaults.standard.string(forKey: "DashboardSTUNRegion")
+    private var currentNode: STUNNode?
+    private var socket: HostNetworkProbe.Socket?
     private var udpRoute: HostProbeOutcome.Route?
+    private var cachedLocation: (address: String, expires: ContinuousClock.Instant, result: UDPExitLocation?)?
+    private var triedNodes: Set<String> = []
+    private var consecutiveFailures = 0
+    private var nextAttempt: ContinuousClock.Instant?
+    private var backoffSeconds = 15
+    private var lastWorkingNode: STUNNode?
+
+    var regions: [STUNNode] {
+        var seen: Set<String> = []
+        return nodes.filter { node in node.region.map { seen.insert($0).inserted } ?? false }
+    }
+
+    func selectRegion(_ region: String?) {
+        guard region != selectedRegion, region == nil || regions.contains(where: { $0.region == region }) else { return }
+        selectedRegion = region
+        UserDefaults.standard.set(region, forKey: "DashboardSTUNRegion")
+        lastWorkingNode = nil
+        restart(after: .zero)
+    }
+
+    func regionTitle(_ node: STUNNode, locale: Locale) -> String {
+        guard let country = node.country else { return node.provider }
+        let area = locale.localizedString(forRegionCode: country) ?? country
+        return node.city.map { area + " · " + $0 } ?? area
+    }
     private var manualRound: Task<Void, Never>?
     private var activeRound: UUID?
     private var lastRoundStart: ContinuousClock.Instant?
     private var candidateRating: NetworkQuality?
     private var rating = NetworkQuality.unknown
     private var guestStatus: HostNetworkStatus?
-    var pathDidChange: (() -> Void)?
 
     func recordGuest(_ status: HostNetworkStatus?) {
         guestStatus = status
@@ -276,6 +269,9 @@ final class HostNetworkMonitor: ObservableObject {
 
     func start() {
         guard monitor == nil else { return }
+        if let selectedRegion, !regions.contains(where: { $0.region == selectedRegion }) {
+            self.selectedRegion = nil
+        }
         let monitor = NWPathMonitor()
         self.monitor = monitor
         let id = monitorID
@@ -315,7 +311,7 @@ final class HostNetworkMonitor: ObservableObject {
     func configureProbeFixture(ipv6Only: Bool) {
         var sample = HostNetworkSnapshot()
         for _ in 0..<2 {
-            sample.ipv4.record(ipv6Only ? .rejected(.ipv6Only) : .passed(), kind: .ipv4, now: .now, date: Date())
+            sample.ipv4.record(ipv6Only ? .rejected(.noRoute) : .passed(), kind: .ipv4, now: .now, date: Date())
             sample.udp.record(.passed(rtt: 100), kind: .udp, now: .now, date: Date())
         }
         publish(sample, log: false)
@@ -323,8 +319,8 @@ final class HostNetworkMonitor: ObservableObject {
     #endif
 
     func refreshNow(inspectNAT: Bool = false) {
-        if inspectNAT { requestNATInspection() }
-        guard !suspended, path?.status == .satisfied || path?.status == .requiresConnection,
+        if inspectNAT { needsNATCheck = true }
+        guard currentNode != nil, !suspended, path?.status == .satisfied || path?.status == .requiresConnection,
               manualRound == nil, activeRound == nil else { return }
         let id = epoch
         manualRound = Task { [weak self] in
@@ -334,23 +330,11 @@ final class HostNetworkMonitor: ObservableObject {
         }
     }
 
-    func requestNATInspection() {
-        // The next ordinary UDP round also checks RFC 5780 capability.
-        needsNATCheck = true
-    }
-
     var diagnosticSummary: String {
-        let rows = HostProbeKind.allCases.map { kind in
-            let item = snapshot[kind]
-            let rtt = item.rtt.map { String(format: "%.1f ms", $0) } ?? "unverified"
-            let rate = item.recentSuccessRate.map { String(format: "%.0f%%", $0 * 100) } ?? "unverified"
-            let at = item.checkedAt?.ISO8601Format() ?? "unverified"
-            return "- \(kind.rawValue): \(item.status.rawValue), at \(at), reason \(item.reason?.rawValue ?? "none"), RTT \(rtt), recent success \(rate)"
-        }
-        return (rows + [
-            "- Guest game path: \(guestStatus?.rawValue ?? "not in scope"),",
-            "- NAT mapping, filtering and traversal: unverified (STUN capability: \(natCapability.rawValue))"
-        ]).joined(separator: "\n")
+        ["- Host IPv4: \(snapshot.ipv4.status.rawValue)",
+         "- Host UDP: \(snapshot.udp.status.rawValue)",
+         "- Guest game path: \(guestStatus?.rawValue ?? "unverified")",
+         "- NAT mapping and filtering: unverified (STUN capability: \(natCapability.rawValue))"].joined(separator: "\n")
     }
 
     private func observeNetworkSettings() {
@@ -373,6 +357,7 @@ final class HostNetworkMonitor: ObservableObject {
 
     private func networkSettingsChanged() {
         guard monitor != nil, !suspended, let path, path.status != .unsatisfied else { return }
+        lastWorkingNode = nil
         restart(after: .milliseconds(350))
     }
 
@@ -380,6 +365,7 @@ final class HostNetworkMonitor: ObservableObject {
         guard id == monitorID, path != next else { return }
         let first = path == nil
         path = next
+        lastWorkingNode = nil
         guard !suspended else { return }
         restart(after: first ? .zero : .milliseconds(350))
     }
@@ -400,6 +386,14 @@ final class HostNetworkMonitor: ObservableObject {
         epoch = UUID()
         markBoundary()
         udpRoute = nil
+        currentNode = nil
+        socket?.close()
+        socket = nil
+        cachedLocation = nil
+        triedNodes.removeAll()
+        consecutiveFailures = 0
+        nextAttempt = nil
+        backoffSeconds = 15
         lastRoundStart = nil
         manualRound?.cancel()
         manualRound = nil
@@ -417,6 +411,9 @@ final class HostNetworkMonitor: ObservableObject {
             let offline = HostNetworkObservation.offline(at: Date())
             publish(.init(ipv4: offline, udp: offline))
         case .satisfied, .requiresConnection:
+            guard !nodes.isEmpty else { return }
+            currentNode = lastWorkingNode ?? STUNNode.order(nodes, region: selectedRegion, location: nil).first
+            guard currentNode != nil else { return }
             publish(.init(ipv4: .checking, udp: .checking), log: false)
             let id = epoch
             loop = Task { [weak self] in
@@ -425,8 +422,9 @@ final class HostNetworkMonitor: ObservableObject {
                 while !Task.isCancelled {
                     do { try await clock.sleep(until: next, tolerance: .milliseconds(100)) } catch { return }
                     guard await self?.runRound(epoch: id) == true else { return }
-                    next += Self.interval
-                    if next < clock.now { next = clock.now + Self.interval }
+                    guard let self else { return }
+                    next = max(next + Self.interval, (self.lastRoundStart ?? clock.now) + Self.interval)
+                    if let retry = self.nextAttempt { next = max(next, retry) }
                 }
             }
         default:
@@ -439,126 +437,121 @@ final class HostNetworkMonitor: ObservableObject {
         rating = .unknown
         candidateRating = nil
         if guestStatus != nil { guestStatus = .unverified }
-        pathDidChange?()
+    }
+
+    private func useNode(_ node: STUNNode) {
+        guard node != currentNode else { return }
+        currentNode = node
+        socket?.close()
+        socket = nil
+        udpRoute = nil
+        consecutiveFailures = 0
+        markBoundary()
+        publish(.init(ipv4: .checking, udp: .checking, exitCountry: cachedLocation?.result?.country))
     }
 
     private func runRound(epoch id: UUID) async -> Bool {
         guard id == epoch, !Task.isCancelled else { return false }
         let now = ContinuousClock.now
-        guard activeRound == nil,
-              lastRoundStart.map({ $0.duration(to: now) >= .seconds(2) }) != false else { return true }
+        guard activeRound == nil, nextAttempt.map({ $0 <= now }) != false,
+              lastRoundStart.map({ $0.duration(to: now) >= Self.interval }) != false,
+              let node = currentNode else { return true }
         lastRoundStart = now
         let round = UUID()
         activeRound = round
         defer { if activeRound == round { activeRound = nil } }
         let started = Date()
-        var current = snapshot
-        for kind in HostProbeKind.allCases {
-            current[kind].expire(at: now)
-            current[kind].beginRound()
-        }
-        current.exitProtocol = Self.exitProtocol(current)
-        if current.udp.status != .passed {
-            current.latency = nil
-            current.udpFamily = nil
-        }
-        publish(current)
-
+        if socket == nil { socket = HostNetworkProbe.Socket((node.host, node.port)) }
+        guard let socket else { return true }
         let inspectNAT = needsNATCheck
         needsNATCheck = false
-        await withTaskGroup(of: (HostProbeKind, HostProbeOutcome).self) { group in
-            for kind in HostProbeKind.allCases {
-                group.addTask { (kind, await HostNetworkProbe.run(kind, inspectNAT: inspectNAT)) }
-            }
-            for await (kind, outcome) in group {
-                guard id == epoch, !Task.isCancelled else { group.cancelAll(); return }
-                self.record(outcome, kind: kind, started: started, inspectNAT: inspectNAT)
-            }
+        let outcome = await socket.probe(inspectNAT: inspectNAT)
+        guard id == epoch, !Task.isCancelled, currentNode == node else { return false }
+        if inspectNAT, case .passed(_, let attributes, _) = outcome {
+            natCapability = attributes ? .behaviorAttributesObserved : .noBehaviorAttributes
         }
-        return id == epoch && !Task.isCancelled
+        record(outcome, started: started)
+        return true
     }
 
-    private static func exitProtocol(_ snapshot: HostNetworkSnapshot) -> String? {
-        if snapshot.ipv4.status == .passed {
-            return snapshot.ipv6.status == .passed ? "IPv4 / IPv6" : "IPv4"
-        }
-        return snapshot.ipv6.status == .passed || snapshot.ipv4.reason == .ipv6Only ? "IPv6" : nil
-    }
-
-    private func record(_ outcome: HostProbeOutcome, kind: HostProbeKind, started: Date, inspectNAT: Bool) {
-        guard outcome != .cancelled else { return }
+    private func record(_ outcome: HostProbeOutcome, started: Date) {
+        guard outcome != .cancelled, let node = currentNode else { return }
+        let route = outcome.verifiedRoute
         var updated = snapshot
         updated.probeAt = started
-        let route = outcome.verifiedRoute
-        switch kind {
-        case .ipv4, .ipv6:
-            // A single IPv6 response only describes that HTTPS request.
-            if case .ipv6Exit = outcome {
-                updated.ipv4.record(.inconclusive(.exitUnverified), kind: kind, now: .now, date: started)
-                updated.ipv6.record(.passed(), kind: .ipv6, now: .now, date: started)
-            } else {
-                updated[kind].record(outcome, kind: kind, now: .now, date: started)
-            }
-            updated.exitProtocol = Self.exitProtocol(updated)
-            publish(updated)
-            return
-        case .udp:
-            break
-        }
-
-        let udpOutcome = outcome
-        if inspectNAT {
-            if case .passed(_, let attributes, _) = udpOutcome {
-                natCapability = attributes ? .behaviorAttributesObserved : .noBehaviorAttributes
-            } else {
-                natCapability = .unverified
-            }
-            logger.info("STUN behavior discovery capability: \(self.natCapability.rawValue, privacy: .public)")
-        }
-
+        updated.probeNode = node.id
         let routeChanged = udpRoute != nil && route != nil && udpRoute != route
         if routeChanged {
             markBoundary()
-            updated.udp = HostNetworkObservation()
-            logger.info("Verified STUN exit or target changed")
+            updated.ipv4 = .init()
+            updated.udp = .init()
         }
-        if let route { udpRoute = route }
-
+        let now = ContinuousClock.now
         let result: NetworkSample.UDP
-        switch udpOutcome {
-        case .passed(let rtt?, _, _): result = .reply(rtt)
-        case .rejected, .inconclusive(.timeout): result = .failed
-        default: result = .unknown
+        if case .passed(let rtt?, _, _) = outcome, let route {
+            result = .reply(rtt)
+            udpRoute = route
+            updated.ipv4.record(.passed(), kind: .ipv4, now: now, date: started)
+            let isNewExit = cachedLocation?.address != route.address
+            if isNewExit || cachedLocation.map({ $0.expires <= now }) != false {
+                let location = geoIP?.lookup(route.address)
+                cachedLocation = (route.address, now + .seconds(3600), location)
+            }
+            updated.exitCountry = cachedLocation?.result?.country
+            consecutiveFailures = 0
+            backoffSeconds = 15
+            nextAttempt = nil
+            lastWorkingNode = node
+            triedNodes.removeAll()
+            if selectedRegion == nil, let location = cachedLocation?.result,
+               (node.region == nil || routeChanged),
+               let nearest = STUNNode.order(nodes, region: nil, location: location).first, nearest != node,
+               isNewExit {
+                publish(updated)
+                useNode(nearest)
+                return
+            }
+        } else {
+            // Resolution and connection failures occur before a datagram is sent.
+            result = outcome == .rejected(.noReply) ? .failed : .unknown
+            consecutiveFailures += 1
+            updated.ipv4.expire(at: now)
         }
-        let cycle = NetworkSample.cycle(at: started)
-        let newCycle = history.latestCycle != cycle
         let reason: HostProbeReason? = switch outcome {
         case .rejected(let reason), .inconclusive(let reason): reason
         default: nil
         }
+        let cycle = NetworkSample.cycle(at: started)
         history.record(.init(cycle: cycle, at: started, boundary: routeRevision, udp: result, reason: reason))
-        updated.udp.record(outcome, kind: .udp, now: .now, date: started)
-        updated.probeNode = udpRoute?.node
-        updated.udpFamily = updated.udp.status == .passed ? udpRoute?.family : nil
-        updated.latency = updated.udp.rtt
+        updated.udp.expire(at: now)
+        updated.udp.record(outcome, kind: .udp, now: now, date: started)
+        updated.latency = result.latency
         var metrics = NetworkMetrics(samples: history.samples(endingAt: started, minutes: 5),
                                      boundary: routeRevision, latency: result.latency)
-        if newCycle || routeChanged {
-            if rating == .unknown || metrics.rating == .unknown || candidateRating == metrics.rating {
-                rating = metrics.rating
-            }
-            candidateRating = metrics.rating
+        if rating == .unknown || metrics.rating == .unknown || candidateRating == metrics.rating {
+            rating = metrics.rating
         }
+        candidateRating = metrics.rating
         metrics.rating = rating
         updated.metrics = metrics
         publish(updated)
+        guard consecutiveFailures >= 3 else { return }
+        triedNodes.insert(node.id)
+        let order = STUNNode.order(nodes, region: selectedRegion, location: cachedLocation?.result)
+        if let next = STUNNode.fallback(after: node, tried: triedNodes, order: order) {
+            useNode(next)
+        } else {
+            triedNodes.removeAll()
+            socket?.close()
+            socket = nil
+            nextAttempt = now + .seconds(backoffSeconds)
+            backoffSeconds = min(300, backoffSeconds * 2)
+        }
     }
 
     private func publish(_ observation: HostNetworkSnapshot, log: Bool = true) {
         var updated = observation
         updated.guest = guestStatus
-        updated.ipv6Only = path?.supportsIPv4 == false && updated.ipv4.status != .passed &&
-            updated.ipv6.status == .passed && updated.udpFamily == 6
         guard updated != snapshot else { return }
         if log && (snapshot.ipv4.status != updated.ipv4.status || snapshot.udp.status != updated.udp.status) {
             logger.info("Host IPv4=\(updated.ipv4.status.rawValue, privacy: .public) UDP=\(updated.udp.status.rawValue, privacy: .public)")

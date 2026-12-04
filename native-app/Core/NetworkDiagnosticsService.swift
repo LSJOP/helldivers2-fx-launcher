@@ -7,7 +7,7 @@ enum NetworkDiagnosticStatus: String { case inconclusive = "UNVERIFIED", notTest
 enum NetworkDiagnosticsService {
     static let targets = ["vm": "identity-bound Guest SSH", "steam": "store.steampowered.com:443 via Host 127.0.0.1:7890",
                           "playfab": "title.playfabapi.com:443 (Guest direct + Guest gateway proxy)",
-                          "udp": "stun.cloudflare.com:3478 + stun.l.google.com:19302 (Guest UDP)"]
+                          "udp": "Approved IPv4 STUN catalog (Guest UDP)"]
     static func row(_ name: String, _ status: NetworkDiagnosticStatus, reason: String = "", ms: Double? = nil,
                     details: [JSONValue] = []) -> [String: JSONValue] {
         ["name": .string(name), "target": .string(targets[name] ?? ""), "status": .string(status.rawValue),
@@ -27,10 +27,24 @@ enum NetworkDiagnosticsService {
         return args + ["https://" + host + "/"]
     }
     static func udpScript(host: String, port: Int, transaction: [UInt8]) -> String {
-        guard [STUNBinding.primary, STUNBinding.backup].contains(where: { $0.host == host && Int($0.port) == port }), transaction.count == 12 else { return "exit 64\n" }
-        let octal = STUNBinding.requestBytes(transaction: transaction).map { String(format: "\\%03o", $0) }.joined()
-        let body = "exec 3<>/dev/udp/" + host + "/" + String(port) + "; printf '%b' '" + octal + "' >&3; dd bs=2048 count=1 <&3 2>/dev/null | base64"
-        return "command -v timeout >/dev/null && command -v base64 >/dev/null && command -v dd >/dev/null && [ -x /bin/bash ] || exit 127\ntimeout 2 /bin/bash -c " + shellQuote(body) + "\n"
+        guard host.range(of: #"^[a-zA-Z0-9.-]{1,253}$"#, options: .regularExpression) != nil,
+              (1...65535).contains(port), transaction.count == 12 else { return "exit 64\n" }
+        let bytes = STUNBinding.requestBytes(transaction: transaction).map { String(format: "%02x", $0) }.joined()
+        return """
+            python3 -I - <<'HD2FX_STUN'
+            import base64, socket, sys
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                    sock.settimeout(1.4)
+                    sock.connect(("\(host)", \(port)))
+                    sock.send(bytes.fromhex("\(bytes)"))
+                    print(base64.b64encode(sock.recv(2048)).decode("ascii"))
+            except TimeoutError:
+                sys.exit(124)
+            except OSError:
+                sys.exit(66)
+            HD2FX_STUN
+            """ + "\n"
     }
     static func shellQuote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
     static func guestCurl(host: String, proxy: String?) -> String {
@@ -38,73 +52,27 @@ enum NetworkDiagnosticsService {
     }
     static func verifyGamePath(_ bound: SteamOSNetworkService.Bound, context: CoreContext) throws -> [String: JSONValue] {
         try bound.verify(context)
-        let ipv4 = try bound.transport.run(#"""
-            command -v ip >/dev/null && command -v curl >/dev/null || exit 127
-            if ! ip -4 route get 1.1.1.1 >/dev/null 2>&1 &&
-               ! ip -4 route get 8.8.8.8 >/dev/null 2>&1; then exit 65; fi
-            curl --disable -4 --fail --silent --proto '=https' --max-time 2 https://api.ipify.org ||
-              curl --disable -4 --fail --silent --proto '=https' --max-time 2 https://checkip.amazonaws.com
-            """#, timeout: 6, context: context)
-        let address = IPv4Address(ipv4.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
-        let ipv4Status = ipv4.status == 65 ? "failed" :
-            ipv4.status == 0 && address.map(PublicNetworkAddress.isIPv4) == true ? "passed" : "unverified"
         var udpStatus = "unverified"
-        var unreachable = 0
-        for endpoint in [STUNBinding.primary, STUNBinding.backup] {
+        // A manual Guest check uses at most one approved endpoint and shares its
+        // mapping for both IPv4 and UDP evidence.
+        if let endpoint = STUNNode.bundled().first {
             try context.check()
             let nonce = (0..<12).map { _ in UInt8.random(in: 0...255) }
-            let bytes = STUNBinding.requestBytes(transaction: nonce).map { String(format: "%02x", $0) }.joined()
-            let script = """
-                python3 -I - <<'HD2FX_STUN'
-                import base64, errno, socket, sys
-                try:
-                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                        sock.settimeout(1.4)
-                        sock.connect(("\(endpoint.host)", \(endpoint.port)))
-                        sock.send(bytes.fromhex("\(bytes)"))
-                        print(base64.b64encode(sock.recv(2048)).decode("ascii"))
-                except TimeoutError:
-                    sys.exit(65)
-                except OSError as error:
-                    sys.exit(65 if error.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EACCES) else 66)
-                HD2FX_STUN
-                """
-            let reply = try bound.transport.run(script, timeout: 4, context: context)
+            let reply = try bound.transport.run(udpScript(host: endpoint.host, port: Int(endpoint.port), transaction: nonce),
+                                                timeout: 4, context: context)
             let data = Data(base64Encoded: reply.stdout.filter { !$0.isWhitespace }) ?? Data()
-            if reply.status == 0, STUNBinding.publicMapping(data, transaction: nonce) {
-                udpStatus = "passed"
-                break
-            }
-            if reply.status == 65 { unreachable += 1 }
+            if reply.status == 0, STUNBinding.publicMapping(data, transaction: nonce) { udpStatus = "passed" }
         }
-        if unreachable == 2 { udpStatus = "failed" }
         try bound.verify(context)
-        return ["ipv4": .string(ipv4Status), "udp": .string(udpStatus), "boot": .string(bound.session.boot)]
+        return ["ipv4": .string(udpStatus), "udp": .string(udpStatus), "boot": .string(bound.session.boot)]
     }
 
-    /// Low-frequency service reachability over the already-authenticated Guest.
-    static func dashboardServices(_ bound: SteamOSNetworkService.Bound,
-                                  context: CoreContext) throws -> [String: JSONValue] {
-        try bound.verify(context)
-        var services: [String: JSONValue] = [:]
-        for (name, host) in [("steam", "store.steampowered.com"), ("playfab", "title.playfabapi.com")] {
-            try context.check()
-            do {
-                let reply = try bound.transport.run(guestCurl(host: host, proxy: nil), timeout: 5, context: context)
-                services[name] = .string(classifyCurl(reply).rawValue)
-            } catch {
-                try context.check()
-                services[name] = .string((error as? CoreError)?.code == "TIMEOUT" ? "TIMEOUT" : "NOT_TESTED")
-            }
-        }
-        try bound.verify(context)
-        return services
-    }
 
     static func run(bound: SteamOSNetworkService.Bound?, bindingFailure: String?, context: CoreContext,
                     emit: (String, String, [String: JSONValue]) -> Void,
                     hostProbe: (([String], CoreContext) throws -> CoreProcessResult)? = nil,
-                    guestProbe: ((String, TimeInterval, CoreContext) throws -> CoreProcessResult)? = nil) throws -> [String: JSONValue] {
+                    guestProbe: ((String, TimeInterval, CoreContext) throws -> CoreProcessResult)? = nil,
+                    fixtureEndpoint: (host: String, port: UInt16)? = nil) throws -> [String: JSONValue] {
         var rows: [[String: JSONValue]] = []
         func publish(_ value: [String: JSONValue]) { emit("INFO", "network_diagnostic", ["kind": .string("network_diagnostic"), "diagnostic": .object(value)]) }
         func add(_ value: [String: JSONValue]) { rows.append(value); publish(value) }
@@ -176,8 +144,9 @@ if sockets=$(ss -uanp 2>/dev/null); then printf '%s\n' "$sockets" | awk '/helldi
         }
         let countersBefore = counters()
         var samples: [JSONValue] = []; var statuses: [NetworkDiagnosticStatus] = []; var latencies: [String: [Double]] = [:]
-        for _ in 0..<2 {
-            for endpoint in [STUNBinding.primary, STUNBinding.backup] {
+        let endpoint = fixtureEndpoint ?? STUNNode.bundled().first.map { ($0.host, $0.port) }
+        if let endpoint {
+            for _ in 0..<2 {
                 let (host, port) = (endpoint.host, Int(endpoint.port))
                 try context.check()
                 let nonce = (0..<12).map { _ in UInt8.random(in: 0...255) }
@@ -185,7 +154,7 @@ if sockets=$(ss -uanp 2>/dev/null); then printf '%s\n' "$sockets" | awk '/helldi
                 do {
                     let r = try guest(udpScript(host: host, port: port, transaction: nonce), 5)
                     let data = Data(base64Encoded: r.stdout.filter { !$0.isWhitespace }) ?? Data()
-                    let status: NetworkDiagnosticStatus = r.status == 127 ? .unsupported : (r.status == 124 || r.timedOut) ? .timeout : r.status == 0 && STUNBinding.matchesSuccess(data, transaction: nonce) ? .pass : .fail
+                    let status: NetworkDiagnosticStatus = r.status == 127 ? .unsupported : (r.status == 124 || r.timedOut) ? .timeout : r.status == 0 && STUNBinding.publicMapping(data, transaction: nonce) ? .pass : .fail
                     statuses.append(status)
                     let ms = (CoreClock.monotonic - before) * 1000
                     if status == .pass { latencies[host, default: []].append(ms) }
@@ -193,7 +162,7 @@ if sockets=$(ss -uanp 2>/dev/null); then printf '%s\n' "$sockets" | awk '/helldi
                 } catch { try context.check(); statuses.append(.fail); samples.append(.object(["target": .string(host), "status": .string("FAIL"), "reason": .string((error as? CoreError)?.code ?? "probe_failed")])) }
             }
         }
-        let status: NetworkDiagnosticStatus = statuses.filter({ $0 == .pass }).count >= 2 ? .pass : statuses.contains(.pass) ? .inconclusive : statuses.allSatisfy({ $0 == .timeout }) ? .timeout : statuses.allSatisfy({ $0 == .unsupported }) ? .unsupported : .fail
+        let status: NetworkDiagnosticStatus = statuses.isEmpty ? .notTested : statuses.filter({ $0 == .pass }).count >= 2 ? .pass : statuses.contains(.pass) ? .inconclusive : statuses.allSatisfy({ $0 == .timeout }) ? .timeout : statuses.allSatisfy({ $0 == .unsupported }) ? .unsupported : .fail
         let rtts = latencies.values.flatMap { $0 }
         var udp = row("udp", status, reason: "stun_only_not_nat_or_multiplayer", ms: rtts.isEmpty ? nil : rtts.reduce(0,+) / Double(rtts.count), details: samples)
         let changes = latencies.values.filter { $0.count == 2 }.map { abs($0[1] - $0[0]) }

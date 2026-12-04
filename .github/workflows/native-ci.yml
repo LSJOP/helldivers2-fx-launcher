@@ -7,6 +7,10 @@ on:
     branches: [main, 'dev/**']
   workflow_dispatch:
     inputs:
+      stun_maintenance:
+        description: Check approved STUN candidates and retain the verified catalog
+        type: boolean
+        default: false
       package:
         description: Build and verify an internal arm64 DMG and ZIP
         type: boolean
@@ -21,7 +25,24 @@ permissions:
   actions: read
 
 jobs:
+  stun-maintenance:
+    name: Maintain the STUN catalog
+    if: github.event_name == 'workflow_dispatch' && inputs.stun_maintenance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 script/stun_nodes.py --maintenance-output "$RUNNER_TEMP/stun-maintenance"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stun-maintenance
+          path: ${{ runner.temp }}/stun-maintenance/
+          retention-days: 7
+
   checks:
+    if: github.event_name != 'workflow_dispatch' || !inputs.stun_maintenance
     name: Route changes and check repository
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -78,6 +99,7 @@ jobs:
       - name: Check development tooling and scan tracked files
         run: |
           python3 -m unittest discover -s script -p 'test_*.py'
+          python3 script/stun_nodes.py
           python3 native-app/script/check_release_secrets.py --tracked
 
   macos:
