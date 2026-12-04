@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 script/check_docs.py --allow-pending-tag
           args=()
-          if [[ "$GITHUB_REF" == refs/heads/dev/core && "${{ inputs.stable_candidate || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/dev/core && "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
             args+=(--allow-ui-pending)
           fi
           python3 native-app/script/check_readme_screenshots.py "${args[@]}"
