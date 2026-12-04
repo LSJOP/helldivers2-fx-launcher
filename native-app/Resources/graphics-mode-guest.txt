@@ -358,16 +358,37 @@ def configuration_status(record, revision, scope):
     return installed == revision and record.get("configuration_scope") == scope and not pending
 
 
-def dxmt_loaded(pid, metal, dll):
-    try:
-        process = Path("/proc") / pid
-        if b"--use-d3d11" not in (process / "cmdline").read_bytes().split(b"\0"):
-            return False
-        with (process / "maps").open() as maps:
-            paths = {line.split(maxsplit=5)[-1].rstrip("\n") for line in maps}
-        return str(metal) in paths and str(dll) in paths
-    except (OSError, UnicodeError):
-        return False
+def observe_dxmt(boot, machine, tool, duration, compatible=False):
+    wine = tool / "files/lib/wine"
+    metal = wine / "x86_64-unix/winemetal.so"
+    core = wine / "x86_64-unix/ntdll.so"
+    builtin = wine / "dxvk/x86_64-windows/d3d11.dll"
+    deadline = time.monotonic() + duration
+    result = {"state": "configured", "boot": boot, "machine": machine}
+    while time.monotonic() < deadline:
+        for pid in run("pgrep", "-u", str(os.getuid()), "-ix", "helldivers2.exe", optional=True).split():
+            try:
+                process = Path("/proc") / pid
+                ticks = game_start_ticks(pid)
+                args = (process / "cmdline").read_bytes().split(b"\0")
+                with (process / "maps").open() as maps:
+                    paths = {line.split(maxsplit=5)[-1].strip() for line in maps}
+                if compatible:
+                    prefix_dll = str(builtin) in paths or any("-proton-fx-reclaim/pfx/" in path and path.endswith("/d3d11.dll")
+                                                              for path in paths)
+                    expected_wine = str(core) in paths
+                else:
+                    prefix_dll = any(path.endswith("/steamapps/compatdata/553850/pfx/drive_c/windows/system32/d3d11.dll")
+                                     for path in paths)
+                    expected_wine = True
+                if (ticks and b"--use-d3d11" in args and str(metal) in paths and prefix_dll
+                        and expected_wine and ticks == game_start_ticks(pid)):
+                    return dict(result, renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}",
+                                dxmt_modules_loaded=True, actual_graphics_argument="--use-d3d11")
+            except (OSError, UnicodeError):
+                continue
+        time.sleep(0.5)
+    return dict(result, renderer="unverified", dxmt_modules_loaded=False)
 
 
 def native_d3d11_matches(payload, dll):
@@ -623,6 +644,9 @@ def install_compatible(steam, operation="install"):
 
 
 def compatible_action(action, steam, conf, compat, boot, machine):
+    if action in {"fx_runtime", "fx_runtime_observe"}:
+        tool = steam / "compatibilitytools.d" / COMPATIBLE / "tool"
+        return observe_dxmt(boot, machine, tool, 18 if action == "fx_runtime" else 0.5, compatible=True)
     before = compat["mappings"](conf.read_text()).get(GAME)
     preflight = action == "je_preflight"
     if preflight:
@@ -683,7 +707,6 @@ def compatible_action(action, steam, conf, compat, boot, machine):
                 "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
     result = {"state": "configured", "boot": boot, "machine": machine, "tool": selected}
     if selected == COMPATIBLE:
-        observing = action in {"fx_runtime", "fx_runtime_observe"}
         receipt_file = root / ".proton-fx-compatible.json"
         require(receipt_file.is_file() and receipt_file.resolve() == receipt_file, "proton_fx_not_installed")
         receipt = json.loads(receipt_file.read_text())
@@ -693,9 +716,7 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
                     "tool/files/bin/wineserver", "rf-fex/emulator.json", "rf-fex/usr/bin/FEX"}
         require(required <= checksums.keys() and isinstance(checksums.get(core), str), "proton_fx_integrity")
-        # The launch gate checks the entire payload before starting the game.
-        # Renderer observations only need the matching live process and DLL.
-        for relative, digest in (() if observing else checksums.items()):
+        for relative, digest in checksums.items():
             file = root / relative
             require(file.is_relative_to(root) and file.resolve() == file and file.is_file()
                     and sha(file) == digest, "proton_fx_integrity")
@@ -707,30 +728,8 @@ def compatible_action(action, steam, conf, compat, boot, machine):
         result["rollback_available"] = previous.is_file() and previous.resolve() == previous
     if preflight:
         return result
-    if action in {"fx_verify", "fx_runtime", "fx_runtime_observe"}:
+    if action == "fx_verify":
         require(before and before.get("name") == selected, "steam_compatibility_changed")
-        if action in {"fx_runtime", "fx_runtime_observe"}:
-            metal = root / "tool/files/lib/wine/x86_64-unix/winemetal.so"
-            d3d11 = root / "tool/files/lib/wine/dxvk/x86_64-windows/d3d11.dll"
-            deadline = time.monotonic() + (18 if action == "fx_runtime" else 0.5)
-            while time.monotonic() < deadline:
-                for pid in run("pgrep", "-u", str(os.getuid()), "-ix", "helldivers2.exe", optional=True).split():
-                    try:
-                        process = Path("/proc") / pid
-                        ticks = game_start_ticks(pid)
-                        args = (process / "cmdline").read_bytes().split(b"\0")
-                        with (process / "maps").open() as maps:
-                            paths = {line.split(maxsplit=5)[-1].strip() for line in maps}
-                        prefix_dll = next((Path(name) for name in paths
-                                           if "-proton-fx-reclaim/pfx/" in name and name.endswith("/d3d11.dll")), d3d11)
-                        if (ticks and b"--use-d3d11" in args and str(root / core) in paths and str(metal) in paths
-                                and str(prefix_dll) in paths
-                                and ticks == game_start_ticks(pid)):
-                            result.update(renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}")
-                            return result
-                    except (OSError, UnicodeError):
-                        continue
-                time.sleep(0.5)
         return result
     ensure_idle()
     if before and before.get("name") == selected:
@@ -775,6 +774,15 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     if action == "idle":
         ensure_idle()
         return {"state": "idle", "boot": boot, "machine": machine}
+    if action == "runtime":
+        require(gfx == "dxmt", "guest_graphics_unverified")
+        steam = (Path.home() / ".local/share/Steam").resolve()
+        tool = steam / "compatibilitytools.d" / TOOL
+        return observe_dxmt(boot, machine, tool, 18)
+    if action in {"fx_runtime", "fx_runtime_observe"}:
+        require(gfx == "dxmt", "guest_graphics_unverified")
+        steam = (Path.home() / ".local/share/Steam").resolve()
+        return compatible_action(action, steam, None, None, boot, machine)
     compat, title = layer_helpers()
     payload = FX / "dxmt"
 
@@ -783,7 +791,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(steam.is_relative_to(home), "steam_root_unverified")
     tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
     conf = mutable_path(steam / "config/config.vdf", home)
-    if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"}:
+    if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
         return compatible_action(action, steam, conf, compat, boot, machine)
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
@@ -795,8 +803,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     require(live.parent.is_dir(), "steam_compatdata_root_missing")
 
     data = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1", home)
-    if action != "runtime":
-        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    data.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not data.stat().st_mode & 0o077 and data.stat().st_dev == live.parent.stat().st_dev,
             "prefix_storage_unverified")
     saved = data / "dx12-prefix"
@@ -1061,7 +1068,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
         run("systemctl", "--user", "start", "--no-block", "steam.service")
         return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio}
 
-    require(action in {"verify", "runtime", "migrate"}, "unknown_graphics_operation")
+    require(action in {"verify", "migrate"}, "unknown_graphics_operation")
     require(gfx == "dxmt" and record and record["phase"] == "armed" and prefix_owned(live),
             "graphics_mode_not_active")
     path, key, options, mapping = steam_values()
@@ -1089,29 +1096,6 @@ def main(action, expected_boot, revision, scope, restore_tool="0"):
     def launch_complete():
         return mapping == expected_mapping and has_dx11_argument(options) and migrate_legacy_proxy(options) == options
 
-    if action == "runtime":
-        # The pre-dispatch verifier owns integrity. This is live process evidence.
-        verified = False
-        runtime = {}
-        deadline = time.monotonic() + 18
-        while time.monotonic() < deadline:
-            pids = run("pgrep", "-u", str(os.getuid()), "-x", "helldivers2.exe", optional=True).split()
-            for pid in pids:
-                if not pid.isdecimal():
-                    continue
-                ticks = game_start_ticks(pid)
-                if ticks is None or not dxmt_loaded(pid, metal, prefix_dll):
-                    continue
-                if ticks == game_start_ticks(pid):
-                    verified = True
-                    runtime = {"actual_graphics_argument": "--use-d3d11", "renderer_process": f"{boot}:{pid}:{ticks}"}
-                    break
-            if runtime.get("renderer_process"):
-                break
-            time.sleep(0.5)
-        return {"state": "configured", "boot": boot, "machine": machine,
-                "renderer": "dxmt_confirmed" if runtime.get("renderer_process") else "unverified",
-                "dxmt_modules_loaded": verified, **runtime}
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, "compat_tool_writes": tool_writes,
                 "proton_deployments": tool_deploys, "proton_file_repairs": tool_repairs, **fields}

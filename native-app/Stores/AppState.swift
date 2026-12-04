@@ -709,7 +709,8 @@ final class AppState: ObservableObject {
     var targetInspectionIdentity: String { runtimeRoot + "|" + (fxSelection.selectedPath ?? "") + "|" + fxVersion }
     func inspectTargetIfNeeded(force: Bool = false) {
         let root = runtimeRoot, identity = targetInspectionIdentity, launchParameters = fxSelection.launchParameters(runtimeRoot: runtimeRoot)
-        guard (hasLoaded || error != nil), !root.isEmpty, !tasks.busy, force || inspectedTarget != identity else { return }
+        guard (hasLoaded || error != nil), !root.isEmpty, !tasks.busy, !gameMaintenancePaused,
+              gameRunningForUpdate == false, force || inspectedTarget != identity else { return }
         inspectingTarget = true
         targetInspection = [:]; targetInspectionError = nil
         tasks.start { [weak self] in
@@ -1359,7 +1360,7 @@ final class AppState: ObservableObject {
                     self.graphicsError = failure
                     self.graphicsConfigured = nil
                     self.graphicsStage = nil
-                    if failure.code != "CANCELLED" { _ = try? await self.readGraphicsTransaction() }
+                    if failure.code != "CANCELLED", !self.gameMaintenancePaused { _ = try? await self.readGraphicsTransaction() }
                 }
                 self.recentReadyPlan = nil
                 if self.environmentWorkflow.evidence["proton_repair"]?.text == "attempted" {
@@ -1728,6 +1729,7 @@ final class AppState: ObservableObject {
             let mismatch = compatibilityTool == .protonJE && graphicsChoice == .dx11
                 && currentGame == true && backend == "vulkan"
             if dxmtBackendMismatch != mismatch { dxmtBackendMismatch = mismatch }
+            let firstIdleObservation = gameRunningForUpdate == nil && currentGame == false && !gameMaintenancePaused
             if let currentGame, currentGame || gameDispatchGrace.map({ $0 <= .now }) != false || !running {
                 if currentGame {
                     if !gameMaintenancePaused { suspendGameMaintenance() }
@@ -1744,6 +1746,7 @@ final class AppState: ObservableObject {
                     updates.setGameplayActive(false)
                 }
             }
+            if firstIdleObservation { inspectTargetIfNeeded() }
             if !gameMaintenancePaused {
                 if running, binding["steam_compatibility"] != nil { observeCompatibility(binding) }
                 else if !running, !steamCompatibility.isEmpty { steamCompatibility = [:] }
@@ -2060,6 +2063,7 @@ final class AppState: ObservableObject {
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {
         guard !gameMaintenancePaused else { return }
+        if !hasLoaded, fxSelection.selectedPath != nil { updates.setGameplayActive(true) }
         inspectedTarget = nil
         tasks.start { [weak self] in await self?.load() }
     }
@@ -2071,8 +2075,7 @@ final class AppState: ObservableObject {
         var snapshot: [String: [String: JSONValue]] = [:]
         var snapshotTime: String?
         var failures: [String: String] = [:]
-        _ = try? await readGraphicsTransaction()
-        for method in ["handshake", "get_launcher_version", "get_system_info", "get_environment_status", "get_dependencies", "list_fx_versions", "get_logs", "get_legacy_catalog"] {
+        for method in ["handshake", "get_launcher_version", "get_system_info", "get_environment_status", "list_fx_versions", "get_logs", "get_legacy_catalog"] {
             do {
                 try Task.checkCancellation()
                 let scanParams: [String: JSONValue] = method == "list_fx_versions" ? ["selected_paths": .array(fxSelection.scanPaths), "runtime_root": .string(runtimeRoot)] : [:]
@@ -2095,7 +2098,8 @@ final class AppState: ObservableObject {
         observedAt = snapshotTime
         fieldErrors = failures
         hasLoaded = true
-        observeFXConnection()
+        if fxSelection.selected == nil { updates.setGameplayActive(false) }
+        else { observeFXConnection() }
         if snapshot.isEmpty { self.error = ErrorState("CORE_UNAVAILABLE"); stale = true } else { stale = false }
     }
     private func validate(_ method: String, result: [String: JSONValue]) throws {
