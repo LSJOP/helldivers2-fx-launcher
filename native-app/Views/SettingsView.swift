@@ -352,6 +352,9 @@ struct BuildIdentityView: View {
                 .font(TacticalTypography.caption)
             }
             .tint(TacticalColors(scheme: scheme).accent)
+            Link("IP Geolocation by DB-IP", destination: URL(string: "https://db-ip.com")!)
+                .font(TacticalTypography.caption)
+                .tint(TacticalColors(scheme: scheme).accent)
             Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
             Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
             Button(state.t("ui.build.copy")) {

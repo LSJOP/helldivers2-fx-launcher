@@ -1,6 +1,8 @@
 name: Native CI
 
 on:
+  schedule:
+    - cron: '27 3 * * 2'
   push:
     branches: [main, 'dev/**']
   pull_request:
@@ -27,7 +29,7 @@ permissions:
 jobs:
   stun-maintenance:
     name: Maintain the STUN catalog
-    if: github.event_name == 'workflow_dispatch' && inputs.stun_maintenance
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.stun_maintenance)
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -42,7 +44,7 @@ jobs:
           retention-days: 7
 
   checks:
-    if: github.event_name != 'workflow_dispatch' || !inputs.stun_maintenance
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.stun_maintenance)
     name: Route changes and check repository
     runs-on: ubuntu-24.04
     timeout-minutes: 8

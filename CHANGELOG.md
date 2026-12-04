@@ -18,7 +18,7 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 - Removes public IPv6 and HTTP exit checks.
 <!-- highlights-en:end -->
 
-- Public STUN coverage depends on the verified node catalog. Measurements describe the tested Mac or SteamOS path.
+- The catalog includes one global Cloudflare bootstrap node. Fixed regional coverage is unavailable. Network indicators describe the measured Mac or SteamOS path.
 
 ### v1.4.2 — 2026-12-05
 

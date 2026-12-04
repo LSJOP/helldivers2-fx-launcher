@@ -81,13 +81,34 @@ def inspect_sources():
     def always_online():
         valid = fetch(always + "valid_ipv4s.txt").decode().splitlines()
         geoip = json.loads(fetch(always + "geoip_cache.txt"))
+        ranges = (CATALOG.parent / "geoip-v4-country.bin").read_bytes()
+        record_struct = struct.Struct(">II2s")
+
+        def country(address):
+            target = int(ipaddress.IPv4Address(address))
+            low, high = 0, len(ranges) // record_struct.size
+            while low < high:
+                index = (low + high) // 2
+                start, end, code = record_struct.unpack_from(ranges, index * record_struct.size)
+                if target < start:
+                    high = index
+                elif target > end:
+                    low = index + 1
+                else:
+                    return code.decode("ascii")
+            return None
+
         counts = collections.Counter()
+        geolocated = 0
         for line in valid:
             address = line.strip().rpartition(":")[0]
-            record = geoip.get(address)
-            if record and isinstance(record[-1], str) and record[-1] in PRIORITY_COUNTRIES:
-                counts[record[-1]] += 1
-        return {"ipv4_candidates": len(valid), "region_counts": counts}
+            location = geoip.get(address)
+            if location and len(location) == 2 and all(isinstance(value, (int, float)) for value in location):
+                geolocated += 1
+            region = country(address)
+            if region in PRIORITY_COUNTRIES:
+                counts[region] += 1
+        return {"ipv4_candidates": len(valid), "geolocated_candidates": geolocated, "region_counts": counts}
 
     def warpgate():
         data = json.loads(fetch("https://www.warpgate.io/servers.json"))
@@ -96,7 +117,8 @@ def inspect_sources():
     def tailscale():
         regions = json.loads(fetch("https://controlplane.tailscale.com/derpmap/default"))["Regions"].values()
         return [{"region": r["RegionCode"], "latitude": r["Latitude"], "longitude": r["Longitude"],
-                 "nodes": [{key: n.get(key) for key in ("HostName", "IPv4", "STUNPort")} for n in r["Nodes"]]}
+                 "nodes": [{"HostName": n["HostName"], "IPv4": n.get("IPv4"), "STUNPort": n.get("STUNPort", 3478)}
+                           for n in r["Nodes"] if n.get("STUNPort", 3478) != -1]}
                 for r in regions if r["RegionCode"] == "hkg"]
 
     check("always_online", always_online)

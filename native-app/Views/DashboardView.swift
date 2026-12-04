@@ -204,10 +204,11 @@ struct DashboardView: View {
                 }
                 .accessibilityIdentifier("graphics.switch-progress")
             } else if let error = state.graphicsError {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
                         .fontWeight(.semibold)
                     Text(error.message(state.languageCode)).foregroundStyle(c.muted)
+                        .lineLimit(1).help(error.message(state.languageCode))
                     HStack {
                         if let recovery = error.details["recovery"]?.text {
                             Text(state.t(recovery == "restored" ? "ui.graphics.session.restored" : "ui.graphics.session.unchanged"))
@@ -226,7 +227,7 @@ struct DashboardView: View {
         }
         .font(TacticalTypography.caption)
         .transition(.opacity)
-        .frame(minHeight: 52, alignment: .topLeading)
+        .frame(height: 62, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.graphicsSwitching)
     }
 

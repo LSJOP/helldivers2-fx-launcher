@@ -305,6 +305,7 @@ final class AppState: ObservableObject {
             return .init(tone: .working, textKey: "ui.workflow.launching")
         }
         if gameRuntime == .running || gameRuntime == .exiting {
+            if dxmtBackendMismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
             if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
             return .init(tone: .working, textKey: "ui.hostNet.status.checking")
         }
@@ -342,7 +343,7 @@ final class AppState: ObservableObject {
     }
 
     private func consumeGraphicsProgress(_ event: [String: JSONValue]) {
-        guard let stage = event["graphics_stage"]?.text else { return }
+        guard environmentWorkflow.active, let stage = event["graphics_stage"]?.text else { return }
         if graphicsStage != stage { graphicsStage = stage }
         let fraction = event["graphics_fraction"]?.double
         if graphicsFraction != fraction { graphicsFraction = fraction }
@@ -461,7 +462,15 @@ final class AppState: ObservableObject {
         guard NativeLocalization.artworkPreviewAllowed else { return }
         languageCode = language == "zh-CN" ? "zh-CN" : "en"
         self.appearance = appearance
-        if scenario == "network-ipv4" || scenario == "network-ipv6" {
+        if scenario == "switch-login" || scenario == "switch-download" {
+            graphicsTarget = CompatibilityTool.protonFX.rawValue
+            graphicsSwitching = true
+            graphicsStage = scenario == "switch-login" ? "WaitingForSteamOSLogin" : "DownloadingProtonFX"
+            graphicsFraction = scenario == "switch-download" ? 0.56 : nil
+            environmentWorkflow = EnvironmentWorkflow(phase: .connecting)
+            dashboardDetail = .network
+            selection = .dashboard
+        } else if scenario == "network-ipv4" || scenario == "network-ipv6" {
             graphicsChoice = .dx11
             hostNetwork.configureProbeFixture(ipv6Only: scenario == "network-ipv6")
             selection = .dashboard
@@ -1562,13 +1571,13 @@ final class AppState: ObservableObject {
         probeGuestNetwork()
     }
 
-    private func probeGuestNetwork(force: Bool = false) {
+    private func probeGuestNetwork() {
         guard !gameMaintenancePaused, let key = guestConnectionKey, var params = guestNetworkParameters,
               guestProbeID == nil, !networkApplyingIPv6, !tasks.busy else { return }
         let probeKey = key
         let now = ContinuousClock.now
         let age = lastGuestProbe.map { $0.duration(to: now) }
-        let requested = force || guestRefreshPending
+        let requested = guestRefreshPending
         guard (requested && age.map({ $0 >= .seconds(10) }) != false) ||
               guestNetworkKey != probeKey && networkIPv6.isEmpty else { return }
         let id = UUID()
@@ -1579,8 +1588,6 @@ final class AppState: ObservableObject {
         guestRefreshPending = false
         let readIPv6 = networkIPv6.isEmpty || requested
         params["observe_ipv6"] = .bool(readIPv6)
-        params["observe_guest_network"] = .bool(force)
-        let route = hostNetwork.routeRevision
         guestNetworkTask = Task { [weak self] in
             await previous?.value
             guard let self, !Task.isCancelled, !self.gameMaintenancePaused, self.guestProbeID == id else { return }
@@ -1589,19 +1596,12 @@ final class AppState: ObservableObject {
             guard !Task.isCancelled, self.guestConnectionKey == key else { return }
             self.guestNetworkConnected = result?["vm"]?.boolean == true
             if readIPv6 { self.networkIPv6 = result?["ipv6"]?.object ?? [:] }
-            guard self.hostNetwork.routeRevision == route, force else { return }
-            let ipv4 = result?["ipv4"]?.text ?? "unverified"
-            let udp = result?["udp"]?.text ?? "unverified"
-            let status: HostNetworkStatus = [ipv4, udp].contains("failed") ? .failed :
-                ipv4 == "passed" && udp == "passed" ? .passed : .unverified
-            self.hostNetwork.recordGuest(status)
-            self.appendLog("Guest network IPv4=\(ipv4) UDP=\(udp)")
+
         }
     }
 
     func refreshDashboardNetwork() {
         hostNetwork.refreshNow(inspectNAT: true)
-        probeGuestNetwork(force: true)
     }
 
     var canChangeDashboardIPv6: Bool {

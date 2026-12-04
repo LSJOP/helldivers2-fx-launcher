@@ -135,7 +135,8 @@ struct DashboardNetworkDetail: View {
 
     private func region(_ snapshot: HostNetworkSnapshot) -> some View {
         let active = monitor.nodes.first { $0.id == snapshot.probeNode }
-        let title = active.map { monitor.regionTitle($0, locale: locale) } ?? state.t("ui.dashboard.notMeasured")
+        let selected = monitor.regions.first { $0.region == monitor.selectedRegion }
+        let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) } ?? state.t("ui.dashboard.notMeasured")
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(state.t("ui.network.stun.node")).foregroundStyle(colors.muted)

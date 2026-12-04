@@ -82,7 +82,7 @@ actor NativeCoreService {
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
-        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6", "observe_guest_network",
+        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "compatible_action", "graphics_mode", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
@@ -313,10 +313,6 @@ actor NativeCoreService {
             var result: [String: JSONValue] = ["vm": .bool(true), "boot": .string(bound.session.boot)]
             if params["observe_ipv6"]?.boolean == true, let snapshot = try? bound.read(context) {
                 result["ipv6"] = .object(SteamOSNetworkService.result(snapshot, bound: bound))
-            }
-            if params["observe_guest_network"]?.boolean == true {
-                let evidence = try NetworkDiagnosticsService.verifyGamePath(bound, context: context)
-                result.merge(evidence) { _, new in new }
             }
             return result
         case "verify_guest_game_network":

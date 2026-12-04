@@ -1,1 +1,20 @@
-[]
+[
+  {
+    "id": "cloudflare-global",
+    "provider": "Cloudflare",
+    "region": null,
+    "country": null,
+    "city": null,
+    "latitude": null,
+    "longitude": null,
+    "host": "stun.cloudflare.com",
+    "port": 3478,
+    "ipv4": true,
+    "stun": true,
+    "role": "primary",
+    "source": "https://developers.cloudflare.com/realtime/turn/",
+    "permission": "https://developers.cloudflare.com/realtime/turn/faq/",
+    "available": true,
+    "validation": "https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47440968839"
+  }
+]

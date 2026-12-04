@@ -18,6 +18,6 @@
 
 **SteamOS IPv6** reads and writes the four existing Guest settings through the verified connection. The transaction reuses the established authorization and validates the resulting local values.
 
-**Catalog maintenance** uses the existing Native CI workflow with `stun_maintenance=true`. It reads candidate metadata without scanning the public list, sends one Binding request per reviewed endpoint and preserves the checked-in catalog on source or probe failure.
+**Catalog maintenance** uses the existing Native CI workflow weekly and on dispatch with `stun_maintenance=true`. It reads candidate metadata without scanning the public list, sends one Binding request per reviewed endpoint and preserves the checked-in catalog on source or probe failure.
 
 [Linux IPv6 sysctl semantics](https://www.kernel.org/doc/html/latest/networking/ip-sysctl.html) · [STUN RFC 8489](https://www.rfc-editor.org/rfc/rfc8489.html) · [Historical network audit](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)

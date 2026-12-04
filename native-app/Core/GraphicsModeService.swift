@@ -470,6 +470,11 @@ enum GraphicsModeService {
         func stage(_ message: String) {
             request.emit("INFO", message, ["graphics_stage": .string(message)])
         }
+        func recovered(_ error: Error) -> CoreError {
+            let failure = error as? CoreError
+            return CoreError(failure?.code ?? "GRAPHICS_TRANSACTION_FAILED",
+                             (failure?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
+        }
         func hostIdentity() throws -> String {
             try LaunchService.hostIdentity(fx: fx, gvproxy: network, transport: transport, context: request.context,
                                            requireCDP: false, allowPublisherNetwork: true)
@@ -590,46 +595,56 @@ enum GraphicsModeService {
                     throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
                 }
             }
-            var leftStandaloneMetal = false
-            if let restore = restoringMetal {
-                guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
-                if runningMode == .dx11 {
-                    _ = try compatibleWorker("je_preflight")
-                    try restartCompatibleHost(.dx12, record: restore)
-                    leftStandaloneMetal = true
+            func restoreCompatibleHost(_ mode: GraphicsMode, saved: Transaction) throws {
+                let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+                let active = processes.values.contains {
+                    LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
                 }
+                if !active {
+                    transport.closeMaster()
+                    try start(mode, record: saved, request: request, fx: fx, transport: transport,
+                              compatibleEnvironment: original.environment)
+                }
+                (session, machine, runningMode) = try connect()
+                guard machine == binding.machine else { throw CoreError("TARGET_CHANGED") }
+                if runningMode != mode { try restartCompatibleHost(mode, record: saved) }
             }
-            var value: [String: JSONValue]
-            stage("SwitchingEnvironment")
+            let initialMode = runningMode
+            var changingStandaloneMetal = false
+            let valueAfterSwitch: [String: JSONValue]
             do {
-                value = try compatibleWorker(compatibleAction)
-            } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
-                && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {
-                let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
-                backend.expectedGuestBoot = session.boot
-                try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: error.details["reason"]?.text == "proton_fx_rf_missing") { phase in
-                    request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
+                if let restore = restoringMetal, initialMode == .dx11 {
+                    guard restore.machine == machine else { throw CoreError("TARGET_CHANGED") }
+                    _ = try compatibleWorker("je_preflight")
+                    changingStandaloneMetal = true
+                    try restartCompatibleHost(.dx12, record: restore)
                 }
-                value = try compatibleWorker(compatibleAction)
-            } catch {
-                if leftStandaloneMetal, let restore = restoringMetal {
-                    stage("RestoringDX12")
-                    do {
-                        _ = try GuestService.verify(transport, session: session, context: request.context,
-                                                    allowDXMT: true, hostIdentity: hostIdentity)
-                        guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
-                                == GuestService.protonFX else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-                        try restartCompatibleHost(.dx11, record: restore)
-                        throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
-                                        ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
-                    } catch let recovered as CoreError where recovered.details["recovery"]?.text == "restored" {
-                        throw recovered
-                    } catch {
-                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                stage("SwitchingEnvironment")
+                do {
+                    valueAfterSwitch = try compatibleWorker(compatibleAction)
+                } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
+                    && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {
+                    let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
+                    backend.expectedGuestBoot = session.boot
+                    try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: error.details["reason"]?.text == "proton_fx_rf_missing") { phase in
+                        stage("PreparingEnvironment")
+                        request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
                     }
+                    valueAfterSwitch = try compatibleWorker(compatibleAction)
                 }
-                throw error
+            } catch {
+                guard changingStandaloneMetal, let restore = restoringMetal else { throw error }
+                stage("RestoringEnvironment")
+                do {
+                    try restoreCompatibleHost(initialMode, saved: restore)
+                    guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
+                            == GuestService.protonFX else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                } catch {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                }
+                throw recovered(error)
             }
+            var value = valueAfterSwitch
             if value["state"]?.text == "other_tool" { return value }
             if restoringMetal != nil {
                 try FileManager.default.removeItem(at: standaloneMetal)
@@ -653,20 +668,7 @@ enum GraphicsModeService {
                 } catch {
                     stage("RestoringDX12")
                     do {
-                        let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-                        let active = processes.values.contains {
-                            LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
-                        }
-                        transport.closeMaster()
-                        if !active {
-                            try start(.dx12, record: binding, request: request, fx: fx, transport: transport,
-                                      compatibleEnvironment: original.environment)
-                        }
-                        (session, machine, runningMode) = try connect()
-                        guard machine == binding.machine else { throw CoreError("TARGET_CHANGED") }
-                        if runningMode != .dx12 {
-                            try restartCompatibleHost(.dx12, record: binding)
-                        }
+                        try restoreCompatibleHost(.dx12, saved: binding)
                         if compatibleAction == "fx_select", !wasProtonFX {
                             try verifyCompatibleMapping()
                             _ = try compatibleWorker("je_select")
@@ -675,8 +677,7 @@ enum GraphicsModeService {
                     } catch {
                         throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
                     }
-                    throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
-                                    ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
+                    throw recovered(error)
                 }
             }
             if launch {
@@ -701,7 +702,8 @@ enum GraphicsModeService {
             if !launch, previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
             return value
         }
-        guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX else {
+        let previousTool = try GuestService.compatibilityReport(transport, context: request.context)["tool"]
+        guard previousTool?.text != GuestService.protonFX else {
             throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
         }
         let initialBoot = session.boot
@@ -731,43 +733,66 @@ enum GraphicsModeService {
             try FileManager.default.moveItem(at: previous, to: archive)
         }
 
-        if mode == .dx11, runningMode == .dx12 {
-            guard active.stage != .restoring else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            stage("UpdatingDX11Configuration")
-            let prepared: [String: JSONValue]
-            do {
-                prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
-            } catch {
-                if active.stage == .preparing, !request.context.isCancelled {
-                    stage("RestoringDX12")
-                    let rollback = try? worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context)
-                    guard rollback?["state"]?.text == "restored",
-                          rollback?["machine"]?.text == active.machine else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-                    try FileManager.default.removeItem(at: activeReceipt)
-                    throw CoreError((error as? CoreError)?.code ?? "GRAPHICS_TRANSACTION_FAILED",
-                                    ((error as? CoreError)?.details ?? [:]).merging(["recovery": .string("restored")]) { _, value in value })
-                }
-                throw error
+        let startedInDX12 = mode == .dx11 && runningMode == .dx12
+
+        func restoreJEAfterDX11Failure() throws {
+            stage("RestoringEnvironment")
+            let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+            let running = rows.values.contains {
+                LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
             }
-            guard prepared["machine"]?.text == active.machine, prepared["state"]?.text == "armed" else { throw CoreError("TARGET_CHANGED") }
-            active.stage = .armed
-            try save(active)
-        }
-        if mode == .dx11, runningMode != .dx11 {
-            guard active.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            _ = try worker("idle", boot: session.boot, record: active, configurationRevision: configurationRevision,
-                           transport: transport, context: request.context)
-            _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
-                                        hostIdentity: hostIdentity)
-            stage("RestartingFX")
-            transport.closeMaster()
-            try stop(&active, fx: fx, request: request)
-            try start(.dx11, record: active, request: request, fx: fx, transport: transport)
-            let previousBoot = session.boot
+            if !running {
+                transport.closeMaster()
+                try start(.dx12, record: active, request: request, fx: fx, transport: transport)
+            }
             (session, machine, runningMode) = try connect()
-            guard session.boot != previousBoot, machine == active.machine,
-                  runningMode == .dx11 else {
-                throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+            guard machine == active.machine else { throw CoreError("TARGET_CHANGED") }
+            if runningMode == .dx11 {
+                _ = try worker("idle", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                               transport: transport, context: request.context)
+                transport.closeMaster()
+                try stop(&active, fx: fx, request: request)
+                try start(.dx12, record: active, request: request, fx: fx, transport: transport)
+                (session, machine, runningMode) = try connect()
+                guard machine == active.machine, runningMode == .dx12 else { throw CoreError("TARGET_CHANGED") }
+            }
+            let rollback = try worker("restore", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                                      transport: transport, context: request.context)
+            guard rollback["state"]?.text == "restored", rollback["machine"]?.text == active.machine,
+                  try GuestService.compatibilityReport(transport, context: request.context)["tool"] == previousTool else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+            }
+            try FileManager.default.removeItem(at: activeReceipt)
+        }
+
+        if startedInDX12 {
+            guard active.stage != .restoring else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            do {
+                stage("UpdatingDX11Configuration")
+                let prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                                          transport: transport, context: request.context, restoreTool: restoreTool)
+                guard prepared["machine"]?.text == active.machine, prepared["state"]?.text == "armed" else {
+                    throw CoreError("TARGET_CHANGED")
+                }
+                active.stage = .armed
+                try save(active)
+                _ = try worker("idle", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                               transport: transport, context: request.context)
+                _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
+                                            hostIdentity: hostIdentity)
+                stage("RestartingFX")
+                transport.closeMaster()
+                try stop(&active, fx: fx, request: request)
+                try start(.dx11, record: active, request: request, fx: fx, transport: transport)
+                let previousBoot = session.boot
+                (session, machine, runningMode) = try connect()
+                guard session.boot != previousBoot, machine == active.machine, runningMode == .dx11 else {
+                    throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+                }
+            } catch {
+                do { try restoreJEAfterDX11Failure() }
+                catch { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                throw recovered(error)
             }
         }
         if mode == .dx12 {
@@ -803,26 +828,38 @@ enum GraphicsModeService {
                 throw CoreError("GAME_START_FAILED", ["reason": .string("steam_login_not_observed")])
             }
         }
-        if launch { try waitForSteam() }
-        // Steam can apply cloud configuration while signing in. Check the
-        // effective settings after that step and before dispatching the game.
-        stage("VerifyingDXMT")
-        var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
-        if result["state"]?.text == "configuration_update_required" {
-            stage("UpdatingDX11Configuration")
-            result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
-            if launch {
-                try waitForSteam()
-                stage("VerifyingDXMT")
-                let checked = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision,
-                                         transport: transport, context: request.context, restoreTool: restoreTool)
-                guard checked["state"]?.text == "configured", checked["machine"]?.text == active.machine else {
-                    throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("dxmt_configuration_changed_after_steam_start")])
+        func verifyDX11() throws -> [String: JSONValue] {
+            if launch { try waitForSteam() }
+            // Steam can apply cloud configuration while signing in. Check the
+            // effective settings after that step and before dispatching the game.
+            stage("VerifyingDXMT")
+            var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
+            if result["state"]?.text == "configuration_update_required" {
+                stage("UpdatingDX11Configuration")
+                result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
+                if launch {
+                    try waitForSteam()
+                    stage("VerifyingDXMT")
+                    let checked = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision,
+                                             transport: transport, context: request.context, restoreTool: restoreTool)
+                    guard checked["state"]?.text == "configured", checked["machine"]?.text == active.machine else {
+                        throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("dxmt_configuration_changed_after_steam_start")])
+                    }
                 }
             }
+            guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
+            guard result["state"]?.text == "configured" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
+            return result
         }
-        guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
-        guard result["state"]?.text == "configured" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
+        var result: [String: JSONValue]
+        do {
+            result = try verifyDX11()
+        } catch {
+            guard startedInDX12 else { throw error }
+            do { try restoreJEAfterDX11Failure() }
+            catch { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            throw recovered(error)
+        }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
         if let drawables = try? observedLaunch(fx, context: request.context).drawables,
            let count = Int(drawables) { result["wmtr_drawables"] = .number(Double(count)) }
