@@ -207,7 +207,8 @@ struct UpdateReminderPreference: Codable {
     }
 
     func start() {
-        guard !running, distributionCheck == nil, configuration.isValid, configuration.distributionReady else { return }
+        guard !gameplayActive, !running, distributionCheck == nil, configuration.isValid,
+              configuration.distributionReady else { return }
         distributionCheck = Task { [weak self] in
             let verifier = Task.detached(priority: .utility) { UpdateConfiguration.trustedDistribution() }
             let trusted = await verifier.value
@@ -378,6 +379,7 @@ struct UpdateReminderPreference: Codable {
             if automaticOperation { operation?.cancel() }
         } else {
             maintenanceResumedAt = Date()
+            if !verifiedLocalDistribution { start() }
         }
         scheduleCheck()
     }

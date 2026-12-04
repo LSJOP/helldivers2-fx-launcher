@@ -254,7 +254,8 @@ struct DashboardView: View {
                 }
             }
             TacticalDivider()
-            if state.results["list_fx_versions"]?["scan_incomplete"]?.boolean == true {
+            if let scan = state.results["list_fx_versions"], scan["scan_incomplete"]?.boolean == true,
+               scan["scope"]?.text != "remembered_application_metadata_only" {
                 TacticalWarningBanner(text: scanWarning + " " + state.t("ui.357"))
             }
             if state.fxSelectionIssue { TacticalWarningBanner(text: state.t("ui.fx.invalid")) }

@@ -178,10 +178,10 @@ struct Helldivers2FXLauncherApp: App {
                 NativeLifecycle.cancel = { state.endSession() }
                 if !NativeLocalization.isolatedUXSmoke {
                     state.hostNetwork.start()
-                    state.updates.start()
                 }
-                Task { await NativeLifecycle.recoverInterruptedUpdate() }
                 if !state.hasLoaded { state.refresh() }
+                if !NativeLocalization.isolatedUXSmoke { state.updates.start() }
+                Task { await NativeLifecycle.recoverInterruptedUpdate() }
                 await NativeLifecycle.confirmUpdateStartup()
                 await NativeLifecycle.migrateLegacyName()
                 #if DEBUG

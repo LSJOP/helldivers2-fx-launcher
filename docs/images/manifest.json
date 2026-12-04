@@ -99,8 +99,8 @@
     ]
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
-  "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The captured feature layouts are unchanged.",
-  "reviewed_ui_source_sha256": "d5875687b6303c23407f345ecc976b8368afa4bf2f757ad4e2c7f5c5c0966a59",
+  "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
+  "reviewed_ui_source_sha256": "3b8076fb1e4bee22391b4a6a64bf8246b449dcf052e9796ac216bfb8ee203fc2",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

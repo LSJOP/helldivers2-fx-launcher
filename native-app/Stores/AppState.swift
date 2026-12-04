@@ -1951,14 +1951,14 @@ final class AppState: ObservableObject {
     }
 
     func reloadOfficialCredential() {
-        guard !tasks.busy, credentials.mode == .automatic else { return }
+        guard canPrepareEnvironment, !tasks.busy, credentials.mode == .automatic else { return }
         stopFXConnectionObservation()
         clearSessionCredentials()
         connectCredential("", keyPassphrase: "")
     }
 
     func saveConnectionSettings(_ patch: [String: JSONValue], revision: String, password: String, passphrase: String) {
-        guard !tasks.busy, credentials.mode == .manual else { return }
+        guard canPrepareEnvironment, !tasks.busy, credentials.mode == .manual else { return }
         stopFXConnectionObservation()
         tasks.start { [weak self] in
             guard let self else { return }
@@ -1982,7 +1982,7 @@ final class AppState: ObservableObject {
     }
 
     func clearCurrentCredentials() {
-        guard !tasks.busy else { return }
+        guard !gameMaintenancePaused, !tasks.busy else { return }
         stopFXConnectionObservation()
         tasks.start { [weak self] in
             guard let self else { return }
@@ -2000,7 +2000,7 @@ final class AppState: ObservableObject {
     }
 
     func connectCredential(_ candidate: String, keyPassphrase: String) {
-        guard !tasks.busy, fxSelection.selected != nil else { return }
+        guard !gameMaintenancePaused, !tasks.busy, fxSelection.selected != nil else { return }
         if candidate.isEmpty && keyPassphrase.isEmpty &&
             (credentialConnectionStatus == "connecting" || credentialSudoStatus == "connecting") { return }
         stopFXConnectionObservation()
