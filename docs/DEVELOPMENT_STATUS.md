@@ -2,11 +2,11 @@
 
 ## v1.4.1 候选 · 2026-12-04
 
-- 构建 2026120404，源码 `de0d49e`。Native CI 已通过，内部 DMG、ZIP 和 SHA-256 已下载复核，构建签名及正式名称通过。候选实际显示简中产品名、版本胶囊、关于页构建号和互斥的内存／网络详情。 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47242493284) 内部构建 2026120403 已通过 arm64 App 命名、签名、DMG、ZIP 和 SHA-256 检查。该构建实机发现 Dashboard 渲染观察的两个参数未登记，连接请求返回 `INVALID_ARGUMENT`，使 Proton 切换控件保持锁定。已登记参数并补充原生入口回归用例。Proton-FX 运行态探测移除了重复的全量文件摘要校验。启动前和维护操作仍完整校验。回切使用同 Guest、同 Steam 目录记录的原 AppID 映射。FX 单独启用 DXMT 时，先恢复并验证原 VM 图形模式，再改 Steam 映射。沿用各 Proton 的专用 Prefix。离线双向切换用例覆盖两次往返、游戏保护、映射参数、Prefix 目录身份及避免重复安装。同一实际 FX 1.9.17 / SteamOS 测试盘，native Core 调用执行 JE → FX → JE → FX → JE，逐次读回 AppID 553850 的实际映射，两个 Prefix 目录 inode 均保持。此轮启动器原生服务已用 FX 官方接口验证 SSH，隔离 GUI 副本仍未取到同会话凭据。实际五次启动与退出、最后回切后的多人实机和 v1.4.0 卡死原因待验收。
-- Xcode 工程、Target、Scheme、App 及可执行文件迁移至正式英文名称，Swift 模块为 HELLDIVERS2FXLauncher。版本与 Xcode 产品配置同源，十种语言继续使用原产品翻译。Bundle ID、数据路径与更新信任根沿用。旧客户端仍校验旧 ZIP 根目录和可执行文件，并只会在旧路径换包。实测两个正式标签的原始 ZIP preflight 分别拒绝候选的正式根目录。兼容签名迁移路径及凭据保留待端到端验收。本候选走现有 Native CI 的内部打包路径。
-- 侧栏和 Dashboard 布局沿用上一项实拍。候选版本变更了版本胶囊值。
-- 在线对照使用旧 v1.4.0 验收专用 FX 1.9.17 和 SteamOS 7.2.9 盘。v1.3.1 实际启动 DX11 Game 进程，读回专用 JE、RF FEX、WineMetal 与 JE Prefix 中的 D3D11。两个 Proton Prefix 均存在。首次手工启动 DXMT 缺少该测试 App 的宿主图形收据，入口返回 `guest_identity_or_marker_unverified`。从 Vulkan 启动后正常走完已授权的 DX11 切换并启动游戏。Steam 日志在启动时出现待上传标记，未观察到上传成功记录。暂停测试实例的网络并关闭访客机。随后断网开机核实 Steam 全局云同步开关显示为关闭。未进入多人。
-- v1.3.1 / v1.4.0 公开更新清单中的 RF FEX 和 JE 模块摘要一致，源码中的 gvproxy 目录同一 Git tree。v1.4.0 卡死仍需联机复现来区分进程、渲染、网络和宿主内存压力。
+- 2026120404（`de0d49e`）用于同一隔离 FX 1.9.17 / SteamOS 盘的实机验收。隔离 GUI 副本触发 macOS 可移动卷授权。系统记录授予访问后，现有「重新连接」流程确认 SSH 与 sudo 成功，无需重填或重新保存凭据。连接设置与 Proton 切换沿用同一目标绑定。
+- 同一 Guest 的 JE → FX → JE → FX → JE 映射读回已完成，两套 Prefix inode 保持。实际游戏分别用 JE 和 FX 进入舰桥，两套控件运行期间均保持锁定。两套引导日志均记录 EAC 301。JE 首次退出阶段出现 `0xc0000005` 游戏崩溃。FX 已进舰桥，窗口关闭后出现呈现停滞、SSH 和 Guest 心跳继续，随后通过隔离 FX 的正常重启菜单恢复。重启保留 FX 映射与两套 Prefix。按 GUI 切回 JE 后，确认实际加载 JE Wine、RF FEX、WineMetal 与 JE Prefix D3D11，进程环境指向 JE，成功进入舰桥，并通过游戏菜单退出，Steam 启动进程退出码 0，控件恢复可用。五次连续正常退出以及最后一次回切的多人任务尚未验收。
+- `b623be8` 构建 2026120405。Guest 切换先检查空闲和目标，再只在 Steam 停止时更新 AppID 映射，同时验证重启后的读回。失败恢复写入前的映射。FX 单独启用 DXMT 的回切增加目标预检和宿主图形恢复。20 项图形检查通过，Steam 重启失败注入路径通过。实际异常注入回退未执行。 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47297870097)
+- 两版旧更新器均检查 ZIP 根和主可执行文件名。新的更新资源保留旧入口，DMG 采用正式名称。发布脚本校验两个包的完整签名、除迁移字段外的相同元数据、相同主程序与资源，并复用签名清单对应的 RF FEX 和 JE。0405 的完整本地候选过 ZIP、DMG、签名和 SHA-256 检查。隔离测试身份使用旧版安装器和实际 0405 App，通过签名 Schema 2 安装、确认启动以及原位改名。改名启动失败回退与目标重名保护通过独立演练。生产 Feed、生产 Keychain 保留及旧客户端 Schema 3 直接升级未完成验收。
+- v1.4.0 联机卡死尚未定因。同盘 v1.3.1 历史对照与 0404 回切均采用 JE、RF FEX 与 DXMT；旧卡死期间缺少同场景数据。0404 观测到 FX 帧呈现停滞和可响应 Guest。JE 舰桥邻近采样显示 FX 呈现间隔峰值约 2.14 秒，宿主 Swap 约 29 GB。宿主和 Guest 两个 UDP 探测节点各 5 次均无响应，RTT、抖动、游戏有效丢包及 FX 转发故障未证实。0405 简体中文实拍的内存与网络卡片分开显示，标题栏以下侧栏区域逐像素一致。Stable / Latest 暂保留 v1.4.0。
 
 ## v1.4.0 UI 候选 · 2026-12-04
 

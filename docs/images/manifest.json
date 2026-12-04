@@ -55,8 +55,39 @@
   "timezone": "Asia/Shanghai",
   "fx_guest_actions": "none",
   "credential_autoload": "disabled by isolated capture arguments",
-  "v141_ui_review": "Build 2026120404 actual window verified the localized brand, version capsule, and mutually exclusive Memory and Network details. The About build and Software Update highlights were verified. Existing v1.4.0 screenshot and video source provenance remains recorded below and in candidate_review.",
-  "reviewed_ui_source_sha256": "6db047eded54560fbd35a441208dbab771cccf24cc28707680ca28842cc773da",
+  "v141_ui_review": {
+    "app_build": "2026120405",
+    "app_version": "1.4.1",
+    "capture_source_commit": "b623be8",
+    "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.acceptance141ui0405",
+    "evidence_directory": "Build-Work/v1.4.1-2026120403/Live",
+    "scope": "Simplified Chinese Dashboard from the arm64 candidate. The isolated capture profile had no selected FX. Memory and Network details were mutually exclusive, and the rendered sidebar pixels below the title bar matched across both captures.",
+    "screenshots": [
+      {
+        "file": "2026120405-dashboard-memory.png",
+        "sha256": "8609195770cac07ca0488d87615e6846d454c20a74c1dc34abbdd2dfe53a815f",
+        "language": "zh-CN",
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T16:56:56.368958+08:00",
+        "visual_review": "PASS"
+      },
+      {
+        "file": "2026120405-dashboard-network.png",
+        "sha256": "ecaea4c6ae4f5570f1a6532e0ff346a4b8681c4a2e218fdf6588a2edca9f9acc",
+        "language": "zh-CN",
+        "pixels": [
+          2560,
+          1800
+        ],
+        "captured_at": "2026-12-04T16:56:57.054537+08:00",
+        "visual_review": "PASS"
+      }
+    ]
+  },
+  "reviewed_ui_source_sha256": "5d8deae4ad321265296ccbe34a4cbba3773a8782bda49513693deff11422f818",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

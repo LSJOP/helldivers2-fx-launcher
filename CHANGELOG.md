@@ -10,8 +10,8 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 - Switching back from Proton-FX restores the previous Steam compatibility mapping.
 - The sidebar uses the supplied artwork and stays in place as the Dashboard changes.
-- The app bundle and executable use the official product name.
-- Runtime monitoring leaves full Proton-FX integrity checks at the launch and maintenance boundaries. Multiplayer and legacy in-app upgrades are pending acceptance.
+- The DMG uses the official app and executable names. The update ZIP retains the legacy entry point and migrates the old app name after installation.
+- Runtime monitoring leaves full Proton-FX integrity checks at the launch and maintenance boundaries. Multiplayer and the production update service are pending acceptance.
 
 ## Releases
 
