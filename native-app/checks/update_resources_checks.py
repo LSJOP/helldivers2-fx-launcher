@@ -40,7 +40,12 @@ class UpdateResources(unittest.TestCase):
         # exact official endpoint, stable-only channel, and distribution gate.
         self.assertEqual(values.get('HD2_UPDATE_ENABLED'), 'YES')
         self.assertEqual(values.get('HD2_UPDATE_CHANNEL'), 'stable')
-        self.assertEqual(values.get('HD2_UPDATE_DISTRIBUTION_READY'), 'YES')
+        distribution_ready = values.get('HD2_UPDATE_DISTRIBUTION_READY')
+        self.assertIn(distribution_ready, ('YES', 'NO'))
+        if distribution_ready == 'NO':
+            # Held candidates must keep the existing Stable packaging path closed.
+            package = (APP.parent/'script/ci_package.sh').read_text()
+            self.assertIn("grep -qx 'HD2_UPDATE_DISTRIBUTION_READY = YES'", package)
         self.assertEqual(values.get('HD2_UPDATE_PREVIEW_READY'), 'NO')
         self.assertEqual(values.get('HD2_UPDATE_FEED_URL'), 'https:/$()/api.github.com/repos/LSJOP/helldivers2-fx-launcher/releases?per_page=100&page=1')
         key = values.get('HD2_UPDATE_PUBLIC_KEY', '')
