@@ -115,6 +115,17 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
             compatibilitySegments.padding(.bottom, 6)
+            if state.graphicsSwitching {
+                HStack(spacing: 8) {
+                    if !reduceMotion {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                    }
+                    Text(state.t("ui.workflow.deploying"))
+                        .font(TacticalTypography.caption)
+                        .foregroundStyle(c.muted)
+                }
+                .accessibilityIdentifier("graphics.switch-progress")
+            }
             if let tool = state.compatibilityTool {
                 HStack(spacing: 8) {
                     Text(state.t("ui.dashboard.graphics.field")).foregroundStyle(c.muted)
@@ -189,7 +200,7 @@ struct DashboardView: View {
                                                         ? "ui.graphics.fxHandoff" : "ui.graphics.failure"), isError: true)
                 }
                 if state.compatibilityTool == .protonJE
-                    && (state.graphicsError != nil || (state.graphicsChoice == .dx12 && state.graphicsHasTransaction)) {
+                    && state.graphicsError?.code == "GRAPHICS_RECOVERY_REQUIRED" {
                     TacticalButton(title: state.t("ui.graphics.restore"), symbol: "arrow.uturn.backward",
                                    disabledReason: tasks.busy ? state.t("ui.224") : nil) { state.recoverDX12() }
                 }

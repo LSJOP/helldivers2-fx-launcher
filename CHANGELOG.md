@@ -8,6 +8,7 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+- Proton and graphics mode changes run directly, with progress and errors inside the graphics card.
 - Switching back from Proton-FX restores the previous Steam compatibility mapping.
 - The sidebar uses the supplied artwork and stays in place as the Dashboard changes.
 - The DMG uses the official app and executable names. The update ZIP retains the legacy entry point and migrates the old app name after installation.

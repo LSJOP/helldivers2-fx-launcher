@@ -84,7 +84,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -369,9 +369,6 @@ actor NativeCoreService {
             return result
         case "graphics_apply":
             guard let raw = params["graphics_mode"]?.text, let mode = GraphicsMode(rawValue: raw) else { throw CoreError("INVALID_ARGUMENT") }
-            guard mode != .dx11 || params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision else {
-                throw CoreError("CONFIRMATION_REQUIRED")
-            }
             let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
             let fx = try LaunchService.selectedFX(request)
             let launch = params["graphics_launch"]?.boolean == true
@@ -393,8 +390,7 @@ actor NativeCoreService {
             let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
             let fx = try LaunchService.selectedFX(request)
             let mode = params["graphics_mode"]?.text.flatMap(GraphicsMode.init(rawValue:))
-            let approvedMode = params["graphics_consent_revision"]?.integer == GraphicsModeService.consentRevision ? mode : nil
-            let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: approvedMode)
+            let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: mode)
             var current = try LaunchService.fxState(request: request, fx: fx)
             current["already_running"] = .bool(!started)
             return current

@@ -11,7 +11,6 @@ enum GraphicsMode: String, Codable {
 
 enum GraphicsModeService {
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
-    static let consentRevision = 1
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
 
@@ -435,8 +434,8 @@ enum GraphicsModeService {
             guard record.fxPath == fx.path,
                   try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
         }
-        if mode == .dx12 {
-            guard record != nil else { return ["state": .string("restored")] }
+        if mode == .dx12, record == nil, !running { return ["state": .string("restored")] }
+        if mode == .dx12, record != nil {
             guard FXDiscoveryService.integrity(app: fx, context: request.context)["state"]?.text == "verified" else {
                 throw CoreError("FX_INTEGRITY_UNVERIFIED")
             }
@@ -485,14 +484,19 @@ enum GraphicsModeService {
             try start(target, record: record, request: request, fx: fx, transport: transport)
         }
         var (session, machine, runningMode) = try connect()
+        if mode == .dx12, record == nil {
+            guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            return ["state": .string("restored")]
+        }
         if let compatibleAction {
             guard compatibleBoot == nil || compatibleBoot == session.boot else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
-            if compatibleAction == "fx_auto",
-               try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text != GuestService.protonFX {
-                return ["state": .string("other_tool")]
-            }
             guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
                 throw CoreError("INVALID_ARGUMENT")
+            }
+            let previousCompatibility = try GuestService.compatibilityReport(transport, context: request.context)
+            let wasProtonFX = previousCompatibility["tool"]?.text == GuestService.protonFX
+            if compatibleAction == "fx_auto", !wasProtonFX {
+                return ["state": .string("other_tool")]
             }
             if compatibleAction != "je_select" { try capability(fx, context: request.context) }
             let path = try observedDisk(fx, context: request.context)
@@ -510,7 +514,7 @@ enum GraphicsModeService {
                 return value
             }
             if ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
-               try GuestService.compatibilityReport(transport, context: request.context)["fx_installed"]?.boolean != true {
+               previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
                 try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
             }
@@ -571,35 +575,55 @@ enum GraphicsModeService {
             if restoringMetal != nil {
                 try FileManager.default.removeItem(at: standaloneMetal)
             }
-            if launch {
-                if runningMode != .dx11 {
-                    _ = try compatibleWorker("idle")
-                    if record == nil {
-                        let receipt = try JSONEncoder().encode(binding)
-                        try CoreFS.atomicWrite(receipt, to: standaloneMetal)
-                    }
-                    var restart = binding
-                    stage("RestartingFX")
-                    try stop(&restart, fx: fx, request: request, persist: false)
-                    transport.closeMaster()
-                    try start(.dx11, record: binding, request: request, fx: fx, transport: transport,
-                              compatibleEnvironment: original.environment)
-                    (session, machine, runningMode) = try connect()
-                    guard session.boot != previousBoot, machine == binding.machine, runningMode == .dx11 else {
-                        throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("proton_fx_wmtr_unavailable")])
-                    }
-                }
-                stage("StartingSteam")
-                try SetupVMReboot.wait(context: request.context, seconds: 100) {
-                    try GuestService.steamReady(GuestService.state(transport, context: request.context))
-                }
-            }
-            if launch {
+            func verifyCompatibleMapping() throws {
                 _ = try GuestService.verify(transport, session: session, context: request.context,
                                             allowDXMT: true, hostIdentity: hostIdentity)
                 guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text == GuestService.protonFX else {
                     throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("steam_compatibility_changed")])
                 }
+            }
+            if (launch || compatibleAction == "fx_select") && runningMode != .dx11 {
+                var savedMetalReceipt = false
+                do {
+                    if record == nil, !FileManager.default.fileExists(atPath: standaloneMetal.path) {
+                        try CoreFS.atomicWrite(JSONEncoder().encode(binding), to: standaloneMetal)
+                        savedMetalReceipt = true
+                    }
+                    try restartCompatibleHost(.dx11, record: binding)
+                    try verifyCompatibleMapping()
+                } catch {
+                    do {
+                        let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
+                        let active = processes.values.contains {
+                            LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
+                        }
+                        transport.closeMaster()
+                        if !active {
+                            try start(.dx12, record: binding, request: request, fx: fx, transport: transport,
+                                      compatibleEnvironment: original.environment)
+                        }
+                        (session, machine, runningMode) = try connect()
+                        guard machine == binding.machine else { throw CoreError("TARGET_CHANGED") }
+                        if runningMode != .dx12 {
+                            try restartCompatibleHost(.dx12, record: binding)
+                        }
+                        if compatibleAction == "fx_select", !wasProtonFX {
+                            try verifyCompatibleMapping()
+                            _ = try compatibleWorker("je_select")
+                        }
+                        if savedMetalReceipt { try FileManager.default.removeItem(at: standaloneMetal) }
+                    } catch {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                    throw error
+                }
+            }
+            if launch {
+                stage("StartingSteam")
+                try SetupVMReboot.wait(context: request.context, seconds: 100) {
+                    try GuestService.steamReady(GuestService.state(transport, context: request.context))
+                }
+                try verifyCompatibleMapping()
                 stage("LaunchingGame")
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)

@@ -56,6 +56,7 @@ final class AppState: ObservableObject {
     @Published private(set) var graphicsConfigured: GraphicsMode?
     @Published private(set) var graphicsRuntimeVerified = false
     @Published private(set) var graphicsStage: String?
+    @Published private(set) var graphicsSwitching = false
     @Published private(set) var graphicsError: ErrorState?
     @Published private(set) var graphicsHasTransaction = false
     @Published private(set) var graphicsPreservedTool = false
@@ -201,8 +202,6 @@ final class AppState: ObservableObject {
         if steamUsesProtonFX { previewProtonFX = false }
     }
 
-    @Published var graphicsRiskPrompt = false
-    private var graphicsConsentWorkflow: Bool?
     private var dxmtProcess: String?
     @Published private var dxmtBackendMismatch = false
     @Published private var dashboardDX12Process: String?
@@ -279,46 +278,29 @@ final class AppState: ObservableObject {
     }
 
     func selectDXMT(_ enabled: Bool) {
-        guard !tasks.busy, compatibilityTool == .protonJE else { return }
-        if enabled, UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
-            graphicsConsentWorkflow = nil
-            graphicsRiskPrompt = true
+        guard canSelectCompatibilityTool, compatibilityTool == .protonJE else { return }
+        let requested: GraphicsMode = enabled ? .dx11 : .dx12
+        guard requested != graphicsChoice else { return }
+        guard fxSelection.selected != nil else {
+            saveGraphicsChoice(requested)
             return
         }
-        setGraphicsChoice(enabled ? .dx11 : .dx12)
-        if enabled, fxSelection.selected != nil, gameRunningForUpdate != true { startEnvironmentWorkflow(launchGame: false) }
+        startEnvironmentWorkflow(launchGame: false, modeChange: requested)
     }
 
-    func acceptDXMTRisk() {
-        UserDefaults.standard.set(GraphicsModeService.consentRevision, forKey: "DXMTConsentRevision")
-        let workflow = graphicsConsentWorkflow
-        graphicsConsentWorkflow = nil
-        setGraphicsChoice(.dx11)
-        if workflow != nil || (fxSelection.selected != nil && gameRunningForUpdate != true) {
-            startEnvironmentWorkflow(launchGame: workflow ?? false)
-        }
+    func recoverDX12() {
+        guard canSelectCompatibilityTool, compatibilityTool == .protonJE else { return }
+        startEnvironmentWorkflow(launchGame: false, modeChange: .dx12)
     }
 
-    func declineDXMTRisk() { graphicsConsentWorkflow = nil }
-
-    func recoverDX12() { setGraphicsChoice(.dx12) }
-
-    private func setGraphicsChoice(_ choice: GraphicsMode) {
-        guard !tasks.busy else { return }
+    private func saveGraphicsChoice(_ choice: GraphicsMode) {
         graphicsChoice = choice
-        resetGraphicsObservation()
-        graphicsError = nil
-        graphicsStage = nil
         UserDefaults.standard.set(choice == .dx11, forKey: "DXMTRequested")
-        if choice == .dx12, graphicsHasTransaction, gameRunningForUpdate != true {
-            startEnvironmentWorkflow(launchGame: false)
-        }
     }
 
     private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID, restoreTool: Bool) async throws {
         var params = input
         params["graphics_mode"] = .string(mode.rawValue)
-        params["graphics_consent_revision"] = .number(Double(UserDefaults.standard.integer(forKey: "DXMTConsentRevision")))
         params["graphics_launch"] = .bool(launch)
         params["graphics_restore_tool"] = .bool(restoreTool)
         graphicsError = nil
@@ -783,7 +765,6 @@ final class AppState: ObservableObject {
                 }
                 if method == "start_fx" {
                     input["graphics_mode"] = .string(self.graphicsChoice.rawValue)
-                    input["graphics_consent_revision"] = .number(Double(UserDefaults.standard.integer(forKey: "DXMTConsentRevision")))
                 }
                 if let note = input["note"]?.text { input["note"] = .string(redactor.text(note)) }
                 if method == "save_configuration", let value = input["configuration"], redactor.containsSecret(value) { throw ErrorState("SENSITIVE_CONFIGURATION") }
@@ -1079,14 +1060,9 @@ final class AppState: ObservableObject {
     }
 
     func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
-                                  compatibilitySelection: CompatibilityTool? = nil, compatibleMaintenance: String? = nil) {
+                                  compatibilitySelection: CompatibilityTool? = nil, compatibleMaintenance: String? = nil,
+                                  modeChange: GraphicsMode? = nil) {
         guard !tasks.busy else { return }
-        if compatibilitySelection == nil, compatibilityTool != .protonFX, graphicsChoice == .dx11,
-           UserDefaults.standard.integer(forKey: "DXMTConsentRevision") != GraphicsModeService.consentRevision {
-            graphicsConsentWorkflow = launchGame
-            graphicsRiskPrompt = true
-            return
-        }
         guard fxSelection.selected != nil else {
             scanFX(workflow: launchGame ? .game : .setup)
             return
@@ -1105,12 +1081,14 @@ final class AppState: ObservableObject {
         }
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
-        let requestedMode = graphicsChoice
+        let requestedMode = modeChange ?? graphicsChoice
+        graphicsSwitching = compatibilitySelection != nil || modeChange != nil
         graphicsError = nil
         graphicsConfigured = nil
         resetGraphicsObservation()
         tasks.start { [weak self] in
             guard let self else { return }
+            defer { self.graphicsSwitching = false }
             var resumeGraphics = self.graphicsHasTransaction
             do {
                 resumeGraphics = try await self.readGraphicsTransaction()
@@ -1144,8 +1122,9 @@ final class AppState: ObservableObject {
                 if launchGame, try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID) {
                     return
                 }
-                if resumeGraphics {
+                if resumeGraphics || modeChange == .dx12 {
                     try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
+                    if let modeChange { self.saveGraphicsChoice(modeChange) }
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
                     self.firstRunState = .Completed
@@ -1320,6 +1299,7 @@ final class AppState: ObservableObject {
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
                     try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
+                    if let modeChange { self.saveGraphicsChoice(modeChange) }
                     if launchGame { self.environmentWorkflow.completedSteps = 6 }
                 } else if launchGame {
                     self.workflowPhase(.launching)
@@ -1345,7 +1325,7 @@ final class AppState: ObservableObject {
                 self.appendLog("environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
-                if requestedMode == .dx11 || resumeGraphics || compatibilitySelection != nil || compatibleMaintenance != nil
+                if requestedMode == .dx11 || resumeGraphics || modeChange != nil || compatibilitySelection != nil || compatibleMaintenance != nil
                     || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {
                     self.graphicsError = failure
                     self.graphicsConfigured = nil
