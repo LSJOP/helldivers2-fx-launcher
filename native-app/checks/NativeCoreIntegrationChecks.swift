@@ -28,6 +28,14 @@ struct NativeCoreIntegrationChecks {
         setenv("HD2FX_LAUNCH_RESOURCES", cwd + "/Resources/launch", 1)
         defer { try? FileManager.default.removeItem(at: root) }
 
+        let observation = run("credential_target", [
+            "observe_only": .bool(true), "observe_game": .bool(true),
+            "observe_compatibility": .bool(true), "observe_compatible_renderer": .bool(true),
+            "observe_dxmt": .bool(true), "observe_dashboard_renderer": .bool(true),
+            "track_dashboard_renderer": .bool(false)
+        ])
+        ok(observation.error == "FX_UNAVAILABLE", "Dashboard renderer observation reaches FX target validation")
+
         let compatible = run("compatible_apply", ["compatible_action": .string("fx_select")])
         ok(compatible.error == "CONFIRMATION_REQUIRED", "the Compatible action is admitted to the confirmation gate")
         let suffix = UUID().uuidString

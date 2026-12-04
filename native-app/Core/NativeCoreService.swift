@@ -79,7 +79,10 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer", "observe_dxmt", "observe_ipv6", "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision",
+        "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
+        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
+        "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "compatible_action", "graphics_mode", "graphics_consent_revision", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
