@@ -1,8 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.4.2 · 2026-12-05
+## v1.4.2 Stable · 2026-12-05
 
-- 构建 2026120503。游戏、启动和退出确认共用状态。暂时断线保持维护锁定。复用经绑定的 SSH Master，合并游戏与渲染查询，Steam 映射低频按需读取。网络五秒采样间隔不变。
+- Stable / Latest 构建 2026120503，标签源码 `5668e55`。arm64 DMG、旧版兼容 ZIP、两套 Ed25519 签名更新清单及 SHA-256 清单已通过工作流验证。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.4.2) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47434004146) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47436344420)
+- 游戏、启动和退出确认共用状态。暂时断线保持维护锁定。复用经绑定的 SSH Master，合并游戏与渲染查询，Steam 映射低频按需读取。网络五秒采样间隔不变。
 - Proton-FX 复用同一 Guest 与配置下已校验的文件。文件或版本变化时重新计算摘要。图形夹具验证冷校验、命中、单文件失效及摘要不匹配拒绝。
 - 启动时优先读已选 FX，异步核验本地 App 签名。连接瞬断按上限退避重试。无本版游戏计时样本。
 
