@@ -13,9 +13,15 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 APPROVALS = ROOT / "script/stun-node-approvals.json"
 CATALOG = ROOT / "native-app/Resources/stun-nodes-v1.json"
+CANDIDATES = CATALOG.with_name("stun-candidates-v1.json")
+SEEDS = ROOT / "script/stun-node-candidates.json"
+DERP_MAP = "https://controlplane.tailscale.com/derpmap/default"
+DERP_COUNTRIES = dict(nyc="US", sea="US", sao="BR", ord="US", den="US", ams="NL", jnb="ZA",
+                      mia="US", lax="US", par="FR", mad="ES", sfo="US", hkg="HK", tor="CA",
+                      waw="PL", dbi="AE", nai="KE", nue="DE", iad="US", hel="FI", sin="SG",
+                      fra="DE", syd="AU", bom="IN", tok="JP", lhr="GB", dfw="US")
 HEADER = struct.Struct("!HHI12s")
 COOKIE = 0x2112A442
-PRIORITY_COUNTRIES = {"CN", "HK", "JP", "SG"}
 MAX_SOURCE = 8 * 1024 * 1024
 
 
@@ -47,84 +53,83 @@ def valid_response(data, nonce):
     return False
 
 
+def endpoint(node):
+    return node["host"].rstrip(".").lower(), node["port"]
+
+
 def check_catalog(approved, stable):
-    for field in ("id", "region", "country", "city", "latitude", "longitude", "host", "port", "ipv4", "stun",
-                  "role", "source", "permission", "provider", "available"):
-        if any(field not in item for item in approved + stable):
-            raise ValueError(f"Missing STUN field {field}")
-    approved_by_id = {node["id"]: node for node in approved}
-    if len(approved_by_id) != len(approved) or len({node["id"] for node in stable}) != len(stable):
-        raise ValueError("Duplicate STUN node")
+    by_id = {node["id"]: node for node in approved}
+    if len(by_id) != len(approved) or len({node["id"] for node in stable}) != len(stable):
+        raise ValueError("Duplicate STUN node ID")
+    if len({endpoint(node) for node in stable}) != len(stable):
+        raise ValueError("Duplicate enabled STUN endpoint")
     for node in stable:
-        approval = approved_by_id.get(node["id"])
-        if (approval is None or {key: value for key, value in node.items() if key not in {"validation", "available"}} !=
-                {key: value for key, value in approval.items() if key != "available"} or not node["available"]):
-            raise ValueError(f"STUN node {node['id']} has no matching approval")
-        if not node["ipv4"] or not node["stun"] or not 0 < node["port"] < 65536:
-            raise ValueError("Expected IPv4 UDP STUN Binding")
-        if not isinstance(node.get("validation"), str) or not node["validation"].startswith("https://github.com/"):
-            raise ValueError("Formal STUN nodes require reachable probe evidence")
-        if node["region"] and (not node["country"] or node["latitude"] is None or node["longitude"] is None):
-            raise ValueError("Fixed regions require verified geographic metadata")
+        approval = by_id.get(node["id"])
+        fields = ("id", "provider", "region", "country", "city", "latitude", "longitude", "host", "port",
+                  "ipv4", "stun", "role", "source", "permission", "minimumIntervalSeconds")
+        if (not approval or not node["available"] or
+                any(node.get(field, 5 if field == "minimumIntervalSeconds" else None) != approval.get(field) for field in fields) or
+                not node["ipv4"] or not node["stun"] or not 0 < node["port"] < 65536 or
+                not isinstance(node.get("minimumIntervalSeconds", 5), int) or node.get("minimumIntervalSeconds", 5) < 5 or
+                not node["permission"].startswith("https://") or
+                not node.get("validation", "").startswith("https://github.com/") or
+                (node["region"] and not node["country"])):
+            raise ValueError(f"STUN node {node['id']} has no matching operational approval")
 
 
-def inspect_sources():
-    always = "https://raw.githubusercontent.com/pradt2/always-online-stun/master/"
-    reports = {}
+def derp_candidates(data):
+    if not data["Regions"]:
+        raise ValueError("Empty DERP map")
+    nodes = []
+    for region in data["Regions"].values():
+        code = region["RegionCode"]
+        eligible = []
+        for raw in region["Nodes"]:
+            port = raw.get("STUNPort") or 3478
+            if not 0 < port < 65536 or raw.get("RegionID") != region["RegionID"]:
+                continue
+            try:
+                address = ipaddress.IPv4Address(raw["IPv4"])
+            except (ValueError, KeyError):
+                continue
+            if address.is_global:
+                eligible.append((raw, port))
+        for index, (raw, port) in enumerate(sorted(eligible, key=lambda item: item[0]["Name"])):
+            nodes.append(dict(id="tailscale-" + raw["Name"], provider="Tailscale", region="derp-" + code,
+                              country=DERP_COUNTRIES.get(code), city=region["RegionName"],
+                              latitude=region.get("Latitude"), longitude=region.get("Longitude"),
+                              host=raw["HostName"], port=port, ipv4=True, stun=True,
+                              ipv4Address=raw["IPv4"], regionID=region["RegionID"], regionCode=code,
+                              regionName=region["RegionName"], stunOnly=raw.get("STUNOnly", False),
+                              canPort80=raw.get("CanPort80", False), avoid=region.get("Avoid", False),
+                              role="primary" if index == 0 else "backup", source=DERP_MAP,
+                              permission=None, available=False, minimumIntervalSeconds=None))
+    if not nodes:
+        raise ValueError("No eligible DERP nodes")
+    return nodes
 
-    def check(label, action):
-        try:
-            reports[label] = action()
-        except (OSError, ValueError, KeyError, TypeError) as error:
-            reports[label] = {"available": False, "reason": type(error).__name__}
 
-    def always_online():
-        valid = fetch(always + "valid_ipv4s.txt").decode().splitlines()
-        geoip = json.loads(fetch(always + "geoip_cache.txt"))
-        ranges = (CATALOG.parent / "geoip-v4-country.bin").read_bytes()
-        record_struct = struct.Struct(">II2s")
-
-        def country(address):
-            target = int(ipaddress.IPv4Address(address))
-            low, high = 0, len(ranges) // record_struct.size
-            while low < high:
-                index = (low + high) // 2
-                start, end, code = record_struct.unpack_from(ranges, index * record_struct.size)
-                if target < start:
-                    high = index
-                elif target > end:
-                    low = index + 1
-                else:
-                    return code.decode("ascii")
-            return None
-
-        counts = collections.Counter()
-        geolocated = 0
-        for line in valid:
-            address = line.strip().rpartition(":")[0]
-            location = geoip.get(address)
-            if location and len(location) == 2 and all(isinstance(value, (int, float)) for value in location):
-                geolocated += 1
-            region = country(address)
-            if region in PRIORITY_COUNTRIES:
-                counts[region] += 1
-        return {"ipv4_candidates": len(valid), "geolocated_candidates": geolocated, "region_counts": counts}
-
-    def warpgate():
-        data = json.loads(fetch("https://www.warpgate.io/servers.json"))
-        return {"ipv4_udp_groups": len(data["STUN(see_ip)"]["IPv4"]["UDP"])}
-
-    def tailscale():
-        regions = json.loads(fetch("https://controlplane.tailscale.com/derpmap/default"))["Regions"].values()
-        return [{"region": r["RegionCode"], "latitude": r["Latitude"], "longitude": r["Longitude"],
-                 "nodes": [{"HostName": n["HostName"], "IPv4": n.get("IPv4"), "STUNPort": n.get("STUNPort", 3478)}
-                           for n in r["Nodes"] if n.get("STUNPort", 3478) != -1]}
-                for r in regions if r["RegionCode"] == "hkg"]
-
-    check("always_online", always_online)
-    check("warpgate", warpgate)
-    check("tailscale_hong_kong", tailscale)
-    return reports
+def build_candidates(approved, stable, derp, observations):
+    enabled = {node["id"] for node in stable}
+    nodes = {}
+    for node in approved + json.loads(SEEDS.read_text()) + derp:
+        key = endpoint(node)
+        if key in nodes:
+            continue
+        reason = "permission_unknown"
+        if node["id"] in enabled:
+            reason = "enabled"
+        elif node.get("permission"):
+            reason = "not_verified"
+        elif node["provider"] == "Twilio":
+            reason = "regional_alias_unverified"
+        entry = dict(node, catalogStatus=reason)
+        if observation := observations.get(node["id"]):
+            entry["lastObservation"] = observation
+            if observation != "binding_passed" and reason == "not_verified":
+                entry["catalogStatus"] = "unavailable"
+        nodes[key] = entry
+    return sorted(nodes.values(), key=lambda node: (node["region"] or "", node["provider"], node["id"]))
 
 
 def probe(node):
@@ -142,6 +147,8 @@ def probe(node):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--maintenance-output", type=Path)
+    parser.add_argument("--derp-input", type=Path)
+    parser.add_argument("--metadata-only", action="store_true")
     args = parser.parse_args()
     approved, stable = (json.loads(path.read_text()) for path in (APPROVALS, CATALOG))
     check_catalog(approved, stable)
@@ -149,12 +156,32 @@ def main():
     if args.maintenance_output:
         output = args.maintenance_output
         output.mkdir(parents=True, exist_ok=True)
-        # An unsuccessful observation never removes a formal entry or admits a candidate.
-        sources = inspect_sources()
-        results = {node["id"]: probe(node) for node in approved}
-        (output / CATALOG.name).write_bytes(CATALOG.read_bytes())
-        (output / "stun-maintenance.json").write_text(json.dumps({"sources": sources, "probes": results}, indent=2) + "\n")
-        print(json.dumps(results))
+        try:
+            data = json.loads(args.derp_input.read_bytes() if args.derp_input else fetch(DERP_MAP))
+            raw_count = sum(len(region["Nodes"]) for region in data["Regions"].values())
+            derp = derp_candidates(data)
+            source_available = True
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            if not CANDIDATES.exists():
+                raise
+            derp = [node for node in json.loads(CANDIDATES.read_text()) if node["source"] == DERP_MAP]
+            raw_count = None
+            source_available = False
+            print(f"Retained last DERP snapshot after {type(error).__name__}")
+        # One Binding per explicitly reviewed endpoint, only on the maintenance lane.
+        results = {} if args.metadata_only else {node["id"]: probe(node) for node in approved}
+        candidates = build_candidates(approved, stable, derp, results)
+        for path, value in ((CATALOG, stable), (CANDIDATES, candidates)):
+            (output / path.name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+        report = dict(sourceAvailable=source_available, rawDERPNodeCount=raw_count, eligibleDERPNodeCount=len(derp),
+                      candidates=len(candidates), enabled=len(stable),
+                      countryCoverage=sorted({n["country"] for n in stable if n["country"]}),
+                      regionCoverage=collections.Counter(n["region"] or "global" for n in candidates),
+                      enabledCoverage=collections.Counter(n["region"] or "global" for n in stable),
+                      notEnabled={n["id"]: n["catalogStatus"] for n in candidates if n["catalogStatus"] != "enabled"},
+                      probes=results)
+        (output / "stun-maintenance.json").write_text(json.dumps(report, indent=2) + "\n")
+        print(json.dumps({key: report[key] for key in ("rawDERPNodeCount", "candidates", "enabled", "probes")}))
 
 
 if __name__ == "__main__":
