@@ -1,5 +1,12 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.5.1 Stable · 2026-12-05
+
+- Stable / Latest 构建 2026120505，标签源码 `20f7951`。arm64 DMG、兼容更新 ZIP、两套 Ed25519 更新签名和 SHA-256 清单已通过验证。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.1) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47486772811) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47488072144)
+- 内置目录共 118 项，其中 Tailscale 官方目录提供 93 个符合 IPv4 STUN 条件的候选。启用 Cloudflare 与 Twilio 两个全球引导，以及东京、新加坡、孟买、法兰克福、都柏林、阿什本、尤马蒂拉、悉尼、圣保罗九个区域，覆盖八个国家。维护工作流对 11 个正式端点各发一个 Binding 并全部通过。 [节点维护](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47486773347)
+- 大陆五个域名及香港 derp20b、derp20c、derp20d 仍为候选，持续探测许可未确认。Google 与 Nextcloud 同样保留为候选。Twilio 的 jp1、sg1、us1、us2 解析地址位于官方对应地区网段，使用已完成独立 Binding 验证的正式地名入口。候选数据与正式准入分离，来源不可用时保留已打包的目录。
+- 隔离 App 验证东京选择重启保留、自定义地址保存及移除。夹具验证去重、区域排序、顺序回退及采样边界。普通采样仍复用一个常驻任务和一个 Socket，每五秒至多一轮，额外遵守端点最短间隔。未测跨公网区域的实机切换与游戏表现。
+
 ## v1.5.0 Stable · 2026-12-05
 
 - Stable / Latest 构建 2026120504，标签源码 `f90fbeb`。arm64 DMG、兼容 ZIP、两套 Ed25519 更新签名和 SHA-256 清单已完成发布校验。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.0) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47441958712) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47443602617)
