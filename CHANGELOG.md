@@ -10,6 +10,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.5.1 — 2026-12-05
+
+<!-- highlights-en:start -->
+- Adds nine verified regional STUN targets and a second global bootstrap.
+- Offers manual region selection and a custom STUN endpoint.
+- Applies each node’s minimum probe interval.
+<!-- highlights-en:end -->
+
+- Cloudflare and Twilio supply the global bootstrap pair. The fixed locations are Tokyo, Singapore, Mumbai, Frankfurt, Dublin, Ashburn, Umatilla, Sydney and São Paulo. Mainland China and Hong Kong remain candidate-only.
+
 ### v1.5.0 — 2026-12-05
 
 <!-- highlights-en:start -->

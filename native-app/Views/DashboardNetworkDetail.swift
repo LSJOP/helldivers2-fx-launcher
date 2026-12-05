@@ -61,6 +61,10 @@ struct DashboardNetworkDetail: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
+    @State private var editingNode = false
+    @State private var customHost = ""
+    @State private var customPort = "3478"
+    @State private var customInterval = "5"
 
     private let ranges = [
         1: "ui.network.range1", 5: "ui.network.range5", 10: "ui.network.range10",
@@ -135,28 +139,114 @@ struct DashboardNetworkDetail: View {
 
     private func region(_ snapshot: HostNetworkSnapshot) -> some View {
         let active = monitor.nodes.first { $0.id == snapshot.probeNode }
-        let selected = monitor.regions.first { $0.region == monitor.selectedRegion }
-        let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) } ?? state.t("ui.dashboard.notMeasured")
+        let choice = monitor.selectedRegion
+        let selected = monitor.regions.first { $0.region == choice }
+        let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) }
+            ?? (choice == STUNNode.customSelection ? monitor.custom?.host : nil)
+            ?? state.t("ui.dashboard.notMeasured")
+        let choices = monitor.regions.sorted {
+            monitor.regionTitle($0, locale: locale).localizedStandardCompare(monitor.regionTitle($1, locale: locale)) == .orderedAscending
+        }
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(state.t("ui.network.stun.node")).foregroundStyle(colors.muted)
                 Spacer(minLength: 2)
                 Menu {
-                    Button(state.t("ui.network.stun.auto")) { monitor.selectRegion(nil) }
-                    ForEach(monitor.regions, id: \.id) { node in
-                        Button(monitor.regionTitle(node, locale: locale)) { monitor.selectRegion(node.region) }
+                    nodeChoice(state.t("ui.network.stun.auto"), region: nil)
+                    if !choices.isEmpty { Divider() }
+                    ForEach(choices, id: \.id) { node in
+                        nodeChoice(monitor.regionTitle(node, locale: locale), region: node.region)
                     }
+                    if !monitor.globalNodes.isEmpty {
+                        Divider()
+                        nodeChoice(state.t("ui.network.stun.global"), region: STUNNode.globalSelection)
+                    }
+                    if !monitor.candidates.isEmpty {
+                        Menu(state.t("ui.network.stun.candidates")) {
+                            ForEach(candidateGroups, id: \.key) { group in
+                                Menu(group.key) {
+                                    ForEach(group.value, id: \.id) { node in
+                                        Text(node.host + ":" + String(node.port) + " · " + candidateStatus(node))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Divider()
+                    if let custom = monitor.custom {
+                        nodeChoice(custom.host, region: STUNNode.customSelection)
+                    }
+                    Button(state.t("ui.network.stun.custom"), action: editCustomNode)
                 } label: {
-                    Text(monitor.selectedRegion == nil ? state.t("ui.network.stun.auto") + " · " + title : title)
+                    Text(choice == nil ? state.t("ui.network.stun.auto") + " · " + title : title)
+                        .lineLimit(1)
                 }
-                .controlSize(.small).fixedSize()
-                .disabled(monitor.regions.isEmpty)
+                .frame(maxWidth: 240)
+                .controlSize(.small)
                 .accessibilityIdentifier("dashboard.network.node")
+                .popover(isPresented: $editingNode, arrowEdge: .bottom) { customNodeEditor }
             }
             metric("ui.network.stun.exit", snapshot.exitCountry.flatMap { locale.localizedString(forRegionCode: $0) })
         }
         .font(TacticalTypography.caption)
         .help(state.t("ui.network.stun.scope"))
+    }
+
+    private var candidateGroups: [(key: String, value: [STUNNode])] {
+        Dictionary(grouping: monitor.candidates) { node in
+            if let country = node.country { return locale.localizedString(forRegionCode: country) ?? country }
+            return node.city ?? state.t("ui.network.stun.global")
+        }.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
+    }
+
+    private func candidateStatus(_ node: STUNNode) -> String {
+        switch node.catalogStatus {
+        case "permission_unknown": state.t("ui.network.stun.unlicensed")
+        case "unavailable": state.t("ui.dashboard.unavailable")
+        default: state.t("ui.hostNet.status.unverified")
+        }
+    }
+
+    private func nodeChoice(_ title: String, region: String?) -> some View {
+        Button { monitor.selectRegion(region) } label: {
+            if monitor.selectedRegion == region { Label(title, systemImage: "checkmark") }
+            else { Text(title) }
+        }
+    }
+
+    private func editCustomNode() {
+        customHost = monitor.custom?.host ?? ""
+        customPort = String(monitor.custom?.port ?? 3478)
+        customInterval = String(monitor.custom?.seconds ?? 5)
+        editingNode = true
+    }
+
+    private var customNodeEditor: some View {
+        let node = STUNNode.Custom(host: customHost, port: customPort, seconds: customInterval)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(state.t("ui.network.stun.custom")).font(.headline)
+            TextField(state.t("ui.network.stun.host"), text: $customHost)
+            TextField(state.t("ui.network.stun.port"), text: $customPort)
+            TextField(state.t("ui.network.stun.interval"), text: $customInterval)
+            Text(state.t("ui.network.stun.owned")).font(TacticalTypography.caption).foregroundStyle(.secondary)
+            HStack {
+                if monitor.custom != nil {
+                    Button(state.t("ui.network.stun.remove"), role: .destructive) {
+                        monitor.removeCustom()
+                        editingNode = false
+                    }
+                }
+                Spacer()
+                Button(state.t("ui.network.stun.use")) {
+                    if let node { monitor.saveCustom(node) }
+                    editingNode = false
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(node.map { !monitor.canSaveCustom($0) } ?? true)
+            }
+        }
+        .padding(16)
+        .frame(width: 305)
     }
 
     private func latency(_ snapshot: HostNetworkSnapshot) -> some View {

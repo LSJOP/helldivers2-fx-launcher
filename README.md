@@ -35,7 +35,7 @@ These screenshots show v1.3.1.
 - One-click launch starts or reuses the selected FX and reports verified game process progress in one place. The Dashboard shows native host memory pressure and swap activity.
 - DX11 + DXMT is the default for new users. The launcher preserves saved choices and verifies or restores DXMT before launching the game after an FX restart.
 - The DX11 card reports whether the current game has verified DXMT rendering. It reuses the existing session observation without a separate polling loop.
-- Dashboard Network uses approved IPv4 UDP STUN nodes for probe latency, jitter, loss and exit region when available. SteamOS IPv6 remains a local setting. Network evidence is advisory.
+- Dashboard Network offers automatic selection, nine verified STUN regions, two global bootstrap nodes and a custom endpoint. IPv4 UDP samples provide probe latency, jitter, loss and the observed exit region. SteamOS IPv6 remains a local setting. Network evidence is advisory.
 - Software Update shows offline release highlights and can check Stable automatically. Choose a schedule, snooze or skip reminders, and choose when to download and install.
 - The five-page launcher gives the Dashboard one place to select FX, start the game, and switch between Memory, DX11, and Network. Connection credentials are in Settings.
 
@@ -142,7 +142,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 - 首页一键启动自动启动或复用所选 FX，并在一处报告游戏进程进度。内存卡独立显示宿主内存压力和交换活动。
 - 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
 - 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
-- 总览网络使用通过验证的 IPv4 UDP STUN 节点。取得有效样本后显示延迟、抖动、丢包率和出口地区。SteamOS IPv6 为独立本地设置，网络检查仅供参考。
+- 总览网络支持自动选择、九个已验证区域、两个全球引导节点及自定义节点。有效的 IPv4 UDP 样本用于显示延迟、抖动、丢包率和出口地区。SteamOS IPv6 为独立本地设置，网络检查仅供参考。
 - 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
 - 五页启动器将 FX 选择、一键启动及内存、DX11 和网络详情集中在总览。连接凭据在设置中管理。
 

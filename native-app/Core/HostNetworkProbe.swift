@@ -41,28 +41,68 @@ struct STUNNode: Decodable, Equatable, Sendable {
     let stun: Bool
     let role: String
     let source: URL
-    let permission: URL
+    let permission: URL?
     let available: Bool
+    var minimumIntervalSeconds: Int? = nil
+    var catalogStatus: String? = nil
 
-    static func bundled() -> [Self] {
-        guard let url = Bundle.main.url(forResource: "stun-nodes-v1", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let catalog = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
-        return catalog.filter { $0.available && $0.ipv4 && $0.stun && $0.port > 0 }
+    var interval: Duration { .seconds(max(5, minimumIntervalSeconds ?? 5)) }
+    static let globalSelection = "global"
+    static let customSelection = "custom"
+
+    struct Custom: Codable, Equatable {
+        let host: String
+        let port: UInt16
+        let seconds: Int
+
+        init?(host: String, port: String, seconds: String) {
+            let host = host.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+            guard host.utf8.count <= 253,
+                  labels.allSatisfy({ $0.range(of: #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"#,
+                                               options: .regularExpression) != nil }),
+                  !host.allSatisfy({ $0.isNumber || $0 == "." }) || IPv4Address(host) != nil,
+                  let port = UInt16(port), port > 0, let seconds = Int(seconds), (5...3600).contains(seconds) else { return nil }
+            self.host = host
+            self.port = port
+            self.seconds = seconds
+        }
+
+        var node: STUNNode {
+            .init(id: STUNNode.customSelection, provider: host, region: STUNNode.customSelection,
+                  country: nil, city: nil, latitude: nil, longitude: nil, host: host, port: port,
+                  ipv4: true, stun: true, role: "primary", source: URL(fileURLWithPath: "/"),
+                  permission: nil, available: true, minimumIntervalSeconds: seconds)
+        }
     }
 
-    static func order(_ nodes: [Self], region: String?, location: UDPExitLocation?) -> [Self] {
+    static func bundled() -> [Self] {
+        bundledCatalog("stun-nodes-v1").filter { $0.available && $0.ipv4 && $0.stun && $0.port > 0 && $0.permission != nil }
+    }
+
+    static func bundledCatalog(_ name: String) -> [Self] {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
+        return catalog
+    }
+
+    static func order(_ nodes: [Self], region: String?, location: UDPExitLocation?,
+                      countryCenters: [String: [Double]] = [:]) -> [Self] {
         func priority(_ node: Self) -> Int { node.role == "backup" ? 1 : 0 }
+        let global = nodes.filter { $0.region == nil }.sorted { (priority($0), $0.id) < (priority($1), $1.id) }
         if let region {
-            return nodes.filter { $0.region == region }.sorted { priority($0) < priority($1) }
+            if region == globalSelection { return global }
+            return nodes.filter { $0.region == region }.sorted { (priority($0), $0.id) < (priority($1), $1.id) }
         }
-        let global = nodes.filter { $0.region == nil }.sorted { priority($0) < priority($1) }
         guard let location else { return global }
-        let regions = Dictionary(grouping: nodes.filter { $0.region != nil }, by: \.region)
+        let regions = Dictionary(grouping: nodes.filter { $0.region != nil && $0.region != customSelection }, by: \.region)
         let regional = regions.values.map { $0.sorted { (priority($0), $0.id) < (priority($1), $1.id) } }
             .sorted { lhs, rhs in
                 let left = lhs[0], right = rhs[0]
-                return (location.distance(to: left), left.id) < (location.distance(to: right), right.id)
+                let leftMatch = left.country == location.country ? 0 : 1
+                let rightMatch = right.country == location.country ? 0 : 1
+                return (leftMatch, location.distance(to: left, countryCenter: left.country.flatMap { countryCenters[$0] }), left.id) < (rightMatch, location.distance(to: right, countryCenter: right.country.flatMap { countryCenters[$0] }), right.id)
             }.flatMap { $0 }
         return regional + global
     }
@@ -78,8 +118,9 @@ struct UDPExitLocation: Equatable, Sendable {
     let latitude: Double
     let longitude: Double
 
-    func distance(to node: STUNNode) -> Double {
-        guard let latitude = node.latitude, let longitude = node.longitude else { return .infinity }
+    func distance(to node: STUNNode, countryCenter: [Double]? = nil) -> Double {
+        let center = countryCenter?.count == 2 ? countryCenter : nil
+        guard let latitude = node.latitude ?? center?.first, let longitude = node.longitude ?? center?.last else { return .infinity }
         let radians = Double.pi / 180
         let a = pow(sin((latitude - self.latitude) * radians / 2), 2) +
             cos(latitude * radians) * cos(self.latitude * radians) *
@@ -92,7 +133,7 @@ struct UDPExitLocation: Equatable, Sendable {
 /// The file is memory-mapped and searched in place. No address leaves the launcher.
 struct UDPExitGeoIP: Sendable {
     private let ranges: Data
-    private let centers: [String: [Double]]
+    let centers: [String: [Double]]
 
     init(ranges: Data, centers: [String: [Double]]) {
         self.ranges = ranges

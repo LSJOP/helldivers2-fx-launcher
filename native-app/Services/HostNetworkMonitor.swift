@@ -69,8 +69,8 @@ struct HostNetworkObservation: Equatable {
         if status == .unverified && (checkedAt == nil || reason == .expired) { status = .checking }
     }
 
-    mutating func expire(at now: ContinuousClock.Instant) {
-        guard let validSince, validSince.duration(to: now) >= .seconds(40) else { return }
+    mutating func expire(at now: ContinuousClock.Instant, after lifetime: Duration = .seconds(40)) {
+        guard let validSince, validSince.duration(to: now) >= lifetime else { return }
         status = .unverified
         rtt = nil
         reason = .expired
@@ -218,7 +218,14 @@ final class HostNetworkMonitor: ObservableObject {
     private(set) var epoch = UUID()
     private(set) var routeRevision = 0
     private(set) var history = NetworkHistory()
-    let nodes = STUNNode.bundled()
+    private let enabledNodes = STUNNode.bundled()
+    let candidates = STUNNode.bundledCatalog("stun-candidates-v1").filter { $0.catalogStatus != "enabled" }
+    var nodes: [STUNNode] { enabledNodes + (custom.map { [$0.node] } ?? []) }
+    var globalNodes: [STUNNode] { enabledNodes.filter { $0.region == nil } }
+    @Published private(set) var custom = UserDefaults.standard.data(forKey: "DashboardSTUNCustom")
+        .flatMap { try? JSONDecoder().decode(STUNNode.Custom.self, from: $0) }
+        .flatMap { STUNNode.Custom(host: $0.host, port: String($0.port), seconds: String($0.seconds)) }
+    private var nextEndpointStarts: [String: ContinuousClock.Instant] = [:]
     private lazy var geoIP = UDPExitGeoIP.bundled()
     @Published private(set) var selectedRegion = UserDefaults.standard.string(forKey: "DashboardSTUNRegion")
     private var currentNode: STUNNode?
@@ -233,15 +240,54 @@ final class HostNetworkMonitor: ObservableObject {
 
     var regions: [STUNNode] {
         var seen: Set<String> = []
-        return nodes.filter { node in node.region.map { seen.insert($0).inserted } ?? false }
+        return enabledNodes.sorted { ($0.role == "backup" ? 1 : 0, $0.id) < ($1.role == "backup" ? 1 : 0, $1.id) }
+            .filter { node in node.region.map { seen.insert($0).inserted } ?? false }
     }
 
     func selectRegion(_ region: String?) {
-        guard region != selectedRegion, region == nil || regions.contains(where: { $0.region == region }) else { return }
+        guard region != selectedRegion, selectionAvailable(region) else { return }
         selectedRegion = region
         UserDefaults.standard.set(region, forKey: "DashboardSTUNRegion")
         lastWorkingNode = nil
         restart(after: .zero)
+    }
+
+    private func selectionAvailable(_ region: String?) -> Bool {
+        switch region {
+        case nil: true
+        case STUNNode.globalSelection: !globalNodes.isEmpty
+        case STUNNode.customSelection: custom != nil
+        default: regions.contains { $0.region == region }
+        }
+    }
+
+    func canSaveCustom(_ value: STUNNode.Custom) -> Bool {
+        !enabledNodes.contains { endpointKey($0) == endpointKey(value.node) }
+    }
+
+    func saveCustom(_ value: STUNNode.Custom) {
+        guard canSaveCustom(value), let data = try? JSONEncoder().encode(value) else { return }
+        custom = value
+        UserDefaults.standard.set(data, forKey: "DashboardSTUNCustom")
+        if selectedRegion == STUNNode.customSelection {
+            lastWorkingNode = nil
+            restart(after: .zero)
+        } else {
+            selectRegion(STUNNode.customSelection)
+        }
+    }
+
+    func removeCustom() {
+        custom = nil
+        UserDefaults.standard.removeObject(forKey: "DashboardSTUNCustom")
+        if selectedRegion == STUNNode.customSelection { selectRegion(nil) }
+    }
+
+    private func endpointKey(_ node: STUNNode) -> String { "\(node.host.lowercased()):\(node.port)" }
+
+    private func readyAt(_ node: STUNNode, now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        max(lastRoundStart.map { $0 + Self.interval } ?? now,
+            nextEndpointStarts[endpointKey(node)] ?? now)
     }
 
     func regionTitle(_ node: STUNNode, locale: Locale) -> String {
@@ -269,9 +315,7 @@ final class HostNetworkMonitor: ObservableObject {
 
     func start() {
         guard monitor == nil else { return }
-        if let selectedRegion, !regions.contains(where: { $0.region == selectedRegion }) {
-            self.selectedRegion = nil
-        }
+        if !selectionAvailable(selectedRegion) { selectRegion(nil) }
         let monitor = NWPathMonitor()
         self.monitor = monitor
         let id = monitorID
@@ -394,7 +438,6 @@ final class HostNetworkMonitor: ObservableObject {
         consecutiveFailures = 0
         nextAttempt = nil
         backoffSeconds = 15
-        lastRoundStart = nil
         manualRound?.cancel()
         manualRound = nil
         loop?.cancel()
@@ -414,7 +457,7 @@ final class HostNetworkMonitor: ObservableObject {
             guard !nodes.isEmpty else { return }
             currentNode = lastWorkingNode ?? STUNNode.order(nodes, region: selectedRegion, location: nil).first
             guard currentNode != nil else { return }
-            publish(.init(ipv4: .checking, udp: .checking), log: false)
+            publish(.init(ipv4: .checking, udp: .checking, probeNode: currentNode?.id), log: false)
             let id = epoch
             loop = Task { [weak self] in
                 let clock = ContinuousClock()
@@ -423,7 +466,7 @@ final class HostNetworkMonitor: ObservableObject {
                     do { try await clock.sleep(until: next, tolerance: .milliseconds(100)) } catch { return }
                     guard await self?.runRound(epoch: id) == true else { return }
                     guard let self else { return }
-                    next = max(next + Self.interval, (self.lastRoundStart ?? clock.now) + Self.interval)
+                    next = max(next + Self.interval, self.currentNode.map { self.readyAt($0, now: clock.now) } ?? clock.now)
                     if let retry = self.nextAttempt { next = max(next, retry) }
                 }
             }
@@ -447,16 +490,17 @@ final class HostNetworkMonitor: ObservableObject {
         udpRoute = nil
         consecutiveFailures = 0
         markBoundary()
-        publish(.init(ipv4: .checking, udp: .checking, exitCountry: cachedLocation?.result?.country))
+        publish(.init(ipv4: .checking, udp: .checking, probeNode: node.id, exitCountry: cachedLocation?.result?.country))
     }
 
     private func runRound(epoch id: UUID) async -> Bool {
         guard id == epoch, !Task.isCancelled else { return false }
         let now = ContinuousClock.now
         guard activeRound == nil, nextAttempt.map({ $0 <= now }) != false,
-              lastRoundStart.map({ $0.duration(to: now) >= Self.interval }) != false,
-              let node = currentNode else { return true }
+              let node = currentNode, readyAt(node, now: now) <= now else { return true }
         lastRoundStart = now
+        nextEndpointStarts = nextEndpointStarts.filter { $0.value > now }
+        nextEndpointStarts[endpointKey(node)] = now + node.interval
         let round = UUID()
         activeRound = round
         defer { if activeRound == round { activeRound = nil } }
@@ -505,7 +549,7 @@ final class HostNetworkMonitor: ObservableObject {
             triedNodes.removeAll()
             if selectedRegion == nil, let location = cachedLocation?.result,
                (node.region == nil || routeChanged),
-               let nearest = STUNNode.order(nodes, region: nil, location: location).first, nearest != node,
+               let nearest = STUNNode.order(nodes, region: nil, location: location, countryCenters: geoIP?.centers ?? [:]).first, nearest != node,
                isNewExit {
                 publish(updated)
                 useNode(nearest)
@@ -515,7 +559,7 @@ final class HostNetworkMonitor: ObservableObject {
             // Resolution and connection failures occur before a datagram is sent.
             result = outcome == .rejected(.noReply) ? .failed : .unknown
             consecutiveFailures += 1
-            updated.ipv4.expire(at: now)
+            updated.ipv4.expire(at: now, after: max(.seconds(40), node.interval * 3))
         }
         let reason: HostProbeReason? = switch outcome {
         case .rejected(let reason), .inconclusive(let reason): reason
@@ -523,7 +567,7 @@ final class HostNetworkMonitor: ObservableObject {
         }
         let cycle = NetworkSample.cycle(at: started)
         history.record(.init(cycle: cycle, at: started, boundary: routeRevision, udp: result, reason: reason))
-        updated.udp.expire(at: now)
+        updated.udp.expire(at: now, after: max(.seconds(40), node.interval * 3))
         updated.udp.record(outcome, kind: .udp, now: now, date: started)
         updated.latency = result.latency
         var metrics = NetworkMetrics(samples: history.samples(endingAt: started, minutes: 5),
@@ -537,7 +581,8 @@ final class HostNetworkMonitor: ObservableObject {
         publish(updated)
         guard consecutiveFailures >= 3 else { return }
         triedNodes.insert(node.id)
-        let order = STUNNode.order(nodes, region: selectedRegion, location: cachedLocation?.result)
+        let order = STUNNode.order(nodes, region: selectedRegion, location: cachedLocation?.result,
+                                   countryCenters: geoIP?.centers ?? [:])
         if let next = STUNNode.fallback(after: node, tried: triedNodes, order: order) {
             useNode(next)
         } else {

@@ -77,6 +77,18 @@ def check_catalog(approved, stable):
             raise ValueError(f"STUN node {node['id']} has no matching operational approval")
 
 
+def check_candidates(candidates, approved, stable):
+    if len({endpoint(node) for node in candidates}) != len(candidates) or len({node["id"] for node in candidates}) != len(candidates):
+        raise ValueError("Duplicate candidate endpoint or ID")
+    configured = {endpoint(node) for node in candidates}
+    if not {endpoint(node) for node in approved + json.loads(SEEDS.read_text())} <= configured:
+        raise ValueError("Explicit candidate missing")
+    expected = {node["id"] for node in stable}
+    enabled = {node["id"] for node in candidates if node["catalogStatus"] == "enabled"}
+    if enabled != expected:
+        raise ValueError("Candidate approval status differs from the runtime catalog")
+
+
 def derp_candidates(data):
     if not data["Regions"]:
         raise ValueError("Empty DERP map")
@@ -152,6 +164,8 @@ def main():
     args = parser.parse_args()
     approved, stable = (json.loads(path.read_text()) for path in (APPROVALS, CATALOG))
     check_catalog(approved, stable)
+    if CANDIDATES.exists():
+        check_candidates(json.loads(CANDIDATES.read_text()), approved, stable)
     print(f"Validated {len(stable)} formal STUN nodes")
     if args.maintenance_output:
         output = args.maintenance_output
@@ -171,6 +185,7 @@ def main():
         # One Binding per explicitly reviewed endpoint, only on the maintenance lane.
         results = {} if args.metadata_only else {node["id"]: probe(node) for node in approved}
         candidates = build_candidates(approved, stable, derp, results)
+        check_candidates(candidates, approved, stable)
         for path, value in ((CATALOG, stable), (CANDIDATES, candidates)):
             (output / path.name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
         report = dict(sourceAvailable=source_available, rawDERPNodeCount=raw_count, eligibleDERPNodeCount=len(derp),
