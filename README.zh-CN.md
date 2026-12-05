@@ -55,9 +55,9 @@
 
 在这次短时舰桥测试中，DX11 + DXMT 的帧率中位数约为 DX12 的 **2.33 倍**。测试环境为 M4 Pro、24 GB 统一内存、FX 1.9.15、1280×800。两组的音频配置和宿主内存压力不同。结果仅适用于这台 Mac 和这个测试场景。实际任务、多人联机及双向语音在此配置下尚未验证。[测试报告和证据索引](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
-### 总览 · v1.5.0
+### 总览 · v1.5.1
 
-![总览网络状态](docs/images/zh-CN/v1.5.0/dashboard-network.png)
+![总览网络状态](docs/images/zh-CN/v1.5.1/dashboard-network.png)
 
 ### 软件截图 · v1.1.2 归档
 
