@@ -121,6 +121,8 @@ jobs:
     needs: checks
     if: needs.checks.outputs.native != 'none'
     runs-on: macos-26
+    outputs:
+      beta_isolation_verified: ${{ steps.beta_boundary.outputs.verified }}
     concurrency:
       group: native-build-${{ github.ref }}-${{ (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') && 'stable' || (inputs.package || needs.checks.outputs.internal == 'true') && 'package' || 'checks' }}
       cancel-in-progress: ${{ github.ref == 'refs/heads/dev/core' || !(inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
@@ -168,6 +170,14 @@ jobs:
           else
             python3 native-app/checks/dashboard_led_checks.py
           fi
+      - name: Verify update target isolation on macOS
+        id: beta_boundary
+        if: needs.checks.outputs.beta_version != '' && github.ref == 'refs/heads/dev/dot'
+        run: |
+          mkdir -p native-app/evidence
+          set -o pipefail
+          python3 -I -B native-app/checks/update_installer_acceptance.py 2>&1 | tee native-app/evidence/beta-update-boundary.txt
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Build arm64 Release and validate bundle
         if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
@@ -180,6 +190,9 @@ jobs:
           mode=internal
           if [[ -n "$BETA_VERSION" ]]; then mode=beta; fi
           bash script/ci_package.sh "$RUNNER_TEMP/hd2-package" "$mode"
+          if [[ "$mode" == beta ]]; then
+            cp native-app/evidence/beta-update-boundary.txt "$RUNNER_TEMP/hd2-package/"
+          fi
       - name: Assemble Stable DMG, Core ZIP and update assets
         if: env.PREPARE_STABLE == 'true' && github.event_name != 'pull_request'
         env:
@@ -215,6 +228,7 @@ jobs:
             ${{ runner.temp }}/hd2-package/SHA256SUMS.txt
             ${{ runner.temp }}/hd2-package/SOURCE-COMMIT.txt
             ${{ runner.temp }}/hd2-package/component-size-report.json
+            ${{ runner.temp }}/hd2-package/beta-update-boundary.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
@@ -222,7 +236,7 @@ jobs:
   publish-beta:
     name: Publish verified Beta (never Latest)
     needs: [checks, macos]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:

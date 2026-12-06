@@ -6,6 +6,7 @@ set -euo pipefail
 [[ "$BETA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
 [[ "HD2_BETA_RELEASE_VERSION = $BETA_VERSION" == "$(grep '^HD2_BETA_RELEASE_VERSION = ' native-app/Config/Updates.xcconfig)" ]]
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+[[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/dev/dot" --jq '.object.sha')" == "$GITHUB_SHA" ]]
 tag="v$BETA_VERSION"
 repo="$GITHUB_REPOSITORY"
 tmp="$(mktemp -d)"
@@ -28,7 +29,7 @@ dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"
 zip="HELLDIVERS2-FX-Launcher-$tag-arm64.zip"
 cd "$tmp"
 [[ "$(cat SOURCE-COMMIT.txt)" == "$GITHUB_SHA" ]]
-[[ -s "$dmg" && -s "$zip" && -s component-size-report.json ]]
+[[ -s "$dmg" && -s "$zip" && -s component-size-report.json && -s beta-update-boundary.txt ]]
 python3 - "$dmg" "$zip" <<'PY'
 from pathlib import Path
 import re

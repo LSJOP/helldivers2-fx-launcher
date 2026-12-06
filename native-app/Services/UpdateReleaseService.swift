@@ -350,11 +350,13 @@ struct NativeReleaseService {
         }
         let isTest = channel == Self.testChannel
         let testTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-update-test\.[1-9][0-9]*$"#
+        let betaTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#
         let eligible = try releases.filter { release in
             guard !release.draft else { return false }
             let test = release.tag_name.range(of: testTag, options: .regularExpression) != nil
             if isTest { return test && release.prerelease }
-            return !test && (release.tag_name.hasPrefix("native-v") || release.tag_name.hasPrefix("v"))
+            let beta = release.tag_name.range(of: betaTag, options: .regularExpression) != nil
+            return !test && !beta && (release.tag_name.hasPrefix("native-v") || release.tag_name.hasPrefix("v"))
                 && (channel == "preview" || !release.prerelease)
         }.map { release -> (NativeRelease, NativeVersion) in
             let value = try NativeVersion(String(release.tag_name.dropFirst(release.tag_name.hasPrefix("native-v") ? 8 : 1)))

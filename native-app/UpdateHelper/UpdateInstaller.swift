@@ -285,8 +285,11 @@ enum UpdateInstaller {
             throw NativeUpdateFailure.signature
         }
         let manifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifestBytes)
+        let incomingVersion = try NativeVersion(manifest.version)
         guard manifest.bundleID == identifier, manifest.build > build,
-              try NativeVersion(manifest.version) >= NativeVersion(currentVersion) else { throw NativeUpdateFailure.incompatible }
+              ["stable", "preview"].contains(manifest.channel),
+              !incomingVersion.prerelease.contains(where: { $0.lowercased() == "beta" }),
+              incomingVersion >= (try NativeVersion(currentVersion)) else { throw NativeUpdateFailure.incompatible }
         let archive = transaction.appendingPathComponent("archive.zip")
         func requireSpace(_ bytes: Int64) throws {
             var volume = statfs()
@@ -427,6 +430,7 @@ enum UpdateInstaller {
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode), nil) == errSecSuccess,
               let bundle = Bundle(url: app),
               bundle.bundleIdentifier == identifier,
+              (bundle.infoDictionary?["HD2UpdateChannel"] as? String)?.lowercased() != "beta",
               bundle.infoDictionary?["CFBundleVersion"] as? String == build,
               bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
               bundle.infoDictionary?["SUPublicEDKey"] as? String == key,
