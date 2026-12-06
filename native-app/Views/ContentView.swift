@@ -52,9 +52,6 @@ struct ContentView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
             if compactSidebar != compact { compactSidebar = compact }
         }
-        .task(id: state.targetInspectionIdentity + (tasks.busy ? "|busy" : "|idle")) {
-            state.inspectTargetIfNeeded()
-        }
         .confirmationDialog(state.t("ui.075"), isPresented: Binding(get: { state.pendingAction != nil }, set: { if !$0 { state.pendingAction = nil } }), titleVisibility: .visible) {
             if let action = state.pendingAction {
                 Button(state.t(action.labelKey)) { state.confirmPendingAction(action) }

@@ -450,7 +450,7 @@ enum GraphicsModeService {
             record?.fxPath = fx.path
             record?.disk = disk
         }
-        guard let configurationRevision = try EnvironmentProfile.bundled().dx11ConfigurationRevision,
+        guard let configurationRevision = try EnvironmentProfile.bundled(forFXVersion: LaunchService.fxVersion(fx)).dx11ConfigurationRevision,
               configurationRevision > 0 else { throw CoreError("PROFILE_INVALID") }
         let revision = try ConfigurationService.read().revision
         let executable = try CoreHash.sha256File(URL(fileURLWithPath: LaunchService.normalizedExecutable(fx)))

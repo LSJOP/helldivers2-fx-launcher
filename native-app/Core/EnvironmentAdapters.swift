@@ -742,7 +742,7 @@ extension NativeCoreService {
             if transport.passwordWasSent {
                 emit("INFO", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
-            let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled())
+            let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled(forFXVersion: snapshot.fxVersion))
             if !reuseMaster {
                 try SSHTransport.adoptReconnected(transport, configuration: request.configuration, context: context)
                 keepMaster = true
@@ -752,8 +752,8 @@ extension NativeCoreService {
         if method == "first_run_deploy" {
             guard let raw = params["deployment_plan"] else { throw CoreError("INVALID_ARGUMENT") }
             let plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
-            let policy = try EnvironmentProfile.bundled()
             let actual = try backend.snapshot()
+            let policy = try EnvironmentProfile.bundled(forFXVersion: actual.fxVersion)
             guard actual.values["tool"] != GuestService.protonFX else { throw CoreError("PROTON_FX_HANDOFF_REQUIRED") }
             guard actual.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
             let rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)

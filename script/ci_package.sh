@@ -66,6 +66,8 @@ PYMODULES
     python3 native-app/script/package_component_update.py "$app" "$output" \
         --minimum-base-build 2026112501 --previous "$work/previous" --dmg --prepare-only
     cp THIRD_PARTY_NOTICES.md "$output/"
+    python3 script/component_size_report.py "$app" "$output" \
+        --repository LSJOP/helldivers2-fx-launcher --baseline-tag "$prior_tag"
     (cd "$output" && shasum -a 256 THIRD_PARTY_NOTICES.md >> SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)
     exit 0
 fi
@@ -74,5 +76,7 @@ version="$(sed -n 's/^MARKETING_VERSION = //p' native-app/Config/Updates.xcconfi
 build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcconfig)"
 HD2_SKIP_INTERNAL_LAUNCH=1 bash native-app/script/package_internal_dmg.sh "$output" "$version" "$build"
 bash native-app/script/package_update_zip.sh "$output/Products/$product.app" "$output/HELLDIVERS2-FX-Launcher-v$version-arm64.zip"
+python3 script/component_size_report.py "$output/Products/$product.app" "$output" \
+    --repository LSJOP/helldivers2-fx-launcher
 git rev-parse HEAD > "$output/SOURCE-COMMIT.txt"
 (cd "$output" && shasum -a 256 ./*.dmg ./*.zip > SHA256SUMS.txt && shasum -a 256 -c SHA256SUMS.txt)

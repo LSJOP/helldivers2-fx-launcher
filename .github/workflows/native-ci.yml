@@ -88,7 +88,7 @@ jobs:
         run: |
           python3 script/check_docs.py --allow-pending-tag
           args=()
-          if [[ "$GITHUB_REF" == refs/heads/dev/core && "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
+          if [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) && "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
             args+=(--allow-ui-pending)
           fi
           python3 native-app/script/check_readme_screenshots.py "${args[@]}"
@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
-      PREPARE_STABLE: ${{ inputs.stable_candidate || needs.checks.outputs.candidate == 'true' }}
+      PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
       PACKAGE_INTERNAL: ${{ inputs.package || needs.checks.outputs.internal == 'true' }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
@@ -143,7 +143,7 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile
       - name: Run affected fixtures
         run: |
-          if [[ "$GITHUB_REF" == refs/heads/dev/core && ( "$PREPARE_STABLE" == true || "$PACKAGE_INTERNAL" == true ) ]]; then
+          if [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) && ( "$PREPARE_STABLE" == true || "$PACKAGE_INTERNAL" == true ) ]]; then
             export HD2_UI_CAPTURE_PENDING=1
           fi
           if [[ "$NATIVE_SCOPE" == full ]]; then
@@ -158,6 +158,8 @@ jobs:
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Build and verify internal DMG, ZIP and SHA-256
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash script/ci_package.sh "$RUNNER_TEMP/hd2-package"
       - name: Assemble Stable DMG, Core ZIP and update assets
         if: env.PREPARE_STABLE == 'true' && github.event_name != 'pull_request'
@@ -193,6 +195,7 @@ jobs:
             ${{ runner.temp }}/hd2-package/*.zip
             ${{ runner.temp }}/hd2-package/SHA256SUMS.txt
             ${{ runner.temp }}/hd2-package/SOURCE-COMMIT.txt
+            ${{ runner.temp }}/hd2-package/component-size-report.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 3

@@ -85,7 +85,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -1003,10 +1003,18 @@ actor NativeCoreService {
             stageEmit("CheckingFXEntry", "done")
             if method == "check_fx_state" { return host }
             stageEmit("WaitingForGuest", "running")
+            let configuredImage = method == "launch_game" ? params["configured_image"]?.text : nil
+            let configuredTool = configuredImage == nil ? nil : params["configured_tool"]?.text
+            let configuredDXMT = configuredImage != nil && params["graphics_mode"]?.text == GraphicsMode.dx11.rawValue
             if let expected = params["credential_host_identity"]?.text {
-                guard try Self.credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
-            }
-            let (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport)
+                let binding = try Self.credentialTarget(params, context: context, includeGuest: false)
+                guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                if let configuredImage, binding["ssh_image_identity"]?.text != configuredImage {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+                }
+            } else if configuredImage != nil { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            let (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport,
+                configured: configuredImage != nil, allowDXMT: configuredDXMT)
             if let expected = params["credential_guest_boot"]?.text, expected != session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             if ["start_steam", "launch_game"].contains(method), let gvproxy = LaunchResources.gvproxyBinary {
                 _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: context,
@@ -1046,6 +1054,37 @@ actor NativeCoreService {
                 value["steam_started"] = .bool(result["started"]?.boolean == true)
                 return value
             case "launch_game":
+                if configuredImage != nil {
+                    guard let configuredTool, !configuredTool.isEmpty,
+                          plan["graphics"]?.text == (configuredDXMT ? "dxmt" : "vulkan"),
+                          let gvproxy = LaunchResources.gvproxyBinary else {
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
+                    }
+                    let verifyHost = {
+                        try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                                       context: context, requireCDP: false, allowPublisherNetwork: true)
+                    }
+                    try SetupVMReboot.wait(context: context, seconds: 100) {
+                        try GuestService.steamReady(GuestService.state(transport, context: context, includeComponentHashes: false))
+                    }
+                    _ = try GuestService.verify(transport, session: session, context: context,
+                                                allowDXMT: configuredDXMT, hostIdentity: verifyHost)
+                    let compatibility = try GuestService.compatibilityReport(transport, context: context)
+                    guard compatibility["tool"]?.text == configuredTool else {
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
+                    }
+                    stageEmit("LaunchingGame", "running")
+                    emit("INFO", "Dispatching configured game", ["kind": .string("game_dispatch")])
+                    let dispatch = try GuestService.launchGame(transport, session: session, context: context)
+                    stageEmit("WaitingForGame", "running")
+                    let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
+                    stageEmit("GameProcessDetected", "done")
+                    var value = connected
+                    value["game_process_detected"] = .bool(count > 0)
+                    value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
+                    value["game_process_count"] = .number(Double(count))
+                    return value
+                }
                 return try launchGame(request, fx: fx, transport: transport, session: session, state: state,
                                       connected: connected, context: context, emit: emit, stage: &stage)
             case "observe_launch":

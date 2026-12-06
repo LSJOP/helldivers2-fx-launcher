@@ -1,5 +1,13 @@
 # Native development / Native 开发指南
 
+## Cloud and Mac collaboration
+
+Use the single `dev/dot` branch for Dot code and cloud fixtures. Build internal candidates with Native CI, with app updates disabled. Deliver to `dev/core` by pull request, distinguishing runner results from Mac/FX evidence. Codex owns the linked local acceptance and release; keep `main`, Stable tags, production manifests and signature keys unchanged in cloud candidate work. The fourth long-term branch is `legacy-script`, the historical launcher archive. Other branches are only retained while active or while potentially unique work is evaluated. See [source and delivery](../AGENTS.md#source-and-delivery).
+
+## FX discovery and environment maintenance
+
+Follow the repository's [FX discovery, environment records and release size rules](../AGENTS.md#fx-discovery-environment-records-and-release-size). Verify startup discovery separately from Guest maintenance. A restart fixture should cover restored rows, multiple installations with the same version, a returning installation, a partial scan and stable selection. For a configured launch, report actual discovery counts, Guest scans, full checks, deployments and SSH calls separately from FX boot and SteamOS readiness. Do not rerun multiplayer for changes limited to these paths.
+
 ## Dashboard telemetry and Stable CI
 
 Use the AppState-owned memory and network monitors. Render history only for the currently visible Memory or Network detail. Keep the bounded memory usage history on the existing adaptive sampler. Keep five-second probe buckets in one 720-slot buffer and roll network metrics over the current path in a fixed five-minute window. The persisted time-range preference only filters the chart. Missing and inconclusive UDP results remain gaps. A network route or probe-target change starts a new metrics segment.

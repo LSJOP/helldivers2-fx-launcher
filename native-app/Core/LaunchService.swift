@@ -437,7 +437,8 @@ enum LaunchService {
                 "multiplayer": .string("unverified")]
     }
 
-    static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
+    static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport,
+                        configured: Bool = false, allowDXMT: Bool = false) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         let endpoint = {
             try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
@@ -451,12 +452,12 @@ enum LaunchService {
             return initial
         })
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
-                                               context: request.context, verifyChallenge: {
+                                               context: request.context, allowDXMT: allowDXMT, verifyChallenge: {
             guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         }) {
             try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context, allowPublisherNetwork: true)
         }
-        let state = try GuestService.state(transport, context: request.context)
+        let state = try GuestService.state(transport, context: request.context, includeComponentHashes: !configured)
         guard state["boot"]?.text == session.boot else {
             throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("guest_boot_changed")])
         }

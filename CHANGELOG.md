@@ -8,6 +8,11 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+- Remembers FX installations and the last selection, then refreshes the list once in the background.
+- Keeps FX discovery separate from SteamOS configuration.
+
+- Adds environment checks to the FX card and remembers successful setup by image.
+
 ## Releases
 
 ### v1.5.1 — 2026-12-05

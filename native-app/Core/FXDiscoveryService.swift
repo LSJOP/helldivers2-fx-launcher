@@ -139,7 +139,16 @@ enum FXDiscoveryService {
         var seenInodes = Set<String>()
         var incomplete = false
         var issues: [JSONValue] = []
-        for directory in directories ?? applicationsDirectories() {
+        // Reuse shallow scan rules for previously approved install locations.
+        // An absent external volume is not evidence that a remembered app vanished.
+        let rememberedDirectories = selectedPaths.prefix(CoreLimits.maxScanEntries).compactMap { path -> URL? in
+            guard path.hasPrefix("/Volumes/"), path.count <= 4096, !path.contains("\0") else { return nil }
+            let directory = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL
+            return directory.path.hasPrefix("/Volumes/") ? directory : nil
+        }
+        var scannedDirectories = Set<String>()
+        for directory in directories ?? (applicationsDirectories() + rememberedDirectories) {
+            guard scannedDirectories.insert(directory.path).inserted else { continue }
             do {
                 let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
                 if entries.count > CoreLimits.maxScanEntries { incomplete = true }
@@ -175,7 +184,7 @@ enum FXDiscoveryService {
         return ["candidates": .array(candidates.map { .object($0) }),
                 "scan_incomplete": .bool(incomplete),
                 "issues": .array(issues),
-                "scope": .string("two_shallow_application_directories_metadata_only"),
+                "scope": .string("shallow_known_application_directories_metadata_only"),
                 "compatibility": .string("unverified"),
                 "runtime_selection": .string("not_required_bundled_resources")]
     }

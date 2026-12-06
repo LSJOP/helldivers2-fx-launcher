@@ -7,7 +7,7 @@ enum GuestScripts {
 set -u
 S="$HOME/.local/share/Steam"
 PROTON="$S/compatibilitytools.d/proton-je-11.0-20261014-3"
-hashf(){ if [ -f "$1" ]; then sha256sum "$1" 2>/dev/null | cut -d' ' -f1; else printf ''; fi; }
+hashf(){ if [ "${HD2_SKIP_COMPONENT_HASHES:-0}" = 0 ] && [ -f "$1" ]; then sha256sum "$1" 2>/dev/null | cut -d' ' -f1; else printf ''; fi; }
 json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
 marker=false; grep -q 'steamac.gfx=vulkan' /proc/cmdline 2>/dev/null && marker=true
@@ -262,8 +262,10 @@ enum GuestService {
         return CoreJSON.value(object).object
     }
 
-    static func state(_ transport: SSHTransport, context: CoreContext?, timeout: TimeInterval = 40) throws -> [String: JSONValue] {
-        let result = try transport.run(GuestScripts.state, timeout: timeout, context: context)
+    static func state(_ transport: SSHTransport, context: CoreContext?, timeout: TimeInterval = 40,
+                      includeComponentHashes: Bool = true) throws -> [String: JSONValue] {
+        let command = (includeComponentHashes ? "" : "HD2_SKIP_COMPONENT_HASHES=1\n") + GuestScripts.state
+        let result = try transport.run(command, timeout: timeout, context: context)
         guard result.status == 0 else { throw CoreError("GUEST_INSPECTION_FAILED", ["summary": .string(CoreRedaction.scrub(result.stderr))]) }
         return try parse(result.stdout, expected: "GUEST_INSPECTION_FAILED")
     }

@@ -179,6 +179,7 @@ struct Helldivers2FXLauncherApp: App {
                 if !NativeLocalization.isolatedUXSmoke {
                     state.hostNetwork.start()
                 }
+                state.startInitialFXDiscovery()
                 if !state.hasLoaded { state.refresh() }
                 if !NativeLocalization.isolatedUXSmoke { state.updates.start() }
                 Task { await NativeLifecycle.recoverInterruptedUpdate() }

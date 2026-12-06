@@ -49,6 +49,10 @@ def main():
                     break
     else:
         native, docs = "full", True
+    # The Dot branch may build update-disabled artifacts, never a Stable candidate.
+    if os.environ.get("GITHUB_REF") == "refs/heads/dev/dot" and native != "none":
+        candidate = False
+        internal = True
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",

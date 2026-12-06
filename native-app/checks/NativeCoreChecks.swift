@@ -230,7 +230,7 @@ func runChecks() {
     let scan = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path, fx194.path], runtimeRoot: nil)
     let fixtureCount = (scan["candidates"]?.array ?? []).filter { ($0.object["path"]?.text ?? "").hasPrefix(root.path) }.count
     check(fixtureCount == 2, "duplicate hint de-duplicated")
-    check(scan["scope"]?.text == "two_shallow_application_directories_metadata_only", "scan scope explicit")
+    check(scan["scope"]?.text == "shallow_known_application_directories_metadata_only", "scan scope explicit")
     let overlap = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path], runtimeRoot: nil, directories: [root])
     let overlapRows = overlap["candidates"]?.array ?? []
     check(overlapRows.count == 2, "selected FX already discovered is not duplicated")
