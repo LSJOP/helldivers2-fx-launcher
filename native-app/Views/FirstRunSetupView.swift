@@ -45,7 +45,7 @@ struct FirstRunSetupView: View {
                     Text(state.t("ui.workflow.environment")).font(.headline)
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(alignment: .top) { Text(verbatim: "FX"); Text(state.t(state.fxSelection.selected != nil ? "ui.219" : "ui.210")) }
-                        HStack(alignment: .top) { Text(verbatim: "SteamOS"); Text(state.t(state.credentials.guestBoot != nil ? "ui.credentials.status.connected" : "ui.credentials.status.idle")) }
+                        HStack(alignment: .top) { Text(state.t("ui.144")); Text(state.t(state.credentials.guestBoot != nil ? "ui.credentials.status.connected" : "ui.credentials.status.idle")) }
                     }.font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Text(state.t(setupStatusKey)).font(.caption).foregroundStyle(.secondary)
                 }

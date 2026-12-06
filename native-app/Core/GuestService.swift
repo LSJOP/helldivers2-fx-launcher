@@ -424,7 +424,7 @@ enum GuestService {
         expected="${1:-\#(expected)}"
         uid=$(id -u)
         check_session() {
-            boot=$(cat /proc/sys/kernel/random/boot_id) || return 12
+            boot=$(cat /proc/sys/kernel/random/boot_id) || return 14
             [ -z "$expected" ] || [ "$expected" = "$boot" ] || return 11
             case "$(systemctl is-system-running 2>/dev/null)" in
                 maintenance|stopping|offline) return 12 ;;
@@ -466,12 +466,13 @@ enum GuestService {
                       try verifyEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
                 return (result.status == 0, observed)
             case 11: throw CoreError("TARGET_CHANGED")
-            case 12: throw CoreError("STEAMOS_START_FAILED")
+            case 12: throw CoreError("STEAMOS_START_FAILED", ["reason": .string("steamos_boot_unavailable")])
             case 13: throw CoreError("GAME_RUNNING")
             case 255:
                 _ = try verifyEndpoint()
                 throw CoreError("SSH_DISCONNECTED")
-            default: throw CoreError("STEAMOS_START_FAILED", ["exit_code": .number(Double(result.status))])
+            default: throw CoreError("STEAMOS_SESSION_UNVERIFIED", ["reason": .string("steamos_session_probe_unverified"),
+                                                                   "exit_code": .number(Double(result.status))])
             }
         }
         try context.check()

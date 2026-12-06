@@ -479,6 +479,24 @@ def stop_services():
     require(not run("pgrep", "-u", str(os.getuid()), "-x", "steam", optional=True).strip(), "steam_stop_unverified")
 
 
+def thin_dxmt_reconciliation(gfx_path):
+    # Only recognize the observed upstream contract, not a version range or a
+    # file with the same name. Both layers' helpers were verified by the caller.
+    source = gfx_path.read_text(encoding="utf-8")
+    return bool(re.search(r"^reconcile[ \t]*$", source, re.M) and
+                re.search(r'^\s*"\$\{STEAMAC_DXMT_TOOL:-[^\n]*?/steam-dxmt-tool\}"', source, re.M))
+
+
+def require_legacy_dxmt_path(thin_dxmt, action, gfx, selected_name, restore_tool):
+    # The thin builder does not attach WineMetal to the launcher-managed JE
+    # clone. Running reconciliation would instead remove the legacy injection.
+    if not thin_dxmt:
+        return
+    preparing = action == "prepare" or (action == "je_dx11_capability" and gfx == "vulkan")
+    using_managed_tool = restore_tool or selected_name in (None, "", TOOL)
+    require(not (preparing or using_managed_tool), "fx_thin_dxmt_requires_compatible_tool")
+
+
 def layer_helpers():
     # The host verifies the FX publisher's bundle seal and the VM's open
     # read-only layer. Read helpers directly from that mount, never the overlay.
@@ -492,7 +510,10 @@ def layer_helpers():
                 not path.stat().st_mode & 0o022, "fx_layer_component_missing")
         return path
 
-    sealed_file("steam-gfx-path")
+    gfx_path = sealed_file("steam-gfx-path")
+    thin_dxmt = thin_dxmt_reconciliation(gfx_path)
+    if thin_dxmt:
+        sealed_file("steam-dxmt-tool")
     sealed_file("dxmt/x86_64-unix/winemetal.so")
     sealed_file("dxmt/x86_64-windows/d3d11.dll")
     if (FX / "steam_vdf.py").exists():
@@ -502,7 +523,7 @@ def layer_helpers():
     title = runpy.run_path(str(sealed_file("steam-title-defaults")))
     require(all(callable(compat.get(name)) for name in ("mappings", "set_mapping", "vdf_entries")) and
             all(callable(title.get(name)) for name in ("vdf_set", "vdf_entries")), "fx_guest_helper_unavailable")
-    return compat, title
+    return compat, title, thin_dxmt
 
 
 COMPATIBLE = "proton-fx-compatible-reclaim"
@@ -831,7 +852,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         require(gfx == "dxmt", "guest_graphics_unverified")
         steam = (Path.home() / ".local/share/Steam").resolve()
         return compatible_action(action, steam, None, None, boot, machine)
-    compat, title = layer_helpers()
+    compat, title, thin_dxmt = layer_helpers()
     payload = FX / "dxmt"
 
     home = Path.home().resolve()
@@ -842,6 +863,11 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
         prior = json.loads(base64.b64decode(verification, validate=True))
         return compatible_action(action, steam, conf, compat, boot, machine, prior)
+    if thin_dxmt and action in {"je_dx11_capability", "prepare", "migrate", "verify", "resume_dx11"}:
+        selected = (compat["mappings"](conf.read_text()).get(GAME) or {}).get("name")
+        require_legacy_dxmt_path(thin_dxmt, action, gfx, selected, restore_tool)
+    if action == "je_dx11_capability":
+        return {"state": "je_dx11_capable", "boot": boot, "machine": machine}
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
     folders.update(Path(v[0]) for k, v in libraries.items() if len(k) == 3 and k[-1] == "path")

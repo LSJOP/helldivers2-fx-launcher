@@ -20,10 +20,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ### v1.6.0-beta.2
 
-- Revises the SteamOS/Steam readiness path for FX 1.10.1; a connection on its own is not proof of Steam readiness.
+- Distinguishes an already-running FX from pending or disabled SSH; reuses the selected instance and awaits fresh Steam sign-in evidence before launching the game.
+- Detects FX’s standalone DXMT layout before attempting the legacy Proton-JE DX11 setup; leaves existing tools unchanged.
 - Shows newest logs first, with native text selection and copy; exports remain chronological.
 - Puts the failed operation and reason first in diagnostic reports, with key lines from that task.
-- Offers a manual check for newer Beta DMGs without changing Stable or enabling automatic installation.
+- Restores automatic and manual Beta release checks, with a verified GitHub DMG link while in-app installation remains disabled.
+- Uses consistent FX wording and opens the other release channel only when requested.
 
 ### v1.6.0-beta.1
 

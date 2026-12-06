@@ -390,7 +390,7 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
-        guard ["prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["je_dx11_capability", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -714,6 +714,23 @@ enum GraphicsModeService {
             throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
         }
         let initialBoot = session.boot
+        if mode == .dx11 && runningMode == .dx12 {
+            // A verified layer may supply a separate compatibility tool rather
+            // than the managed JE in-place injection. Detect this before saving
+            // a transaction, changing mappings or restarting the selected VM.
+            let disk = try observedDisk(fx, context: request.context)
+            let diskID = try id(ofDisk: disk)
+            let scope = CoreHash.sha256(Data((fx.path + "|" + diskID + "|" + machine).utf8))
+            _ = try GuestService.verify(transport, session: session, context: request.context, hostIdentity: hostIdentity)
+            let capability = try worker("je_dx11_capability", boot: session.boot, scope: scope,
+                                        configurationRevision: configurationRevision, transport: transport,
+                                        context: request.context, restoreTool: restoreTool)
+            guard capability["machine"]?.text == machine else { throw CoreError("TARGET_CHANGED") }
+            guard capability["state"]?.text == "je_dx11_capable" else {
+                throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("fx_thin_dxmt_requires_compatible_tool"),
+                    "stage": .string("VerifyingDX11")])
+            }
+        }
         if record == nil {
             guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
             let path = try observedDisk(fx, context: request.context)

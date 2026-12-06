@@ -25,6 +25,28 @@ import Darwin
             if value { passes += 1; print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
         }
+        check(LaunchService.openSSHExpectation(fxRunning: true, livePort: nil, enabledForNextBoot: false) == nil &&
+              LaunchService.openSSHExpectation(fxRunning: true, livePort: 2222, enabledForNextBoot: false) == true &&
+              LaunchService.openSSHExpectation(fxRunning: true, livePort: -1, enabledForNextBoot: true) == false &&
+              LaunchService.openSSHExpectation(fxRunning: false, livePort: nil, enabledForNextBoot: false) == false,
+              "next-boot preference never masquerades as a running FX forward")
+        let unavailable = "ssh_listener_not_ready"
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: nil, expectedPort: 2222,
+                                                  timedOut: false) == nil,
+              "running FX can wait for an unopened listener without claiming Guest boot failed")
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: 2222, expectedPort: 2222,
+                                                  timedOut: true)?.code == "SSH_CONNECTION_TIMEOUT",
+              "stable host with expected forward and no listener reports SSH timeout")
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: -1, expectedPort: 2222,
+                                                  timedOut: false)?.code == "FX_SSH_DISABLED",
+              "upstream -1 disables the live forward and fails without sending credentials")
+        let mismatch = LaunchService.incompleteSSHForward(reason: unavailable, observedPort: 2226, expectedPort: 2222,
+                                                           timedOut: false)
+        check(mismatch?.code == "FX_SSH_PORT_MISMATCH" && mismatch?.details["forwarded_port"]?.integer == 2226,
+              "changed live port gives precise evidence without falling back to an unbound target")
+        check(LaunchService.incompleteSSHForward(reason: "ssh_listener_not_owned_by_fx", observedPort: 2222,
+                                                  expectedPort: 2222, timedOut: true) == nil,
+              "unowned listener remains an identity failure, never a retry")
         check(LaunchService.forwardedSSHPort("/Applications/FX Steam Launcher.app/Contents/Resources/gvproxy -ssh-port 2226 -debug") == 2226,
               "FX's active non-default SSH forward is recognized")
         check(LaunchService.forwardedSSHPort("/fx/gvproxy -ssh-port -1") == -1 &&

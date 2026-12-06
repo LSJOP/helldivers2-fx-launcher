@@ -562,13 +562,11 @@ actor NativeCoreService {
         if let guid { value["disk_guid"] = .string(guid) }
         let releaseDefaults = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacReleaseDefaults") as? Bool ?? false
         let enabled = preferences["sshEnabled"] as? Bool ?? !releaseDefaults
-        value["ssh_configured"] = .bool(livePort.map { $0 > 0 } ?? (enabled && configuredPort != 0))
-        let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
-        if running && livePort == nil && value["ssh_configured"]?.boolean == false,
-           let gvproxy = LaunchResources.gvproxyBinary {
-            value["ssh_listener"] = .bool((try? LaunchService.endpointIdentity(
-                fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil)
+        if let configured = LaunchService.openSSHExpectation(fxRunning: running, livePort: livePort,
+                                                            enabledForNextBoot: enabled && configuredPort != 0) {
+            value["ssh_configured"] = .bool(configured)
         }
+        let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }

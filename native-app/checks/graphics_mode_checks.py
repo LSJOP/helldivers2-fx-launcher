@@ -11,6 +11,27 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    def test_thin_dxmt_does_not_reconcile_launcher_managed_je(self):
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory) / "steam-gfx-path"
+            helper.write_text('reconcile() { :; }\nreconcile\nif [[ $mode == dxmt ]]; then\n'
+                              '    "${STEAMAC_DXMT_TOOL:-$(dirname "$0")/steam-dxmt-tool}" || log deferred\nfi\n')
+            self.assertTrue(MODULE["thin_dxmt_reconciliation"](helper))
+            require_route = MODULE["require_legacy_dxmt_path"]
+            with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
+                require_route(True, "je_dx11_capability", "vulkan", "explicit-user-tool", False)
+            with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
+                require_route(True, "prepare", "vulkan", "explicit-user-tool", False)
+            for action in ("je_dx11_capability", "migrate", "verify", "resume_dx11"):
+                with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
+                    require_route(True, action, "dxmt", MODULE["TOOL"], False)
+                with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
+                    require_route(True, action, "dxmt", "explicit-user-tool", True)
+                require_route(True, action, "dxmt", "explicit-user-tool", False)
+            helper.write_text('# no thin tool; inject DXMT in place\npatch_protons\n')
+            self.assertFalse(MODULE["thin_dxmt_reconciliation"](helper))
+            require_route(False, "prepare", "vulkan", MODULE["TOOL"], True)
+
     def test_private_compatible_installer_preserves_executable_entry(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory).resolve()

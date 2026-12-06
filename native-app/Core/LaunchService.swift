@@ -197,6 +197,28 @@ enum LaunchService {
         return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(workers)"
     }
 
+    /// The FX setting is staged for the next boot. Never use it to mark
+    /// a running launch disabled when its explicit live arguments are unknown.
+    static func openSSHExpectation(fxRunning: Bool, livePort: Int?, enabledForNextBoot: Bool) -> Bool? {
+        fxRunning ? livePort.map { $0 > 0 } : enabledForNextBoot
+    }
+
+    /// While the same selected FX is running, an absent loopback forward is
+    /// transport evidence only. A disabled/different live port is actionable;
+    /// the configured preferences alone may be for the next boot.
+    static func incompleteSSHForward(reason: String, observedPort: Int?, expectedPort: Int,
+                                     timedOut: Bool) -> CoreError? {
+        guard ["ssh_listener_not_ready", "network_not_ready"].contains(reason) else { return nil }
+        if observedPort == -1 {
+            return CoreError("FX_SSH_DISABLED", ["reason": .string("ssh_forward_disabled")])
+        }
+        if let observedPort, observedPort != expectedPort {
+            return CoreError("FX_SSH_PORT_MISMATCH", ["reason": .string("ssh_forward_port_mismatch"),
+                "expected_port": .number(Double(expectedPort)), "forwarded_port": .number(Double(observedPort))])
+        }
+        return timedOut ? CoreError("SSH_CONNECTION_TIMEOUT", ["reason": .string(reason)]) : nil
+    }
+
     /// Only an incomplete listener for the same FX process is eligible for a startup wait.
     static func waitForSSHEndpoint(fx: URL, gvproxy: URL, transport: SSHTransport,
                                    context: CoreContext, onWaiting: () -> Void = {}) throws -> String {
@@ -220,7 +242,14 @@ enum LaunchService {
                 guard endpoint.hasPrefix("\(supervisor)|\(start)|") else { throw CoreError("TARGET_CHANGED") }
                 return endpoint
             } catch let error as CoreError where ["ssh_listener_not_ready", "network_not_ready"].contains(error.details["reason"]?.text ?? "") {
-                guard CoreClock.monotonic < deadline else { throw CoreError("STEAMOS_START_FAILED", error.details) }
+                // The port is read only as a hint from the selected supervisor's
+                // network child. It never changes or authorizes the SSH target.
+                // Inspect once, not on every retry; an unknown hint is harmless.
+                let timedOut = CoreClock.monotonic >= deadline
+                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, rows: rows, context: context) : nil
+                if let failure = incompleteSSHForward(reason: error.details["reason"]?.text ?? "",
+                                                      observedPort: port, expectedPort: transport.settings.port,
+                                                      timedOut: timedOut) { throw failure }
                 if !didWait { didWait = true; onWaiting() }
                 let retry = min(deadline, CoreClock.monotonic + 2)
                 while CoreClock.monotonic < retry {
@@ -393,15 +422,17 @@ enum LaunchService {
         while CoreClock.monotonic < deadline {
             try request.context.check()
             Thread.sleep(forTimeInterval: 0.25)
-            let state = try fxState(request: request, fx: fx)
-            if state["fx_host_running"]?.boolean == true, let gvproxy = LaunchResources.gvproxyBinary,
-               (try? endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)) != nil {
-                request.emit("VerifyingFXIdentity", "running", [:])
-                _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
-                request.emit("VerifyingFXIdentity", "done", [:])
-                request.emit("WaitingForFXReady", "done", [:])
-                return true
+            let rows = try processTable(context: request.context)
+            do {
+                _ = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+            } catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
+                continue
             }
+            // Opening FX is a host action. Connect/launch independently verify
+            // the owned listener, bind the disk and authenticate the Guest.
+            request.emit("VerifyingFXIdentity", "done", [:])
+            request.emit("WaitingForFXReady", "done", [:])
+            return true
         }
         throw CoreError("TIMEOUT", ["stage": .string("StartingFX")])
     }

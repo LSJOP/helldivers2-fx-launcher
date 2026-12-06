@@ -60,9 +60,11 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
             return NativeStrings.text("ui.fx.checkFailed", language: language)
         case "STEAMOS_LOGIN_TIMEOUT": return NativeStrings.text("ui.graphics.session.timeout", language: language)
         case "STEAMOS_START_FAILED": return NativeStrings.text("ui.graphics.session.bootFailed", language: language)
+        case "STEAMOS_SESSION_UNVERIFIED": return NativeStrings.text("ui.graphics.session.unverified", language: language)
         case "GRAPHICS_RECOVERY_REQUIRED": return NativeStrings.text("ui.graphics.session.unconfirmed", language: language)
         case "GRAPHICS_TRANSACTION_FAILED":
             let key = switch details["reason"]?.text {
+            case "fx_thin_dxmt_requires_compatible_tool": "ui.graphics.fxThinDXMT"
             case "proton_fx_deployment_failed": "ui.graphics.session.installFailed"
             case "proton_fx_not_installed": "ui.graphics.toolMissing"
             case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"
@@ -92,6 +94,9 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "FX_IDENTITY_UNVERIFIED": return NativeStrings.text("ui.330", language: language)
         case "FX_INSTANCE_MISMATCH": return NativeStrings.text("ui.351", language: language)
         case "FX_ENTRY_MISMATCH": return NativeStrings.text("ui.341", language: language)
+        case "SSH_CONNECTION_TIMEOUT" where ["ssh_listener_not_ready", "network_not_ready"].contains(details["reason"]?.text ?? ""):
+            return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
+        case "FX_SSH_PORT_MISMATCH": return NativeStrings.text("ui.credentials.sshPortMismatch", language: language)
         case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY", "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.143", language: language)
         case "CREDENTIAL_SCOPE_CHANGED", "CREDENTIAL_SCOPE_CHANGED_DURING_REQUEST": return NativeStrings.text("ui.session.targetChanged", language: language)
         case "AUTH_REQUIRED":

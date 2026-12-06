@@ -1,7 +1,7 @@
 import Foundation
 
 @main struct UpdateManagerChecks {
-    @MainActor static func main() throws {
+    @MainActor static func main() async throws {
         var passed = 0
         func check(_ value: Bool, _ message: String) throws {
             guard value else { throw NSError(domain: message,code:1) }
@@ -30,6 +30,38 @@ import Foundation
         for feed in ["http://lsjop.github.io/helldivers2-fx-launcher/updates/stable/appcast.xml","https://evil.example/appcast.xml","https://lsjop.github.io/helldivers2-fx-launcher/updates/stable/appcast.xml?override=1"] {
             try check(!UpdateConfiguration(info:valid.merging(["SUFeedURL":feed]) { _,new in new }).isValid,"unsafe feed rejected")
         }
+        let betaInfo: [String: Any] = [
+            "CFBundleIdentifier": NativeReleaseService.bundleID + ".beta",
+            "HD2UpdateChannel": "beta",
+            "CFBundleShortVersionString": "1.6.0",
+            "HD2BetaReleaseVersion": "1.6.0-beta.2"
+        ]
+        let beta = AppUpdateManager(preferences: preferences, info: valid.merging(betaInfo) { _, new in new },
+                                    lookupBeta: {
+            LauncherManualRelease(tag: "v1.6.0-beta.10",
+                                  notes: URL(string: "https://github.com/notes")!,
+                                  download: URL(string: "https://github.com/manual.dmg")!)
+        })
+        try check(beta.channel == "beta" && beta.automaticChecks && beta.isConfigured && !beta.configuration.isValid,
+                  "Beta defaults to automatic discovery without enabling signed installation")
+        beta.selectChannel("stable")
+        try check(beta.channel == "beta", "Beta cannot switch into Stable")
+        beta.checkForUpdates()
+        for _ in 0..<100 where beta.canCancelOperation {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try check(beta.status == .available && beta.betaRelease?.tag == "v1.6.0-beta.10",
+                  "Beta discovers newer prereleases by numeric suffix")
+        try check(!beta.canDownload && !beta.canStartInstall && !beta.canInstall && beta.candidate == nil,
+                  "Manual metadata cannot enter the signed download or install path")
+        try check(preferences.object(forKey: "NativeBetaUpdateLastCheck") != nil &&
+                  preferences.object(forKey: "NativeStableUpdateLastCheck") == nil,
+                  "Beta and Stable check history are separate")
+        beta.setAutomaticChecks(false)
+        let reopened = AppUpdateManager(preferences: preferences, info: betaInfo)
+        try check(!reopened.automaticChecks, "an explicit Beta opt-out survives restart")
+        let mismatched = betaInfo.merging(["CFBundleIdentifier": NativeReleaseService.bundleID]) { _, new in new }
+        try check(UpdateConfiguration(info: mismatched).betaVersion == nil, "Stable identity cannot request Beta")
         try check(!UpdateConfiguration.trustedDistribution(),"standalone test executable is not the signed launcher bundle")
         let last = Date(timeIntervalSince1970: 123_456)
         try check(AppUpdateManager.delay(untilNextCheck: nil, interval: .six, now: last) == 0, "missing last check is due")

@@ -2190,7 +2190,7 @@ final class AppState: ObservableObject {
                                               resolvePassword: candidate.isEmpty)
                 return
             }
-            if binding["ssh_configured"]?.boolean == false && binding["ssh_listener"]?.boolean != true {
+            if binding["ssh_configured"]?.boolean == false {
                 fxCredentialState = "disabled"
                 credentialConnectionStatus = "failed"
                 credentialConnectionError = ErrorState("FX_SSH_DISABLED")
@@ -2419,7 +2419,7 @@ final class AppState: ObservableObject {
         let launchCommand = boundLaunch ? launchSession.launchCommandSucceeded
             : report?.technicalEvidence["game_launch_command_succeeded"]?.boolean
         let checks = report?.evidence(launchCommand: launchCommand) ?? [:]
-        let checkOrder = ["FX host", "SSH", "sudo", "SteamOS user session", "Steam service", "Steam process", "Steam login",
+        let checkOrder = ["FX host", "SSH", "sudo", "SteamOS boot", "SteamOS user session", "Steam service", "Steam process", "Steam login",
                           "Environment", "Proton", "Graphics apply", "Game launch command", "Game process", "Ship bridge", "Multiplayer"]
         let items = checkOrder.compactMap { key -> String? in
             guard let status = checks[key], status != .notExecuted, status != .notApplicable else { return nil }

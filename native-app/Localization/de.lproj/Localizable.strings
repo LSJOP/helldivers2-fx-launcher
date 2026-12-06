@@ -8,7 +8,7 @@
 "updates.available" = "Neuere Veröffentlichung vorhanden";
 "updates.finished" = "Updatezyklus beendet; Installation und Neustart unbestätigt.";
 "updates.failed" = "Update fehlgeschlagen";
-"updates.scope" = "Nur dieser Launcher wird aktualisiert. Spiel, Steam, FX Runtime, Gast und EAC bleiben unberührt.";
+"updates.scope" = "Nur dieser Launcher wird aktualisiert. Spiel, Steam, FX und EAC bleiben unverändert.";
 "updates.languageRestart" = "Die Sprache wird nur für diese App gespeichert; die Menüsprache erfordert einen Neustart. Die Oberfläche unterstützt zehn Sprachen.";
 "updates.automaticOff" = "Automatische Prüfung aus.";
 "updates.automaticOn" = "Automatische Prüfung an.";

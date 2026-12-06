@@ -329,7 +329,7 @@ struct TaskDiagnosticRecord {
                 let reason = failure.details["reason"]?.text ?? failure.details["diagnostic_reason"]?.text ?? ""
                 let probeWasInconclusive = ["steam_login_not_observed", "steam_login_in_progress", "steam_login_stale",
                                             "steam_signin_transition", "steam_probe_unverified", "steam_process_ambiguous",
-                                            "steam_service_starting"].contains(reason)
+                                            "steam_service_starting", "steamos_session_probe_unverified"].contains(reason)
                 observations[category] = probeWasInconclusive ? .unverified : .failed
             }
         }
@@ -343,8 +343,11 @@ struct TaskDiagnosticRecord {
         if failure.code == "SUDO_AUTH_FAILED" { return "sudo" }
         if reason.hasPrefix("steam_service_") { return "SteamService" }
         if reason.hasPrefix("steam_process_") { return "SteamProcess" }
-        if reason == "steam_transport_lost" || ["SSH_AUTH_FAILED", "SSH_CONNECT_FAILED", "SSH_TIMEOUT", "SSH_DISCONNECTED"].contains(failure.code) { return "SSH" }
-        if failure.code == "STEAMOS_LOGIN_TIMEOUT" || reason.hasPrefix("steamos_session_") { return "SteamOSUserSession" }
+        if ["steam_transport_lost", "ssh_listener_not_ready", "network_not_ready", "ssh_listener_not_owned_by_fx",
+            "ssh_forward_disabled", "ssh_forward_port_mismatch"].contains(reason) ||
+            failure.code.hasPrefix("SSH_") || ["FX_SSH_DISABLED", "FX_SSH_PORT_MISMATCH"].contains(failure.code) { return "SSH" }
+        if failure.code == "STEAMOS_START_FAILED" { return "SteamOSBoot" }
+        if ["STEAMOS_LOGIN_TIMEOUT", "STEAMOS_SESSION_UNVERIFIED"].contains(failure.code) || reason.hasPrefix("steamos_session_") { return "SteamOSUserSession" }
         return failure.details["stage"]?.text
     }
 
@@ -353,6 +356,7 @@ struct TaskDiagnosticRecord {
         case "StartingFX", "CheckingFXEntry", "WaitingForFXReady", "VerifyingFXIdentity", "startingFX":
             return "FX host"
         case "SSH", "ssh": return "SSH"
+        case "SteamOSBoot": return "SteamOS boot"
         case "sudo": return "sudo"
         case "WaitingForGuest", "ConnectingSteamOS", "SteamOSUserSession", "WaitingForSteamOSUserSession",
              "WaitingForSteamOSLogin", "SteamOSUserReady":
@@ -375,12 +379,12 @@ struct TaskDiagnosticRecord {
     func evidence(launchCommand: Bool?) -> [String: Evidence] {
         var values = observations
         if let launchCommand { values["Game launch command"] = launchCommand ? .passed : .failed }
-        for name in ["FX host", "SSH", "sudo", "SteamOS user session", "Steam service", "Steam process", "Steam login",
+        for name in ["FX host", "SSH", "sudo", "SteamOS boot", "SteamOS user session", "Steam service", "Steam process", "Steam login",
                      "Environment", "Proton", "Graphics apply", "Game launch command", "Game process", "Ship bridge", "Multiplayer"]
             where values[name] == nil {
             if !launchedGame && ["Game launch command", "Game process", "Ship bridge", "Multiplayer"].contains(name) {
                 values[name] = .notApplicable
-            } else if ["SteamLogin", "SteamService", "SteamProcess", "SteamOSUserSession", "SSH"].contains(stage ?? "") && result == "Failed"
+            } else if ["SteamLogin", "SteamService", "SteamProcess", "SteamOSBoot", "SteamOSUserSession", "SSH"].contains(stage ?? "") && result == "Failed"
                         && ["Game launch command", "Game process"].contains(name) {
                 values[name] = .notExecuted
             } else {

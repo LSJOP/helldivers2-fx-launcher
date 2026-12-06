@@ -8,7 +8,7 @@
 "updates.available" = "Há uma versão mais recente publicada";
 "updates.finished" = "Ciclo encerrado; instalação e reinício não confirmados.";
 "updates.failed" = "Falha na atualização";
-"updates.scope" = "Apenas o inicializador é atualizado. Jogo, Steam, FX Runtime, Guest e EAC ficam de fora.";
+"updates.scope" = "Somente este inicializador é atualizado. O jogo, o Steam, o FX e o EAC permanecem inalterados.";
 "updates.languageRestart" = "O idioma é salvo apenas para este app; reinicie para aplicar o idioma dos menus. A interface oferece dez idiomas.";
 "updates.automaticOff" = "Verificações automáticas desativadas.";
 "updates.automaticOn" = "Verificações automáticas ativadas.";

@@ -118,6 +118,20 @@ import Foundation
                   && diagnostic.logs.contains(where: { $0["message"]?.text == reason })
                   && !diagnostic.logs.contains(where: { $0["message"]?.text == "unrelated previous task" }),
                   "task-bound log keeps the start and exact errors while dropping only verbose rows")
+        for code in ["SSH_CONNECTION_TIMEOUT", "FX_SSH_DISABLED", "FX_SSH_PORT_MISMATCH"] {
+            var fxOnly = TaskDiagnosticRecord(id: diagnosticID, intent: "launch_game", launchedGame: true,
+                                              startUptime: 1, startAt: "fixture", metadata: [:])
+            fxOnly.observe(stage: "StartingFX", status: "done")
+            fxOnly.finish(ErrorState(code), fallbackStage: "WaitingForGuest", at: "fixture", uptime: 2)
+            let fxEvidence = fxOnly.evidence(launchCommand: nil)
+            try check(fxOnly.stage == "SSH" && fxEvidence["FX host"] == .passed && fxEvidence["SSH"] == .failed
+                      && fxEvidence["SteamOS boot"] == .unverified && fxEvidence["sudo"] == .unverified
+                      && fxEvidence["Game launch command"] == .notExecuted,
+                      "running FX with a failed SSH prerequisite does not report a failed SteamOS boot: " + code)
+        }
+        try check(TaskDiagnosticRecord.failureStage(ErrorState("STEAMOS_START_FAILED")) == "SteamOSBoot" &&
+                  TaskDiagnosticRecord.failureStage(ErrorState("STEAMOS_SESSION_UNVERIFIED")) == "SteamOSUserSession",
+                  "explicit boot failure and inconclusive user-session probe have separate diagnostic boundaries")
         let checkOnly = TaskDiagnosticRecord(id: UUID(), intent: "check_environment", launchedGame: false,
                                              startUptime: 0, startAt: "fixture", metadata: [:])
         try check(checkOnly.evidence(launchCommand: nil)["Game launch command"] == .notApplicable

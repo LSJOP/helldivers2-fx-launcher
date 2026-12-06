@@ -424,7 +424,7 @@ func runChecks() {
             return response(0, boot)
         }
         check(delayed == boot && calls == 2 && waits == 1, "one event and one bounded wait resume the original request")
-        for (status, expected): (Int32, String) in [(11, "TARGET_CHANGED"), (12, "STEAMOS_START_FAILED"),
+        for (status, expected): (Int32, String) in [(11, "TARGET_CHANGED"), (12, "STEAMOS_START_FAILED"), (14, "STEAMOS_SESSION_UNVERIFIED"),
                                                     (13, "GAME_RUNNING"), (124, "STEAMOS_LOGIN_TIMEOUT")] {
             checkThrows(expected, "readiness returns " + expected) {
                 _ = try GuestService.awaitUserSession(boot: boot, context: CoreContext(timeout: 5),

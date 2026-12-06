@@ -70,10 +70,19 @@ struct UpdateConfiguration {
     let publicKey: String
     let previewEnabled: Bool
     let distributionReady: Bool
+    let betaVersion: String?
     init(info: [String: Any]) {
-        enabled = info["HD2UpdateChannel"] as? String != "beta" &&
-            info["CFBundleIdentifier"] as? String != "com.lsjop.helldivers2fx.native.phase1.beta" &&
-            info["HD2UpdateServiceEnabled"] as? String == "YES"
+        let betaID = NativeReleaseService.bundleID + ".beta"
+        let betaChannel = info["HD2UpdateChannel"] as? String == "beta"
+        let betaIdentity = info["CFBundleIdentifier"] as? String == betaID
+        enabled = !betaChannel && !betaIdentity && info["HD2UpdateServiceEnabled"] as? String == "YES"
+        if betaChannel, betaIdentity, let numeric = info["CFBundleShortVersionString"] as? String,
+           let beta = info["HD2BetaReleaseVersion"] as? String, beta.hasPrefix(numeric + "-beta."),
+           beta.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#, options: .regularExpression) != nil {
+            betaVersion = beta
+        } else {
+            betaVersion = nil
+        }
         feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:))
         publicKey = info["SUPublicEDKey"] as? String ?? ""
         previewEnabled = info["HD2PreviewServiceReady"] as? String == "YES"
@@ -145,11 +154,13 @@ struct UpdateReminderPreference: Codable {
     @Published private(set) var errorCode: String?
     @Published private(set) var lastCheck: Date?
     @Published private(set) var candidate: NativeUpdateCandidate?
+    @Published private(set) var betaRelease: LauncherManualRelease?
     @Published private(set) var cachedArchive: URL?
     @Published private(set) var downloadProgress: Double?
     @Published private(set) var remainingDownloadBytes: Int64?
     @Published private(set) var channel = "stable"
-    let configuration = UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:])
+    let configuration: UpdateConfiguration
+    private let lookupBeta: () async throws -> LauncherManualRelease?
     private var operation: Task<Void, Never>?
     private var distributionCheck: Task<Void, Never>?
     @Published private var verifiedLocalDistribution = false
@@ -169,16 +180,18 @@ struct UpdateReminderPreference: Codable {
         automaticChecks && !reminderBlocked && !CoreWorkerStatus.isActive && canCheck
     }
     private let preferences: UserDefaults
-    var isConfigured: Bool { verifiedLocalDistribution }
-    var canDownload: Bool { !gameplayActive && candidate?.signatureVerified == true && cachedArchive == nil && canCheck }
+    var isConfigured: Bool { configuration.betaVersion != nil || verifiedLocalDistribution }
+    var canDownload: Bool {
+        configuration.betaVersion == nil && !gameplayActive && candidate?.signatureVerified == true && cachedArchive == nil && canCheck
+    }
     var canInstall: Bool {
-        guard !gameplayActive, [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
+        guard configuration.betaVersion == nil, !gameplayActive, [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
               FileManager.default.fileExists(atPath: cachedArchive.path),
               isConfigured, canCheck, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
     var canStartInstall: Bool {
-        guard !gameplayActive, candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
+        guard configuration.betaVersion == nil, !gameplayActive, candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
               isConfigured, canCheck, operation == nil, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
@@ -196,11 +209,19 @@ struct UpdateReminderPreference: Codable {
         return NativeReleaseService(publicKey: key)
     }
     override convenience init() { self.init(preferences: .standard) }
-    init(preferences: UserDefaults) {
+    init(preferences: UserDefaults, info: [String: Any] = Bundle.main.infoDictionary ?? [:],
+         lookupBeta: @escaping () async throws -> LauncherManualRelease? = { try await LauncherManualRelease.latest(beta: true) }) {
         self.preferences = preferences
+        self.configuration = UpdateConfiguration(info: info)
+        self.lookupBeta = lookupBeta
         super.init()
         if Bundle.main.bundleIdentifier == NativeReleaseService.testBundleID { channel = NativeReleaseService.testChannel }
-        lastCheck = preferences.object(forKey: "NativeUpdateLastCheck") as? Date
+        if configuration.betaVersion != nil {
+            channel = "beta"
+            status = .ready
+            automaticChecks = preferences.object(forKey: "NativeAutomaticUpdateChecks") as? Bool ?? true
+        }
+        lastCheck = preferences.object(forKey: channel == "beta" ? "NativeBetaUpdateLastCheck" : "NativeUpdateLastCheck") as? Date
         interval = UpdateCheckInterval(rawValue: preferences.integer(forKey: "NativeUpdateCheckHours")) ?? .six
         lastStableCheck = preferences.object(forKey: "NativeStableUpdateLastCheck") as? Date ?? lastCheck
         if let data = preferences.data(forKey: "NativeUpdateReminder") {
@@ -209,8 +230,13 @@ struct UpdateReminderPreference: Codable {
     }
 
     func start() {
-        guard !gameplayActive, !running, distributionCheck == nil, configuration.isValid,
-              configuration.distributionReady else { return }
+        guard !gameplayActive, !running, distributionCheck == nil else { return }
+        // A Beta can discover manually downloadable releases, never install them.
+        if configuration.betaVersion != nil {
+            startAutomaticChecks()
+            return
+        }
+        guard configuration.isValid, configuration.distributionReady else { return }
         distributionCheck = Task { [weak self] in
             let verifier = Task.detached(priority: .utility) { UpdateConfiguration.trustedDistribution() }
             let trusted = await verifier.value
@@ -234,7 +260,8 @@ struct UpdateReminderPreference: Codable {
                 self?.refreshReminder()
             }
         }
-        scheduleCheck(firstLaunchDelay: lastStableCheck == nil ? 5 : 0)
+        let last = channel == "beta" ? lastCheck : lastStableCheck
+        scheduleCheck(firstLaunchDelay: last == nil ? 5 : 0)
     }
 
     func stop() {
@@ -257,13 +284,13 @@ struct UpdateReminderPreference: Codable {
 
     private func check(automatic: Bool) {
         guard !gameplayActive, canCheck, operation == nil else { return }
-        let requestedChannel = automatic ? "stable" : channel
+        let requestedChannel = channel == "beta" ? "beta" : automatic ? "stable" : channel
         if !automatic {
             errorCode = nil
             status = .checking
         }
         lastCheck = Date()
-        preferences.set(lastCheck, forKey: "NativeUpdateLastCheck")
+        preferences.set(lastCheck, forKey: requestedChannel == "beta" ? "NativeBetaUpdateLastCheck" : "NativeUpdateLastCheck")
         if requestedChannel == "stable" {
             lastStableCheck = lastCheck
             preferences.set(lastCheck, forKey: "NativeStableUpdateLastCheck")
@@ -280,6 +307,18 @@ struct UpdateReminderPreference: Codable {
                 self.scheduleCheck()
             }
             do {
+                if requestedChannel == "beta", let installed = self.configuration.betaVersion {
+                    let release = try await self.lookupBeta()
+                    try Task.checkCancellation()
+                    if let release, try release.isNewer(than: installed) {
+                        self.betaRelease = release
+                        self.status = .available
+                    } else {
+                        self.betaRelease = nil
+                        self.status = release == nil ? .noReleases : .upToDate
+                    }
+                    return
+                }
                 let os = ProcessInfo.processInfo.operatingSystemVersion
                 #if arch(arm64)
                 let architecture = "arm64"
@@ -310,7 +349,9 @@ struct UpdateReminderPreference: Codable {
                     }
                 }
             } catch {
-                if !automatic { self.record(error) }
+                if requestedChannel == "beta" && !automatic {
+                    self.status = error is CancellationError || (error as? URLError)?.code == .cancelled ? .cancelled : .network
+                } else if !automatic { self.record(error) }
             }
         }
     }
@@ -331,7 +372,7 @@ struct UpdateReminderPreference: Codable {
     }
 
     func selectChannel(_ channel: String) {
-        guard self.channel != NativeReleaseService.testChannel, operation == nil, canCheck, channel == "stable" || (channel == "preview" && isConfigured && configuration.previewEnabled) else { return }
+        guard self.channel != "beta", self.channel != NativeReleaseService.testChannel, operation == nil, canCheck, channel == "stable" || (channel == "preview" && isConfigured && configuration.previewEnabled) else { return }
         self.channel = channel; candidate = nil; cachedArchive = nil; status = isConfigured ? .ready : .unconfigured
     }
 
@@ -359,7 +400,7 @@ struct UpdateReminderPreference: Codable {
         automaticTask?.cancel()
         automaticTask = nil
         guard running, automaticChecks, !gameplayActive else { return }
-        let lastScheduled = [lastStableCheck, maintenanceResumedAt].compactMap { $0 }.max()
+        let lastScheduled = [channel == "beta" ? lastCheck : lastStableCheck, maintenanceResumedAt].compactMap { $0 }.max()
         let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastScheduled, interval: interval, now: Date()))
         automaticTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }

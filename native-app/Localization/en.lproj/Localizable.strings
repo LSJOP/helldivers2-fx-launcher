@@ -8,7 +8,7 @@
 "updates.available" = "A newer release is listed";
 "updates.finished" = "Update cycle finished; installation and relaunch are not confirmed.";
 "updates.failed" = "Update failed";
-"updates.scope" = "Only this Launcher is updated. Game, Steam, FX Runtime, Guest and EAC are excluded.";
+"updates.scope" = "Only this Launcher is updated. The game, Steam, FX and EAC are unchanged.";
 "updates.languageRestart" = "Language is saved only for this App; restart to apply menu language. Native UI supports all ten languages.";
 "updates.automaticOff" = "Automatic checks are off.";
 "updates.automaticOn" = "Automatic checks are on.";

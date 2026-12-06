@@ -7,10 +7,6 @@ struct SoftwareUpdateView: View {
     let protonFXVersion: String
     let protonFXStatus: String?
     let checkProtonFX: () -> Void
-    @State private var betaLookup = BetaLookup.idle
-    private enum BetaLookup {
-        case idle, loading, ready, found(LauncherManualRelease), missing, failed
-    }
     @Environment(\.colorScheme) private var scheme
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var installTitle: String {
@@ -32,11 +28,7 @@ struct SoftwareUpdateView: View {
             TacticalInfoRow(title: text(.channel), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             let highlights = StableUpdateHighlights.installed(installed, language: language)
             if !highlights.isEmpty { summary(highlights) }
-            if LauncherDistribution.isBeta {
-                betaUpdateControls(installed)
-            } else {
-                stableUpdateControls(installed)
-            }
+            updateControls(installed)
             LauncherOtherChannelView(language: language)
             TacticalDivider()
             TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
@@ -44,44 +36,11 @@ struct SoftwareUpdateView: View {
         }
     }
 
-    @ViewBuilder private func betaUpdateControls(_ installed: String) -> some View {
+    @ViewBuilder private func updateControls(_ installed: String) -> some View {
         if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
             releaseLink(current)
         }
-        TacticalInfoRow(title: text(.automaticChecks), value: text(.automaticOff))
-        let loading = if case .loading = betaLookup { true } else { false }
-        TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise", loading: loading) {
-            guard !loading else { return }
-            betaLookup = .loading
-            Task {
-                do {
-                    guard let release = try await LauncherManualRelease.latest(beta: true) else {
-                        betaLookup = .missing
-                        return
-                    }
-                    betaLookup = try release.isNewer(than: installed) ? .found(release) : .ready
-                } catch { betaLookup = .failed }
-            }
-        }
-        switch betaLookup {
-        case .found(let release):
-            TacticalInfoRow(title: text(.available), value: release.tag)
-            Link(destination: release.download) {
-                Label(text(.downloadOnly) + " · " + release.tag, systemImage: "arrow.down.circle")
-            }
-            releaseLink(release.notes)
-        case .ready: Text(text(.upToDate))
-        case .missing: Text(text(.noReleases))
-        case .failed: Text(text(.network))
-        default: EmptyView()
-        }
-    }
-
-    @ViewBuilder private func stableUpdateControls(_ installed: String) -> some View {
-        if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
-            releaseLink(current)
-        }
-        if manager.configuration.previewEnabled {
+        if !LauncherDistribution.isBeta && manager.configuration.previewEnabled {
             Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
                 if manager.channel == NativeReleaseService.testChannel {
                     Text(text(.preview)).tag(NativeReleaseService.testChannel)
@@ -114,7 +73,13 @@ struct SoftwareUpdateView: View {
         if manager.status != .ready {
             Text(text(manager.status)).accessibilityIdentifier("updates.status")
         }
-        if let candidate = manager.candidate {
+        if LauncherDistribution.isBeta, let release = manager.betaRelease {
+            TacticalInfoRow(title: text(.available), value: release.tag)
+            Link(destination: release.download) {
+                Label(text(.downloadOnly) + " · " + release.tag, systemImage: "arrow.down.circle")
+            }
+            releaseLink(release.notes)
+        } else if let candidate = manager.candidate {
             TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
             summary(StableUpdateHighlights.remote(candidate.release.body, language: language))
             releaseLink(candidate.release.html_url)
@@ -131,7 +96,9 @@ struct SoftwareUpdateView: View {
             }
         }
         if manager.cachedArchive != nil { Text(text(.downloaded)) }
-        if !manager.isConfigured { TacticalWarningBanner(text: text(.trustBlocked)) }
+        if !manager.isConfigured && !LauncherDistribution.isBeta {
+            TacticalWarningBanner(text: text(.trustBlocked))
+        }
     }
 
     private func releaseLink(_ url: URL) -> some View {
@@ -154,10 +121,10 @@ struct SoftwareUpdateView: View {
 /// channel or install anything. Launch Services resolves registered app locations.
 @MainActor private struct LauncherOtherChannelView: View {
     let language: String
-    @State private var apps: [URL]?
-    @State private var selectedApp: URL?
+    @State private var apps: [URL] = []
     @State private var opening = false
     @State private var openFailed = false
+    @State private var showsOptions = false
     @State private var lookup = ReleaseLookup.idle
     private var otherIsBeta: Bool { !LauncherDistribution.isBeta }
     private var channelName: String { otherIsBeta ? "Beta" : "Stable" }
@@ -168,69 +135,48 @@ struct SoftwareUpdateView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TacticalDivider()
-            if let apps, !apps.isEmpty {
-                if apps.count == 1, let app = apps.first {
-                    TacticalInfoRow(title: channelName, value: installedVersion(at: app) ?? app.lastPathComponent)
-                        .help(app.path)
-                } else {
-                    Picker(channelName, selection: $selectedApp) {
-                        Text(copy("Choose an installed app", "选择要打开的 App", "選擇要開啟的 App")).tag(nil as URL?)
-                        ForEach(apps, id: \.self) { app in
-                            Text(app.path).tag(Optional(app))
-                        }
-                    }
-                    .disabled(opening)
-                }
-                TacticalButton(title: copy("Open " + channelName, "打开 " + channelName, "開啟 " + channelName),
-                               symbol: "macwindow", loading: opening,
-                               disabledReason: selectedApp == nil
-                                ? copy("Choose an installed app", "选择要打开的 App", "選擇要開啟的 App") : nil) {
-                    Task { await openSelection() }
-                }
-                .accessibilityIdentifier("updates.other-channel.open")
-            } else if apps != nil {
-                Text(channelName + " · " + NativeStrings.text("ui.graphics.toolMissing", language: language))
-                    .accessibilityIdentifier("updates.other-channel.missing")
-                releaseControls
-            }
-            if openFailed {
-                Text(copy("Could not open the selected app.", "无法打开所选 App。", "無法開啟所選 App。"))
-                    .font(TacticalTypography.caption)
-                    .foregroundStyle(.secondary)
-            }
+        let label = NativeStrings.text(otherIsBeta ? "ui.update.getBeta" : "ui.update.returnStable", language: language)
+        TacticalButton(title: label, symbol: "macwindow", loading: opening) {
+            Task { await chooseOtherChannel() }
         }
-        .onAppear { if apps == nil { refreshApps() } }
         .accessibilityIdentifier("updates.other-channel")
+        .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(label).font(TacticalTypography.caption).bold()
+                if apps.count > 1 {
+                    ForEach(apps, id: \.self) { app in
+                        Button {
+                            Task { await open(app) }
+                        } label: {
+                            Text(app.path).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        .disabled(opening)
+                        .help(app.path)
+                    }
+                }
+                if apps.isEmpty || openFailed { downloadOptions }
+            }
+            .padding(14)
+            .frame(minWidth: 300, maxWidth: 480, alignment: .leading)
+        }
     }
 
-    @ViewBuilder private var releaseControls: some View {
+    @ViewBuilder private var downloadOptions: some View {
+        if openFailed {
+            Text(UpdateString.installFailed.text(language)).font(TacticalTypography.caption)
+        }
         switch lookup {
+        case .idle, .loading:
+            ProgressView().controlSize(.small)
         case .found(let release):
             Link(destination: release.download) {
-                let label = copy("Download " + channelName + " DMG", "下载 " + channelName + " DMG", "下載 " + channelName + " DMG")
-                Label(label + " · " + release.tag, systemImage: "arrow.down.circle")
+                Label(UpdateString.downloadOnly.text(language) + " " + channelName + " · " + release.tag,
+                      systemImage: "arrow.down.circle")
             }
-            Link(destination: release.notes) {
-                Label(NativeStrings.text("ui.update.fullNotes", language: language), systemImage: "arrow.up.right.square")
-            }
-        default:
-            let loading = if case .loading = lookup { true } else { false }
-            TacticalButton(title: copy("Find " + channelName + " download", "查找 " + channelName + " 下载",
-                                       "尋找 " + channelName + " 下載"),
-                           symbol: "arrow.down.circle", loading: loading) {
-                refreshApps()
-                if apps?.isEmpty == true { Task { await findRelease() } }
-            }
-            switch lookup {
-            case .missing:
-                Text(copy("No published DMG found.", "未找到已发布的 DMG。", "找不到已發布的 DMG。"))
-                    .font(TacticalTypography.caption)
-            case .failed:
-                Text(UpdateString.network.text(language)).font(TacticalTypography.caption)
-            default: EmptyView()
-            }
+            Link(NativeStrings.text("ui.update.fullNotes", language: language), destination: release.notes)
+        case .missing, .failed:
+            Text((lookupFailed ? UpdateString.network : .noReleases).text(language))
+                .font(TacticalTypography.caption)
             if !otherIsBeta {
                 Link(NativeStrings.text("ui.update.fullNotes", language: language),
                      destination: LauncherManualRelease.stableNotes)
@@ -238,44 +184,46 @@ struct SoftwareUpdateView: View {
         }
     }
 
-    private func refreshApps() {
+    private var lookupFailed: Bool {
+        if case .failed = lookup { return true }
+        return false
+    }
+
+    private func chooseOtherChannel() async {
+        guard !opening else { return }
+        openFailed = false
+        lookup = .idle
         var visited = Set<URL>()
-        let matches = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID)
+        apps = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: bundleID)
             .map { $0.resolvingSymlinksInPath().standardizedFileURL }
             .filter { matchesBundle($0) && visited.insert($0).inserted }
-        apps = matches
-        if matches.count == 1 { selectedApp = matches.first }
-        else if selectedApp.map({ !matches.contains($0) }) == true { selectedApp = nil }
+        if apps.count == 1, let app = apps.first {
+            await open(app)
+        } else {
+            showsOptions = true
+            if apps.isEmpty { await findRelease() }
+        }
     }
 
     private func matchesBundle(_ url: URL) -> Bool {
         url.isFileURL && url.pathExtension.lowercased() == "app" && Bundle(url: url)?.bundleIdentifier == bundleID
     }
 
-    private func installedVersion(at url: URL) -> String? {
-        guard let bundle = Bundle(url: url) else { return nil }
-        if otherIsBeta, let release = bundle.object(forInfoDictionaryKey: "HD2BetaReleaseVersion") as? String,
-           release.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#, options: .regularExpression) != nil {
-            return release
-        }
-        return bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    }
-
-    private func openSelection() async {
-        guard !opening, let selectedApp else { return }
-        openFailed = false
-        guard matchesBundle(selectedApp) else {
-            refreshApps()
-            openFailed = true
-            return
-        }
+    private func open(_ url: URL) async {
+        guard !opening else { return }
         opening = true
         defer { opening = false }
         do {
+            guard matchesBundle(url) else { throw NativeUpdateFailure.incompatible }
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.allowsRunningApplicationSubstitution = false
-            _ = try await NSWorkspace.shared.openApplication(at: selectedApp, configuration: configuration)
-        } catch { openFailed = true }
+            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+            showsOptions = false
+        } catch {
+            openFailed = true
+            showsOptions = true
+            await findRelease()
+        }
     }
 
     private func findRelease() async {
@@ -285,14 +233,6 @@ struct SoftwareUpdateView: View {
             let result = try await LauncherManualRelease.latest(beta: otherIsBeta)
             lookup = result.map(ReleaseLookup.found) ?? .missing
         } catch { lookup = .failed }
-    }
-
-    private func copy(_ english: String, _ simplified: String, _ traditional: String) -> String {
-        switch language {
-        case "zh-CN": simplified
-        case "zh-TW": traditional
-        default: english
-        }
     }
 }
 

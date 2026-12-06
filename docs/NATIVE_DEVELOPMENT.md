@@ -42,6 +42,16 @@ Native CI executed branch jobs for the same `2c32007` commit on both `dev/core` 
 - Apple Silicon / macOS 14+、完整 Xcode、Python 3 检查工具及固定 Sparkle SPM。使用 `bash native-app/script/build_and_run.sh --build-only` 仅编译。
 - Release 命令及签名流程见[更新指南](NATIVE_UPDATES.md)。
 
+## FX 1.10 upstream evidence
+
+Compare the known 1.9.17 baseline with [1.10.0 changes](https://github.com/fxgl/steamac/compare/v1.9.17...v1.10.0) and [1.10.1 changes](https://github.com/fxgl/steamac/compare/v1.10.0...v1.10.1), pinned to 1.10.1 / `62e3371f3a`.
+
+- Host/SSH: the host VM process, the loopback forward and the guest-ready state are different boundaries. [Network.swift](https://github.com/fxgl/steamac/blob/v1.10.1/host/launcher/Sources/steamac-vm/Network.swift) starts gvproxy with a selected positive SSH port or `-1` for off. Do not infer a live forward from preferences or classify a missing bound listener as a failed FX process.
+- Steam: [steam-client](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-client) creates a sign-in marker and may restart Steam from sign-in to Frame. Verify the selected host, same guest boot and current user's Steam process and log independently. A warm SSH master, active user service or historical log alone is not enough. Environment-only work does not have to wait for Steam's network login.
+- Rendering: [steam-dxmt-tool](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-dxmt-tool) builds separate thin compatibility tools from stock Proton and layer-provided DXMT/WineMetal. Stock Proton is not automatically a DXMT tool. Preserve custom mappings and never replace a working FEX/Proton or infer ABI compatibility from the FX version. Detect the vendor-sealed thin-tool reconciliation contract before any managed JE DX11 apply; refuse the legacy in-place mutation on that path, without disabling DX12 or reassigning a custom tool. [1.10.1](https://github.com/fxgl/steamac/releases/tag/v1.10.1) changes DXMT render-thread exit, not SSH authentication.
+- Resource ownership: the upstream [memory policy](https://github.com/fxgl/steamac/blob/v1.10.1/host/launcher/Sources/steamac-vm/MemoryReclaim.swift) is already pressure/idle-aware; [WMTR shader storage](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_store.m) is managed by FX. Launcher reclamation drops only its own inspection plan. Do not introduce a duplicate guest cache, GPU release or shader deletion scheme.
+- Mac acceptance: confirm an already open FX 1.10.1 advances to its actual forward/login stage; run environment check and one real DX11 launch with the existing Proton mapping, including game exit. If the session is still blocked, collect the new diagnostic report and test the signed upstream thin-tool layout before changing guest component deployment.
+
 ## Logs and failure reports
 
 Show the current filtered log in descending order with native text selection. Appending a record cannot destroy a selection or reading position. Export the full session in chronological order. Reports lead with operation, stage, reason and outcome, followed by existing evidence and the failing task’s log excerpts in chronological order. Never contact FX, the Guest, or the network to fill report fields. Keep redaction on every output. Treat unexecuted and unverified evidence separately from failure.
