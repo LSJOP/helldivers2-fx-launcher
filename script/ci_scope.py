@@ -25,6 +25,7 @@ def main():
     base = os.environ.get("BASE", "")
     candidate = False
     internal = False
+    beta = ""
     if base and subprocess.run(["git", "cat-file", "-e", base + "^{commit}"],
                                capture_output=True).returncode == 0:
         subprocess.run(["git", "diff", "--check", base, "HEAD"], check=True)
@@ -53,10 +54,18 @@ def main():
     if os.environ.get("GITHUB_REF") == "refs/heads/dev/dot" and native != "none":
         candidate = False
         internal = True
+        config = Path("native-app/Config/Updates.xcconfig").read_text()
+        beta_fields = re.findall(r"^HD2_BETA_RELEASE_VERSION = (.+)$", config, re.M)
+        if beta_fields:
+            versions = re.findall(r"^MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+)$", config, re.M)
+            if (len(beta_fields) != 1 or len(versions) != 1
+                    or not re.fullmatch(re.escape(versions[0]) + r"-beta\.[1-9][0-9]*", beta_fields[0])):
+                raise SystemExit("Invalid explicit Beta version; expected MARKETING_VERSION-beta.N")
+            beta = beta_fields[0]
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",
-              f"internal={str(internal).lower()}", sep="\n", file=output)
+              f"internal={str(internal).lower()}", f"beta_version={beta}", sep="\n", file=output)
 
 
 if __name__ == "__main__":

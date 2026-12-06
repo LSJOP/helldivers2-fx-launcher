@@ -56,7 +56,7 @@ import AppKit
     private static var didConfirmUpdate = false
     static func confirmUpdateStartup() async {
         let arguments = ProcessInfo.processInfo.arguments
-        guard !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
+        guard !LauncherDistribution.isBeta, !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
               arguments.indices.contains(index + 1),
               let token = UUID(uuidString: arguments[index + 1]) else { return }
         // The main scene has mounted. Give immediate startup crashes time to surface.
@@ -67,7 +67,7 @@ import AppKit
     }
     private static var checkedInterruptedUpdate = false
     static func recoverInterruptedUpdate() async {
-        guard !checkedInterruptedUpdate else { return }
+        guard !LauncherDistribution.isBeta, !checkedInterruptedUpdate else { return }
         checkedInterruptedUpdate = true
         let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath()
         let directory = bundle.deletingLastPathComponent().appendingPathComponent(".HD2FXNative-update")
@@ -96,7 +96,7 @@ import AppKit
     static func migrateLegacyName() async {
         let bundle = Bundle.main
         let location = bundle.bundleURL.resolvingSymlinksInPath()
-        guard !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
+        guard !LauncherDistribution.isBeta, !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
               bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
               !ProcessInfo.processInfo.arguments.contains("--skip-legacy-rename") else { return }
         checkedLegacyName = true
@@ -127,7 +127,12 @@ import AppKit
 @main
 struct Helldivers2FXLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var state = AppState()
+    @StateObject private var state: AppState
+
+    init() {
+        LauncherDistribution.importStablePreferencesOnce()
+        _state = StateObject(wrappedValue: AppState())
+    }
     private var initialWindowSize: CGSize {
         let usable = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? CGSize(width: 1320, height: 840)
         return CGSize(width: max(850, min(1280, usable.width - 40)),
@@ -135,7 +140,7 @@ struct Helldivers2FXLauncherApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(state.t("ui.brand.name"), id: "main") {
+        WindowGroup(LauncherDistribution.name(state.t("ui.brand.name")), id: "main") {
             Group {
                 #if DEBUG
                 if NativeLocalization.artworkPreviewRequested {

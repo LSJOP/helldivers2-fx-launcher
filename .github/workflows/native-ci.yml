@@ -54,6 +54,7 @@ jobs:
       native: ${{ steps.reuse_dot.outputs.native || steps.reuse.outputs.native || steps.scope.outputs.native }}
       candidate: ${{ steps.scope.outputs.candidate }}
       internal: ${{ steps.scope.outputs.internal }}
+      beta_version: ${{ steps.scope.outputs.beta_version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -174,7 +175,11 @@ jobs:
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash script/ci_package.sh "$RUNNER_TEMP/hd2-package"
+          BETA_VERSION: ${{ needs.checks.outputs.beta_version }}
+        run: |
+          mode=internal
+          if [[ -n "$BETA_VERSION" ]]; then mode=beta; fi
+          bash script/ci_package.sh "$RUNNER_TEMP/hd2-package" "$mode"
       - name: Assemble Stable DMG, Core ZIP and update assets
         if: env.PREPARE_STABLE == 'true' && github.event_name != 'pull_request'
         env:
@@ -213,3 +218,25 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+
+  publish-beta:
+    name: Publish verified Beta (never Latest)
+    needs: [checks, macos]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: native-beta-release-${{ needs.checks.outputs.beta_version }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BETA_VERSION: ${{ needs.checks.outputs.beta_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish exactly the arm64 artifacts verified in this run
+        run: bash script/publish_beta.sh

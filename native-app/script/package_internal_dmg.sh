@@ -9,6 +9,17 @@ build="${3:-$(date -u +%Y%m%d%H%M%S)}"
 [[ "$output" = /* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
 [[ -z "$(git -C "$root" status --porcelain)" ]] || { echo 'Build from a clean Git snapshot.' >&2; exit 2; }
 
+product='HELLDIVERS 2 FX Launcher'
+release_version="$version"
+channel_settings=()
+if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
+    release_version="$HD2_PACKAGE_BETA_VERSION"
+    [[ "$release_version" == "$version"-beta.* && "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+    product+=' Beta'
+    channel_settings=("PRODUCT_NAME=$product" PRODUCT_BUNDLE_IDENTIFIER=com.lsjop.helldivers2fx.native.phase1.beta
+        HD2_UPDATE_CHANNEL=beta HD2_UPDATE_PREVIEW_READY=NO HD2_UPDATE_FEED_URL= HD2_UPDATE_PUBLIC_KEY= "HD2_BETA_RELEASE_VERSION=$release_version")
+fi
+
 mkdir "$output"
 report="$output/RELEASE-REPORT.txt"
 mount_point=""
@@ -22,7 +33,7 @@ finish() {
 trap finish EXIT
 log() { printf '%s\n' "$*" | tee -a "$report"; }
 
-log "Internal acceptance candidate | Version $version ($build) | arm64"
+log "Internal acceptance candidate | Version $release_version ($build) | arm64"
 log "Source: $(git -C "$root" rev-parse HEAD)"
 log 'Signing: ad hoc. Apple notarization is not performed.'
 log 'Live game, installation and update acceptance must be recorded separately.'
@@ -37,14 +48,17 @@ xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVE
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
     HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO \
-    ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" build > "$output/build.log" 2>&1
-app="$output/Products/HELLDIVERS 2 FX Launcher.app"
+    ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" ${channel_settings[@]+"${channel_settings[@]}"} build > "$output/build.log" 2>&1
+app="$output/Products/$product.app"
+if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
+    /usr/bin/python3 -I -B "$root/script/prepare_beta_bundle.py" "$app"
+fi
 codesign --force --deep --sign - "$app"
 codesign -dv --verbose=4 "$app" > "$output/signature.log" 2>&1
 grep -q '^Signature=adhoc' "$output/signature.log"
 
 check_app() {
-    local bundle="$1" executable="$1/Contents/MacOS/HELLDIVERS 2 FX Launcher" plist="$1/Contents/Info.plist"
+    local bundle="$1" executable="$1/Contents/MacOS/$product" plist="$1/Contents/Info.plist"
     "$root/script/check_release_bundle.sh" "$bundle"
     /usr/bin/python3 -I -B "$root/script/check_release_secrets.py" --path "$bundle"
     [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$version" ]]
@@ -64,8 +78,8 @@ mkdir "$output/image-content" "$output/Installed"
 app_name="$(basename "$app")"
 ditto "$app" "$output/image-content/$app_name"
 ln -s /Applications "$output/image-content/Applications"
-dmg="$output/HELLDIVERS2-FX-Launcher-v$version-arm64.dmg"
-hdiutil create -srcfolder "$output/image-content" -volname 'HELLDIVERS 2 FX Launcher' \
+dmg="$output/HELLDIVERS2-FX-Launcher-v$release_version-arm64.dmg"
+hdiutil create -srcfolder "$output/image-content" -volname "$product" \
     -format UDZO -ov "$dmg" > "$output/image.log" 2>&1
 log 'Ad hoc DMG. Gatekeeper and actual installation require separate acceptance.'
 
@@ -97,7 +111,7 @@ fi
 # from any existing launcher. Check its full executable path, not just its name.
 open -n "$installed"
 sleep 5
-app_pid="$(ps -axo pid=,command= | awk -v app="$installed/Contents/MacOS/HELLDIVERS 2 FX Launcher" '
+app_pid="$(ps -axo pid=,command= | awk -v app="$installed/Contents/MacOS/$product" '
     { pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0==app) print pid }
 ')"
 [[ "$app_pid" =~ ^[0-9]+$ ]]

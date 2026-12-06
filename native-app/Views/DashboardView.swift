@@ -10,6 +10,7 @@ struct DashboardView: View {
     @State private var wideOverview = false
     @Namespace private var runtimeSelection
     @State private var locatingFX = false
+    @State private var checkedEnvironmentPath: String?
     private var c: TacticalColors { TacticalColors(scheme: scheme) }
     var body: some View {
         overview
@@ -199,7 +200,7 @@ struct DashboardView: View {
                     if let stage = state.graphicsProgressKey { Text(state.t(stage)).foregroundStyle(c.muted) }
                 }
                 .accessibilityIdentifier("graphics.switch-progress")
-            } else if let error = state.graphicsError {
+            } else if let error = state.graphicsError, state.graphicsTarget != nil {
                 VStack(alignment: .leading, spacing: 2) {
                     Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
                         .fontWeight(.semibold)
@@ -300,6 +301,9 @@ struct DashboardView: View {
             if state.checkingFXEnvironment {
                 ProgressView(value: state.environmentWorkflow.fraction)
                     .accessibilityLabel(state.t(state.environmentWorkflow.phase.titleKey))
+            } else if let error = checkEnvironmentFailure {
+                TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
+                    .accessibilityIdentifier("dashboard.fx-check-environment.error")
             }
             GUIActionFeedback(state: state, methods: [GUIAction.startFX.rawValue])
         }
@@ -323,12 +327,17 @@ struct DashboardView: View {
         TacticalButton(title: state.t("ui.fx.locate"), symbol: "folder.badge.plus",
                        disabledReason: tasks.busy ? state.t("ui.224") : nil) { locatingFX = true }
     }
+    private var checkEnvironmentFailure: ErrorState? {
+        guard let checkedEnvironmentPath, checkedEnvironmentPath == state.fxSelection.selectedPath,
+              state.checkedFXEnvironmentTask == state.environmentWorkflow.taskID,
+              state.environmentWorkflow.phase == .failed else { return nil }
+        return state.environmentWorkflow.failure
+    }
     private var checkEnvironmentButton: some View {
         let key: String
         if state.checkingFXEnvironment {
             key = state.environmentWorkflow.phase == .deploying ? "ui.fx.environment.configuring" : "ui.fx.environment.checking"
-        } else if state.checkedFXEnvironmentTask == state.environmentWorkflow.taskID,
-                  state.environmentWorkflow.phase == .failed {
+        } else if checkEnvironmentFailure != nil {
             key = "ui.fx.environment.retry"
         } else {
             key = "ui.fx.environment.check"
@@ -336,6 +345,7 @@ struct DashboardView: View {
         return TacticalButton(title: state.t(key), symbol: "checkmark.shield",
                               loading: state.checkingFXEnvironment,
                               disabledReason: state.canCheckFXEnvironment ? nil : state.t("ui.224")) {
+            checkedEnvironmentPath = state.fxSelection.selectedPath
             state.checkFXEnvironment()
         }
         .accessibilityIdentifier("dashboard.fx-check-environment")
@@ -347,9 +357,15 @@ struct DashboardView: View {
         let unavailable = candidate["unavailable"]?.boolean == true
         let configured = state.hasRememberedEnvironment(path)
         let configurationKey = configured ? "ui.fx.environment.configured" : "ui.fx.environment.notConfigured"
-        let status = unavailable ? DashboardStatus(tone: .unknown, textKey: "ui.dashboard.unavailable") : selected ? DashboardStatus.resolve(key: "fx_host_running", stage: .startingFX, session: statusSession,
-                                                        workflow: statusWorkflow, evidence: statusEvidence,
-                                                        stale: state.stale) : DashboardStatus(tone: .unknown, textKey: "ui.368")
+        let liveStatus = selected && !unavailable
+            ? DashboardStatus.resolve(key: "fx_host_running", stage: .startingFX, session: statusSession,
+                                      workflow: statusWorkflow, evidence: statusEvidence, stale: state.stale)
+            : nil
+        let liveStatusKey: String? = liveStatus.flatMap { $0.tone == .unknown ? nil : $0.textKey }
+        var accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey)]
+        if unavailable { accessibilityStatus.append(state.t("ui.dashboard.unavailable")) }
+        if let liveStatusKey { accessibilityStatus.append(state.t(liveStatusKey)) }
+        accessibilityStatus.append(path)
         return Button {
             guard !path.isEmpty else { return }
             state.selectFX(path)
@@ -368,12 +384,18 @@ struct DashboardView: View {
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: 5) {
-                    DashboardLED(tone: status.tone)
-                    Text(state.t(status.textKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
-                }
-                HStack(spacing: 5) {
                     DashboardLED(tone: configured ? .success : .unknown)
                     Text(state.t(configurationKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
+                }
+                if unavailable {
+                    Text(state.t("ui.dashboard.unavailable"))
+                        .font(TacticalTypography.caption)
+                        .foregroundStyle(c.muted)
+                } else if let liveStatus, let liveStatusKey {
+                    HStack(spacing: 5) {
+                        DashboardLED(tone: liveStatus.tone)
+                        Text(state.t(liveStatusKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
+                    }
                 }
                 Text(state.t("ui.dashboard.selected")).font(TacticalTypography.caption.weight(.semibold))
                     .foregroundStyle(c.ink)
@@ -388,7 +410,7 @@ struct DashboardView: View {
         .buttonStyle(FXCandidateStyle(selected: selected))
         .disabled(tasks.busy || unavailable || path.isEmpty)
         .help(path)
-        .accessibilityLabel((candidate["name"]?.text ?? "FX Steam Launcher") + ", " + version + ", " + state.t(status.textKey) + ", " + state.t(configurationKey) + ", " + path)
+        .accessibilityLabel(accessibilityStatus.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     @ViewBuilder private var fxActions: some View {
@@ -439,7 +461,8 @@ struct DashboardView: View {
     private var launchControls: some View {
         VStack(alignment: .leading, spacing: 6) {
             launchButton.frame(maxWidth: .infinity)
-            if state.environmentWorkflow.launchesGame || state.operationError != nil {
+            let workflow = state.environmentWorkflow
+            if workflow.launchesGame && (workflow.active || workflow.failure != nil) {
                 LaunchProgressView(state: state)
             }
         }

@@ -23,13 +23,15 @@ struct SoftwareUpdateView: View {
     }
     var body: some View {
         TacticalPanel(number: "3", title: text(.section), symbol: "arrow.down.circle") {
-            TacticalInfoRow(title: text(.currentVersion), value: manager.version)
-            let highlights = StableUpdateHighlights.installed(manager.version, language: language)
+            let installed = LauncherDistribution.version ?? manager.version
+            TacticalInfoRow(title: text(.currentVersion), value: installed)
+            TacticalInfoRow(title: text(.channel), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
+            let highlights = StableUpdateHighlights.installed(installed, language: language)
             if !highlights.isEmpty { summary(highlights) }
-            if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + manager.version) {
+            if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
                 releaseLink(current)
             }
-            if manager.configuration.previewEnabled {
+            if !LauncherDistribution.isBeta && manager.configuration.previewEnabled {
                 Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
                     if manager.channel == NativeReleaseService.testChannel {
                         Text(text(.preview)).tag(NativeReleaseService.testChannel)

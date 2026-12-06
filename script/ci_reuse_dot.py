@@ -57,20 +57,20 @@ def main():
             discovered = True
             run_id = int(selected["id"])
             url = f"https://github.com/{repo}/actions/runs/{run_id}"
+            common = f"repos/{repo}/actions/runs/{run_id}"
+            jobs = api(common + "/jobs")["jobs"]
+            if verified_macos(jobs) and artifact_ready(api(common + "/artifacts")["artifacts"]):
+                # Beta publishing is a separate write-permission job, not a build gate.
+                with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+                    print("native=none", file=output)
+                print(f"Reused verified macOS fixtures and candidate artifact: {url}")
+                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(summary).open("a") as output:
+                        print(f"Reused byte-identical dev/dot validation and [candidate artifact]({url}).", file=output)
+                return
             if selected["status"] == "completed":
                 if selected["conclusion"] != "success":
-                    raise SystemExit(f"Required matching dev/dot push did not pass: {url}")
-                common = f"repos/{repo}/actions/runs/{run_id}"
-                jobs = api(common + "/jobs")["jobs"]
-                artifacts = api(common + "/artifacts")["artifacts"]
-                if verified_macos(jobs) and artifact_ready(artifacts):
-                    with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
-                        print("native=none", file=output)
-                    print(f"Reused verified macOS fixtures and candidate artifact: {url}")
-                    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-                        with Path(summary).open("a") as output:
-                            print(f"Reused byte-identical dev/dot validation and [candidate artifact]({url}).", file=output)
-                    return
+                    raise SystemExit(f"Required matching dev/dot build did not pass: {url}")
                 print("The matching push has no verified candidate artifact; run macOS independently.")
                 return
         elif attempt == 3 and not discovered:

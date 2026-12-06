@@ -172,7 +172,9 @@ actor NativeCoreService {
             }
             if method != "fx_credential_secret", let expected = params["credential_host_identity"]?.text {
                 let binding = try credentialTarget(params, context: context, includeGuest: false)
-                guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                guard binding["identity"]?.text == expected else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
+                }
                 context.verifiedSSHImage = binding["ssh_image_identity"]?.text
                 context.verifiedSSHDiskFile = binding["disk_file_identity"]?.text
                 context.verifiedSSHSettings = binding["effective_ssh"]?.object

@@ -9,7 +9,7 @@ struct SidebarView: View, Equatable {
     @FocusState private var focusedPage: Page?
 
     private let colors = TacticalColors(scheme: .dark)
-    private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    private let version = LauncherDistribution.version
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.selection == rhs.selection && lhs.language == rhs.language && lhs.compact == rhs.compact

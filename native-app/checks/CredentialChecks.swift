@@ -72,6 +72,43 @@ import Foundation
             try rebootManager.acceptExpectedReboot(from: observed, to: UUID().uuidString, target: "other-target")
             try check(false, "foreign target rejected")
         } catch { try check(rebootManager.isEmpty, "foreign reboot target clears credentials") }
+        let image = UUID().uuidString, fixtureBoot = UUID().uuidString
+        let mappedSSH: [String: JSONValue] = ["host": .string("127.0.0.1"), "username": .string("deck"),
+                                               "port": .number(2222), "auth": .string("password")]
+        let oldBinding: [String: JSONValue] = ["fx_running": .bool(true), "identity": .string("old-process-and-endpoint"),
+            "disk_guid": .string(image), "disk_file_identity": .string("same-inode"), "ssh_image_identity": .string("same-open-image"),
+            "persistence_identity": .string("same-image-and-user"), "official_account_key": .string("same-publisher-image"),
+            "ssh_user": .string("deck"), "revision": .string("same-config"), "effective_ssh": .object(mappedSSH)]
+        var fresh = oldBinding
+        fresh["identity"] = .string("new-process-and-endpoint")
+        fresh["guest_boot"] = .string(fixtureBoot)
+        var updatedSSH = mappedSSH; updatedSSH["port"] = .number(2223)
+        fresh["effective_ssh"] = .object(updatedSSH)
+        try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: nil), "same attested disk and account allow a fresh listener")
+        try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: fixtureBoot), "original boot is required when already bound")
+        try check(!CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: UUID().uuidString), "same disk does not rebind a boot-scoped operation across reboot")
+        for field in ["disk_guid", "disk_file_identity", "ssh_image_identity", "persistence_identity",
+                      "official_account_key", "ssh_user", "revision"] {
+            var foreign = fresh; foreign[field] = .string("changed")
+            try check(!CredentialEndpointRebind.permits(oldBinding, foreign, expectedBoot: nil), "rebind rejects changed " + field)
+            foreign[field] = nil
+            try check(!CredentialEndpointRebind.permits(oldBinding, foreign, expectedBoot: nil), "rebind rejects missing " + field)
+        }
+        var changedHost = fresh; updatedSSH["host"] = .string("different-host")
+        changedHost["effective_ssh"] = .object(updatedSSH)
+        try check(!CredentialEndpointRebind.permits(oldBinding, changedHost, expectedBoot: nil), "rebind cannot move a secret to another host")
+        var unchanged = fresh; unchanged["identity"] = oldBinding["identity"]
+        try check(!CredentialEndpointRebind.permits(oldBinding, unchanged, expectedBoot: nil), "rebind never retries an unchanged stale proof")
+        let replacement = SessionCredentialManager()
+        await replacement.prepare(for: "old-endpoint", savedTarget: "same-image-and-user")
+        replacement.password = fake
+        try replacement.bindGuest(fixtureBoot)
+        await replacement.authenticated(.ssh, value: fake, target: "old-endpoint")
+        await replacement.authenticated(.sudo, value: fake, target: "old-endpoint")
+        await replacement.prepare(for: "new-endpoint", savedTarget: "same-image-and-user")
+        try check(replacement.password == fake && replacement.guestBoot == nil &&
+                  !replacement.reusable(.ssh) && !replacement.reusable(.sudo),
+                  "new listener keeps same-disk input in memory, but no live authorization")
         let redactor = CredentialRedactor(secrets: [fake])
         try check(!redactor.text(fake + " Authorization: Bearer " + fake).contains(fake), "secret and authorization redacted")
         let nested = redactor.event(["nested": .object(["password": .string(fake)]), "items": .array([.string(fake)])])

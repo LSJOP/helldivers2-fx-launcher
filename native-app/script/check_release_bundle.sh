@@ -63,7 +63,13 @@ fi
 # Info.plist identity.
 plist="$APP/Contents/Info.plist"
 bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null)
-[ "$bid" = "com.lsjop.helldivers2fx.native.phase1" ] && ok "BUNDLE IDENTIFIER" || bad "BUNDLE IDENTIFIER"
+product="HELLDIVERS 2 FX Launcher"
+expected_bid="com.lsjop.helldivers2fx.native.phase1"
+if [[ "${2:-}" != --legacy-release && "$(/usr/libexec/PlistBuddy -c 'Print :HD2UpdateChannel' "$plist" 2>/dev/null)" == beta ]]; then
+  product+=" Beta"
+  expected_bid+=".beta"
+fi
+[ "$bid" = "$expected_bid" ] && ok "BUNDLE IDENTIFIER" || bad "BUNDLE IDENTIFIER"
 ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)
 [ -n "$ver" ] && ok "VERSION ($ver)" || bad "VERSION"
 iconfile=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$plist" 2>/dev/null)
@@ -84,7 +90,7 @@ then ok "BUILD METADATA"; else bad "BUILD METADATA"; fi
 
 # Architecture and runtime dependencies.
 name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist" 2>/dev/null)
-if [[ "$name" != "HELLDIVERS 2 FX Launcher" && ( "${2:-}" != --legacy-release || "$name" != HD2FXNative ) ]]; then
+if [[ "$name" != "$product" && ( "${2:-}" != --legacy-release || "$name" != HD2FXNative ) ]]; then
   bad "EXECUTABLE NAME"
   exit 1
 fi

@@ -13,6 +13,9 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 - Adds environment checks to the FX card and remembers successful setup by image.
 
+- Adds an independently installed manual Beta build without changing the Stable feed.
+- Reduces repeated FX states and scopes connection and launch errors to the action that failed.
+
 ## Releases
 
 ### v1.5.1 — 2026-12-05

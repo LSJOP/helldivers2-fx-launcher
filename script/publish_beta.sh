@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Publish a tested, update-disabled Beta without touching the Stable channel.
+set -euo pipefail
+[[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/dev/dot ]]
+[[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+[[ "$BETA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+[[ "HD2_BETA_RELEASE_VERSION = $BETA_VERSION" == "$(grep '^HD2_BETA_RELEASE_VERSION = ' native-app/Config/Updates.xcconfig)" ]]
+[[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+tag="v$BETA_VERSION"
+repo="$GITHUB_REPOSITORY"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+# Fail closed on authorization/network failures instead of treating them as absence.
+absent() {
+    if gh api "$1" >/dev/null 2>"$tmp/api-error"; then return 1; fi
+    if grep -q 'HTTP 404' "$tmp/api-error"; then return 0; fi
+    cat "$tmp/api-error" >&2
+    exit 1
+}
+if ! absent "repos/$repo/releases/tags/$tag" || ! absent "repos/$repo/git/ref/tags/$tag"; then
+    echo "Beta $tag already has a release or tag; leaving it untouched."
+    exit 0
+fi
+
+gh run download "$GITHUB_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$tmp"
+dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"
+zip="HELLDIVERS2-FX-Launcher-$tag-arm64.zip"
+cd "$tmp"
+[[ "$(cat SOURCE-COMMIT.txt)" == "$GITHUB_SHA" ]]
+[[ -s "$dmg" && -s "$zip" && -s component-size-report.json ]]
+python3 - "$dmg" "$zip" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+lines = Path("SHA256SUMS.txt").read_text().splitlines()
+files = []
+for line in lines:
+    match = re.fullmatch(r"[0-9a-f]{64} [ *]\./([^/]+)", line)
+    assert match, line
+    files.append(match.group(1))
+assert sorted(files) == sorted(sys.argv[1:])
+PY
+sha256sum --check --strict SHA256SUMS.txt
+cat > notes.md <<NOTES
+这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。包含 FX 实例记忆、环境配置状态与快速启动路径的变更。本包通过云端编译、测试及 DMG 挂载检查；未完成本地游戏实机验收。
+此 Beta 为 ad-hoc 签名，未经 Apple 公证。请使用 DMG 手动安装；ZIP 仅为手动分发包。本版未开启自动更新，不影响 Stable 更新。
+
+Independent Apple Silicon Beta; it does not replace Stable. This build includes changes to FX instance recall, environment status and the fast launch path. Cloud build, fixtures and DMG mounting were checked; in-game acceptance is pending.
+Ad-hoc signed, not Apple notarized. Install manually via DMG; the ZIP is a manual distribution archive. This build has no automatic updates and does not change the Stable update feed.
+
+Source: $GITHUB_SHA
+CI: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
+NOTES
+
+# Create the immutable tag explicitly at the verified commit; no update/force path.
+gh api --method POST "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" >/dev/null
+# Upload while draft to avoid exposing a partial public release.
+gh release create "$tag" "$dmg" "$zip" SHA256SUMS.txt SOURCE-COMMIT.txt component-size-report.json \
+    --repo "$repo" --verify-tag --draft --prerelease --latest=false --title "$tag Beta" --notes-file notes.md
+gh release edit "$tag" --repo "$repo" --draft=false --prerelease=true --latest=false
+gh release view "$tag" --repo "$repo" --json isPrerelease,isDraft,url \
+    --jq 'if .isPrerelease and (.isDraft|not) then .url else error("Beta release status mismatch") end'

@@ -143,6 +143,36 @@ extension FileManager {
     }
 }
 
+enum LauncherDistribution {
+    static let stableID = "com.lsjop.helldivers2fx.native.phase1"
+    static let betaID = stableID + ".beta"
+    static var isBeta: Bool { Bundle.main.bundleIdentifier == betaID }
+    static var version: String? {
+        let numeric = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        guard isBeta, let beta = Bundle.main.object(forInfoDictionaryKey: "HD2BetaReleaseVersion") as? String,
+              let numeric, beta.hasPrefix(numeric + "-beta."),
+              beta.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#, options: .regularExpression) != nil else { return numeric }
+        return beta
+    }
+    static func name(_ stable: String) -> String { isBeta ? stable + " Beta" : stable }
+
+    /// Copy only non-secret presentation and Host discovery preferences. Guest transaction
+    /// records and AES-GCM credentials are not portable proof across installations.
+    static func importStablePreferencesOnce(defaults: UserDefaults = .standard) {
+        guard isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil,
+              !defaults.bool(forKey: "HD2BetaImportedStablePreferencesV1") else { return }
+        defer { defaults.set(true, forKey: "HD2BetaImportedStablePreferencesV1") }
+        guard let source = defaults.persistentDomain(forName: stableID) else { return }
+        for key in ["NativeLanguage", "NativeAppearance", "NativeDefaultFXPath", "NativeDefaultFXAutomatic",
+                    "NativeRememberedRuntimeRoot", "NativeRememberedFXCandidatesV1", "DXMTRequested",
+                    "AutoReclaimMemoryOnGameExit"] {
+            guard defaults.object(forKey: key) == nil, let value = source[key] else { continue }
+            if let data = value as? Data, data.count > 512 * 1024 { continue }
+            defaults.set(value, forKey: key)
+        }
+    }
+}
+
 enum CoreFS {
     static func home() -> URL { FileManager.default.homeDirectoryForCurrentUser }
     static func appSupport() -> URL {
@@ -152,7 +182,12 @@ enum CoreFS {
         if let root = ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"], !root.isEmpty {
             return URL(fileURLWithPath: root, isDirectory: true)
         }
-        return home().appendingPathComponent("Library/Application Support/Helldivers2FXLauncher", isDirectory: true)
+        let base = stableAppSupport()
+        return LauncherDistribution.isBeta ? base.deletingLastPathComponent()
+            .appendingPathComponent("Helldivers2FXLauncherBeta", isDirectory: true) : base
+    }
+    static func stableAppSupport() -> URL {
+        home().appendingPathComponent("Library/Application Support/Helldivers2FXLauncher", isDirectory: true)
     }
     static func nativeData() -> URL { appSupport().appendingPathComponent("native", isDirectory: true) }
 

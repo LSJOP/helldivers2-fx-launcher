@@ -400,6 +400,16 @@ struct DeploymentReceiptEnvelope: Codable { let version: Int; let sha256: String
 final class DeploymentReceiptStore {
     let directory: URL
     init(directory: URL) { self.directory = directory }
+    var writeLock: URL {
+        // Keep transactions private, but coordinate with the already-installed Stable.
+        // Test and explicit isolated stores retain their original lock namespace.
+        if LauncherDistribution.isBeta,
+           directory == CoreFS.nativeData().appendingPathComponent("environment-deployments", isDirectory: true),
+           ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil {
+            return CoreFS.stableAppSupport().appendingPathComponent("native/environment-deployments/.deployment.lock")
+        }
+        return directory.appendingPathComponent(".deployment.lock")
+    }
     func save(_ receipt: DeploymentReceipt) throws {
         try CoreFS.ensurePrivateDirectory(directory)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
@@ -445,7 +455,7 @@ final class EnvironmentDeploymentService {
                  componentProgress: (String, String) -> Void = { _, _ in },
                  progress: (DeploymentState) -> Void = { _ in }) throws -> DeploymentReceipt {
         guard !plan.executable.isEmpty, approved == Set(plan.executable.map(\.id)) else { throw CoreError("CONFIRMATION_REQUIRED") }
-        let lock = try CoreFileLock.acquire(receipts.directory.appendingPathComponent(".deployment.lock")); defer { lock.release() }
+        let lock = try CoreFileLock.acquire(receipts.writeLock); defer { lock.release() }
         let live = try backend.snapshot()
         guard Self.identity(live, plan.snapshot), live.revision == plan.snapshot.revision, live.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
         try Self.idle(live, requiresStoppedSteam: plan.executable.contains { $0.requiresStoppedSteam || (["launch", "tool"].contains($0.component) && plan.snapshot.facts["steam_api"] != "available") })
@@ -512,7 +522,7 @@ final class EnvironmentDeploymentService {
         }
     }
     func recover(_ id: UUID, selected: Set<String>, locked: Bool = false) throws -> DeploymentReceipt {
-        let lock = locked ? nil : try CoreFileLock.acquire(receipts.directory.appendingPathComponent(".deployment.lock")); defer { lock?.release() }
+        let lock = locked ? nil : try CoreFileLock.acquire(receipts.writeLock); defer { lock?.release() }
         var receipt = try receipts.read(id)
         let ids = Set(receipt.applied + [receipt.pending].compactMap { $0 })
         guard !selected.isEmpty, selected.isSubset(of: ids) else { throw CoreError("INVALID_ARGUMENT") }

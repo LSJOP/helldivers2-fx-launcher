@@ -24,6 +24,32 @@ enum CredentialSource: String {
     }
 }
 
+/// A stale connection can be retried only on independently attested image and account data.
+enum CredentialEndpointRebind {
+    static let preDispatchReason = "credential_host_binding_changed_before_dispatch"
+
+    static func permits(_ previous: [String: JSONValue], _ fresh: [String: JSONValue],
+                        expectedBoot: String?) -> Bool {
+        guard previous["fx_running"]?.boolean == true, fresh["fx_running"]?.boolean == true,
+              let oldIdentity = previous["identity"]?.text, !oldIdentity.isEmpty,
+              let newIdentity = fresh["identity"]?.text, !newIdentity.isEmpty, newIdentity != oldIdentity,
+              let guid = previous["disk_guid"]?.text, UUID(uuidString: guid) != nil else { return false }
+        for field in ["disk_guid", "disk_file_identity", "ssh_image_identity", "persistence_identity",
+                      "official_account_key", "ssh_user", "revision"] {
+            guard let old = previous[field]?.text, !old.isEmpty, fresh[field]?.text == old else { return false }
+        }
+        if let expectedBoot {
+            guard UUID(uuidString: expectedBoot) != nil, fresh["guest_boot"]?.text == expectedBoot else { return false }
+        }
+        guard var oldSSH = previous["effective_ssh"]?.object, var newSSH = fresh["effective_ssh"]?.object,
+              let host = oldSSH["host"]?.text, ["127.0.0.1", "::1", "localhost"].contains(host),
+              let oldPort = oldSSH.removeValue(forKey: "port")?.integer, (1024...65535).contains(oldPort),
+              let newPort = newSSH.removeValue(forKey: "port")?.integer, (1024...65535).contains(newPort),
+              oldSSH == newSSH else { return false }
+        return true
+    }
+}
+
 /// One owner for live credentials; optional installation-local encrypted persistence.
 /// Clearing releases references; Swift String cannot promise physical-memory erasure.
 @MainActor final class SessionCredentialManager: ObservableObject {

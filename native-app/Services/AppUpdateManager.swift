@@ -71,7 +71,9 @@ struct UpdateConfiguration {
     let previewEnabled: Bool
     let distributionReady: Bool
     init(info: [String: Any]) {
-        enabled = info["HD2UpdateServiceEnabled"] as? String == "YES"
+        enabled = info["HD2UpdateChannel"] as? String != "beta" &&
+            info["CFBundleIdentifier"] as? String != "com.lsjop.helldivers2fx.native.phase1.beta" &&
+            info["HD2UpdateServiceEnabled"] as? String == "YES"
         feed = (info["SUFeedURL"] as? String).flatMap(URL.init(string:))
         publicKey = info["SUPublicEDKey"] as? String ?? ""
         previewEnabled = info["HD2PreviewServiceReady"] as? String == "YES"

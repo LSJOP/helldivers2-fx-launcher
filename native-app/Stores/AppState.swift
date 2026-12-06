@@ -1312,7 +1312,7 @@ final class AppState: ObservableObject {
                     input["configured_tool"] = .string(remembered.tool)
                     input["graphics_mode"] = .string(remembered.mode)
                     self.recordCheckReuse("configured_image_history_no_maintenance")
-                    try await self.dispatchAlreadyConfigured(input, root: root, taskID: taskID)
+                    try await self.dispatchAlreadyConfigured(input, launch: launch, connection: connection, root: root, taskID: taskID)
                     return
                 }
                 if explicitCheck {
@@ -1598,16 +1598,25 @@ final class AppState: ObservableObject {
             }
         }
     }
-    private func dispatchAlreadyConfigured(_ input: [String: JSONValue], root: String, taskID: UUID) async throws {
+    private func dispatchAlreadyConfigured(_ input: [String: JSONValue], launch: [String: JSONValue],
+                                           connection: CredentialInput, root: String, taskID: UUID) async throws {
         workflowPhase(.launching)
         launchSession.begin(root: root, taskID: taskID)
-        let reply = try await core.request("launch_game", timeout: 600, params: input) { [weak self] event in
+        let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.consumeLaunchEvent(event)
                 self.recordMeasurements(event)
                 self.workflowEvent(event, taskID: taskID)
             }
+        }
+        let reply: CoreReply
+        do {
+            reply = try await core.request("launch_game", timeout: 600, params: input, onEvent: onEvent)
+        } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
+                failure.details["reason"]?.text == CredentialEndpointRebind.preDispatchReason {
+            let (_, reboundInput) = try await rebindCredentialEndpoint(input, launch: launch, previous: connection)
+            reply = try await core.request("launch_game", timeout: 600, params: reboundInput, onEvent: onEvent)
         }
         launchSession.complete(reply.result, at: reply.observedAt)
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
@@ -1868,6 +1877,29 @@ final class AppState: ObservableObject {
         return CredentialInput(parameters: params, binding: binding, scope: scope, revision: revision, identity: identity)
     }
 
+    /// Reissue the same parameters only when the detached Core worker declined
+    /// before dispatch. Host listener/VM ownership and authentication are still
+    /// checked afresh by Core before transmitting any credential.
+    private func rebindCredentialEndpoint(_ input: [String: JSONValue], launch: [String: JSONValue],
+                                          previous: CredentialInput, background: Bool = false) async throws
+        -> (CredentialInput, [String: JSONValue]) {
+        var query = launch
+        let boot = input["credential_guest_boot"]?.text
+        if boot == nil { query["observe_only"] = .bool(true) }
+        let fresh = try await core.request("credential_target", timeout: 30, params: query, background: background).result
+        try Task.checkCancellation()
+        guard launch["runtime_root"]?.text == runtimeRoot, launch["fx_path"]?.text == fxSelection.selectedPath,
+              credentials.scope == previous.scope,
+              CredentialEndpointRebind.permits(previous.binding, fresh, expectedBoot: boot) else {
+            throw ErrorState("CREDENTIAL_SCOPE_CHANGED")
+        }
+        let rebound = try await credentialInput(launch, knownBinding: fresh, background: background, resolvePassword: false)
+        var parameters = input
+        parameters["credential_revision"] = .string(rebound.revision)
+        parameters["credential_host_identity"] = .string(rebound.identity)
+        return (rebound, parameters)
+    }
+
     private func stopFXConnectionObservation() {
         connectionMonitor?.cancel()
         connectionMonitor = nil
@@ -2031,6 +2063,11 @@ final class AppState: ObservableObject {
             let ssh: CoreReply
             do {
                 ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
+            } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
+                    failure.details["reason"]?.text == CredentialEndpointRebind.preDispatchReason {
+                (connection, input) = try await rebindCredentialEndpoint(input, launch: launch, previous: connection, background: background)
+                key = connection.identity
+                ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
             } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && candidate.isEmpty && credentials.source == .official {
                 guard credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
                 checkedManualPassword = true
@@ -2086,7 +2123,11 @@ final class AppState: ObservableObject {
             let failure = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
             if ["BUSY", "CANCELLED"].contains(failure.code) { return }
             if !gameMaintenancePaused { resetGraphicsObservation() }
-            if failure.code == "CREDENTIAL_SCOPE_CHANGED" { return }
+            if failure.code == "CREDENTIAL_SCOPE_CHANGED" {
+                credentialConnectionStatus = "waiting"
+                if explicit { credentialConnectionError = failure }
+                return
+            }
             if !sshConnected && ["ssh_listener_not_ready", "network_not_ready", "selected_fx_not_running"].contains(failure.details["reason"]?.text ?? "") {
                 credentialConnectionStatus = "waiting"
                 if explicit { credentialConnectionError = failure }

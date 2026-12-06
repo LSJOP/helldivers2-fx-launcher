@@ -74,8 +74,18 @@ fi
 
 version="$(sed -n 's/^MARKETING_VERSION = //p' native-app/Config/Updates.xcconfig)"
 build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcconfig)"
+release_version="$version"
+mode="${2:-internal}"
+if [[ "$mode" == beta ]]; then
+    release_version="$(sed -n 's/^HD2_BETA_RELEASE_VERSION = //p' native-app/Config/Updates.xcconfig)"
+    [[ "$release_version" == "$version"-beta.* && "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+    export HD2_PACKAGE_BETA_VERSION="$release_version"
+    product+=' Beta'
+elif [[ "$mode" != internal ]]; then
+    echo "Unrecognized package mode" >&2; exit 2
+fi
 HD2_SKIP_INTERNAL_LAUNCH=1 bash native-app/script/package_internal_dmg.sh "$output" "$version" "$build"
-bash native-app/script/package_update_zip.sh "$output/Products/$product.app" "$output/HELLDIVERS2-FX-Launcher-v$version-arm64.zip"
+bash native-app/script/package_update_zip.sh "$output/Products/$product.app" "$output/HELLDIVERS2-FX-Launcher-v$release_version-arm64.zip"
 python3 script/component_size_report.py "$output/Products/$product.app" "$output" \
     --repository LSJOP/helldivers2-fx-launcher
 git rev-parse HEAD > "$output/SOURCE-COMMIT.txt"

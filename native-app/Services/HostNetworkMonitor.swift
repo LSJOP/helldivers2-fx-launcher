@@ -293,7 +293,19 @@ final class HostNetworkMonitor: ObservableObject {
     func regionTitle(_ node: STUNNode, locale: Locale) -> String {
         guard let country = node.country else { return node.provider }
         let area = locale.localizedString(forRegionCode: country) ?? country
-        return node.city.map { area + " · " + $0 } ?? area
+        return node.city.map { city in
+            guard locale.language.languageCode?.identifier == "zh" else { return area + " · " + city }
+            let names: [String: String] = ["Tokyo": "东京", "Singapore": "新加坡", "Mumbai": "孟买",
+                "Frankfurt": "法兰克福", "Dublin": "都柏林", "Ashburn": "阿什本", "Umatilla": "尤马蒂拉",
+                "Sydney": "悉尼", "São Paulo": "圣保罗"]
+            let simplified = names[city] ?? city
+            if locale.language.script?.identifier == "Hant" {
+                let traditional: [String: String] = ["东京": "東京", "孟买": "孟買", "法兰克福": "法蘭克福",
+                    "尤马蒂拉": "尤馬蒂拉", "悉尼": "雪梨", "圣保罗": "聖保羅"]
+                return area + " · " + (traditional[simplified] ?? simplified)
+            }
+            return area + " · " + simplified
+        } ?? area
     }
     private var manualRound: Task<Void, Never>?
     private var activeRound: UUID?

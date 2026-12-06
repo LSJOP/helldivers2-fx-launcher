@@ -316,7 +316,7 @@ struct BuildIdentityView: View {
     private var rows: [(String, String)] {
         let info = Bundle.main.infoDictionary ?? [:]
         let unknown = state.t("ui.368")
-        return [("ui.build.version", info["CFBundleShortVersionString"] as? String ?? unknown),
+        return [("ui.build.version", LauncherDistribution.version ?? unknown),
                 ("ui.build.number", info["CFBundleVersion"] as? String ?? unknown),
                 ("ui.build.commit", (metadata["commit"]?.text ?? unknown) + (metadata["source_dirty"]?.boolean == true ? " (DIRTY)" : "")),
                 ("ui.build.time", metadata["built_at"]?.text ?? unknown),
@@ -325,11 +325,12 @@ struct BuildIdentityView: View {
     }
     var body: some View {
         TacticalPanel(number: "5", title: state.t("ui.build.about"), symbol: "info.circle") {
-            Text(state.t("ui.brand.name")).font(TacticalTypography.body.weight(.semibold))
+            Text(LauncherDistribution.name(state.t("ui.brand.name"))).font(TacticalTypography.body.weight(.semibold))
             ForEach(rows.prefix(2), id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
             TacticalDivider()
+            TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
             let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
             Link(destination: repository) {

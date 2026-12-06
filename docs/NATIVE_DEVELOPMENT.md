@@ -2,7 +2,7 @@
 
 ## Cloud and Mac collaboration
 
-Use the single `dev/dot` branch for Dot code and cloud fixtures. Build internal candidates with Native CI, with app updates disabled. Deliver to `dev/core` by pull request, distinguishing runner results from Mac/FX evidence. Codex owns the linked local acceptance and release; keep `main`, Stable tags, production manifests and signature keys unchanged in cloud candidate work. The fourth long-term branch is `legacy-script`, the historical launcher archive. Other branches are only retained while active or while potentially unique work is evaluated. See [source and delivery](../AGENTS.md#source-and-delivery).
+Dot uses the single `dev/dot` branch for research, code, feedback fixes and independent Beta builds; send implementation to `dev/core` by PR. Reuse Native CI, pinned inputs and scoped checks. Codex uses `dev/core` for FX, SteamOS and game acceptance on Mac, addresses only remaining evidence, then integrates and publishes Stable via the existing main workflow. No extra user approval is needed for the already authorized Stable release after necessary evidence. Sync the released source into `dev/dot` without rewriting history or discarding work. `legacy-script` stays the historical launcher archive. [Permanent roles and safety requirements](../AGENTS.md#permanent-stable-and-beta-release-roles).
 
 ## FX discovery and environment maintenance
 
