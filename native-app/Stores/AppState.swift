@@ -1123,7 +1123,7 @@ final class AppState: ObservableObject {
             "fx_instance": candidate?["name"] ?? .null,
             "fx_version": candidate?["version"] ?? .null,
             "fx_build": build.map(JSONValue.string) ?? .null,
-            "proton_requested": .string(tool.rawValue),
+            "proton_requested": tool.map { JSONValue.string($0.rawValue) } ?? .null,
             "graphics_requested": .string(graphics.rawValue),
             "environment_history": fxSelection.selectedPath.map {
                 .string(hasRememberedEnvironment($0) ? "configured_at_task_start" : "no_matching_receipt_at_task_start")
@@ -2437,18 +2437,30 @@ final class AppState: ObservableObject {
         let exactDate = ISO8601DateFormatter()
         exactDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let wholeDate = ISO8601DateFormatter()
-        let datedRows = (report?.logs ?? []).enumerated().map { index, row in
+        typealias DatedDiagnosticRow = (time: Date, index: Int, row: [String: JSONValue])
+        var datedRows = [DatedDiagnosticRow]()
+        let recordedRows: [[String: JSONValue]] = report?.logs ?? []
+        for (index, row) in recordedRows.enumerated() {
             let raw = row["at"]?.text ?? ""
-            return (time: exactDate.date(from: raw) ?? wholeDate.date(from: raw) ?? .distantPast, index: index, row: row)
-        }.sorted { a, b in a.time == b.time ? a.index < b.index : a.time < b.time }
+            let date = exactDate.date(from: raw) ?? wholeDate.date(from: raw) ?? Date.distantPast
+            datedRows.append((date, index, row))
+        }
+        datedRows.sort {
+            if $0.time == $1.time { return $0.index < $1.index }
+            return $0.time < $1.time
+        }
         let logs = datedRows.map { $0.row }
-        let timeline = logs.map { row in
-            let annotation = [row["operation"]?.text, row["stage"]?.text, row["status"]?.text]
-                .compactMap { $0 }.joined(separator: " / ")
-            let duration = row["elapsed_ms"]?.integer.map { " (\($0) ms)" } ?? ""
-            return "\(row["at"]?.text ?? "?") [\(row["level"]?.text ?? "INFO")] "
-                + (annotation.isEmpty ? "" : "\(annotation): ")
-                + (row["message"]?.text ?? "") + duration
+        var timeline = [String]()
+        for row in logs {
+            let at = row["at"]?.text ?? "?"
+            let level = row["level"]?.text ?? "INFO"
+            let annotationParts: [String?] = [row["operation"]?.text, row["stage"]?.text, row["status"]?.text]
+            let annotation = annotationParts.compactMap { $0 }.joined(separator: " / ")
+            var line = at + " [" + level + "] "
+            if !annotation.isEmpty { line += annotation + ": " }
+            line += row["message"]?.text ?? ""
+            if let elapsed = row["elapsed_ms"]?.integer { line += " (\(elapsed) ms)" }
+            timeline.append(line)
         }
         let components = report?.componentChecks ?? []
         let componentText = components.map { row in
