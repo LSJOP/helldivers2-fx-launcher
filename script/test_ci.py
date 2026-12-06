@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
 from ci_scope import scope
+from ci_reuse_dot import artifact_ready, select_push, verified_macos
 from sync_stable_release import release_for, REPO
 
 
@@ -18,6 +19,28 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))
         self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
+
+
+class DotReuseTests(unittest.TestCase):
+    def test_only_exact_push_and_available_candidate(self):
+        base = dict(event="push", head_branch="dev/dot", head_sha="a", status="completed")
+        cancelled = dict(base, conclusion="cancelled")
+        wrong = dict(base, event="pull_request", conclusion="success")
+        correct = dict(base, conclusion="success")
+        self.assertIs(select_push([cancelled, wrong, correct], "a"), correct)
+        self.assertIsNone(select_push([correct], "b"))
+        self.assertFalse(artifact_ready([dict(name="internal-arm64-package", expired=True, size_in_bytes=1)]))
+        self.assertTrue(artifact_ready([dict(name="internal-arm64-package", expired=False, size_in_bytes=1)]))
+
+    def test_mac_build_and_packaging_must_both_pass(self):
+        job = dict(name="arm64 build and fixtures", conclusion="success",
+                   steps=[dict(name="Build and verify internal DMG, ZIP and SHA-256", conclusion="skipped"),
+                          dict(name="Run affected fixtures", conclusion="success")])
+        self.assertFalse(verified_macos([job]))
+        job["steps"][0]["conclusion"] = "success"
+        self.assertTrue(verified_macos([job]))
+        job["conclusion"] = "failure"
+        self.assertFalse(verified_macos([job]))
 
 
 class ReleaseGateTests(unittest.TestCase):

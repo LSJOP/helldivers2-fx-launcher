@@ -47,9 +47,11 @@ jobs:
     if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.stun_maintenance)
     name: Route changes and check repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 14
+    env:
+      DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
     outputs:
-      native: ${{ steps.reuse.outputs.native || steps.scope.outputs.native }}
+      native: ${{ steps.reuse_dot.outputs.native || steps.reuse.outputs.native || steps.scope.outputs.native }}
       candidate: ${{ steps.scope.outputs.candidate }}
       internal: ${{ steps.scope.outputs.internal }}
     steps:
@@ -88,7 +90,9 @@ jobs:
         run: |
           python3 script/check_docs.py --allow-pending-tag
           args=()
-          if [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) && "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
+          if [[ "$DOT_CANDIDATE_PR" == true ]] ||
+             [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) &&
+                "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
             args+=(--allow-ui-pending)
           fi
           python3 native-app/script/check_readme_screenshots.py "${args[@]}"
@@ -103,6 +107,13 @@ jobs:
           python3 -m unittest discover -s script -p 'test_*.py'
           python3 script/stun_nodes.py
           python3 native-app/script/check_release_secrets.py --tracked
+      - name: Reuse an identical and verified dev/dot candidate
+        id: reuse_dot
+        if: env.DOT_CANDIDATE_PR == 'true' && steps.scope.outputs.native != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python3 script/ci_reuse_dot.py
 
   macos:
     name: arm64 build and fixtures
@@ -115,6 +126,7 @@ jobs:
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
+      DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
       PACKAGE_INTERNAL: ${{ inputs.package || needs.checks.outputs.internal == 'true' }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
@@ -143,7 +155,9 @@ jobs:
             -onlyUsePackageVersionsFromResolvedFile
       - name: Run affected fixtures
         run: |
-          if [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) && ( "$PREPARE_STABLE" == true || "$PACKAGE_INTERNAL" == true ) ]]; then
+          if [[ "$DOT_CANDIDATE_PR" == true ]] ||
+             [[ ( "$GITHUB_REF" == refs/heads/dev/core || "$GITHUB_REF" == refs/heads/dev/dot ) &&
+                ( "$PREPARE_STABLE" == true || "$PACKAGE_INTERNAL" == true ) ]]; then
             export HD2_UI_CAPTURE_PENDING=1
           fi
           if [[ "$NATIVE_SCOPE" == full ]]; then
