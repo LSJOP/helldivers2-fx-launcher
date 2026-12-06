@@ -873,3 +873,40 @@ struct LoopbackUpdateFixture: NativeUpdateTransport {
     }
 }
 #endif
+
+/// The GitHub metadata is only used for browser links, never for an update or install.
+struct LauncherManualRelease {
+    private static let releases = "/" + NativeUpdateHTTP.repository + "/releases"
+    static let stableNotes = URL(string: "https://github.com" + releases + "/latest")!
+    let tag: String
+    let notes: URL
+    let download: URL
+
+    static func latest(beta: Bool, transport: NativeUpdateTransport = NativeUpdateHTTP()) async throws -> Self? {
+        let bytes = try await transport.data(from: NativeReleaseService.api, limit: 2_097_152)
+        let releases = try JSONDecoder().decode([NativeRelease].self, from: bytes)
+        let pattern = beta ? #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"# : #"^v[0-9]+\.[0-9]+\.[0-9]+$"#
+        // Stable/archive metadata is independent from the signed in-app updater.
+        let matches = releases.compactMap { release -> (NativeVersion, Self)? in
+            guard !release.draft, release.prerelease == beta,
+                  release.tag_name.range(of: pattern, options: .regularExpression) != nil,
+                  let version = try? NativeVersion(String(release.tag_name.dropFirst())),
+                  github(release.html_url, path: Self.releases + "/tag/" + release.tag_name) else { return nil }
+            let name = "HELLDIVERS2-FX-Launcher-" + release.tag_name + "-arm64.dmg"
+            let assets = release.assets.filter { $0.name == name }
+            guard assets.count == 1, let asset = assets.first, asset.size > 0,
+                  github(asset.browser_download_url, path: Self.releases + "/download/" + release.tag_name + "/" + name) else { return nil }
+            return (version, Self(tag: release.tag_name, notes: release.html_url, download: asset.browser_download_url))
+        }
+        return matches.max { $0.0 < $1.0 }?.1
+    }
+
+    func isNewer(than installed: String) throws -> Bool {
+        try NativeVersion(String(tag.dropFirst())) > NativeVersion(installed)
+    }
+
+    private static func github(_ url: URL, path: String) -> Bool {
+        url.scheme == "https" && url.host == "github.com" && url.path == path
+            && url.user == nil && url.password == nil && url.port == nil && url.query == nil && url.fragment == nil
+    }
+}

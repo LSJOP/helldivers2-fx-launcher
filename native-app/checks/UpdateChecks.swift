@@ -290,6 +290,27 @@ final class ProgressRecorder: @unchecked Sendable {
         try check(!NativeUpdateHTTP.trusted(URL(string:"https://evil.example/updates.zip")!) && !NativeUpdateHTTP.trusted(URL(string:"http://github.com/LSJOP/helldivers2-fx-launcher/releases/download/native-v0.2.0/a.zip")!),"untrusted URLs and HTTP rejected")
         try check(!NativeUpdateHTTP.trusted(URL(string:"https://user:pass@github.com/LSJOP/helldivers2-fx-launcher/releases/download/native-v0.2.0/a.zip")!),"URL credentials rejected")
         try check(NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com/assets/example?token=temporary")!,redirect:true) && !NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com.evil.example/assets/example")!,redirect:true) && !NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com:8443/assets/example")!,redirect:true),"redirect host and port allowlist")
+        func manualRelease(_ tag: String, prerelease: Bool, canonical: Bool = true) -> [String: Any] {
+            let base = "https://github.com/LSJOP/helldivers2-fx-launcher/releases"
+            let name = "HELLDIVERS2-FX-Launcher-\(tag)-arm64.dmg"
+            return ["tag_name": tag, "draft": false, "prerelease": prerelease, "html_url": "\(base)/tag/\(tag)",
+                    "body": "fixture", "assets": [["name": name, "size": 101,
+                       "browser_download_url": canonical ? "\(base)/download/\(tag)/\(name)" : "https://evil.example/\(name)"]]]
+        }
+        transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+            manualRelease("v1.6.0-beta.2", prerelease: true), manualRelease("v1.6.0-beta.10", prerelease: true),
+            manualRelease("v1.6.0-beta.11", prerelease: true, canonical: false), manualRelease("v1.6.0", prerelease: false)])
+        let manualBeta = try await LauncherManualRelease.latest(beta: true, transport: transport)
+        let manualStable = try await LauncherManualRelease.latest(beta: false, transport: transport)
+        try check(manualBeta?.tag == "v1.6.0-beta.10", "manual Beta finds the newest valid prerelease numerically")
+        try check(try manualBeta?.isNewer(than: "1.6.0-beta.2") == true, "newer Beta requires a higher semantic version")
+        try check(try manualBeta?.isNewer(than: "1.6.0-beta.10") == false, "installed Beta is not an update")
+        try check(manualStable?.tag == "v1.6.0", "manual Stable cannot select a Beta")
+        transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+            manualRelease("v1.6.0-beta.2", prerelease: true)])
+        if case .noReleases = try await service.check(version: "0.1.0", build: 1, channel: "preview", osVersion: "26.1", architecture: "arm64") {
+            try check(true, "manual Beta does not surface in the older signed Preview feed")
+        } else { try check(false, "signed Preview excludes manual Beta") }
         // A GitHub prerelease can use a plain v1.0.0 tag; channel is a release property,
         // not necessarily a semantic-version suffix.
         let vTag = "v1.0.0"

@@ -241,3 +241,152 @@ enum LogTimestamp {
         return result
     }
 }
+
+/// An in-memory export snapshot of one real task. Reports never request fresh
+/// Guest inspection and do not infer a pass from a stage that was merely reached.
+struct TaskDiagnosticRecord {
+    enum Evidence: String {
+        case passed = "Passed", failed = "Failed", unverified = "Unverified"
+        case notExecuted = "Not Executed", notApplicable = "Not Applicable"
+    }
+
+    let id: UUID
+    let intent: String
+    let launchedGame: Bool
+    let startUptime: TimeInterval
+    let startAt: String
+    var endUptime: TimeInterval?
+    var endAt: String?
+    var result = "Running"
+    var operation: String?
+    var stage: String?
+    var failure: ErrorState?
+    var metadata: [String: JSONValue]
+    var observations: [String: Evidence] = [:]
+    var technicalEvidence: [String: JSONValue] = [:]
+    var componentChecks: [[String: JSONValue]] = []
+    var measurements: [[String: JSONValue]] = []
+    var reusedChecks: [String] = []
+    private(set) var logs: [[String: JSONValue]] = []
+    private(set) var omittedLogLines = 0
+
+    init(id: UUID, intent: String, launchedGame: Bool, startUptime: TimeInterval,
+         startAt: String, metadata: [String: JSONValue]) {
+        self.id = id
+        self.intent = intent
+        self.launchedGame = launchedGame
+        self.startUptime = startUptime
+        self.startAt = startAt
+        self.metadata = metadata
+    }
+
+    var operationElapsedMS: Int? {
+        guard let duration = measurements.last(where: {
+            $0["operation"]?.text == operation && $0["elapsed_ms"]?.double != nil
+        })?["elapsed_ms"]?.double,
+            duration.isFinite, duration >= 0, duration < Double(Int.max) else { return nil }
+        return Int(duration.rounded(.down))
+    }
+
+    var taskElapsedMS: Int? {
+        endUptime.map { Int(max(0, $0 - startUptime) * 1_000) }
+    }
+
+    mutating func append(_ row: [String: JSONValue]) {
+        guard row["task_id"]?.text == id.uuidString else { return }
+        logs.append(row)
+        if logs.count > 250, let index = logs.indices.dropFirst().first(where: {
+            !["WARNING", "ERROR"].contains(logs[$0]["level"]?.text ?? "")
+                && !["started", "finished", "cancelled"].contains(logs[$0]["status"]?.text ?? "")
+        }) {
+            logs.remove(at: index)
+            omittedLogLines += 1
+        }
+    }
+
+    mutating func observe(stage: String, status: String?) {
+        guard endAt == nil, !["Idle", "Failed", "idle", "failed", "completed", "cancelled"].contains(stage) else { return }
+        self.stage = stage
+        guard let category = Self.category(for: stage) else { return }
+        switch status {
+        case "failed", "rejected": observations[category] = .failed
+        case "passed", "done", "verified", "ready", "authenticated": observations[category] = .passed
+        case "started", "running", "waiting":
+            if observations[category] == nil { observations[category] = .unverified }
+        default: break
+        }
+    }
+
+    mutating func finish(_ failure: ErrorState?, fallbackStage: String?, at: String, uptime: TimeInterval) {
+        self.failure = failure
+        endAt = at
+        endUptime = uptime
+        result = failure?.code == "CANCELLED" ? "Cancelled" : failure == nil ? "Passed" : "Failed"
+        if let failure {
+            if failure.method != "bridge", !failure.method.isEmpty { operation = failure.method }
+            stage = Self.failureStage(failure) ?? stage ?? fallbackStage
+            if result == "Failed", let stage, let category = Self.category(for: stage) {
+                let reason = failure.details["reason"]?.text ?? failure.details["diagnostic_reason"]?.text ?? ""
+                let probeWasInconclusive = ["steam_login_not_observed", "steam_login_in_progress", "steam_login_stale",
+                                            "steam_signin_transition", "steam_probe_unverified", "steam_process_ambiguous",
+                                            "steam_service_starting"].contains(reason)
+                observations[category] = probeWasInconclusive ? .unverified : .failed
+            }
+        }
+    }
+
+    /// Reasons name the failed boundary more precisely than the enclosing method
+    /// (e.g. graphics_apply can be blocked before any game launch was issued).
+    static func failureStage(_ failure: ErrorState) -> String? {
+        let reason = failure.details["reason"]?.text ?? failure.details["diagnostic_reason"]?.text ?? ""
+        if reason.hasPrefix("steam_login_") || ["steam_signin_transition", "steam_probe_unverified"].contains(reason) { return "SteamLogin" }
+        if failure.code == "SUDO_AUTH_FAILED" { return "sudo" }
+        if reason.hasPrefix("steam_service_") { return "SteamService" }
+        if reason.hasPrefix("steam_process_") { return "SteamProcess" }
+        if reason == "steam_transport_lost" || ["SSH_AUTH_FAILED", "SSH_CONNECT_FAILED", "SSH_TIMEOUT", "SSH_DISCONNECTED"].contains(failure.code) { return "SSH" }
+        if failure.code == "STEAMOS_LOGIN_TIMEOUT" || reason.hasPrefix("steamos_session_") { return "SteamOSUserSession" }
+        return failure.details["stage"]?.text
+    }
+
+    private static func category(for stage: String) -> String? {
+        switch stage {
+        case "StartingFX", "CheckingFXEntry", "WaitingForFXReady", "VerifyingFXIdentity", "startingFX":
+            return "FX host"
+        case "SSH", "ssh": return "SSH"
+        case "sudo": return "sudo"
+        case "WaitingForGuest", "ConnectingSteamOS", "SteamOSUserSession", "WaitingForSteamOSUserSession",
+             "WaitingForSteamOSLogin", "SteamOSUserReady":
+            return "SteamOS user session"
+        case "SteamService": return "Steam service"
+        case "SteamProcess": return "Steam process"
+        case "SteamLogin", "WaitingForSteamLogin": return "Steam login"
+        case "CheckingEnvironment", "CheckingComponents", "PreparingEnvironment", "detecting", "deploying", "verifying":
+            return "Environment"
+        case "proton", "tool": return "Proton"
+        case "graphics_apply", "ApplyingDX11", "ApplyingDX12", "UpdatingDX11Configuration", "UpdatingDX12Configuration",
+             "RestoringDX12", "VerifyingDX11", "VerifyingDXMT", "verifyingGraphics":
+            return "Graphics apply"
+        case "LaunchingGame", "GameLaunchCommand": return "Game launch command"
+        case "WaitingForGame", "GameProcessDetected": return "Game process"
+        default: return nil
+        }
+    }
+
+    func evidence(launchCommand: Bool?) -> [String: Evidence] {
+        var values = observations
+        if let launchCommand { values["Game launch command"] = launchCommand ? .passed : .failed }
+        for name in ["FX host", "SSH", "sudo", "SteamOS user session", "Steam service", "Steam process", "Steam login",
+                     "Environment", "Proton", "Graphics apply", "Game launch command", "Game process", "Ship bridge", "Multiplayer"]
+            where values[name] == nil {
+            if !launchedGame && ["Game launch command", "Game process", "Ship bridge", "Multiplayer"].contains(name) {
+                values[name] = .notApplicable
+            } else if ["SteamLogin", "SteamService", "SteamProcess", "SteamOSUserSession", "SSH"].contains(stage ?? "") && result == "Failed"
+                        && ["Game launch command", "Game process"].contains(name) {
+                values[name] = .notExecuted
+            } else {
+                values[name] = .unverified
+            }
+        }
+        return values
+    }
+}

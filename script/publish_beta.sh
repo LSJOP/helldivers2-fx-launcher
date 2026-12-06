@@ -27,6 +27,25 @@ fi
 gh run download "$GITHUB_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$tmp"
 dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"
 zip="HELLDIVERS2-FX-Launcher-$tag-arm64.zip"
+# Derive the public notes from the exact version's reviewed bilingual changelogs.
+python3 - "$tag" "$tmp/changes.md" <<'PYNOTES'
+from pathlib import Path
+import re
+import sys
+
+heading = re.compile(r"(?m)^### " + re.escape(sys.argv[1]) + r"[ \t]*$")
+sections = []
+for filename, title in (("CHANGELOG.zh-CN.md", "更新内容"), ("CHANGELOG.md", "Changes")):
+    book = Path(filename).read_text(encoding="utf-8")
+    matches = list(heading.finditer(book))
+    if len(matches) != 1:
+        raise SystemExit(f"{filename}: expected exactly one {sys.argv[1]} section")
+    section = re.split(r"(?m)^#{1,3} ", book[matches[0].end():], maxsplit=1)[0].strip()
+    if not section.startswith("- "):
+        raise SystemExit(f"{filename}: empty Beta notes")
+    sections.append(f"## {title}\n\n{section}")
+Path(sys.argv[2]).write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+PYNOTES
 cd "$tmp"
 [[ "$(cat SOURCE-COMMIT.txt)" == "$GITHUB_SHA" ]]
 [[ -s "$dmg" && -s "$zip" && -s component-size-report.json && -s beta-update-boundary.txt ]]
@@ -45,11 +64,13 @@ assert sorted(files) == sorted(sys.argv[1:])
 PY
 sha256sum --check --strict SHA256SUMS.txt
 cat > notes.md <<NOTES
-这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。包含 FX 实例记忆、环境配置状态与快速启动路径的变更。本包通过云端编译、测试及 DMG 挂载检查；未完成本地游戏实机验收。
+这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。本包通过云端编译、测试及 DMG 挂载检查；未完成本地游戏实机验收。
 此 Beta 为 ad-hoc 签名，未经 Apple 公证。请使用 DMG 手动安装；ZIP 仅为手动分发包。本版未开启自动更新，不影响 Stable 更新。
 
-Independent Apple Silicon Beta; it does not replace Stable. This build includes changes to FX instance recall, environment status and the fast launch path. Cloud build, fixtures and DMG mounting were checked; in-game acceptance is pending.
+Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixtures and DMG mounting were checked; in-game acceptance is pending.
 Ad-hoc signed, not Apple notarized. Install manually via DMG; the ZIP is a manual distribution archive. This build has no automatic updates and does not change the Stable update feed.
+
+$(cat changes.md)
 
 Source: $GITHUB_SHA
 CI: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID

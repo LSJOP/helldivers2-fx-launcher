@@ -518,6 +518,16 @@ enum GraphicsModeService {
             return (session, machine, session.plan["graphics"]?.text == "dxmt" ? .dx11 : .dx12)
         }
 
+        func waitForSteam(_ session: GuestSession) throws {
+            stage("StartingSteam")
+            let ready = try GuestService.waitForSteamLogin(transport, session: session, context: request.context,
+                                                            verifyHost: hostIdentity) { evidence in
+                request.emit("INFO", "Waiting for Steam sign-in", ["graphics_stage": .string("StartingSteam"),
+                                                                   "reason": .string(evidence.rawValue)])
+            }
+            guard ready == .ready else { throw CoreError("GAME_RUNNING") }
+        }
+
         let currentRows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         if !currentRows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) {
             guard let record else { throw CoreError("FX_NOT_RUNNING") }
@@ -681,10 +691,7 @@ enum GraphicsModeService {
                 }
             }
             if launch {
-                stage("StartingSteam")
-                try SetupVMReboot.wait(context: request.context, seconds: 100) {
-                    try GuestService.steamReady(GuestService.state(transport, context: request.context))
-                }
+                try waitForSteam(session)
                 try verifyCompatibleMapping()
                 if previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
                 beforeDispatch(&value)
@@ -873,18 +880,8 @@ enum GraphicsModeService {
             }
         }
 
-        func waitForSteam() throws {
-            stage("StartingSteam")
-            do {
-                try SetupVMReboot.wait(context: request.context, seconds: 100) {
-                    try GuestService.steamReady(GuestService.state(transport, context: request.context))
-                }
-            } catch let failure as CoreError where failure.code == "VM_RECONNECT_TIMEOUT" {
-                throw CoreError("GAME_START_FAILED", ["reason": .string("steam_login_not_observed")])
-            }
-        }
         func verifyDX11() throws -> [String: JSONValue] {
-            if launch { try waitForSteam() }
+            if launch { try waitForSteam(session) }
             // Steam can apply cloud configuration while signing in. Check the
             // effective settings after that step and before dispatching the game.
             stage("VerifyingDXMT")
@@ -893,7 +890,7 @@ enum GraphicsModeService {
                 stage("UpdatingDX11Configuration")
                 result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
                 if launch {
-                    try waitForSteam()
+                    try waitForSteam(session)
                     stage("VerifyingDXMT")
                     let checked = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision,
                                              transport: transport, context: request.context, restoreTool: restoreTool)

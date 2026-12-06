@@ -419,20 +419,20 @@ final class AppState: ObservableObject {
         let reply = try await core.request("graphics_apply", timeout: 1_050, params: params) { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                self.recordMeasurements(event)
-                if let stage = event["graphics_stage"]?.text {
-                    self.consumeGraphicsProgress(event)
-                    self.workflowLog(taskID, stage)
-                } else {
-                    if launch { self.consumeLaunchEvent(event) }
-                    self.workflowEvent(event, taskID: taskID)
-                }
+                self.recordMeasurements(event, taskID: taskID)
+                if event["graphics_stage"] != nil { self.consumeGraphicsProgress(event) }
+                else if launch { self.consumeLaunchEvent(event) }
+                self.workflowEvent(event, taskID: taskID, operation: "graphics_apply")
             }
         }
         let configured = mode == .dx11 ? "configured" : "restored"
         guard reply.result["state"]?.text == configured else { throw ErrorState("GRAPHICS_TRANSACTION_FAILED") }
         try bindGraphicsReboot(reply.result, input: input)
         graphicsConfigured = mode
+        if diagnosticTask?.id == taskID {
+            diagnosticTask?.metadata["graphics_applied"] = .string(mode.rawValue)
+            diagnosticTask?.observations["Graphics apply"] = .passed
+        }
         graphicsHasTransaction = mode == .dx11
         let configurationAction = reply.result["configuration_action"]?.text
         graphicsPreservedTool = configurationAction == "preserved_user_tool"
@@ -583,24 +583,28 @@ final class AppState: ObservableObject {
     @Published var firstRunFailure: String?
     private var firstRunEventGeneration: UUID?
     private var recentReadyPlan: (plan: DeploymentPlan, scope: String, observed: TimeInterval)?
-    private var taskMeasurements: [[String: JSONValue]] = []
-    private var reusedChecks: [String] = []
+    private func recordCheckReuse(_ reason: String) {
+        diagnosticTask?.reusedChecks.append(reason)
+    }
 
-    private func recordCheckReuse(_ reason: String) { reusedChecks.append(reason) }
-
-    private func recordMeasurements(_ event: [String: JSONValue]) {
+    private func recordMeasurements(_ event: [String: JSONValue], taskID: UUID) {
         guard event["kind"]?.text == "work_measurements", let metrics = event["measurements"]?.object else { return }
-        taskMeasurements.append(metrics.merging(["operation": event["method"] ?? .null]) { _, new in new })
-        if taskMeasurements.count > 20 { taskMeasurements.removeFirst() }
+        let measurement = metrics.filter { $0.value.double != nil }.merging(["operation": event["method"] ?? .null]) { _, new in new }
+        if diagnosticTask?.id == taskID {
+            diagnosticTask?.measurements.append(measurement)
+            if diagnosticTask?.endAt == nil || (diagnosticTask?.result == "Passed" && diagnosticTask?.operation == nil) {
+                diagnosticTask?.operation = event["method"]?.text
+            }
+        }
     }
 
     private func workflowMeasurements(_ taskID: UUID) -> @Sendable ([String: JSONValue]) -> Void {
         { [weak self] event in
-            guard event["kind"]?.text == "work_measurements" || event["graphics_stage"] != nil else { return }
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                self.recordMeasurements(event)
-                self.consumeGraphicsProgress(event)
+                self.recordMeasurements(event, taskID: taskID)
+                if event["graphics_stage"] != nil { self.consumeGraphicsProgress(event) }
+                self.workflowEvent(event, taskID: taskID)
             }
         }
     }
@@ -616,12 +620,12 @@ final class AppState: ObservableObject {
         if method == "first_run_fex_install" { firstRunFEXRestore = receipt }
         let generation = UUID(); firstRunEventGeneration = generation
         let started = ProcessInfo.processInfo.systemUptime
-        workflowLog(generation, "\(method): started")
+        beginDiagnostic(generation, intent: method, launchesGame: false)
+        workflowLog(generation, "\(method): started", operation: method, status: "started")
         let root = runtimeRoot, launch = fxSelection.launchParameters(runtimeRoot: runtimeRoot)
         let plan = firstRunPlan
         firstRunFailure = nil
         credentialIssue = nil
-        taskMeasurements = []; reusedChecks = []
         firstRunState = method == "first_run_detect" || ["first_run_fex_audit", "first_run_fex_build"].contains(method) ? .Checking : method == "first_run_receipts" ? firstRunState : .AwaitingAuthorization
         tasks.start { [weak self] in
             guard let self else { return }
@@ -630,6 +634,7 @@ final class AppState: ObservableObject {
                 input["confirmed"] = .bool(true)
                 if method != "first_run_receipts" {
                     let connection = try await self.credentialInput(launch)
+                    self.bindDiagnosticEnvironment(generation, binding: connection.binding)
                     input.merge(connection.parameters) { _, value in value }
                 }
                 if method == "first_run_deploy", let plan {
@@ -644,8 +649,9 @@ final class AppState: ObservableObject {
                 let requestCredentialTarget = credentialTarget
                 let reply = try await self.core.request(method, timeout: method == "first_run_fex_build" ? 6500 : method == "first_run_deploy" ? 1500 : method.hasPrefix("first_run_fex_") ? 400 : 180, params: input) { [weak self] event in
                     Task { @MainActor in
-                        guard let self, self.firstRunEventGeneration == generation else { return }
-                        self.recordMeasurements(event)
+                        guard let self else { return }
+                        self.recordMeasurements(event, taskID: generation)
+                        guard self.firstRunEventGeneration == generation else { return }
                         if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated",
                            let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)), let value = authInput[role.bridgeField]?.text {
                             await self.credentials.authenticated(role, value: value, target: requestCredentialTarget)
@@ -702,11 +708,15 @@ final class AppState: ObservableObject {
                     }
                 }
                 if let value = reply.result["receipts"] { self.firstRunReceipts = try JSONDecoder().decode([DeploymentReceipt].self, from: JSONEncoder().encode(value)) }
+                let reportPlan = reply.result["plan"] != nil || reply.result["next_plan"] != nil ? self.firstRunPlan : nil
+                self.finishDiagnostic(generation, failure: self.firstRunFailure.map { ErrorState($0, method: method) },
+                                      plan: reportPlan, evidence: reply.result)
                 self.workflowLog(generation, "\(method): completed (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)", level: "SUCCESS")
             } catch {
                 self.firstRunEventGeneration = nil
                 let code = (error as? ErrorState)?.code ?? (error as? CoreError)?.code ?? "DEPLOYMENT_FAILED"
                 self.workflowLog(generation, "\(method): \(code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)", level: "ERROR")
+                self.finishDiagnostic(generation, failure: error as? ErrorState ?? ErrorState(code, method: method))
                 self.firstRunFailure = code
                 if method.hasPrefix("first_run_fex_"), let failure = error as? ErrorState {
                     self.firstRunFEX["error"] = .string(code)
@@ -916,7 +926,10 @@ final class AppState: ObservableObject {
             return
         }
         let generation = UUID(); operationGeneration = generation
-        workflowLog(generation, "\(method): \(logStatus("started"))")
+        if !["get_logs", "read_configuration"].contains(method) {
+            beginDiagnostic(generation, intent: method, launchesGame: method == "launch_game")
+        }
+        workflowLog(generation, "\(method): \(logStatus("started"))", operation: method, status: "started")
         let selectedRoot = runtimeRoot
         let launchParameters = fxSelection.launchParameters(runtimeRoot: selectedRoot)
         var redactor = credentials.redactor
@@ -926,7 +939,6 @@ final class AppState: ObservableObject {
         if GUIAction(rawValue: method) != nil { guiSnapshots = [:] }
         operationError = nil; operationResult = [:]; operationEvents = []
         credentialIssue = nil
-        taskMeasurements = []; reusedChecks = []
         if method.hasPrefix("performance_") { performanceConfigurationState.preview = [:] }
         tasks.start { [weak self] in
             guard let self else { return }
@@ -962,7 +974,7 @@ final class AppState: ObservableObject {
                 let reply = try await self.core.request(method, timeout: operationTimeout, params: input) { [weak self] event in
                     Task { @MainActor in
                         guard let self, self.operationGeneration == generation else { return }
-                        self.recordMeasurements(event)
+                        self.recordMeasurements(event, taskID: generation)
                         if method == "launch_game" { self.consumeLaunchEvent(event) }
                         if event["kind"]?.text == "credential_status",
                            let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)) {
@@ -976,6 +988,12 @@ final class AppState: ObservableObject {
                         self.operationEvents.append(safeEvent)
                         var logEvent = safeEvent
                         logEvent["id"] = .string(UUID().uuidString)
+                        logEvent["task_id"] = .string(generation.uuidString)
+                        logEvent["operation"] = .string(method)
+                        self.diagnosticTask?.append(logEvent)
+                        if self.diagnosticTask?.id == generation, let stage = safeEvent["stage"]?.text {
+                            self.diagnosticTask?.observe(stage: stage, status: safeEvent["status"]?.text)
+                        }
                         if method == "launch_game" { logEvent["message"] = .string("[\(generation.uuidString)] " + (safeEvent["message"]?.text ?? "")) }
                         self.runtimeLogs.append(logEvent)
                         if self.runtimeLogs.count > 500 { self.runtimeLogs.removeFirst(self.runtimeLogs.count - 500) }
@@ -1006,6 +1024,7 @@ final class AppState: ObservableObject {
                 if ["performance_preview", "performance_restore_preview"].contains(method), self.runtimeRoot == selectedRoot { self.performanceConfigurationState.acceptPreview(reply.result) }
                 if GUIAction(rawValue: method) != nil, self.runtimeRoot == selectedRoot { self.guiSnapshots[method] = reply.result }
                 self.guiRecords[method]?.finish()
+                self.finishDiagnostic(generation, evidence: reply.result)
                 self.recordGUIOperation(method)
                 if method == "launch_game" || method == "observe_launch" { self.launchSession.complete(reply.result, at: reply.observedAt); self.recordLaunch() }
                 if method == "launch_game", reply.result["game_process_detected"]?.boolean == true,
@@ -1024,6 +1043,7 @@ final class AppState: ObservableObject {
                     self.recordLaunch()
                 }
                 self.guiRecords[method]?.finish(self.operationError)
+                self.finishDiagnostic(generation, failure: self.operationError)
                 self.recordGUIOperation(method)
                 if GUIAction(rawValue: method) != nil,
                    ["CHANGE_CONFIRMATION_REQUIRED", "RUNTIME_ROOT_REQUIRED"].contains(failure.code), self.operationSelection == nil {
@@ -1084,6 +1104,103 @@ final class AppState: ObservableObject {
     private var workflowStarted = ProcessInfo.processInfo.systemUptime
     private var workflowEventIDs = Set<String>()
     private var workflowStageStarted: [String: TimeInterval] = [:]
+    private var diagnosticTask: TaskDiagnosticRecord?
+    private static let diagnosticClock: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private func beginDiagnostic(_ id: UUID, intent: String, launchesGame: Bool,
+                                 requestedGraphics: GraphicsMode? = nil, requestedTool: CompatibilityTool? = nil) {
+        let candidate = fxSelection.selected
+        let bundle = fxSelection.selectedPath.flatMap { Bundle(url: URL(fileURLWithPath: $0)) }
+        let build = bundle?.object(forInfoDictionaryKey: "SteamacGitCommit") as? String
+            ?? bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        let tool = requestedTool ?? compatibilityTool
+        let graphics = tool == .protonFX ? GraphicsMode.dx11 : requestedGraphics ?? graphicsChoice
+        var metadata: [String: JSONValue] = [
+            "fx_instance": candidate?["name"] ?? .null,
+            "fx_version": candidate?["version"] ?? .null,
+            "fx_build": build.map(JSONValue.string) ?? .null,
+            "proton_requested": .string(tool.rawValue),
+            "graphics_requested": .string(graphics.rawValue),
+            "environment_history": fxSelection.selectedPath.map {
+                .string(hasRememberedEnvironment($0) ? "configured_at_task_start" : "no_matching_receipt_at_task_start")
+            } ?? .null
+        ]
+        if let path = fxSelection.selectedPath {
+            metadata["fx_instance_id"] = .string(String(CoreHash.sha256(Data(path.utf8)).prefix(12)))
+        }
+        diagnosticTask = .init(id: id, intent: intent, launchedGame: launchesGame,
+                               startUptime: ProcessInfo.processInfo.systemUptime,
+                               startAt: Self.diagnosticClock.string(from: Date()), metadata: metadata)
+    }
+
+    private func bindDiagnosticEnvironment(_ id: UUID, binding: [String: JSONValue]) {
+        guard diagnosticTask?.id == id else { return }
+        diagnosticTask?.metadata["image_id_redacted"] = binding["ssh_image_identity"]?.text.map {
+            .string(String(CoreHash.sha256(Data($0.utf8)).prefix(12)))
+        }
+    }
+
+    private func finishDiagnostic(_ id: UUID, failure: ErrorState? = nil, stage: String? = nil,
+                                  plan: DeploymentPlan? = nil, evidence: [String: JSONValue] = [:]) {
+        guard var task = diagnosticTask, task.id == id, task.endAt == nil else { return }
+        if let plan {
+            task.metadata["profile"] = .string(plan.profileID)
+            task.metadata["steamos_version"] = .string(plan.snapshot.osVersion)
+            task.metadata["environment"] = .string(plan.detectionState.rawValue)
+            if let tool = plan.snapshot.values["tool"] { task.metadata["proton_observed"] = .string(tool) }
+            task.componentChecks = plan.operations.map { op in
+                let status: TaskDiagnosticRecord.Evidence
+                if op.advisory { status = .notApplicable }
+                else if plan.setupObservationVerified(op) { status = .passed }
+                else { status = .unverified }
+                return ["component": .string(op.component), "status": .string(status.rawValue),
+                        "reason": op.blocked.map(JSONValue.string) ?? .null,
+                        "observed_version": .string(op.currentVersion), "target_version": .string(op.targetVersion)]
+            }
+            let allowedFacts = ["os_build", "kernel", "guest_cpus", "guest_mem_kib", "fex_release",
+                                "fex_executable_sha256", "fex_tree", "proton_manifest", "runtime_build",
+                                "runtime_version", "steam_runtime_build", "steam_runtime_version", "vulkan", "kosmickrisp", "network"]
+            task.technicalEvidence.merge(plan.snapshot.facts.filter { allowedFacts.contains($0.key) }.mapValues(JSONValue.string)) { _, value in value }
+        }
+        let allowedEvidence = ["renderer", "dxmt_modules_loaded", "actual_graphics_argument", "d3d_feature_level",
+                               "wmtr_drawables", "wmtr_sha256", "dxmt_d3d11_sha256", "dxmt_winemetal_sha256",
+                               "taa", "audio_profile", "audio_restore", "game_process_detected", "steam_running",
+                               "ssh_connected", "guest_ready", "steamos_session_ready", "steam_login_ready",
+                               "game_launch_command_succeeded", "proton_reason", "proton_repair", "proton_expected",
+                               "proton_actual", "configuration_action", "compat_tool_writes", "proton_deployments",
+                               "proton_file_repairs", "wmtr_connection_observed", "render_device_lost", "wine_exception"]
+        task.technicalEvidence.merge(evidence.filter { allowedEvidence.contains($0.key) }) { _, value in value }
+        if let actual = evidence["tool"] ?? evidence["compatibility_tool"] { task.metadata["proton_observed"] = actual }
+        if let version = evidence["runtime_version"] ?? evidence["proton_version"] { task.metadata["proton_version"] = version }
+        if let applied = evidence["graphics_mode"], evidence["state"]?.text == "configured" || evidence["state"]?.text == "restored" {
+            task.metadata["graphics_applied"] = applied
+        }
+        if let renderer = evidence["renderer"] { task.metadata["renderer_observed"] = renderer }
+        if evidence["ssh_connected"]?.boolean == true { task.observations["SSH"] = .passed }
+        if evidence["steamos_session_ready"]?.boolean == true { task.observations["SteamOS user session"] = .passed }
+        if evidence["steam_login_ready"]?.boolean == true { task.observations["Steam login"] = .passed }
+        if evidence["steam_running"]?.boolean == true { task.observations["Steam process"] = .passed }
+        if evidence["fx_host_running"]?.boolean == true { task.observations["FX host"] = .passed }
+        if evidence["game_process_detected"]?.boolean == true { task.observations["Game process"] = .passed }
+        let allow = ["reason", "diagnostic_reason", "summary", "stage", "component", "exit_code", "steam_exit_code",
+                     "status", "recovery", "timeout_ms", "expected", "actual"]
+        let safe = failure.map { error in
+            ErrorState(error.code, method: error.method,
+                       details: credentials.redactor.diagnostic(error.details.filter { allow.contains($0.key) }))
+        }
+        let at = Self.diagnosticClock.string(from: Date())
+        task.finish(safe, fallbackStage: stage, at: at, uptime: ProcessInfo.processInfo.systemUptime)
+        diagnosticTask = task
+        let result = [task.result, safe?.code, safe?.details["reason"]?.text ?? safe?.details["diagnostic_reason"]?.text]
+            .compactMap { $0 }.joined(separator: " · ")
+        workflowLog(id, result, level: safe == nil ? "SUCCESS" : "ERROR", at: at,
+                    operation: task.operation, stage: task.stage, status: "finished",
+                    elapsedMS: task.taskElapsedMS)
+    }
 
     private func logStatus(_ value: String) -> String {
         switch value {
@@ -1099,14 +1216,26 @@ final class AppState: ObservableObject {
 
     private static let launchLogger = Logger(subsystem: "com.lsjop.helldivers2fx.native.phase1", category: "launch")
 
-    private func workflowLog(_ id: UUID, _ message: String, level: String = "INFO", at: String? = nil) {
+    private func workflowLog(_ id: UUID, _ message: String, level: String = "INFO", at: String? = nil,
+                             operation: String? = nil, stage: String? = nil, status: String? = nil,
+                             elapsedMS: Int? = nil) {
         let safe = credentials.redactor.text(message)
         if environmentWorkflow.launchesGame {
             Self.launchLogger.notice("task=\(id.uuidString, privacy: .public) level=\(level, privacy: .public) \(safe, privacy: .private)")
         }
-        runtimeLogs.append(["id": .string(UUID().uuidString), "at": .string(at ?? ISO8601DateFormatter().string(from: Date())),
-                            "source": .string("Workflow"), "level": .string(level),
-                            "message": .string("[\(id.uuidString)] " + safe)])
+        var row: [String: JSONValue] = ["id": .string(UUID().uuidString),
+            "at": .string(at ?? Self.diagnosticClock.string(from: Date())), "source": .string("Workflow"),
+            "level": .string(level), "message": .string("[\(id.uuidString)] " + safe),
+            "task_id": .string(id.uuidString)]
+        if let operation { row["operation"] = .string(operation) }
+        if let stage { row["stage"] = .string(stage) }
+        if let status { row["status"] = .string(status) }
+        if let elapsedMS { row["elapsed_ms"] = .number(Double(elapsedMS)) }
+        if diagnosticTask?.id == id, let stage, status != "finished" {
+            diagnosticTask?.observe(stage: stage, status: status)
+        }
+        diagnosticTask?.append(row)
+        runtimeLogs.append(row)
         if runtimeLogs.count > 500 { runtimeLogs.removeFirst(runtimeLogs.count - 500) }
     }
     private func workflowPhase(_ phase: EnvironmentWorkflowPhase) {
@@ -1117,7 +1246,7 @@ final class AppState: ObservableObject {
         environmentWorkflow.archivePhase = nil
         environmentWorkflow.phase = phase
         workflowPhaseStarted = now
-        workflowLog(id, "\(t(phase.titleKey)): \(logStatus("started"))")
+        workflowLog(id, "\(t(phase.titleKey)): \(logStatus("started"))", stage: phase.rawValue, status: "running")
     }
     func steamRuntimePhaseTitle(_ phase: String) -> String {
         switch phase {
@@ -1130,7 +1259,7 @@ final class AppState: ObservableObject {
         default: return t("ui.steamRuntime.checking")
         }
     }
-    private func workflowEvent(_ event: [String: JSONValue], taskID: UUID) {
+    private func workflowEvent(_ event: [String: JSONValue], taskID: UUID, operation: String? = nil) {
         guard environmentWorkflow.taskID == taskID else { return }
         let request = event["request_id"]?.text ?? ""
         let sequence = event["sequence"]?.integer ?? -1
@@ -1138,16 +1267,26 @@ final class AppState: ObservableObject {
         guard !request.isEmpty, sequence >= 0, workflowEventIDs.insert(key).inserted else { return }
         if workflowEventIDs.count > 1000 { workflowEventIDs.removeAll(keepingCapacity: true); workflowEventIDs.insert(key) }
         let at = event["at"]?.text
-        if let raw = event["stage"]?.text, let stage = LaunchStage(rawValue: raw),
+        let method = operation ?? event["method"]?.text
+        if let stage = event["graphics_stage"]?.text {
+            let reason = event["reason"]?.text ?? event["diagnostic_reason"]?.text
+            let summary = [stage, reason].compactMap { $0 }.joined(separator: " · ")
+            let level = event["level"]?.text ?? "INFO"
+            workflowLog(taskID, summary, level: level, at: at, operation: method, stage: stage,
+                        status: event["status"]?.text ?? "running")
+        } else if let raw = event["stage"]?.text, let stage = LaunchStage(rawValue: raw),
            let status = event["status"]?.text, ["running", "waiting", "done", "passed", "failed"].contains(status) {
             Self.launchLogger.notice("task=\(taskID.uuidString, privacy: .public) stage=\(raw, privacy: .public) status=\(status, privacy: .public)")
             let now = ProcessInfo.processInfo.systemUptime
             let started = workflowStageStarted[raw]
             if status == "running", started == nil { workflowStageStarted[raw] = now }
-            let elapsed = (status == "done" || status == "passed" || status == "failed") && started != nil
-                ? " (\(Int(max(0, now - started!)))s)" : ""
-            if status == "done" || status == "passed" || status == "failed" { workflowStageStarted.removeValue(forKey: raw) }
-            workflowLog(taskID, "\(stage.title(languageCode)): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : "INFO", at: at)
+            let terminal = ["done", "passed", "failed"].contains(status)
+            let elapsedMS = terminal ? started.map { Int(max(0, now - $0) * 1_000) } : nil
+            let elapsed = elapsedMS.map { " (\($0 / 1_000)s)" } ?? ""
+            if terminal { workflowStageStarted.removeValue(forKey: raw) }
+            workflowLog(taskID, "\(stage.title(languageCode)): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : "INFO",
+                        at: at, operation: method, stage: raw, status: status,
+                        elapsedMS: elapsedMS)
         } else if event["kind"]?.text == "steam_runtime_stage", environmentWorkflow.phase == .deploying,
                   let phase = event["runtime_phase"]?.text,
                   ["checking", "login", "requesting", "downloading", "installing", "verifying", "ready"].contains(phase) {
@@ -1168,13 +1307,19 @@ final class AppState: ObservableObject {
             if status == "running" { workflowStageStarted[key] = now }
             let elapsed = status != "running" && start != nil ? " (\(Int(max(0, now - start!)))s)" : ""
             if status != "running" { workflowStageStarted.removeValue(forKey: key) }
-            workflowLog(taskID, "\(component): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : "INFO", at: at)
+            workflowLog(taskID, "\(component): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : status == "deferred" ? "WARNING" : "INFO",
+                        at: at, operation: method, stage: component, status: status,
+                        elapsedMS: status == "running" ? nil : start.map { Int(max(0, now - $0) * 1_000) })
         } else if let raw = event["deployment_state"]?.text, let stage = DeploymentState(rawValue: raw) {
             workflowLog(taskID, "FX runtime / Proton / Steam: \(stage.rawValue)", at: at)
         } else if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated" {
-            workflowLog(taskID, "SSH / sudo: authenticated", at: at)
+            workflowLog(taskID, "SSH / sudo: authenticated", at: at, stage: event["credential_kind"]?.text ?? "SSH", status: "authenticated")
         } else if event["kind"]?.text == "launch_request", let success = event["command_succeeded"]?.boolean {
-            workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at)
+            workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at,
+                        operation: method, stage: "GameLaunchCommand", status: success ? "passed" : nil)
+        } else if let level = event["level"]?.text, ["WARNING", "ERROR"].contains(level),
+                  let message = event["message"]?.text, !message.isEmpty {
+            workflowLog(taskID, message, level: level, at: at, operation: method)
         }
     }
     private func bindGraphicsReboot(_ result: [String: JSONValue], input: [String: JSONValue]) throws {
@@ -1200,6 +1345,8 @@ final class AppState: ObservableObject {
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.consumeGraphicsProgress(event)
+                self.recordMeasurements(event, taskID: taskID)
+                self.workflowEvent(event, taskID: taskID, operation: "compatible_apply")
                 if launch { self.consumeLaunchEvent(event) }
             }
         }
@@ -1242,15 +1389,19 @@ final class AppState: ObservableObject {
             return
         }
         credentialIssue = nil
-        taskMeasurements = []; reusedChecks = []
         environmentWorkflow = EnvironmentWorkflow(phase: .startingFX, launchesGame: launchGame)
         let taskID = environmentWorkflow.taskID
+        let intent = modeChange != nil ? "apply_graphics" : compatibilitySelection != nil || compatibleMaintenance != nil ? "select_proton"
+            : explicitCheck ? "check_environment" : launchGame ? "launch_game" : "configure_environment"
+        beginDiagnostic(taskID, intent: intent, launchesGame: launchGame, requestedGraphics: modeChange, requestedTool: compatibilitySelection)
         checkingFXEnvironment = explicitCheck
         if explicitCheck { checkedFXEnvironmentTask = taskID }
         workflowStarted = ProcessInfo.processInfo.systemUptime; workflowPhaseStarted = workflowStarted
         workflowEventIDs.removeAll(); workflowStageStarted.removeAll()
-        workflowLog(taskID, "\(t(launchGame ? "ui.176" : "ui.workflow.result")): \(logStatus("started"))")
-        workflowLog(taskID, "\(t(EnvironmentWorkflowPhase.startingFX.titleKey)): \(logStatus("started"))")
+        workflowLog(taskID, "\(t(launchGame ? "ui.176" : "ui.workflow.result")): \(logStatus("started"))",
+                    operation: intent, status: "started")
+        workflowLog(taskID, "\(t(EnvironmentWorkflowPhase.startingFX.titleKey)): \(logStatus("started"))",
+                    stage: EnvironmentWorkflowPhase.startingFX.rawValue, status: "running")
         firstRunPlan = nil
         if launchGame {
             launchSession = LaunchSession()
@@ -1273,6 +1424,9 @@ final class AppState: ObservableObject {
         tasks.start { [weak self] in
             guard let self else { return }
             defer {
+                if self.environmentWorkflow.phase == .completed {
+                    self.finishDiagnostic(taskID, plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
+                }
                 self.checkingFXEnvironment = false
                 self.graphicsSwitching = false
                 self.graphicsStage = nil
@@ -1304,6 +1458,7 @@ final class AppState: ObservableObject {
                 var credentialQuery = launch
                 if resumeGraphics { credentialQuery["observe_only"] = .bool(true) }
                 var connection = try await self.credentialInput(credentialQuery)
+                self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
                 if let remembered, remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
@@ -1422,7 +1577,7 @@ final class AppState: ObservableObject {
                         }
                         Task { @MainActor in
                             guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                            self.recordMeasurements(event)
+                            self.recordMeasurements(event, taskID: taskID)
                             self.workflowEvent(event, taskID: taskID)
                         }
                     }
@@ -1474,7 +1629,7 @@ final class AppState: ObservableObject {
                         }
                         Task { @MainActor in
                             guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                            self.recordMeasurements(event)
+                            self.recordMeasurements(event, taskID: taskID)
                             self.workflowEvent(event, taskID: taskID)
                             if self.environmentWorkflow.phase == .deploying, let stage = event["deployment_state"]?.text, DeploymentState(rawValue: stage) != nil {
                                 self.environmentWorkflow.deploymentStage = stage
@@ -1544,7 +1699,7 @@ final class AppState: ObservableObject {
                         Task { @MainActor in
                             guard let self, self.environmentWorkflow.taskID == taskID else { return }
                             self.consumeLaunchEvent(event)
-                            self.recordMeasurements(event)
+                            self.recordMeasurements(event, taskID: taskID)
                             self.workflowEvent(event, taskID: taskID)
                         }
                     }
@@ -1581,7 +1736,10 @@ final class AppState: ObservableObject {
                 if self.environmentWorkflow.evidence["proton_repair"]?.text == "attempted" {
                     self.environmentWorkflow.evidence["proton_repair"] = .string("failed: " + failure.code)
                 }
-                self.environmentWorkflow.failure = ErrorState(failure.code, details: self.credentials.redactor.diagnostic(failure.details))
+                self.environmentWorkflow.failure = ErrorState(failure.code, method: failure.method,
+                                                              details: self.credentials.redactor.diagnostic(failure.details))
+                self.finishDiagnostic(taskID, failure: failure, stage: self.environmentWorkflow.phase.rawValue,
+                                      plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
                 let reason = self.environmentWorkflow.failure?.details["reason"]?.text.map { String($0.prefix(300)) }
                 let exitCode = failure.details["steam_exit_code"]?.integer ?? failure.details["exit_code"]?.integer
                 let exitNote = exitCode.map { " / exit_code=" + String($0) } ?? ""
@@ -1606,7 +1764,7 @@ final class AppState: ObservableObject {
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.consumeLaunchEvent(event)
-                self.recordMeasurements(event)
+                self.recordMeasurements(event, taskID: taskID)
                 self.workflowEvent(event, taskID: taskID)
             }
         }
@@ -2239,75 +2397,129 @@ final class AppState: ObservableObject {
         let record = launchSession.diagnostic(appVersion: version + " (" + build + ")")
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         guard let bytes = try? encoder.encode(JSONValue.object(record)), let text = String(data: bytes, encoding: .utf8) else { return }
-        runtimeLogs.append(["id": .string(UUID().uuidString), "at": .string(ISO8601DateFormatter().string(from: Date())), "source": .string("Native launch"),
-                            "level": .string(launchSession.failure == nil ? "INFO" : "ERROR"),
-                            "message": .string(credentials.redactor.text(text))])
+        var row: [String: JSONValue] = ["id": .string(UUID().uuidString),
+            "at": .string(Self.diagnosticClock.string(from: Date())), "source": .string("Native launch"),
+            "level": .string(launchSession.failure == nil ? "INFO" : "ERROR"),
+            "message": .string(credentials.redactor.text(text)),
+            "operation": .string("launch_game")]
+        if let id = launchSession.taskID { row["task_id"] = .string(id.uuidString) }
+        runtimeLogs.append(row)
         if runtimeLogs.count > 500 { runtimeLogs.removeFirst(runtimeLogs.count - 500) }
     }
     func firstRunDiagnosticReport() -> String {
         let info = Bundle.main.infoDictionary ?? [:]
+        let report = diagnosticTask
+        let missing = "Unverified"
         let product = languageCode == "zh-CN" ? "绝地潜兵2 FX启动器" : languageCode == "zh-TW" ? "絕地潛兵 2 FX 啟動器" : "HELLDIVERS 2 FX Launcher"
-        let snapshot = firstRunPlan?.snapshot
-        let failure = environmentWorkflow.failure
-        let operations = firstRunPlan?.operations.map { operation in
-            let name = operation.component == "fex" ? "FX runtime" : operation.component
-            let status = operation.blocked ?? (firstRunPlan?.setupObservationVerified(operation) == true ? "PASS" : operation.changes.isEmpty ? "UNVERIFIED" : "REPAIR_REQUIRED")
-            return "- \(name): \(status)"
-        }.joined(separator: "\n") ?? "- unavailable"
-        let evidence = environmentWorkflow.evidence
-        let allowedEvidence = [
-            "renderer", "dxmt_modules_loaded", "actual_graphics_argument", "d3d_feature_level", "wmtr_drawables", "wmtr_sha256",
-            "dxmt_d3d11_sha256", "dxmt_winemetal_sha256", "taa", "audio_profile", "audio_restore",
-            "capture_streams", "non_monitor_capture_streams", "game_capture_streams", "playback_monitor_muted",
-            "game_process_detected", "game_process_count", "steam_running", "ssh_connected", "guest_ready",
-            "wmtr_connection_observed", "render_device_lost", "capture_timeout_200ms", "out_of_memory",
-            "wine_exception", "fex_assertion", "shader_failure",
-            "proton_reason", "proton_path", "proton_expected", "proton_actual", "proton_repair"
-        ]
-        let tested = allowedEvidence.map { key in
-            "- \(key): " + (evidence[key].map { CoreJSON.encode($0) } ?? "unverified")
-        }.joined(separator: "\n")
-        let facts = snapshot?.facts ?? [:]
-        let allowedFacts = ["os_build", "kernel", "guest_cpus", "guest_mem_kib", "fex_release",
-                            "fex_executable_sha256", "fex_tree", "proton_manifest", "runtime_build",
-                            "runtime_version", "steam_runtime_build", "steam_runtime_version", "vulkan", "kosmickrisp", "network"]
-        let environment = allowedFacts.map { "- \($0): \(facts[$0] ?? "unverified")" }.joined(separator: "\n")
-        let details = failure?.details.filter {
-            ["reason", "diagnostic_reason", "stage", "exit_code", "steam_exit_code", "component"].contains($0.key)
-        } ?? [:]
-        let fxBuild = fxSelection.selectedPath.flatMap { path in
-            let bundle = Bundle(url: URL(fileURLWithPath: path))
-            return bundle?.object(forInfoDictionaryKey: "SteamacGitCommit") as? String
-                ?? bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        func elapsed(_ milliseconds: Int?) -> String { milliseconds.map { "\($0) ms" } ?? missing }
+        func configuration(_ key: String) -> String { report?.metadata[key]?.text ?? missing }
+        let failure = report?.failure
+        let reason = failure?.details["reason"]?.text ?? failure?.details["diagnostic_reason"]?.text ?? failure?.details["summary"]?.text
+        let boundLaunch = report?.id == launchSession.taskID
+        let launchCommand = boundLaunch ? launchSession.launchCommandSucceeded
+            : report?.technicalEvidence["game_launch_command_succeeded"]?.boolean
+        let checks = report?.evidence(launchCommand: launchCommand) ?? [:]
+        let checkOrder = ["FX host", "SSH", "sudo", "SteamOS user session", "Steam service", "Steam process", "Steam login",
+                          "Environment", "Proton", "Graphics apply", "Game launch command", "Game process", "Ship bridge", "Multiplayer"]
+        let items = checkOrder.compactMap { key -> String? in
+            guard let status = checks[key], status != .notExecuted, status != .notApplicable else { return nil }
+            return "- \(key): \(status.rawValue)"
         }
-        let report = """
+        let grouped = [TaskDiagnosticRecord.Evidence.notExecuted, .notApplicable].compactMap { status -> String? in
+            let names = checkOrder.filter { checks[$0] == status }
+            return names.isEmpty ? nil : "- \(status.rawValue): " + names.joined(separator: ", ")
+        }
+        let measurements = report?.measurements ?? []
+        func count(_ counter: String) -> String {
+            let values = measurements.compactMap { $0[counter]?.integer }
+            return values.isEmpty ? missing : String(values.reduce(0, +))
+        }
+        let exactDate = ISO8601DateFormatter()
+        exactDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let wholeDate = ISO8601DateFormatter()
+        let datedRows = (report?.logs ?? []).enumerated().map { index, row in
+            let raw = row["at"]?.text ?? ""
+            return (time: exactDate.date(from: raw) ?? wholeDate.date(from: raw) ?? .distantPast, index: index, row: row)
+        }.sorted { a, b in a.time == b.time ? a.index < b.index : a.time < b.time }
+        let logs = datedRows.map { $0.row }
+        let timeline = logs.map { row in
+            let annotation = [row["operation"]?.text, row["stage"]?.text, row["status"]?.text]
+                .compactMap { $0 }.joined(separator: " / ")
+            let duration = row["elapsed_ms"]?.integer.map { " (\($0) ms)" } ?? ""
+            return "\(row["at"]?.text ?? "?") [\(row["level"]?.text ?? "INFO")] "
+                + (annotation.isEmpty ? "" : "\(annotation): ")
+                + (row["message"]?.text ?? "") + duration
+        }
+        let components = report?.componentChecks ?? []
+        let componentText = components.map { row in
+            "- \(row["component"]?.text ?? "?"): \(row["status"]?.text ?? missing)"
+                + (row["reason"]?.text.map { " (\($0))" } ?? "")
+        }
+        let structured: [String: JSONValue] = [
+            "task_id": report.map { .string($0.id.uuidString) } ?? .null,
+            "intent": report.map { .string($0.intent) } ?? .null,
+            "operation": report?.operation.map(JSONValue.string) ?? .null,
+            "stage": report?.stage.map(JSONValue.string) ?? .null,
+            "result": report.map { .string($0.result) } ?? .null,
+            "error_code": failure.map { .string($0.code) } ?? .null,
+            "error_details": .object(failure?.details ?? [:]),
+            "operation_elapsed_ms": report?.operationElapsedMS.map { .number(Double($0)) } ?? .null,
+            "task_elapsed_ms": report?.taskElapsedMS.map { .number(Double($0)) } ?? .null,
+            "configuration": .object(report?.metadata ?? [:]),
+            "status_evidence": .object(checks.mapValues { .string($0.rawValue) }),
+            "technical_evidence": .object(report?.technicalEvidence ?? [:]),
+            "component_checks": .array(components.map(JSONValue.object)),
+            "work_measurements": .array(measurements.map(JSONValue.object)),
+            "reused_checks": .array((report?.reusedChecks ?? []).map(JSONValue.string)),
+            "task_log": .array(logs.map(JSONValue.object)),
+            "omitted_noncritical_log_lines": .number(Double(report?.omittedLogLines ?? 0))
+        ]
+        let text = """
         \(product)
-        App version: \(info["CFBundleShortVersionString"] as? String ?? "unknown") (\(info["CFBundleVersion"] as? String ?? "unknown"))
-        Mac model: \(SystemProbe.sysctlString("hw.model") ?? "unknown")
-        Mac chip: \(SystemProbe.chipName() ?? "unknown")
-        Mac memory (bytes): \(SystemProbe.memoryBytes().map(String.init) ?? "unknown")
-        macOS: \(SystemProbe.systemInfo()["os_version"]?.text ?? "unknown") (\(SystemProbe.sysctlString("kern.osversion") ?? "unknown"))
-        FX Steam Launcher version: \(snapshot?.fxVersion ?? fxVersion) (\(fxBuild ?? "unknown"))
-        SteamOS version: \(snapshot?.osVersion ?? "unknown")
-        Workflow phase: \(environmentWorkflow.phase.rawValue)
-        Error code: \(failure?.code ?? firstRunFailure ?? operationError?.code ?? "none")
-        Graphics selected: \(graphicsChoice.rawValue)
-        Graphics configured: \(graphicsConfigured?.rawValue ?? "unverified")
-        Game process state: \(launchSession.processDetected ? "observed" : "unverified")
-        Ship bridge: unverified by the launcher
-        Host network (advisory):
-        \(hostNetwork.diagnosticSummary)
-        Environment evidence:
-        \(environment)
-        Component checks:
-        \(operations)
-        Launch and audio evidence:
-        \(tested)
-        Task measurements: \(CoreJSON.encode(.array(taskMeasurements.map(JSONValue.object))))
-        Reused checks: \(reusedChecks.isEmpty ? "none recorded" : reusedChecks.joined(separator: ", "))
-        Technical details: \(CoreJSON.encode(.object(details)))
+        Task: \(report?.id.uuidString ?? missing)
+        Result: \(report?.result ?? "Not Executed")
+        Requested action: \(report?.intent ?? missing)
+        Operation: \(report?.operation ?? missing)
+        Stage: \(report?.stage ?? missing)
+        Error code: \(failure?.code ?? (report?.result == "Passed" ? "none" : missing))
+        Exact reason: \(reason ?? missing)
+        Operation elapsed: \(elapsed(report?.operationElapsedMS))
+        Task elapsed: \(elapsed(report?.taskElapsedMS))
+        Started: \(report?.startAt ?? missing)
+        Finished: \(report?.endAt ?? missing)
+
+        Device and distributions
+        App: \(LauncherDistribution.version ?? missing) (\(info["CFBundleVersion"] as? String ?? missing), \(LauncherDistribution.isBeta ? "Beta" : "Stable"))
+        Mac: \(SystemProbe.sysctlString("hw.model") ?? missing) · \(SystemProbe.chipName() ?? missing)
+        Mac memory (bytes): \(SystemProbe.memoryBytes().map(String.init) ?? missing)
+        macOS: \(SystemProbe.systemInfo()["os_version"]?.text ?? missing) (\(SystemProbe.sysctlString("kern.osversion") ?? missing))
+        FX version / build: \(configuration("fx_version")) / \(configuration("fx_build"))
+        SteamOS: \(configuration("steamos_version"))
+
+        Current task configuration
+        FX instance: \(configuration("fx_instance")) (\(configuration("fx_instance_id")))
+        Image ID (redacted): \(configuration("image_id_redacted"))
+        Profile: \(configuration("profile"))
+        Proton requested / observed / version: \(configuration("proton_requested")) / \(configuration("proton_observed")) / \(configuration("proton_version"))
+        Graphics requested / applied / observed: \(configuration("graphics_requested")) / \(configuration("graphics_applied")) / \(configuration("renderer_observed"))
+        Environment / prior receipt: \(configuration("environment")) / \(configuration("environment_history"))
+
+        Evidence
+        \((items + grouped).isEmpty ? "- No task observations" : (items + grouped).joined(separator: "\n"))
+        SSH master reuses: \(count("ssh_master_reused"))
+        SteamOS session reuses: \(count("steamos_session_reused"))
+        Reused checks: \((report?.reusedChecks ?? []).joined(separator: ", "))
+
+        Component checks
+        \(componentText.isEmpty ? "- No component observations" : componentText.joined(separator: "\n"))
+
+        Task log (UTC; only this task; \(report?.omittedLogLines ?? 0) noncritical entries omitted)
+        \(timeline.isEmpty ? "- No matching log entries" : timeline.joined(separator: "\n"))
+
+        Technical details (JSON)
+        \(CoreJSON.pretty(.object(structured)))
         """
-        return CoreRedaction.scrub(credentials.redactor.text(report))
+        return CoreRedaction.scrub(credentials.redactor.text(text.replacingOccurrences(of: NSHomeDirectory(), with: "~")))
     }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
     func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }

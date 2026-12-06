@@ -1066,9 +1066,14 @@ actor NativeCoreService {
                         try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
                                                        context: context, requireCDP: false, allowPublisherNetwork: true)
                     }
-                    try SetupVMReboot.wait(context: context, seconds: 100) {
-                        try GuestService.steamReady(GuestService.state(transport, context: context, includeComponentHashes: false))
+                    stageEmit("StartingSteam", "running")
+                    let ready = try GuestService.waitForSteamLogin(transport, session: session, context: context,
+                                                                    verifyHost: verifyHost) { evidence in
+                        emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting"),
+                                                                   "reason": .string(evidence.rawValue)])
                     }
+                    guard ready == .ready else { throw CoreError("GAME_RUNNING") }
+                    stageEmit("StartingSteam", "done")
                     _ = try GuestService.verify(transport, session: session, context: context,
                                                 allowDXMT: configuredDXMT, hostIdentity: verifyHost)
                     let compatibility = try GuestService.compatibilityReport(transport, context: context)
@@ -1197,35 +1202,26 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         if steamResult["started"]?.boolean == true { emit("INFO", "Steam started once; not stopped by this app", [:]) }
         // Wait for Steam to finish network login before sending the launch request;
         // a reachable process is not a logged-in session.
-        var loggedOn = false
-        let steamDeadline = CoreClock.monotonic + 120
-        var nextSteamNotice = CoreClock.monotonic + 15
-        while CoreClock.monotonic < steamDeadline {
-            try context.check()
-            Thread.sleep(forTimeInterval: 1)
-            let current = try GuestService.state(transport, context: context)
-            if GuestService.steamReady(current) { loggedOn = true; break }
-            if let count = current["game_count"]?.integer, count > 0 {
-                var value = connected
-                value["game_process_detected"] = .bool(true)
-                value["game_process_count"] = .number(Double(count))
-                value["main_menu"] = .string("unverified")
-                value["single_player"] = .string("unverified")
-                value["eac"] = .string("unverified")
-                value["multiplayer"] = .string("unverified")
-                return value
-            }
-            if CoreClock.monotonic >= nextSteamNotice {
-                emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting")])
-                nextSteamNotice = CoreClock.monotonic + 15
-            }
+        let ready = try GuestService.waitForSteamLogin(transport, session: session, context: context, seconds: 120,
+                                                        verifyHost: backend.hostIdentity) { evidence in
+            emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting"),
+                                                       "reason": .string(evidence.rawValue)])
         }
-        guard loggedOn else {
-            throw CoreError("STEAM_START_FAILED", ["reason": .string("steam_not_logged_in")])
+        if ready == .gameAlreadyRunning {
+            let count = try GuestService.state(transport, context: context, includeComponentHashes: false)["game_count"]?.integer ?? 0
+            guard count > 0 else { throw CoreError("GAME_START_FAILED", ["reason": .string("game_appeared_during_preparation")]) }
+            var value = connected
+            value["game_process_detected"] = .bool(true)
+            value["game_process_count"] = .number(Double(count))
+            value["main_menu"] = .string("unverified")
+            value["single_player"] = .string("unverified")
+            value["eac"] = .string("unverified")
+            value["multiplayer"] = .string("unverified")
+            return value
         }
         advance("StartingSteam", "done")
         advance("LaunchingGame", "running")
-        let before = try GuestService.state(transport, context: context)
+        let before = try GuestService.state(transport, context: context, includeComponentHashes: false)
         guard (before["game_count"]?.integer ?? 0) == 0 else {
             throw CoreError("GAME_START_FAILED", ["reason": .string("game_appeared_during_preparation")])
         }

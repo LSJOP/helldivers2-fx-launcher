@@ -42,6 +42,10 @@ Native CI executed branch jobs for the same `2c32007` commit on both `dev/core` 
 - Apple Silicon / macOS 14+、完整 Xcode、Python 3 检查工具及固定 Sparkle SPM。使用 `bash native-app/script/build_and_run.sh --build-only` 仅编译。
 - Release 命令及签名流程见[更新指南](NATIVE_UPDATES.md)。
 
+## Logs and failure reports
+
+Show the current filtered log in descending order with native text selection. Appending a record cannot destroy a selection or reading position. Export the full session in chronological order. Reports lead with operation, stage, reason and outcome, followed by existing evidence and the failing task’s log excerpts in chronological order. Never contact FX, the Guest, or the network to fill report fields. Keep redaction on every output. Treat unexecuted and unverified evidence separately from failure.
+
 ## Fast Development Mode
 
 Use the [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md) before changing FX, SteamOS/kernel, FEX, Proton, DXMT/WMTR, graphics drivers, audio, launch options or switching graphics modes. When a new combination passes live testing, append versions, required settings, runtime evidence, regressions and rollback, with the source commit and evidence index. Keep the historical DX12 and DX11 entries.

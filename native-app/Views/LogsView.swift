@@ -14,111 +14,143 @@ private struct LogExportDocument: FileDocument {
     }
 }
 
-private struct SessionLogLine: Identifiable {
-    let id: String
+private struct SessionLogLine: Equatable {
     let time: String
     let source: String
     let message: String
     let level: String
-    var tone: TacticalTone {
-        switch level { case "SUCCESS": return .success; case "WARNING": return .warning; case "ERROR": return .error; default: return .neutral }
+
+    var header: String { "\(time) [\(source)] [\(level)]" }
+    var plainText: String { "\(header) \(message)" }
+
+    // Producers use UTC ISO8601 with optional fractional seconds. A bare
+    // second sorts before its fractional forms; the trailing Z must not flip it.
+    var chronologicalKey: String {
+        guard time.hasSuffix("Z") else { return time == "—" ? "" : time }
+        let fields = time.dropLast().split(separator: ".", maxSplits: 1)
+        guard let seconds = fields.first else { return "" }
+        let fraction = fields.count > 1 ? String(fields[1].prefix(9)) : ""
+        return String(seconds) + "." + fraction.padding(toLength: 9, withPad: "0", startingAt: 0)
+    }
+
+    // Each existing producer buffer is in ingestion order. The bridge does
+    // not provide a shared sequence number for records from other producers.
+    static func chronological(_ lines: [Self]) -> [Self] {
+        let ordered = lines.enumerated().map { ($0.offset, $0.element.chronologicalKey, $0.element) }
+        return ordered.sorted { a, b in a.1 == b.1 ? a.0 < b.0 : a.1 < b.1 }.map { $0.2 }
     }
 }
 
 struct LogsView: View {
     @ObservedObject var state: AppState
+    @ObservedObject private var tasks: TaskManager
     @State private var search = ""
     @State private var level = "ALL"
-    @State private var autoScroll = true
+    @State private var followLatest = true
     @State private var showExporter = false
     @State private var exportFailed = false
     @State private var exportText = ""
+    @State private var copied: CopyKind?
+    @State private var feedbackTask: Task<Void, Never>?
+    @State private var textTarget = SessionLogTextTarget()
     @Environment(\.colorScheme) private var scheme
-    private var lines: [SessionLogLine] {
-        let swift = state.sessionLogs.enumerated().map { index, text in
-            let parts = text.components(separatedBy: "  ")
-            return SessionLogLine(id: "swift-\(index)", time: parts.count > 1 ? parts[0] : "—", source: "App", message: state.credentials.redactor.text(parts.count > 1 ? parts.dropFirst().joined(separator: "  ") : text), level: "UNCLASSIFIED")
-        }
-        let bridge = state.rows("get_logs", "entries").enumerated().map { index, row in
-            let raw = row["level"]?.text?.uppercased() ?? "UNCLASSIFIED"
-            let severity = ["INFO", "SUCCESS", "WARNING", "ERROR", "DEBUG"].contains(raw) ? raw : "UNCLASSIFIED"
-            return SessionLogLine(id: "core-\(index)", time: row["at"]?.text ?? "—", source: "Core", message: state.credentials.redactor.text(row["message"]?.text ?? ""), level: severity)
-        }
-        let runtime = state.runtimeLogs.enumerated().map { index, row in
-            SessionLogLine(id: row["id"]?.text ?? "runtime-\(index)", time: row["at"]?.text ?? "—", source: row["source"]?.text ?? "Core", message: state.credentials.redactor.text((row["message"]?.text ?? "") + " " + (row["status"]?.text ?? "")), level: row["level"]?.text ?? "UNCLASSIFIED")
-        }
-        return (swift + bridge + runtime).sorted { $0.time < $1.time }
+
+    private enum CopyKind { case diagnostic, logs }
+
+    init(state: AppState) {
+        self.state = state
+        _tasks = ObservedObject(wrappedValue: state.tasks)
     }
-    private var filtered: [SessionLogLine] {
-        lines.filter { (level == "ALL" || $0.level == level) && (search.isEmpty || ($0.time + $0.source + $0.message).localizedCaseInsensitiveContains(search)) }
+
+    private var chronologicalLines: [SessionLogLine] {
+        let redactor = state.credentials.redactor
+        let swift = state.sessionLogs.map { text in
+            guard let separator = text.range(of: "  ") else {
+                return SessionLogLine(time: "—", source: "App", message: redactor.text(text), level: "UNCLASSIFIED")
+            }
+            return SessionLogLine(time: redactor.text(String(text[..<separator.lowerBound])),
+                                  source: "App", message: redactor.text(String(text[separator.upperBound...])),
+                                  level: "UNCLASSIFIED")
+        }
+        func line(_ row: [String: JSONValue], runtime: Bool) -> SessionLogLine {
+            let severity = row["level"]?.text?.uppercased() ?? "UNCLASSIFIED"
+            let message = row["message"]?.text ?? ""
+            let status = runtime ? row["status"]?.text ?? "" : ""
+            return SessionLogLine(time: redactor.text(row["at"]?.text ?? "—"),
+                                  source: redactor.text(runtime ? row["source"]?.text ?? "Core" : "Core"),
+                                  message: redactor.text(status.isEmpty ? message : message + " " + status),
+                                  level: ["INFO", "SUCCESS", "WARNING", "ERROR", "DEBUG"].contains(severity) ? severity : "UNCLASSIFIED")
+        }
+        let bridge = state.rows("get_logs", "entries").map { line($0, runtime: false) }
+        let runtime = state.runtimeLogs.map { line($0, runtime: true) }
+        return SessionLogLine.chronological(swift + bridge + runtime)
     }
+
     var body: some View {
         let c = TacticalColors(scheme: scheme)
-        VStack(alignment: .leading, spacing: 18) {
+        let all = chronologicalLines
+        let filtered = all.reversed().filter {
+            (level == "ALL" || $0.level == level)
+                && (search.isEmpty || $0.plainText.localizedCaseInsensitiveContains(search))
+        }
+        VStack(alignment: .leading, spacing: 8) {
             TacticalPageHeader(title: state.t("ui.306"))
-            TacticalRefreshButton(state: state, tasks: state.tasks)
-            TacticalWarningBanner(text: state.t("ui.017"))
-            TacticalButton(title: state.t("ui.setup.copyDiagnostic"), symbol: "list.clipboard") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(state.firstRunDiagnosticReport(), forType: .string)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { refreshButton; diagnosticButton; copyButton(filtered); exportButton(all) }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) { refreshButton; diagnosticButton }
+                    HStack(spacing: 8) { copyButton(filtered); exportButton(all) }
+                }
             }
             if exportFailed { TacticalWarningBanner(text: state.t("ui.logs.exportFailed"), isError: true) }
             DisclosureGroup(state.t("ui.096")) { LegacyOperationsView(state: state, scope: "logs") }
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { filters; searchField; logActions }
-                VStack(alignment: .leading, spacing: 12) { searchField; HStack { filters; Spacer(minLength: 0); logActions } }
+                HStack(spacing: 10) { filters; searchField; followToggle }
+                VStack(alignment: .leading, spacing: 6) { searchField; HStack { filters; followToggle } }
             }
-            Toggle(state.t("ui.logs.autoScroll"), isOn: $autoScroll).toggleStyle(.checkbox)
-            ScrollViewReader { proxy in
-            ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(filtered) { row in
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack {
-                            Text(LogTimestamp.display(row.time)).foregroundStyle(c.muted)
-                            Text(row.source).foregroundStyle(c.accent)
-                            Spacer()
-                            TacticalStatusBadge(text: row.level == "UNCLASSIFIED" ? state.t("ui.364") : row.level, tone: row.tone)
-                        }
-                        Text(LogTimestamp.displayTimestamps(in: row.message)).foregroundStyle(c.text).textSelection(.enabled)
-                    }.font(TacticalTypography.log).padding(12)
-                    TacticalDivider()
-                }
-                if filtered.isEmpty {
-                    Text(state.t("ui.200"))
-                        .foregroundStyle(c.muted).padding(20)
-                }
-                Color.clear.frame(height: 1).id("log-bottom")
-            }.frame(maxWidth: .infinity, minHeight: 320, alignment: .topLeading)
-            }
-            .tacticalHiddenScrollIndicators()
-            .frame(height: 420)
-            .onAppear { if autoScroll { proxy.scrollTo("log-bottom", anchor: .bottom) } }
-            .onChange(of: state.runtimeLogs.last?["id"]?.text ?? state.runtimeLogs.last?["at"]?.text) { _, _ in
-                if autoScroll { proxy.scrollTo("log-bottom", anchor: .bottom) }
-            }
-            .onChange(of: state.sessionLogs.last) { _, _ in
-                if autoScroll { proxy.scrollTo("log-bottom", anchor: .bottom) }
-            }
-            .onChange(of: autoScroll) { _, enabled in if enabled { proxy.scrollTo("log-bottom", anchor: .bottom) } }
-            }
+            SessionLogTextView(rows: filtered, followLatest: followLatest, scheme: scheme,
+                               target: textTarget, filterKey: level + "\0" + search, emptyText: state.t("ui.200"),
+                               copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
+                               onCopy: { value in copy(value, kind: .logs) })
+                .frame(height: 420)
                 .background(c.secondary, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line))
+                .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line).allowsHitTesting(false))
                 .accessibilityIdentifier("logs.content")
         }
         .fileExporter(isPresented: $showExporter, document: LogExportDocument(text: exportText), contentType: .plainText,
                       defaultFilename: state.t("ui.brand.name") + "-" + state.t("ui.187")) { result in
             if case .failure = result { exportFailed = true }
         }
+        .onDisappear { feedbackTask?.cancel(); copied = nil }
     }
-    private var logActions: some View {
-        HStack(spacing: 8) {
-            copyButton
-            TacticalButton(title: state.t("ui.logs.export"), symbol: "square.and.arrow.up", disabledReason: filtered.isEmpty ? state.t("ui.197") : nil) {
-                exportText = state.t("ui.logs.exportHeader") + "\n" + rawFilteredText
-                exportFailed = false
-                showExporter = true
-            }
+
+    private var followToggle: some View {
+        Toggle(state.t("ui.logs.autoScroll"), isOn: $followLatest).toggleStyle(.checkbox)
+    }
+    private var refreshButton: some View {
+        TacticalButton(title: state.t("ui.262"), symbol: "arrow.clockwise", loading: state.refreshing,
+                       disabledReason: tasks.busy ? state.t("ui.016") : nil) { state.refresh() }
+            .help(state.t("ui.263"))
+            .accessibilityIdentifier("refresh")
+    }
+    private var diagnosticButton: some View {
+        TacticalButton(title: state.t(copied == .diagnostic ? "ui.setup.diagnosticCopied" : "ui.setup.copyDiagnostic"),
+                       symbol: "list.clipboard") {
+            copy(state.firstRunDiagnosticReport(), kind: .diagnostic)
+        }
+    }
+    private func copyButton(_ rows: [SessionLogLine]) -> some View {
+        TacticalButton(title: state.t(copied == .logs ? "ui.logs.copied" : "ui.081"), symbol: "doc.on.doc",
+                       disabledReason: rows.isEmpty ? state.t("ui.197") : nil) {
+            copy(textTarget.view?.selectedPlainText ?? rawText(rows), kind: .logs)
+        }
+    }
+    private func exportButton(_ rows: [SessionLogLine]) -> some View {
+        TacticalButton(title: state.t("ui.logs.export"), symbol: "square.and.arrow.up",
+                       disabledReason: rows.isEmpty ? state.t("ui.197") : nil) {
+            exportText = state.t("ui.logs.exportHeader") + "\n" + rawText(rows)
+            exportFailed = false
+            showExporter = true
         }
     }
     private var filters: some View {
@@ -126,18 +158,250 @@ struct LogsView: View {
             Text(state.t("ui.010")).tag("ALL")
             Text(state.t("ui.364")).tag("UNCLASSIFIED")
             ForEach(["INFO", "SUCCESS", "WARNING", "ERROR", "DEBUG"], id: \.self) { Text($0).tag($0) }
-        }.frame(maxWidth: 210)
+        }.frame(maxWidth: 175)
     }
     private var searchField: some View {
         TextField(state.t("ui.298"), text: $search).textFieldStyle(.roundedBorder)
             .accessibilityLabel(state.t("ui.297"))
     }
-    private var copyButton: some View {
-        TacticalButton(title: state.t("ui.081"), symbol: "doc.on.doc", disabledReason: filtered.isEmpty ? state.t("ui.197") : nil) {
-            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(rawFilteredText, forType: .string)
+    private func rawText(_ rows: [SessionLogLine]) -> String {
+        state.credentials.redactor.text(rows.map(\.plainText).joined(separator: "\n"))
+    }
+    private func copy(_ text: String, kind: CopyKind) {
+        NSPasteboard.general.clearContents()
+        guard NSPasteboard.general.setString(state.credentials.redactor.text(text), forType: .string) else { return }
+        feedbackTask?.cancel()
+        copied = kind
+        feedbackTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = nil }
         }
     }
-    private var rawFilteredText: String {
-        state.credentials.redactor.text(filtered.map { "\($0.time) [\($0.source)] [\($0.level)] \($0.message)" }.joined(separator: "\n"))
+}
+
+// SwiftUI owns log data and filtering; only AppKit owns the text selection.
+private final class SessionLogTextTarget {
+    weak var view: NativeSessionLogTextView?
+}
+
+private final class NativeSessionLogTextView: NSTextView {
+    var didFinishMouseSelection: (() -> Void)?
+    var onPlainCopy: ((String) -> Void)?
+    var copyTitle = ""
+    var selectAllTitle = ""
+    private(set) var selectingWithMouse = false
+
+    var hasSelection: Bool { selectedRanges.contains { $0.rangeValue.length > 0 } }
+
+    var selectedPlainText: String? {
+        let text = string as NSString
+        let parts = selectedRanges.map(\.rangeValue).filter {
+            $0.length > 0 && $0.location <= text.length && $0.length <= text.length - $0.location
+        }.map { text.substring(with: $0) }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        selectingWithMouse = true
+        defer {
+            selectingWithMouse = false
+            didFinishMouseSelection?()
+        }
+        super.mouseDown(with: event)
+    }
+
+    override func copy(_ sender: Any?) {
+        if let selectedPlainText { onPlainCopy?(selectedPlainText) }
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = NSMenu()
+        let copyItem = menu.addItem(withTitle: copyTitle, action: #selector(copy(_:)), keyEquivalent: "")
+        copyItem.target = self
+        let selectAllItem = menu.addItem(withTitle: selectAllTitle, action: #selector(selectAll(_:)), keyEquivalent: "")
+        selectAllItem.target = self
+        return menu
+    }
+}
+
+private struct SessionLogTextView: NSViewRepresentable {
+    let rows: [SessionLogLine]
+    let followLatest: Bool
+    let scheme: ColorScheme
+    let target: SessionLogTextTarget
+    let filterKey: String
+    let emptyText: String
+    let copyTitle: String
+    let selectAllTitle: String
+    let onCopy: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        let text = NativeSessionLogTextView(frame: .zero)
+        text.isEditable = false
+        text.isSelectable = true
+        text.isRichText = false
+        text.drawsBackground = false
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.minSize = .zero
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        text.textContainerInset = NSSize(width: 10, height: 10)
+        text.textContainer?.widthTracksTextView = true
+        text.delegate = context.coordinator
+        text.setAccessibilityIdentifier("logs.text")
+        scroll.documentView = text
+        target.view = text
+        text.didFinishMouseSelection = { [weak coordinator = context.coordinator] in coordinator?.applyPending() }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let text = scroll.documentView as? NativeSessionLogTextView else { return }
+        text.onPlainCopy = onCopy
+        text.copyTitle = copyTitle
+        text.selectAllTitle = selectAllTitle
+        context.coordinator.update(self, scroll: scroll, text: text)
+    }
+
+    @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
+        private weak var scroll: NSScrollView?
+        private weak var text: NativeSessionLogTextView?
+        private var pending: SessionLogTextView?
+        private var rendered: [SessionLogLine] = []
+        private var lastScheme: ColorScheme?
+        private var lastEmptyText: String?
+        private var following = false
+        private var lastFilterKey: String?
+        private var updating = false
+
+        func update(_ view: SessionLogTextView, scroll: NSScrollView, text: NativeSessionLogTextView) {
+            self.scroll = scroll
+            self.text = text
+            pending = view
+            applyPending()
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !updating, text?.hasSelection != true else { return }
+            // Leave AppKit's current key or mouse selection transaction first.
+            DispatchQueue.main.async { [weak self] in self?.applyPending() }
+        }
+
+        func applyPending() {
+            guard !updating, let view = pending, let scroll, let text,
+                  !text.selectingWithMouse, let storage = text.textStorage else { return }
+            let deliberateFilterChange = lastFilterKey.map { $0 != view.filterKey } ?? false
+            // Background refreshes must never replace a selected range. A filter
+            // typed or chosen by the user intentionally replaces the result set.
+            guard !text.hasSelection || deliberateFilterChange else { return }
+            pending = nil
+            updating = true
+            lastFilterKey = view.filterKey
+            if deliberateFilterChange && text.hasSelection { text.setSelectedRange(NSRange(location: 0, length: 0)) }
+            defer { updating = false }
+
+            let changed = rendered != view.rows || lastScheme != view.scheme || lastEmptyText != view.emptyText
+            let followNow = view.followLatest && (changed || !following)
+            following = view.followLatest
+            guard changed else {
+                if followNow { move(scroll, to: .zero) }
+                return
+            }
+            let clip = scroll.contentView
+            let oldOrigin = clip.bounds.origin
+            let colors = TacticalColors(scheme: view.scheme)
+            let previous = rendered
+            let firstRetained = previous.first.flatMap { view.rows.firstIndex(of: $0) }
+            var retainedCount = 0
+            if let firstRetained {
+                for (old, new) in zip(previous, view.rows.dropFirst(firstRetained)) {
+                    guard old == new else { break }
+                    retainedCount += 1
+                }
+            }
+            let canPatch = retainedCount > 0 && lastScheme == view.scheme
+            // Anchor to the visible character rather than a raw pixel offset.
+            // This keeps a wrapped/multiline row still while new rows prepend.
+            let anchor = canPatch && !followNow ? visibleAnchor(text, oldOrigin: oldOrigin) : nil
+            var added = 0
+            storage.beginEditing()
+            if canPatch, let firstRetained {
+                let kept = previous.prefix(retainedCount).reduce(0) { $0 + ($1.plainText as NSString).length + 1 }
+                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors)
+                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors)
+                storage.replaceCharacters(in: NSRange(location: kept, length: storage.length - kept), with: suffix)
+                storage.insert(prefix, at: 0)
+                added = prefix.length
+            } else if view.rows.isEmpty {
+                storage.setAttributedString(NSAttributedString(string: view.emptyText, attributes: [.foregroundColor: NSColor(colors.muted)]))
+            } else {
+                storage.setAttributedString(attributed(view.rows[...], colors: colors))
+            }
+            storage.endEditing()
+            rendered = view.rows
+            lastScheme = view.scheme
+            lastEmptyText = view.emptyText
+            if followNow {
+                move(scroll, to: .zero)
+            } else if let anchor, let y = lineY(text, character: anchor.character + added) {
+                move(scroll, to: NSPoint(x: oldOrigin.x, y: y + anchor.offset))
+            } else {
+                move(scroll, to: oldOrigin)
+            }
+        }
+
+        private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors) -> NSAttributedString {
+            let result = NSMutableAttributedString(string: "")
+            let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            for row in rows {
+                let severity: Color
+                switch row.level {
+                case "ERROR": severity = colors.error
+                case "WARNING": severity = colors.warning
+                case "SUCCESS": severity = colors.success
+                default: severity = colors.muted
+                }
+                result.append(NSAttributedString(string: row.header + " ", attributes: [
+                    .font: font, .foregroundColor: NSColor(severity)
+                ]))
+                result.append(NSAttributedString(string: row.message + "\n", attributes: [
+                    .font: font, .foregroundColor: NSColor(colors.text)
+                ]))
+            }
+            return result
+        }
+
+        private func visibleAnchor(_ text: NSTextView, oldOrigin: NSPoint) -> (character: Int, offset: CGFloat)? {
+            guard let layout = text.layoutManager, let container = text.textContainer,
+                  layout.numberOfGlyphs > 0 else { return nil }
+            let point = NSPoint(x: 0, y: max(0, oldOrigin.y - text.textContainerOrigin.y))
+            let glyph = layout.glyphIndex(for: point, in: container)
+            guard glyph < layout.numberOfGlyphs else { return nil }
+            let character = layout.characterIndexForGlyph(at: glyph)
+            guard let y = lineY(text, character: character) else { return nil }
+            return (character, oldOrigin.y - y)
+        }
+
+        private func lineY(_ text: NSTextView, character: Int) -> CGFloat? {
+            guard let layout = text.layoutManager, let container = text.textContainer,
+                  character < (text.string as NSString).length else { return nil }
+            layout.ensureLayout(for: container)
+            let glyph = layout.glyphIndexForCharacter(at: character)
+            guard glyph < layout.numberOfGlyphs else { return nil }
+            return layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY + text.textContainerOrigin.y
+        }
+
+        private func move(_ scroll: NSScrollView, to point: NSPoint) {
+            let clip = scroll.contentView
+            clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: point, size: clip.bounds.size)).origin)
+            scroll.reflectScrolledClipView(clip)
+        }
     }
 }

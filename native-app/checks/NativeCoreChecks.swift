@@ -452,6 +452,62 @@ func runChecks() {
         check(false, "SteamOS readiness fixtures: " + String(describing: error))
     }
 
+    do {
+        let boot = UUID().uuidString
+        func response(_ status: Int32, _ output: String = "") -> CoreProcessResult {
+            .init(status: status, stdout: output, stderr: "", timedOut: false)
+        }
+        let pending = response(10, "steam_signin_transition")
+        let positive = response(0, "steam_login_ready")
+        var checks = 0, waiting: [GuestService.SteamLoginEvidence] = []
+        let ready = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                       verifyHost: { "fx/disk/listener/A" }, onWaiting: { waiting.append($0) }) { command, timeout in
+            checks += 1
+            check(command.contains(boot) && command.contains("LC_ALL=C") &&
+                  command.contains("steamac-steam-signin") && !command.contains("sha256sum"),
+                  "Steam readiness stays scoped to current boot without component inventory")
+            check(timeout <= 100, "Steam readiness retains the existing upper bound")
+            return checks == 1 ? pending : positive
+        }
+        check(ready == .ready && checks == 2 && waiting == [.accountTransition],
+              "one lightweight probe plus one Guest wait; inherited login cache is not evidence")
+        let stale = try GuestService.steamLoginEvidence(response(10, "steam_login_stale"))
+        check(stale == .staleLogin, "stale Steam log classifies without allowing launch")
+        let spoofed = try GuestService.steamLoginEvidence(response(10, "steam_login_ready"))
+        check(spoofed == .unverified, "nonzero status cannot promote a positive readiness string")
+        let existingGame = try GuestService.steamLoginEvidence(response(13))
+        check(existingGame == .gameAlreadyRunning, "pre-existing game has a separate readiness outcome")
+        checkThrows("STEAM_START_FAILED", "zero exit without positive evidence does not authorize dispatch") {
+            _ = try GuestService.steamLoginEvidence(response(0, "steam_login_in_progress"))
+        }
+        checkThrows("SSH_DISCONNECTED", "Steam readiness distinguishes SSH transport loss") {
+            _ = try GuestService.steamLoginEvidence(response(255))
+        }
+        var endpoint = "fx/disk/listener/A"
+        checkThrows("TARGET_CHANGED", "Steam readiness rejects listener replacement at read-back") {
+            _ = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                  verifyHost: { endpoint }, onWaiting: { _ in }) { _, _ in
+                endpoint = "fx/disk/listener/B"
+                return positive
+            }
+        }
+        checkThrows("TARGET_CHANGED", "Steam readiness rejects changed Guest boot") {
+            _ = try GuestService.steamLoginEvidence(response(11))
+        }
+        do {
+            _ = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                  verifyHost: { "fx/disk/listener/A" }, onWaiting: { _ in }) { _, _ in
+                response(10, "steam_service_starting")
+            }
+            check(false, "not-ready service cannot authorize dispatch")
+        } catch let error as CoreError {
+            check(error.code == "STEAM_START_FAILED" && error.details["reason"]?.text == "steam_service_starting",
+                  "not-ready service reports a specific reason without exposing guest logs")
+        }
+    } catch {
+        check(false, "Steam readiness fixtures: " + String(describing: error))
+    }
+
     // MARK: Native dispatch contract
     let handshake = try! NativeCoreService.perform("handshake", params: [:], context: CoreContext(timeout: 5), onEvent: nil)
     check(handshake.result["protocol_min"]?.integer == 1, "handshake protocol")

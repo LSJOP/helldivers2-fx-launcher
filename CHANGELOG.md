@@ -16,6 +16,19 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 - Adds an independently installed manual Beta build without changing the Stable feed.
 - Reduces repeated FX states and scopes connection and launch errors to the action that failed.
 
+## Beta releases
+
+### v1.6.0-beta.2
+
+- Revises the SteamOS/Steam readiness path for FX 1.10.1; a connection on its own is not proof of Steam readiness.
+- Shows newest logs first, with native text selection and copy; exports remain chronological.
+- Puts the failed operation and reason first in diagnostic reports, with key lines from that task.
+- Offers a manual check for newer Beta DMGs without changing Stable or enabling automatic installation.
+
+### v1.6.0-beta.1
+
+- First separately installed Beta build, with FX instance recall and distinct update targets.
+
 ## Releases
 
 ### v1.5.1 — 2026-12-05

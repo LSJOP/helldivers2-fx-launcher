@@ -79,6 +79,50 @@ import Foundation
         try check(workflow.canShowSetupCompletion(busy: false, deploymentCompleted: true, hasCurrentBinding: true, hasRequiredObservations: true, inspectionReady: true), "fresh ready inspection supports completed manual deployment")
         workflow = EnvironmentWorkflow(phase: .completed, completedSteps: 6, launchesGame: true)
         try check(!workflow.canShowSetupCompletion(busy: false, deploymentCompleted: true, hasCurrentBinding: true, hasRequiredObservations: true, inspectionReady: false), "game workflow alone cannot claim setup completion")
+        let diagnosticID = UUID()
+        var diagnostic = TaskDiagnosticRecord(id: diagnosticID, intent: "launch_game", launchedGame: true,
+                                              startUptime: 1, startAt: "2026-12-06T00:00:00Z",
+                                              metadata: ["fx_version": .string("1.10.1")])
+        diagnostic.append(["task_id": .string(UUID().uuidString), "message": .string("unrelated previous task")])
+        diagnostic.append(["task_id": .string(diagnosticID.uuidString), "status": .string("started"),
+                           "message": .string("current task start")])
+        let reason = "steam_login_not_observed"
+        for index in 0..<300 {
+            diagnostic.append(["task_id": .string(diagnosticID.uuidString), "level": .string(index == 10 ? "ERROR" : "INFO"),
+                               "message": .string(index == 10 ? reason : "bounded progress")])
+        }
+        diagnostic.measurements = [
+            ["operation": .string("start_fx"), "elapsed_ms": .number(300)],
+            ["operation": .string("graphics_apply"), "elapsed_ms": .number(105_370),
+             "ssh_master_reused": .number(2), "steamos_session_reused": .number(1)]
+        ]
+        diagnostic.observe(stage: "SSH", status: "authenticated")
+        diagnostic.observe(stage: "StartingSteam", status: "running")
+        diagnostic.finish(ErrorState("GAME_START_FAILED", method: "graphics_apply",
+                                     details: ["reason": .string(reason)]),
+                          fallbackStage: "deploying", at: "2026-12-06T00:02:00Z", uptime: 122)
+        diagnostic.observe(stage: "GameProcessDetected", status: "done")
+        let statuses = diagnostic.evidence(launchCommand: nil)
+        try check(diagnostic.operation == "graphics_apply" && diagnostic.stage == "SteamLogin"
+                  && diagnostic.failure?.details["reason"]?.text == reason && diagnostic.result == "Failed",
+                  "failure preserves actual operation and Steam login reason rather than claiming game launch")
+        try check(diagnostic.operationElapsedMS == 105_370 && diagnostic.taskElapsedMS == 121_000
+                  && diagnostic.measurements.last?["ssh_master_reused"]?.integer == 2
+                  && diagnostic.measurements.last?["steamos_session_reused"]?.integer == 1,
+                  "measured operation time, task duration and reuse counts remain distinct")
+        try check(statuses["SSH"] == .passed && statuses["Steam login"] == .unverified
+                  && statuses["Game launch command"] == .notExecuted && statuses["Game process"] == .notExecuted,
+                  "a pre-dispatch Steam login failure cannot infer a game launch or revive from late progress")
+        try check(diagnostic.logs.first?["message"]?.text == "current task start"
+                  && diagnostic.omittedLogLines > 0
+                  && diagnostic.logs.contains(where: { $0["message"]?.text == reason })
+                  && !diagnostic.logs.contains(where: { $0["message"]?.text == "unrelated previous task" }),
+                  "task-bound log keeps the start and exact errors while dropping only verbose rows")
+        let checkOnly = TaskDiagnosticRecord(id: UUID(), intent: "check_environment", launchedGame: false,
+                                             startUptime: 0, startAt: "fixture", metadata: [:])
+        try check(checkOnly.evidence(launchCommand: nil)["Game launch command"] == .notApplicable
+                  && checkOnly.evidence(launchCommand: nil)["SSH"] == .unverified,
+                  "check-only task groups out-of-scope game work and never invents SSH evidence")
         print("Launch and GUI state checks PASS")
     }
 }
