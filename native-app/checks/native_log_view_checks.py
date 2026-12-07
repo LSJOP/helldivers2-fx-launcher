@@ -48,7 +48,13 @@ fixture = r"""
         let original = displayed(newer) + displayed(base)
         precondition(scroll.contentView.bounds.minY == 0)
         precondition(text.string == original)
-        precondition(original.hasPrefix("2026-12-06T21:00:00.01Z   [Fixture]   [ERROR]\nsecond\n\n"))
+        let east = TimeZone(secondsFromGMT: 8 * 3600)!
+        let west = TimeZone(secondsFromGMT: -(5 * 3600 + 30 * 60))!
+        precondition(newer.displayTime(in: east) == "2026-12-07 05:00:00.01 +08:00")
+        precondition(newer.displayTime(in: west) == "2026-12-06 15:30:00.01 -05:30")
+        precondition(newer.plainText.hasPrefix("2026-12-06T21:00:00.01Z"))
+        precondition(row("invalidZ", "unknown").displayTime(in: east) == "invalidZ")
+        precondition(original.hasPrefix(newer.displayTime() + "   [Fixture]   [ERROR]\nsecond\n\n"))
         let selection = NSRange(location: 0, length: (original as NSString).length - 2)
         text.setSelectedRange(selection)
         show(refreshed)

@@ -77,8 +77,16 @@ def main():
             if (len(beta_fields) != 1 or len(versions) != 1
                     or not re.fullmatch(re.escape(versions[0]) + r"-beta\.[1-9][0-9]*", beta_fields[0])):
                 raise SystemExit("Invalid explicit Beta version; expected MARKETING_VERSION-beta.N")
-            beta = beta_fields[0]
-            native, docs = beta_candidate_scope(native, docs, beta)
+            planned = beta_fields[0]
+            tagged = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/tags/v" + planned],
+                                    check=False).returncode == 0
+            if tagged:
+                # Validate follow-up source, but never repackage an immutable tag.
+                internal = False
+                print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
+            else:
+                beta = planned
+                native, docs = beta_candidate_scope(native, docs, beta)
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",

@@ -40,6 +40,23 @@ def verified_macos(jobs):
                for j in jobs)
 
 
+def verified_source_only_macos(jobs):
+    return any(job.get("name") == NATIVE_JOB and job.get("conclusion") == "success"
+               and any(step.get("name") == "Run affected fixtures" and step.get("conclusion") == "success"
+                       for step in job.get("steps") or [])
+               for job in jobs)
+
+
+def published_beta(repo):
+    config = Path("native-app/Config/Updates.xcconfig").read_text()
+    match = re.search(r"^HD2_BETA_RELEASE_VERSION = ([0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*)$", config, re.M)
+    if not match or subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/tags/v" + match[1]],
+                                    check=False).returncode != 0:
+        return False
+    result = api(f"repos/{repo}/releases/tags/v{match[1]}")
+    return result.get("prerelease") is True and result.get("draft") is False
+
+
 def reporting_only(paths):
     """Keep source, workflow inputs and release copy outside this exception."""
     return bool(paths) and all(
@@ -91,6 +108,16 @@ def main():
                     with Path(summary).open("a") as output:
                         detail = "matching native inputs (reporting-only follow-up)" if report_base else "byte-identical dev/dot tree"
                         print(f"Reused {detail} validation and [candidate artifact]({url}) at `{verified_sha}`.", file=output)
+                return
+            if (not report_base and not verified_macos(jobs)
+                                    and verified_source_only_macos(jobs) and published_beta(repo)):
+                # A post-tag source change cannot publish under that tag. The
+                # exact tested source can satisfy PR CI without re-packaging.
+                with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
+                    print("native=none", file=output)
+                if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                    with Path(summary).open("a") as output:
+                        print(f"Reused scoped macOS validation for post-release source [run]({url}). No new package or release.", file=output)
                 return
             if selected["status"] == "completed":
                 if selected["conclusion"] != "success":

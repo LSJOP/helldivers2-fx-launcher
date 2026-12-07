@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
 from ci_scope import beta_candidate_scope, scope
-from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos
+from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
 
@@ -54,6 +54,7 @@ class DotReuseTests(unittest.TestCase):
                    steps=[dict(name="Build and verify internal DMG, ZIP and SHA-256", conclusion="skipped"),
                           dict(name="Run affected fixtures", conclusion="success")])
         self.assertFalse(verified_macos([job]))
+        self.assertTrue(verified_source_only_macos([job]))
         job["steps"][0]["conclusion"] = "success"
         self.assertTrue(verified_macos([job]))
         job["conclusion"] = "failure"

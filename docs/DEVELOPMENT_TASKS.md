@@ -10,6 +10,10 @@ Status: Beta.4 Pre-release published; unresolved items remain open. Scope is the
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Source-only correction after public Beta.4
+
+The shipping Beta.4 screenshot remains the historical UTC evidence. On dev/dot, the log renderer now displays the Mac’s local time (explicit offset and original timestamp precision); chronological order and complete UTC export are unchanged. A targeted native AppKit fixture passed, including positive and negative time zones, date rollover, fractional seconds, retained export and invalid input. This correction is not inside the published Beta.4 binary or screenshots. A follow-up commit on an already-tagged Beta validates the changed source but cannot repackage or republish that tag.
+
 ## Original numbered ledger
 
 | 编号 | 要求 | 实现状态 | 源码/提交 | 自动化证据 | 实机/阻塞 |

@@ -23,9 +23,37 @@ private struct SessionLogLine: Equatable {
     var header: String { "\(time) [\(source)] [\(level)]" }
     var plainText: String { "\(header) \(message)" }
 
-    // The v1.5.1 row hierarchy, in one selectable native text document.
+    private static let utcClock = ISO8601DateFormatter()
+    private static let utcClockWithFraction: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    func displayTime(in zone: TimeZone = .autoupdatingCurrent) -> String {
+        guard time.hasSuffix("Z") else { return time }
+        let split = time.dropLast().split(separator: ".", maxSplits: 1)
+        let hasFraction = split.count > 1
+        decoder: do {
+            let parser = hasFraction ? Self.utcClockWithFraction : Self.utcClock
+            guard let date = parser.date(from: time) else { break decoder }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let dateParts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+            guard let year = dateParts.year, let month = dateParts.month, let day = dateParts.day,
+                  let hour = dateParts.hour, let minute = dateParts.minute, let second = dateParts.second else { break decoder }
+            let offset = zone.secondsFromGMT(for: date)
+            let suffix = hasFraction ? "." + String(split[1]) : ""
+            return String(format: "%04d-%02d-%02d %02d:%02d:%02d%@ %@%02d:%02d",
+                          year, month, day, hour, minute, second, suffix,
+                          offset < 0 ? "-" : "+", abs(offset) / 3600, (abs(offset) % 3600) / 60)
+        }
+        return time
+    }
+
+    // Display local time without changing UTC sources, sorting or export.
     func displayHeader(unclassified: String) -> (time: String, source: String, severity: String) {
-        (time + "   ", "[" + source + "]   ", "[" + (level == "UNCLASSIFIED" ? unclassified : level) + "]")
+        (displayTime() + "   ", "[" + source + "]   ", "[" + (level == "UNCLASSIFIED" ? unclassified : level) + "]")
     }
     func displayedText(unclassified: String) -> String {
         let fields = displayHeader(unclassified: unclassified)
