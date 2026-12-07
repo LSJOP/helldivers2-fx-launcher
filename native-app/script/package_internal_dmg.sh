@@ -11,13 +11,25 @@ build="${3:-$(date -u +%Y%m%d%H%M%S)}"
 
 product='HELLDIVERS 2 FX Launcher'
 release_version="$version"
-channel_settings=()
+channel_settings=(HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO)
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     release_version="$HD2_PACKAGE_BETA_VERSION"
     [[ "$release_version" == "$version"-beta.* && "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
     product+=' Beta'
     channel_settings=("PRODUCT_NAME=$product" PRODUCT_BUNDLE_IDENTIFIER=com.lsjop.helldivers2fx.native.phase1.beta
-        HD2_UPDATE_CHANNEL=beta HD2_UPDATE_PREVIEW_READY=NO HD2_UPDATE_FEED_URL= HD2_UPDATE_PUBLIC_KEY= "HD2_BETA_RELEASE_VERSION=$release_version")
+        HD2_UPDATE_CHANNEL=beta HD2_UPDATE_PREVIEW_READY=NO HD2_UPDATE_FEED_URL= "HD2_UPDATE_PUBLIC_KEY=${HD2_PACKAGE_BETA_PUBLIC_KEY:-}" "HD2_BETA_RELEASE_VERSION=$release_version")
+    if [[ -n "${HD2_PACKAGE_BETA_PUBLIC_KEY:-}" ]]; then
+        /usr/bin/python3 -I -B - "$root/Config/Updates.xcconfig" "$HD2_PACKAGE_BETA_PUBLIC_KEY" <<'PYKEY'
+import base64, pathlib, re, sys
+tracked = pathlib.Path(sys.argv[1]).read_text()
+stable = re.search(r'^HD2_UPDATE_PUBLIC_KEY = (.+)$', tracked, re.M).group(1)
+key = base64.b64decode(sys.argv[2], validate=True)
+assert len(key) == 32 and key != base64.b64decode(stable, validate=True)
+PYKEY
+        channel_settings+=(HD2_UPDATE_DISTRIBUTION_READY=YES HD2_UPDATE_ENABLED=YES)
+    else
+        channel_settings+=(HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO)
+    fi
 fi
 
 mkdir "$output"
@@ -47,7 +59,6 @@ xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVE
     -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
-    HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO \
     ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" ${channel_settings[@]+"${channel_settings[@]}"} build > "$output/build.log" 2>&1
 app="$output/Products/$product.app"
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then

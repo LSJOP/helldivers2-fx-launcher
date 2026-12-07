@@ -158,6 +158,15 @@ final class FileDeploymentBackend: DeploymentBackend {
         beforeGameInstall.facts["game"] = "missing"
         beforeGameInstall.values.removeValue(forKey: "launch")
         beforeGameInstall.values.removeValue(forKey: "tool")
+        var activeDXMT = beforeGameInstall
+        activeDXMT.facts["graphics_backend"] = "dxmt"
+        for telemetry in ["vulkan", "network", "ipv4", "kosmickrisp"] {
+            activeDXMT.facts[telemetry] = "UNKNOWN"
+        }
+        let focused = DeploymentPlanBuilder.build(activeDXMT, profile: profile)
+        try check(focused.firstUnverifiedCheckOperation(mode: .dx11) == nil &&
+                  focused.firstUnverifiedCheckOperation(mode: .dx12)?.component == "vulkan",
+                  "explicit DXMT verification does not require inactive Vulkan or optional network telemetry")
         let setupOnly = DeploymentPlanBuilder.build(beforeGameInstall, profile: profile)
         try check(setupOnly.detectionState == .Ready && setupOnly.firstUnverifiedSetupOperation == nil,
                   "verified runtime can be ready before the game is installed")

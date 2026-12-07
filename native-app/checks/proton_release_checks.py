@@ -76,7 +76,7 @@ exit 1
   with tarfile.open(self.archive,'w:xz') as tar:
    link=tarfile.TarInfo(self.version+'/alias');link.type=tarfile.SYMTYPE;link.linkname='../../escape';tar.addfile(link)
   self.manifest['archiveSHA256']=hashlib.sha256(self.archive.read_bytes()).hexdigest();self.manifest['archiveBytes']=self.archive.stat().st_size;self.refresh_checksum()
-  self.assertNotEqual(self.run_script('install').returncode,0);self.assertFalse(self.p.exists());self.assertFalse((self.root/'escape').exists())
+  self.assertNotEqual(self.run_script('install').returncode,0);self.assertFalse(self.p.exists());self.assertFalse((self.root/'escape').exists());self.assertFalse(self.cache_path().exists())
  def test_sha512_pin_mismatch_never_installs(self):
   self.manifest['archiveSHA512']='0'*128
   self.assertNotEqual(self.run_script('install').returncode,0);self.assertFalse(self.p.exists())
@@ -94,6 +94,22 @@ exit 1
  def test_verified_cache_avoids_archive_download(self):
   cache=self.cache_path();cache.parent.mkdir(parents=True);cache.write_bytes(self.archive.read_bytes());self.archive.unlink()
   r=self.run_script('install');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue(self.p.is_dir())
+ def test_download_retains_one_readonly_archive_and_repairs_offline(self):
+  r=self.run_script('install');self.assertEqual(r.returncode,0,r.stderr)
+  cache=self.cache_path()
+  self.assertEqual(set(cache.parent.iterdir()),{cache})
+  self.assertEqual(cache.read_bytes(),self.archive.read_bytes())
+  before=cache.stat()
+  self.assertEqual(before.st_mode&0o777,0o400)
+  self.assertEqual(before.st_nlink,1)
+  self.assertNotEqual(before.st_ino,(self.p/'proton').stat().st_ino)
+  self.archive.unlink()
+  (self.p/'proton').chmod(0o644)
+  damaged=self.run_script('probe').stdout.splitlines()[0].split('=',1)[1]
+  r=self.run_script('install',prior=damaged);self.assertEqual(r.returncode,0,r.stderr)
+  self.assertEqual((self.p/'proton').stat().st_mode&0o777,0o755)
+  self.assertEqual(cache.stat().st_ino,before.st_ino)
+  self.assertEqual(cache.stat().st_nlink,1)
  def test_corrupt_cache_falls_back_to_verified_download(self):
   cache=self.cache_path();cache.parent.mkdir(parents=True);cache.write_bytes(b'corrupt')
   r=self.run_script('install');self.assertEqual(r.returncode,0,r.stderr);self.assertTrue(self.p.is_dir());self.assertEqual(cache.read_bytes(),b'corrupt')

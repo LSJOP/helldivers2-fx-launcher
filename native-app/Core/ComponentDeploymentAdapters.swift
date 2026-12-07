@@ -420,6 +420,44 @@ def state(diagnostic=None):
  except (OSError,RuntimeError):
   if diagnostic is not None:diagnostic.update(reason='inventory_unavailable',path=str(p),expected=m['version'],actual='unsafe or unreadable path')
   return 'unknown'
+def archive_identity(metadata):
+ return (metadata.st_dev,metadata.st_ino,metadata.st_uid,metadata.st_mode,metadata.st_nlink,
+         metadata.st_size,metadata.st_mtime_ns,metadata.st_ctime_ns)
+def verified_archive(path):
+ safe_parents(path)
+ descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+ with os.fdopen(descriptor,'rb') as stream:
+  metadata=os.fstat(stream.fileno())
+  if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid!=os.getuid()
+      or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes']):
+   raise RuntimeError('ARTIFACT_HASH')
+  sha256=hashlib.sha256();sha512=hashlib.sha512()
+  for chunk in iter(lambda:stream.read(1048576),b''):
+   sha256.update(chunk);sha512.update(chunk)
+  identity=archive_identity(metadata)
+  if (sha256.hexdigest()!=m['archiveSHA256'] or sha512.hexdigest()!=m['archiveSHA512']
+      or archive_identity(os.fstat(stream.fileno()))!=identity):
+   raise RuntimeError('ARTIFACT_HASH')
+  # The validation and extractor operate on the same open file, not a reopened
+  # path. Caller owns the duplicate descriptor.
+  stream.seek(0)
+  return os.fdopen(os.dup(stream.fileno()),'rb'),identity
+def retain_verified_archive(download,cache,identity):
+ # Reuse one compressed payload within the Guest. Do not copy across filesystems,
+ # replace a name, touch another owner or share any unpacked writable tool tree.
+ try:
+  safe_parents(cache)
+  cache.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+  safe_parents(cache)
+  metadata=cache.parent.stat()
+  if metadata.st_uid!=os.getuid() or stat.S_IMODE(metadata.st_mode)!=0o700:return
+  if os.path.lexists(cache) or archive_identity(download.lstat())!=identity:return
+  download.chmod(0o400)
+  os.link(download,cache,follow_symlinks=False)
+  download.unlink()
+ except (OSError,RuntimeError):
+  # A cache write is optional. The verified installation has already succeeded.
+  pass
 def idle():
  if pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()!=BOOT:raise RuntimeError('TARGET_CHANGED')
  for name in ['reaper','helldivers2.exe']:
@@ -469,47 +507,52 @@ try:
  if before!=PRIOR or (PRIOR!='missing' and backup is None):raise RuntimeError('EXTERNAL_DRIFT')
  if backup is not None and os.path.lexists(backup):raise RuntimeError('EXTERNAL_DRIFT')
  needed=m['unpackedBytes']+67108864
- if mode=='prepare' or not BUNDLED:needed+=m['archiveBytes']
- if shutil.disk_usage(root).free < needed:raise RuntimeError('INSUFFICIENT_SPACE')
  if mode=='prepare':
+  if shutil.disk_usage(root).free < needed+m['archiveBytes']:raise RuntimeError('INSUFFICIENT_SPACE')
   incoming.mkdir(mode=0o700)
   print(str(incoming/'payload.tar.xz'))
   sys.exit(0)
  stage=pathlib.Path(tempfile.mkdtemp(prefix='.hd2-proton-stage-',dir=root))
  try:
   archive=(incoming if BUNDLED else stage)/'payload.tar.xz'
-  safe_parents(archive)
+  cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
+  stream=None
+  downloaded=False
   if not BUNDLED:
-   cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
    safe_parents(cache)
-   if cache.is_file() and cache.stat().st_nlink==1 and cache.stat().st_size==m['archiveBytes'] and digest(cache)==m['archiveSHA256']:
-    shutil.copyfile(cache,archive)
-   else:
-    subprocess.run(curl+['--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','600','--max-filesize',str(m['archiveBytes']),'--output',str(archive),m['url']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=610)
-  metadata=archive.lstat()
-  if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes'] or digest(archive)!=m['archiveSHA256']:raise RuntimeError('ARTIFACT_HASH')
-  sha512=hashlib.sha512()
-  with open(archive,'rb') as f:
-   for b in iter(lambda:f.read(1048576),b''):sha512.update(b)
-  if sha512.hexdigest()!=m['archiveSHA512']:raise RuntimeError('ARTIFACT_HASH')
-  unpack=stage/'unpack';unpack.mkdir()
-  with tarfile.open(archive,'r:xz') as t:
-   members=t.getmembers();seen=set()
-   for member in members:
-    name=member.name.rstrip('/')
-    if name in seen or name.startswith('/') or '..' in name.split('/') or member.mode&0o7000:raise RuntimeError('UNSAFE_PATH')
-    seen.add(name)
-    if name!=m['version'] and not name.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
-    if not (member.isfile() or member.isdir() or member.issym()):raise RuntimeError('UNSAFE_PATH')
-    if member.issym():
-     target=posixpath.normpath(posixpath.join(posixpath.dirname(name),member.linkname))
-     if member.linkname.startswith('/') or not target.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
-   # Parents must be real directories, never links, before extracting any file.
-   names={x.name.rstrip('/'):x for x in members}
-   for member in members:
-    for parent in pathlib.PurePosixPath(member.name).parents:
-     if str(parent) in names and not names[str(parent)].isdir():raise RuntimeError('UNSAFE_PATH')
-   t.extractall(unpack,members=members)
+   try:
+    stream,identity=verified_archive(cache)
+   except (OSError,RuntimeError):
+    pass # absent/stale/corrupt files are not installation inputs
+  try:
+   if shutil.disk_usage(root).free < needed+(m['archiveBytes'] if stream is None and not BUNDLED else 0):
+    raise RuntimeError('INSUFFICIENT_SPACE')
+   if stream is None:
+    if not BUNDLED:
+     subprocess.run(curl+['--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','600','--max-filesize',str(m['archiveBytes']),'--output',str(archive),m['url']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=610)
+     downloaded=True
+    stream,identity=verified_archive(archive)
+   unpack=stage/'unpack';unpack.mkdir()
+   with tarfile.open(fileobj=stream,mode='r:xz') as t:
+    members=t.getmembers();seen=set()
+    for member in members:
+     name=member.name.rstrip('/')
+     if name in seen or name.startswith('/') or '..' in name.split('/') or member.mode&0o7000:raise RuntimeError('UNSAFE_PATH')
+     seen.add(name)
+     if name!=m['version'] and not name.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
+     if not (member.isfile() or member.isdir() or member.issym()):raise RuntimeError('UNSAFE_PATH')
+     if member.issym():
+      target=posixpath.normpath(posixpath.join(posixpath.dirname(name),member.linkname))
+      if member.linkname.startswith('/') or not target.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
+    # Parents must be real directories, never links, before extracting any file.
+    names={x.name.rstrip('/'):x for x in members}
+    for member in members:
+     for parent in pathlib.PurePosixPath(member.name).parents:
+      if str(parent) in names and not names[str(parent)].isdir():raise RuntimeError('UNSAFE_PATH')
+    t.extractall(unpack,members=members)
+   if archive_identity(os.fstat(stream.fileno()))!=identity:raise RuntimeError('ARTIFACT_HASH')
+  finally:
+   if stream is not None:stream.close()
   candidate=unpack/m['version']
   if not verified(candidate,allow_runtime_cache=False):raise RuntimeError('ARTIFACT_HASH')
   idle();safe_parents(p)
@@ -525,6 +568,7 @@ try:
    if activated:p.rename(candidate)
    if moved:backup.rename(p)
    raise
+  if downloaded:retain_verified_archive(archive,cache,identity)
  finally:
   shutil.rmtree(stage)
 finally:

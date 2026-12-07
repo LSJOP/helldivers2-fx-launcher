@@ -265,6 +265,15 @@ struct DeploymentPlan: Codable {
     var firstUnverifiedSetupOperation: DeploymentOperation? {
         setupOperations.first { !setupObservationVerified($0) }
     }
+    func firstUnverifiedCheckOperation(mode: GraphicsMode) -> DeploymentOperation? {
+        setupOperations.first { operation in
+            // Transport is already authenticated here. Advisory Internet or
+            // driver telemetry is not additional permission for maintenance.
+            if ["network", "ipv4", "gvproxy", "kosmickrisp"].contains(operation.component) { return false }
+            if operation.component == "vulkan", mode == .dx11, snapshot.facts["graphics_backend"] == "dxmt" { return false }
+            return !setupObservationVerified(operation)
+        }
+    }
     var detectionState: DeploymentState {
         let required = setupOperations
         if !required.isEmpty && required.allSatisfy({ $0.blocked == "UNSUPPORTED" }) { return .Unsupported }

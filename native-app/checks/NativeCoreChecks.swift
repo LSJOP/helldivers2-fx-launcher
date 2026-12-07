@@ -19,12 +19,74 @@ func checkThrows(_ code: String, _ name: String, _ body: () throws -> Void) {
 }
 
 func runChecks() {
+    checkFXLifecycle()
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1)
     let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/launch")
     setenv("HD2FX_LAUNCH_RESOURCES", resources.path, 1)
     defer { try? FileManager.default.removeItem(at: root) }
+
+    do {
+        let first = root.appendingPathComponent("image.raw")
+        let moved = root.appendingPathComponent("moved.raw")
+        let copy = root.appendingPathComponent("copy.raw")
+        try CoreFS.atomicWrite(Data([0]), to: first)
+        let disk = try GraphicsModeService.id(ofDisk: first.path)
+        let directory = root.appendingPathComponent("shared-guest-mutations")
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil &&
+              !FileManager.default.fileExists(atPath: directory.path),
+              "host-only display does not create a coordination store")
+        let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        let initial = try lease.generation()
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "a verified read never returns stale history while the same image is locked")
+        checkThrows("BUSY", "separate owners cannot mutate the same raw image") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        let changed = try lease.markMutation()
+        let unchanged = try lease.markMutation()
+        check(changed == unchanged && initial != changed, "one operation marks a new generation before its first write")
+        try FileManager.default.moveItem(at: first, to: moved)
+        let movedID = try GraphicsModeService.id(ofDisk: moved.path)
+        check(movedID == disk, "same-volume mounted image rename does not escape the held lease")
+        try FileManager.default.copyItem(at: moved, to: copy)
+        let copyID = try GraphicsModeService.id(ofDisk: copy.path)
+        let copyLease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: copyID)
+        let copyGeneration = try copyLease.generation()
+        copyLease.release()
+        check(copyID != disk && copyGeneration != changed &&
+              GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: copyID) == copyGeneration,
+              "another raw image can be checked independently even if its contents match")
+        lease.release()
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: movedID) == changed,
+              "generation persists after the lease and through raw-image rename")
+        let readOnly = try GuestMutationCoordinator.acquire(forDiskFileIdentity: movedID)
+        check((try readOnly.generation()) == changed, "a scoped read does not invalidate history")
+        readOnly.release()
+        let name = CoreHash.sha256(Data(("local-guest-file-v1|" + disk).utf8))
+        let marker = directory.appendingPathComponent(name + ".generation")
+        try FileManager.default.removeItem(at: marker)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "missing generation marker is not current and is not written by the display")
+        let recovery = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        let recovered = try recovery.generation()
+        recovery.release()
+        check(recovered != initial && recovered != changed,
+              "losing a shared marker cannot resurrect a previous configured generation")
+        try CoreFS.atomicWrite(Data("corrupt".utf8), to: marker)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "corrupt generation does not make a remembered configuration current")
+        checkThrows("UNSAFE_PATH", "mutations fail closed on a corrupt generation marker") {
+            let blocked = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+            _ = try blocked.markMutation()
+        }
+        checkThrows("GRAPHICS_DISK_UNVERIFIED", "unverified paths cannot select a shared lock") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: "../foreign")
+        }
+    } catch {
+        check(false, "isolated guest mutation coordinator fixture completed")
+    }
 
     let helperPID = root.appendingPathComponent("overflow-helper.pid")
     let overflowScript = """

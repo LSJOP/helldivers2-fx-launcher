@@ -112,10 +112,30 @@ enum FXDiscoveryService {
                         executable: executable, valid: valid)
     }
 
+    /// Uses filesystem metadata only. Neither a path, an inode alone nor a
+    /// shared GPT GUID identifies a copy. Volume UUID + inode + birth time
+    /// survives a same-volume rename, but not cloning/replacing the object.
+    private static func fileMetadata(at path: String, type: FileAttributeType) -> String? {
+        guard path.hasPrefix("/"), path.count <= 4096, !path.contains("\0"),
+              let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              attributes[.type] as? FileAttributeType == type,
+              let file = (attributes[.systemFileNumber] as? NSNumber)?.stringValue,
+              let birth = attributes[.creationDate] as? Date,
+              let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey]),
+              let volume = values.volumeUUIDString, !volume.isEmpty else { return nil }
+        let time = birth.timeIntervalSince1970
+        guard time.isFinite, time > 0, time < 100_000_000_000 else { return nil }
+        return "\(volume.lowercased()):\(file):\(time.bitPattern)"
+    }
+
+    static func diskMetadata(at path: String) -> String? {
+        fileMetadata(at: path, type: .typeRegular)
+    }
+
     static func candidate(_ identity: Identity) -> [String: JSONValue] {
         let parent = URL(fileURLWithPath: identity.path).deletingLastPathComponent().path
         let location = parent == "/Applications" ? "/Applications" : parent.hasPrefix(CoreFS.home().path) ? "~/Applications" : parent
-        return ["path": .string(identity.path), "name": .string(identity.name),
+        var row: [String: JSONValue] = ["path": .string(identity.path), "name": .string(identity.name),
                 "version": .string(identity.version),
                 "bundle_identifier": .string(identity.bundleIdentifier),
                 "structure": .string(identity.valid ? "metadata_valid" : "unverified"),
@@ -124,10 +144,17 @@ enum FXDiscoveryService {
                 "location": .string(location),
                 "launch": .string("unverified"), "eac": .string("unverified"),
                 "multiplayer": .string("unverified")]
+        if let file = fileMetadata(at: identity.path, type: .typeDirectory) { row["file_identity"] = .string(file) }
+        if let selected = UserDefaults.standard.persistentDomain(forName: identity.bundleIdentifier)?["diskImage"] as? String,
+           !selected.isEmpty, selected.count <= 4096, !selected.contains("\0") {
+            let path = (selected as NSString).expandingTildeInPath
+            if path.hasPrefix("/") { row["preferred_disk_path"] = .string(URL(fileURLWithPath: path).resolvingSymlinksInPath().path) }
+        }
+        return row
     }
 
     static func scan(selectedPaths: [String], runtimeRoot: String?, directories: [URL]? = nil,
-                     preferSelected: Bool = false) -> [String: JSONValue] {
+                     preferSelected: Bool = false, knownDiskPaths: [String] = []) -> [String: JSONValue] {
         if preferSelected, let path = selectedPaths.first, let selected = identity(of: path), selected.valid {
             return ["candidates": .array([.object(candidate(selected))]),
                     "scan_incomplete": .bool(true), "issues": .array([]),
@@ -136,7 +163,14 @@ enum FXDiscoveryService {
                     "runtime_selection": .string("not_required_bundled_resources")]
         }
         var candidates: [[String: JSONValue]] = []
-        var seenInodes = Set<String>()
+        var seenPaths = Set<String>()
+        var seenInstances = Set<String>()
+        func add(_ identity: Identity) {
+            guard seenPaths.insert(identity.path).inserted else { return }
+            let row = candidate(identity)
+            if let file = row["file_identity"]?.text, !seenInstances.insert(file).inserted { return }
+            candidates.append(row)
+        }
         var incomplete = false
         var issues: [JSONValue] = []
         // Reuse shallow scan rules for previously approved install locations.
@@ -155,14 +189,7 @@ enum FXDiscoveryService {
                 for name in entries.prefix(CoreLimits.maxScanEntries) where name.lowercased().hasSuffix(".app") {
                     let app = directory.appendingPathComponent(name)
                     guard let identity = identity(of: app.path), identity.valid else { continue }
-                    let attributes = try? FileManager.default.attributesOfItem(atPath: identity.executable.path)
-                    let inode = [(attributes?[.systemNumber] as? NSNumber)?.stringValue,
-                                 (attributes?[.systemFileNumber] as? NSNumber)?.stringValue].compactMap { $0 }.joined(separator: ":")
-                    if !inode.isEmpty {
-                        if seenInodes.contains(inode) { continue }
-                        seenInodes.insert(inode)
-                    }
-                    candidates.append(candidate(identity))
+                    add(identity)
                 }
             } catch let error as NSError where error.code == NSFileReadNoSuchFileError {
                 continue
@@ -175,13 +202,15 @@ enum FXDiscoveryService {
         if let runtimeRoot, !runtimeRoot.isEmpty {
             hints.append(runtimeRoot + "/performance-stutter-20261027/FX HUD隔离诊断.app")
         }
-        var seenPaths = Set(candidates.compactMap { $0["path"]?.text })
         for hint in hints {
-            guard let identity = identity(of: hint), !seenPaths.contains(identity.path) else { continue }
-            seenPaths.insert(identity.path)
-            candidates.append(candidate(identity))
+            guard let identity = identity(of: hint), identity.valid else { continue }
+            add(identity)
         }
-        return ["candidates": .array(candidates.map { .object($0) }),
+        var disks: [String: JSONValue] = [:]
+        for path in knownDiskPaths.prefix(CoreLimits.maxScanEntries) where disks[path] == nil {
+            disks[path] = diskMetadata(at: path).map(JSONValue.string) ?? .null
+        }
+        return ["candidates": .array(candidates.map { .object($0) }), "known_disk_metadata": .object(disks),
                 "scan_incomplete": .bool(incomplete),
                 "issues": .array(issues),
                 "scope": .string("shallow_known_application_directories_metadata_only"),

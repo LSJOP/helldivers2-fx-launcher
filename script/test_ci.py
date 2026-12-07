@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
 from ci_scope import scope
-from ci_reuse_dot import artifact_ready, select_push, verified_macos
+from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos
 from sync_stable_release import release_for, REPO
 
 
@@ -31,6 +31,13 @@ class DotReuseTests(unittest.TestCase):
         self.assertIsNone(select_push([correct], "b"))
         self.assertFalse(artifact_ready([dict(name="internal-arm64-package", expired=True, size_in_bytes=1)]))
         self.assertTrue(artifact_ready([dict(name="internal-arm64-package", expired=False, size_in_bytes=1)]))
+
+    def test_only_reporting_paths_can_reuse_the_parent_native_build(self):
+        self.assertTrue(reporting_only(["docs/reports/a.md", "docs/DEVELOPMENT_TASKS.md", "README.md"]))
+        for path in ["AGENTS.md", "CHANGELOG.md", "native-app/Config/Updates.xcconfig",
+                     "script/ci_package.sh", ".github/workflows/native-ci.yml"]:
+            self.assertFalse(reporting_only(["docs/reports/a.md", path]), path)
+        self.assertFalse(reporting_only([]))
 
     def test_mac_build_and_packaging_must_both_pass(self):
         job = dict(name="arm64 build and fixtures", conclusion="success",

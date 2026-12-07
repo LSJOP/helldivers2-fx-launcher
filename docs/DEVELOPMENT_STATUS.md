@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.0 Beta.4 · scoped integration
+
+See [the full Beta.4 audit](reports/v1.6.0-beta.4-AUDIT.md) and [persistent requirements ledger](DEVELOPMENT_TASKS.md). Dispatch verifies the physical mirror, recorded Proton/graphics choice, and matching Guest mutation generation. The Host-only startup scan is separate from Guest work. Stop and Restart require an authenticated idle Guest; no forced relaunch is substituted. Public Beta distribution is manual unless independent production Beta signing has been provisioned and proven. A candidate or release does not close the unresolved items.
+
 ## v1.6.0 Beta.3 · Mac validation · 2026-12-07
 
 - Work is isolated on `dev/dot`. Stable, `dev/core` and historical Beta releases are unchanged.

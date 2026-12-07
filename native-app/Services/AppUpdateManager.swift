@@ -71,14 +71,15 @@ struct UpdateConfiguration {
     let previewEnabled: Bool
     let distributionReady: Bool
     let betaVersion: String?
+    let betaSigningReady: Bool
     init(info: [String: Any]) {
-        let betaID = NativeReleaseService.bundleID + ".beta"
+        let betaID = NativeReleaseService.betaBundleID
         let betaChannel = info["HD2UpdateChannel"] as? String == "beta"
         let betaIdentity = info["CFBundleIdentifier"] as? String == betaID
         enabled = !betaChannel && !betaIdentity && info["HD2UpdateServiceEnabled"] as? String == "YES"
         if betaChannel, betaIdentity, let numeric = info["CFBundleShortVersionString"] as? String,
            let beta = info["HD2BetaReleaseVersion"] as? String, beta.hasPrefix(numeric + "-beta."),
-           beta.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#, options: .regularExpression) != nil {
+           NativeReleaseService.isBetaVersion(beta) {
             betaVersion = beta
         } else {
             betaVersion = nil
@@ -87,6 +88,11 @@ struct UpdateConfiguration {
         publicKey = info["SUPublicEDKey"] as? String ?? ""
         previewEnabled = info["HD2PreviewServiceReady"] as? String == "YES"
         distributionReady = info["HD2UpdateDistributionReady"] as? String == "YES"
+        betaSigningReady = betaVersion != nil && distributionReady
+            && info["HD2PreviewServiceReady"] as? String == "NO"
+            && info["HD2UpdateServiceEnabled"] as? String == "YES"
+            && (info["SUFeedURL"] as? String ?? "").isEmpty
+            && NativeReleaseService.validBetaPublicKey(publicKey)
     }
     var isValid: Bool {
         if Bundle.main.bundleIdentifier == NativeReleaseService.testBundleID {
@@ -111,7 +117,7 @@ struct UpdateConfiguration {
         guard SecStaticCodeCreateWithPath(Bundle.main.bundleURL as CFURL, [], &code) == errSecSuccess, let code else { return false }
         var requirement: SecRequirement?
         guard let identifier = Bundle.main.bundleIdentifier,
-              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID].contains(identifier) else { return false }
+              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID, NativeReleaseService.betaBundleID].contains(identifier) else { return false }
         let rule = "identifier \"\(identifier)\""
         guard SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode), requirement) == errSecSuccess else { return false }
@@ -167,13 +173,14 @@ struct UpdateReminderPreference: Codable {
     var canCancelOperation: Bool { operation != nil }
     private var automaticTask: Task<Void, Never>?
     private var reminderTimer: Task<Void, Never>?
-    private var stableCandidate: NativeUpdateCandidate?
+    private var reminderCandidate: NativeUpdateCandidate?
     private var reminderPreference: UpdateReminderPreference?
     private var lastStableCheck: Date?
     private var wakeObserver: NSObjectProtocol?
     private var automaticOperation = false
     private var running = false
     private var gameplayActive = false
+    @Published private var installationScopeUnverified = false
     private var maintenanceResumedAt: Date?
     private var reminderBlocked = true
     private var reminderIsPresentable: Bool {
@@ -182,16 +189,16 @@ struct UpdateReminderPreference: Codable {
     private let preferences: UserDefaults
     var isConfigured: Bool { configuration.betaVersion != nil || verifiedLocalDistribution }
     var canDownload: Bool {
-        configuration.betaVersion == nil && !gameplayActive && candidate?.signatureVerified == true && cachedArchive == nil && canCheck
+        (channel != "beta" || verifiedLocalDistribution) && !gameplayActive && !installationScopeUnverified && candidate?.signatureVerified == true && cachedArchive == nil && canCheck
     }
     var canInstall: Bool {
-        guard configuration.betaVersion == nil, !gameplayActive, [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
+        guard (channel != "beta" || verifiedLocalDistribution), !gameplayActive, !installationScopeUnverified, [2, 3].contains(candidate?.manifest.schema ?? 0), let cachedArchive,
               FileManager.default.fileExists(atPath: cachedArchive.path),
               isConfigured, canCheck, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
     var canStartInstall: Bool {
-        guard configuration.betaVersion == nil, !gameplayActive, candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
+        guard (channel != "beta" || verifiedLocalDistribution), !gameplayActive, !installationScopeUnverified, candidate?.signatureVerified == true, [2, 3].contains(candidate?.manifest.schema ?? 0),
               isConfigured, canCheck, operation == nil, !CoreWorkerStatus.isActive else { return false }
         return FileManager.default.isWritableFile(atPath: Bundle.main.bundleURL.deletingLastPathComponent().path)
     }
@@ -231,18 +238,22 @@ struct UpdateReminderPreference: Codable {
 
     func start() {
         guard !gameplayActive, !running, distributionCheck == nil else { return }
-        // A Beta can discover manually downloadable releases, never install them.
-        if configuration.betaVersion != nil {
+        // Public prerelease discovery remains available when independent signing is not provisioned.
+        let beta = configuration.betaVersion != nil
+        if beta && !configuration.betaSigningReady {
             startAutomaticChecks()
             return
         }
-        guard configuration.isValid, configuration.distributionReady else { return }
+        guard beta || (configuration.isValid && configuration.distributionReady) else { return }
         distributionCheck = Task { [weak self] in
             let verifier = Task.detached(priority: .utility) { UpdateConfiguration.trustedDistribution() }
             let trusted = await verifier.value
             guard let self, !Task.isCancelled else { return }
             self.distributionCheck = nil
-            guard trusted else { return }
+            guard trusted else {
+                if beta { self.startAutomaticChecks() }
+                return
+            }
             self.verifiedLocalDistribution = true
             if self.status == .unconfigured { self.status = .ready }
             self.automaticChecks = self.preferences.object(forKey: "NativeAutomaticUpdateChecks") as? Bool ?? true
@@ -308,6 +319,30 @@ struct UpdateReminderPreference: Codable {
             }
             do {
                 if requestedChannel == "beta", let installed = self.configuration.betaVersion {
+                    if self.verifiedLocalDistribution {
+                        let os = ProcessInfo.processInfo.operatingSystemVersion
+                        do {
+                            let result = try await self.service.check(version: installed, build: Int(self.build) ?? 0,
+                                channel: "beta", osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
+                                architecture: "arm64")
+                            try Task.checkCancellation()
+                            if case .available(let found) = result {
+                                self.betaRelease = nil
+                                self.reminderCandidate = found
+                                self.selectCandidate(found)
+                                return
+                            }
+                        } catch {
+                            // A manual link is not an in-app trust decision. A failed signature
+                            // never exposes an install action or keeps an old candidate armed.
+                            try Task.checkCancellation()
+                            Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
+                                .notice("Signed Beta update is unavailable; checking manual release metadata")
+                        }
+                        self.candidate = nil
+                        self.cachedArchive = nil
+                        self.reminderCandidate = nil
+                    }
                     let release = try await self.lookupBeta()
                     try Task.checkCancellation()
                     if let release, try release.isNewer(than: installed) {
@@ -338,8 +373,8 @@ struct UpdateReminderPreference: Codable {
                     resolved = result
                 }
                 if requestedChannel == "stable" {
-                    if case .available(let found) = resolved { self.stableCandidate = found }
-                    else { self.stableCandidate = nil }
+                    if case .available(let found) = resolved { self.reminderCandidate = found }
+                    else { self.reminderCandidate = nil }
                 }
                 if !automatic || self.channel == "stable" {
                     switch resolved {
@@ -415,6 +450,12 @@ struct UpdateReminderPreference: Codable {
         }
     }
 
+    // A remembered selection alone is not active gameplay. Permit read-only
+    // update discovery, but never install while a running Guest is unobserved.
+    func setInstallationScopeUnverified(_ unverified: Bool) {
+        if installationScopeUnverified != unverified { installationScopeUnverified = unverified }
+    }
+
     func setGameplayActive(_ active: Bool) {
         guard gameplayActive != active else { return }
         gameplayActive = active
@@ -436,7 +477,7 @@ struct UpdateReminderPreference: Codable {
     private func refreshReminder() {
         reminderTimer?.cancel()
         reminderTimer = nil
-        guard automaticChecks, let candidate = stableCandidate else {
+        guard automaticChecks, let candidate = reminderCandidate else {
             awaitingReminder = false
             reminder = nil
             return
@@ -473,7 +514,7 @@ struct UpdateReminderPreference: Codable {
 
     func installFromReminder() {
         guard let reminder, reminderIsPresentable else { return }
-        if channel != "stable" { selectChannel("stable") }
+        if channel != "stable" && channel != "beta" { selectChannel("stable") }
         selectCandidate(reminder)
         guard canStartInstall else { return }
         deferReminder(skip: false)
@@ -488,7 +529,7 @@ struct UpdateReminderPreference: Codable {
             var readyToInstall = false
             do {
                 let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent(self.channel == NativeReleaseService.testChannel ? "HD2FXNativeUpdateTest/VerifiedUpdates" : "Helldivers2FXLauncher/VerifiedUpdates", isDirectory: true)
+                    .appendingPathComponent(NativeReleaseService.cachePath(Bundle.main.bundleIdentifier ?? ""), isDirectory: true)
                 self.cachedArchive = try await self.service.prepareUpdate(candidate, installed: Bundle.main.bundleURL, to: base) { [weak self] received, total in
                     Task { @MainActor [weak self] in
                         guard let self, [.checking, .downloading, .verifying].contains(self.status), total > 0,

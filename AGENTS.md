@@ -1,6 +1,6 @@
 # HELLDIVERS 2 FX Launcher development rules
 
-Updated **2026-12-06**
+Updated **2026-12-07**
 
 ## Source and delivery
 
@@ -9,6 +9,13 @@ Updated **2026-12-06**
 - Start with the current section of [Development Status](docs/DEVELOPMENT_STATUS.md). Use the [Handoff](docs/NATIVE_APP_DEVELOPMENT_HANDOFF.md) for open items and the Feature Registry when a change crosses features. At version close, update the current entry in these existing records as applicable.
 - Follow the latest user instruction when it supersedes a historical plan. Omit explicitly cancelled tests and allow authorized releases with documented open, nonessential checks. Keep required builds, artifact integrity, update signature and safety checks. Reuse matching evidence, source and build inputs.
 - Use the [Native guide](docs/NATIVE_DEVELOPMENT.md#fast-development-mode) for scoped validation and the [release policy](docs/NATIVE_UPDATES.md#current-release-policy--发布规则) for independent Beta and authorized Stable publication.
+
+## Persisted task scope and audit
+
+- Read [the persistent task ledger](docs/DEVELOPMENT_TASKS.md) and latest version audit before starting work or resuming after a context change. Preserve original IDs, later requests, source/commit references, and unresolved items. Do not silently simplify, cancel, omit, or lower a requirement; a changed scope requires explicit user direction.
+- A successful core path or a Beta release does not finish the full assignment. Continue all independently feasible work. Record the exact constraint for any remaining objective blocker; do not make it a reason to stop the rest.
+- Keep implementation, automated checks, real-device validation, and published delivery distinct. Status must have evidence; never report a test fixture as gameplay or a plan as implementation. Reuse prior matching evidence, caches, and builds instead of rerunning work for a report.
+- Never weaken update trust, target identity, write isolation, permissions or rollback to make a result appear successful. At handoff publish a per-ID report with source lines, commits, CI, actual device conditions, deliverables, deviations and blockers, without private data.
 
 ## Permanent Stable and Beta release roles
 

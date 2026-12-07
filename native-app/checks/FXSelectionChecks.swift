@@ -55,20 +55,71 @@ import Foundation
         manager.select("/fixture/198.app")
         try check(manager.launchParameters(runtimeRoot: "/fixture/resources")["fx_path"]?.text == "/fixture/198.app", "switch to 1.9.8 never reuses old app path")
         try check(captured["fx_path"]?.text == "/fixture/194.app", "in-flight launch context is an immutable selection snapshot")
-        func completed(_ path: String, _ image: String) -> FXSelectionManager.EnvironmentHistory {
-            .init(fxPath: path, fxVersion: "1.10.1", diskPath: "/fixture/\(image).img",
-                  imageIdentity: image, tool: "fixture-tool", mode: "dx11", checkedAt: Date())
+        func identified(_ path: String, _ identity: String) -> [String: JSONValue] {
+            row(path, "1.10.1").merging(["file_identity": .string(identity)]) { _, new in new }
         }
-        let first = completed("/fixture/198.app", "image-A")
-        let second = completed("/fixture/198.app", "image-B")
+        let path = "/fixture/198.app", renamed = "/fixture/Other Name.app"
+        manager.reconcile([identified(path, "fx-file-1")], incomplete: false)
+        func completed(_ image: String, mode: String = "dx11", tool: String = "fixture-tool",
+                       result: FXSelectionManager.EnvironmentStatus = .configured) -> FXSelectionManager.EnvironmentHistory {
+            .init(fxPath: path, fxVersion: "1.10.1", diskPath: "/fixture/\(image).img",
+                  imageIdentity: image, tool: tool, mode: mode, checkedAt: Date(), instanceIdentity: "fx-file-1",
+                  diskFileIdentity: "file-\(image)", diskStamp: "stamp-\(image)", profileID: "fx-1.10",
+                  profileRevision: 1, guestIdentity: "guest-\(image)", mutationGeneration: "generation-1", result: result)
+        }
+        let generation: (String) -> String? = { _ in "generation-1" }
+        let first = completed("image-A")
+        let second = completed("image-B")
         manager.rememberEnvironment(first)
         manager.rememberEnvironment(second)
+        manager.rememberEnvironment(completed("image-A", mode: "dx12", tool: "other-proton", result: .incomplete))
         manager = FXSelectionManager(defaults: defaults)
-        try check(manager.lastEnvironment(for: second.fxPath) == second, "latest image association persists")
-        try check(manager.lastEnvironment(for: first.fxPath, imageIdentity: "image-A") == first, "independent image history persists")
-        try check(manager.lastEnvironment(for: first.fxPath, imageIdentity: "unverified-clone") == nil, "new clone has no completed history")
+        try check(manager.lastEnvironment(for: path) == nil, "no path-only fallback for unknown image")
+        try check(manager.associatedImage(for: path) == nil, "persisted disk metadata alone is not current")
+        try check(manager.lastEnvironment(for: path, imageIdentity: "image-A", mode: "dx11") == first,
+                  "independent image and mode history persists")
+        try check(manager.lastEnvironment(for: path, imageIdentity: "unverified-clone") == nil,
+                  "new clone has no completed history")
+        try check(manager.environmentStatus(for: path, imageIdentity: "image-A", tool: "other-proton", mode: "dx12",
+                                            currentGeneration: generation) == .incomplete,
+                  "incomplete is tracked for the exact tool and mode")
+        try check(manager.configuredEnvironment(for: path, imageIdentity: "image-A", mode: "dx11",
+                                                currentGeneration: { _ in "changed" }) == nil,
+                  "new Guest write generation cannot reuse stale environment")
+        try check(manager.configuredEnvironment(for: path, imageIdentity: "image-A", mode: "dx11",
+                                                profileID: "unrelated-profile", currentGeneration: generation) == nil,
+                  "no cross-profile reuse without matching or explicit migration")
+        manager.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        try check(manager.configuredEnvironment(for: path, mode: "dx11", currentGeneration: generation) == first,
+                  "confirmed metadata enables cold launch history across app restart")
+        var changedPreference = identified(path, "fx-file-1")
+        changedPreference["preferred_disk_path"] = .string(second.diskPath)
+        manager.reconcile([changedPreference], incomplete: false)
+        try check(manager.associatedImage(for: path) == nil,
+                  "explicit preferred disk change never displays the old image as current")
+        manager.reconcile([identified(path, "fx-file-1")], incomplete: false)
+        manager.observeDiskMetadata([first.diskPath: .string("replacement-file-stamp")])
+        try check(manager.configuredEnvironment(for: path, mode: "dx11", currentGeneration: generation) == nil,
+                  "disk replacement at the same path cannot inherit configured status")
+        manager.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        manager.reconcile([identified(renamed, "fx-file-1")], incomplete: false)
+        try check(manager.selectedPath == renamed && manager.associatedImage(for: renamed) == "image-A" &&
+                  manager.configuredEnvironment(for: renamed, mode: "dx11", currentGeneration: generation)?.fxPath == renamed,
+                  "unique bundle move follows selection and carries the exact association")
+        let movedDisk = "/fixture/renamed-image-A.img"
+        manager.observeEnvironmentImage(for: renamed, binding: [
+            "disk": .string(movedDisk), "disk_stamp": .string(first.diskStamp!),
+            "ssh_image_identity": .string(first.imageIdentity)
+        ])
+        try check(manager.configuredEnvironment(for: renamed, mode: "dx11", currentGeneration: generation)?.diskPath == movedDisk,
+                  "authenticated same-volume image move updates disk path without changing its configuration")
+        manager.reconcile([identified(renamed, "fx-file-replacement")], incomplete: false)
+        try check(manager.associatedImage(for: renamed) == nil,
+                  "replacement installation at the same path cannot inherit blindly")
         manager.reconcile([], incomplete: false)
-        try check(manager.lastEnvironment(for: second.fxPath) == second, "Host discovery never changes environment history")
+        try check(manager.lastEnvironment(for: renamed, imageIdentity: "image-A", mode: "dx11") != nil &&
+                  manager.associatedImage(for: renamed) == nil,
+                  "host unavailability does not remove per-image history")
         print("PASS: \(checks) FX selection checks; no processes or game started")
     }
 }

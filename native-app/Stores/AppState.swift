@@ -27,15 +27,18 @@ final class AppState: ObservableObject {
     private var canPrepareEnvironment: Bool {
         !gameMaintenancePaused && (selectedFXRunning != true || gameRuntime == .idle)
     }
+    var canManageFXLifecycle: Bool { selectedFXRunning == true && !tasks.busy && canPrepareEnvironment }
 
     private func observeGame(running: Bool?, hostRunning: Bool) {
         guard let running else {
+            updates.setInstallationScopeUnverified(hostRunning)
             if hostRunning, gameRuntime == .idle {
                 gameRuntime = .unobserved
                 updates.setGameplayActive(true)
             }
             return
         }
+        updates.setInstallationScopeUnverified(false)
         let wasLocked = gameRuntime.locked
         if running {
             if !wasLocked { suspendGameMaintenance() }
@@ -71,6 +74,10 @@ final class AppState: ObservableObject {
 
     private func consumeLaunchEvent(_ event: [String: JSONValue]) {
         if event["kind"]?.text == "game_dispatch", launchSession.running {
+            if environmentWorkflow.active {
+                appendLog(String(format: "Launcher workflow to game dispatch: %.1f ms",
+                    (ProcessInfo.processInfo.systemUptime - workflowStarted) * 1000))
+            }
             gameRuntime = .dispatching(.now + .seconds(30))
             suspendGameMaintenance()
         }
@@ -444,6 +451,9 @@ final class AppState: ObservableObject {
         }
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
+        checkFXEnvironmentChanged = checkFXEnvironmentChanged || ["compat_tool_writes", "proton_deployments", "proton_file_repairs"].contains {
+            (reply.result[$0]?.integer ?? 0) > 0
+        }
         if let revision = reply.result["configuration_revision"]?.integer {
             workflowLog(taskID, "DX11 configuration revision \(revision): \(reply.result["configuration_action"]?.text ?? "verified")")
         }
@@ -729,7 +739,16 @@ final class AppState: ObservableObject {
         }
     }
 
-    @Published private(set) var fxSelection = FXSelectionManager(defaults: NativeLocalization.isolatedUXSmoke ? nil : .standard)
+    @Published private(set) var fxSelection: FXSelectionManager = {
+        let defaults: UserDefaults? = NativeLocalization.isolatedUXSmoke ? nil : .standard
+        let stableHistory: Data?
+        if LauncherDistribution.isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil {
+            stableHistory = defaults?.persistentDomain(forName: LauncherDistribution.stableID)?[FXSelectionManager.stableEnvironmentHistoryKey] as? Data
+        } else {
+            stableHistory = nil
+        }
+        return FXSelectionManager(defaults: defaults, stableHistoryData: stableHistory)
+    }()
     @Published private(set) var fxSelectionIssue = false
     var fxStatus: String {
         guard fxSelection.selected != nil else {
@@ -740,6 +759,9 @@ final class AppState: ObservableObject {
     var fxVersion: String { fxSelection.selected?["version"]?.text ?? t("ui.366") }
     @Published private(set) var checkingFXEnvironment = false
     @Published private(set) var checkedFXEnvironmentTask: UUID?
+    @Published private(set) var checkFXEnvironmentSuccessKey: String?
+    private var checkFXEnvironmentFeedback: Task<Void, Never>?
+    private var checkFXEnvironmentChanged = false
     @Published private var observedEnvironmentImage: String?
     var canCheckFXEnvironment: Bool { !tasks.busy && !gameMaintenancePaused && fxSelection.selected != nil }
 
@@ -748,21 +770,82 @@ final class AppState: ObservableObject {
         startEnvironmentWorkflow(launchGame: false, explicitCheck: true)
     }
 
-    func hasRememberedEnvironment(_ path: String) -> Bool {
-        fxSelection.lastEnvironment(for: path,
-            imageIdentity: path == fxSelection.selectedPath ? observedEnvironmentImage : nil) != nil
+    private func environmentProfile(at path: String) -> EnvironmentProfile? {
+        let version = fxSelection.candidates.first { $0["path"]?.text == path }?["version"]?.text
+        return try? EnvironmentProfile.bundled(forFXVersion: version)
     }
 
-    private func rememberEnvironment(_ binding: [String: JSONValue], root: String, tool: String, mode: GraphicsMode) {
+    private func savedToolIDs(_ selection: CompatibilityTool?) -> [String] {
+        switch selection {
+        case .protonFX: return [GuestService.protonFX]
+        case .protonJE: return [GuestService.protonJEThin, GuestService.protonJE, ProtonJERelease.version]
+        case nil: return []
+        }
+    }
+
+    func environmentStatus(_ path: String) -> FXSelectionManager.EnvironmentStatus {
+        guard let profile = environmentProfile(at: path) else { return .notConfigured }
+        let current = path == runtimeRoot
+        let tools: [String?] = current ? savedToolIDs(compatibilityTool).map(Optional.some) : [nil]
+        let mode = current ? (effectiveDXMT ? GraphicsMode.dx11 : .dx12).rawValue : nil
+        let states = tools.map { tool in
+            fxSelection.environmentStatus(for: path, imageIdentity: current ? observedEnvironmentImage : nil,
+                tool: tool, mode: mode, profileID: profile.id,
+                currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
+        }
+        if states.contains(.configured) { return .configured }
+        return states.contains(.incomplete) ? .incomplete : .notConfigured
+    }
+
+    private func configuredRecord(for root: String, image: String?, profile: EnvironmentProfile,
+                                  tool: CompatibilityTool?, mode: GraphicsMode) -> FXSelectionManager.EnvironmentHistory? {
+        savedToolIDs(tool).compactMap { id in
+            fxSelection.configuredEnvironment(for: root, imageIdentity: image, tool: id,
+                mode: mode.rawValue, profileID: profile.id,
+                currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
+        }.max { $0.checkedAt < $1.checkedAt }
+    }
+
+    func hasRememberedEnvironment(_ path: String) -> Bool {
+        environmentStatus(path) == .configured
+    }
+
+    private func rememberEnvironment(_ binding: [String: JSONValue], root: String, tool: String,
+                                     mode: GraphicsMode, evidence: [String: JSONValue]? = nil,
+                                     result: FXSelectionManager.EnvironmentStatus = .configured) {
         guard root == runtimeRoot, !tool.isEmpty, let disk = binding["disk"]?.text,
-              let image = binding["ssh_image_identity"]?.text else { return }
+              let file = binding["disk_file_identity"]?.text,
+              let image = binding["ssh_image_identity"]?.text,
+              let profile = environmentProfile(at: root) else { return }
+        let scoped = evidence ?? environmentWorkflow.evidence
+        let generation = scoped["guest_mutation_disk"]?.text == file ? scoped["guest_mutation_generation"]?.text : nil
+        // A safety token from a different image or a later write cannot attest
+        // to the completed operation. Incomplete evidence never becomes green.
+        let proven = result != .configured ||
+            (generation != nil && GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: file) == generation)
+        guard proven else { return }
         fxSelection.rememberEnvironment(.init(fxPath: root, fxVersion: fxVersion, diskPath: disk,
-                                               imageIdentity: image, tool: tool, mode: mode.rawValue,
-                                               checkedAt: Date()))
+            imageIdentity: image, tool: tool, mode: mode.rawValue, checkedAt: Date(),
+            diskFileIdentity: file, diskStamp: binding["disk_stamp"]?.text, profileID: profile.id,
+            profileRevision: profile.dx11ConfigurationRevision, guestIdentity: binding["guest_machine_identity"]?.text,
+            mutationGeneration: generation, result: result))
+    }
+
+    private func finishFXEnvironmentFeedback(taskID: UUID) {
+        guard checkedFXEnvironmentTask == taskID, environmentWorkflow.phase == .completed else { return }
+        checkFXEnvironmentSuccessKey = checkFXEnvironmentChanged
+            ? "ui.fx.environment.repairSucceeded" : "ui.fx.environment.ready"
+        checkFXEnvironmentFeedback?.cancel()
+        checkFXEnvironmentFeedback = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            guard !Task.isCancelled, self?.checkedFXEnvironmentTask == taskID else { return }
+            self?.checkFXEnvironmentSuccessKey = nil
+        }
     }
 
     @Published private(set) var scanningFX = false
     private var startupFXDiscoveryStarted = false
+    private let fxInitialReadUptime = ProcessInfo.processInfo.systemUptime
     private var fxDiscovery: Task<[String: JSONValue], Never>?
     private var fxDiscoveryCompletion: Task<Void, Never>?
 
@@ -770,18 +853,38 @@ final class AppState: ObservableObject {
         guard !NativeLocalization.isolatedUXSmoke, !startupFXDiscoveryStarted else { return }
         startupFXDiscoveryStarted = true
         if let path = fxSelection.selectedPath { runtimeRoot = path }
+        updates.setInstallationScopeUnverified(fxSelection.selectedPath != nil)
+        appendLog(String(format: "Host FX selection restored (+%.1f ms since state initialization)",
+                         (ProcessInfo.processInfo.systemUptime - fxInitialReadUptime) * 1000))
         scanFX()
     }
 
     private func applyFXScan(_ result: [String: JSONValue]) {
         let previous = fxSelection.selectedPath
         var updated = fxSelection
-        if updated.reconcile(result["candidates"]?.array.map(\.object) ?? [],
-                             incomplete: result["scan_incomplete"]?.boolean != false) {
-            fxSelection = updated
+        let rowsChanged = updated.reconcile(result["candidates"]?.array.map(\.object) ?? [],
+                                            incomplete: result["scan_incomplete"]?.boolean != false)
+        let disksChanged: Bool
+        if let metadata = result["known_disk_metadata"]?.object {
+            let updatedDisk = updated.observeDiskMetadata(metadata)
+            let migrated = updated.inheritVerifiedStableHistory(currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
+            disksChanged = updatedDisk || migrated
+        } else {
+            disksChanged = false
         }
+        if rowsChanged || disksChanged { fxSelection = updated }
         let path = updated.selectedPath ?? ""
         if previous != updated.selectedPath || runtimeRoot != path { runtimeRoot = path }
+        if !tasks.busy && !gameMaintenancePaused { restoreRememberedGraphicsUI() }
+    }
+
+    private func restoreRememberedGraphicsUI() {
+        guard let profile = environmentProfile(at: runtimeRoot),
+              let record = fxSelection.configuredEnvironment(for: runtimeRoot, profileID: profile.id,
+                currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:)),
+              let mode = GraphicsMode(rawValue: record.mode), steamTool == nil else { return }
+        previewProtonFX = record.tool == GuestService.protonFX
+        graphicsChoice = mode
     }
     func selectFX(_ path: String) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
@@ -789,6 +892,7 @@ final class AppState: ObservableObject {
         fxSelection.select(path)
         runtimeRoot = fxSelection.selectedPath ?? ""
         inspectedTarget = nil
+        restoreRememberedGraphicsUI()
         observeFXConnection()
         if let destination = pendingEnvironmentDestination, fxSelection.selected != nil {
             pendingEnvironmentDestination = nil
@@ -800,9 +904,11 @@ final class AppState: ObservableObject {
         guard !gameMaintenancePaused else { return }
         let paths = fxSelection.scanPaths.compactMap(\.text)
         let root = runtimeRoot
+        let knownDiskPaths = fxSelection.knownDiskPaths
         if fxDiscovery == nil {
+            let scanStartedAt = ProcessInfo.processInfo.systemUptime
             let discovered = Task.detached(priority: .utility) {
-                FXDiscoveryService.scan(selectedPaths: paths, runtimeRoot: root)
+                FXDiscoveryService.scan(selectedPaths: paths, runtimeRoot: root, knownDiskPaths: knownDiskPaths)
             }
             fxDiscovery = discovered
             scanningFX = true
@@ -810,10 +916,23 @@ final class AppState: ObservableObject {
                 let result = await discovered.value
                 guard let self, !Task.isCancelled else { return }
                 self.applyFXScan(result)
+                self.appendLog(String(format: "Host FX metadata scan: %.1f ms (no Guest operations)",
+                    (ProcessInfo.processInfo.systemUptime - scanStartedAt) * 1000))
                 if self.results["list_fx_versions"] != result { self.results["list_fx_versions"] = result }
                 self.scanningFX = false
                 self.fxDiscovery = nil
                 self.fxDiscoveryCompletion = nil
+                if self.connectionMonitor == nil, let path = self.fxSelection.selectedPath {
+                    let host = try? await self.core.request("observe_host_fx_only", timeout: 8,
+                        params: self.fxSelection.launchParameters(runtimeRoot: path), background: true)
+                    if self.fxSelection.selectedPath == path,
+                       let running = host?.result["fx_host_running"]?.boolean {
+                        self.selectedFXRunning = running
+                        self.updates.setInstallationScopeUnverified(running)
+                    }
+                } else if self.fxSelection.selectedPath == nil {
+                    self.updates.setInstallationScopeUnverified(false)
+                }
             }
         }
         let destination = workflow ?? (openingLaunch ? .game : nil)
@@ -847,6 +966,8 @@ final class AppState: ObservableObject {
     @Published var runtimeRoot = "" {
         didSet {
             if oldValue != runtimeRoot {
+                observedEnvironmentImage = nil
+                checkFXEnvironmentSuccessKey = nil
                 stopFXConnectionObservation()
                 clearSessionCredentials(); clearNetworkState(); guiSnapshots = [:]; performanceConfigurationState = PerformanceConfigurationState(); targetInspection = [:]; targetInspectionError = nil; inspectedTarget = nil
                 if !runtimeRoot.isEmpty, !NativeLocalization.isolatedUXSmoke {
@@ -945,7 +1066,7 @@ final class AppState: ObservableObject {
             do {
                 var input = params.filter { !["password","passphrase","sudo_password"].contains($0.key) }
                 if !selectedRoot.isEmpty { input["runtime_root"] = .string(selectedRoot) }
-                if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
+                if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "stop_fx", "restart_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
                 }
                 if method == "start_fx" {
@@ -953,7 +1074,7 @@ final class AppState: ObservableObject {
                 }
                 if let note = input["note"]?.text { input["note"] = .string(redactor.text(note)) }
                 if method == "save_configuration", let value = input["configuration"], redactor.containsSecret(value) { throw ErrorState("SENSITIVE_CONFIGURATION") }
-                if ["launch_game","test_ssh","test_guest_sudo","restore_guest_ipv6","connect_fx","inspect_guest_environment","start_steam","inspect_guest","apply_performance","save_network_snapshot","apply_steamos_ipv6"].contains(method) {
+                if ["launch_game","test_ssh","test_guest_sudo","restore_guest_ipv6","connect_fx","inspect_guest_environment","start_steam","stop_fx","restart_fx","inspect_guest","apply_performance","save_network_snapshot","apply_steamos_ipv6"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
                     if method == "test_ssh" {
                         self.sshConnectionTarget = [:]
@@ -970,7 +1091,15 @@ final class AppState: ObservableObject {
                 let eventRedactor = redactor
                 let authInput = input
                 let credentialTarget = selectedRoot + "|" + (input["credential_revision"]?.text ?? "") + "|" + (input["credential_host_identity"]?.text ?? "")
-                let operationTimeout: TimeInterval = method == "launch_game" ? 600 : (method == "start_steam" ? 220 : (method == "performance_apply" || method == "performance_restore" ? 900 : 90))
+                let operationTimeout: TimeInterval
+                switch method {
+                case "launch_game": operationTimeout = 600
+                case "restart_fx": operationTimeout = 320
+                case "stop_fx": operationTimeout = 200
+                case "start_steam": operationTimeout = 220
+                case "performance_apply", "performance_restore": operationTimeout = 900
+                default: operationTimeout = 90
+                }
                 let reply = try await self.core.request(method, timeout: operationTimeout, params: input) { [weak self] event in
                     Task { @MainActor in
                         guard let self, self.operationGeneration == generation else { return }
@@ -1002,7 +1131,15 @@ final class AppState: ObservableObject {
                 }
                 if let action = GUIAction(rawValue: method), !action.accepts(reply.result) { throw ErrorState("PROTOCOL_ERROR", method: method) }
                 if reply.result["fx_host_running"]?.boolean == false { self.guiSnapshots = [:] }
-                if let boot = reply.result["guest_boot"]?.text { try self.credentials.observeGuest(boot) }
+                if ["stop_fx", "restart_fx"].contains(method) {
+                    self.clearSessionCredentials()
+                    self.selectedFXRunning = reply.result["fx_host_running"]?.boolean
+                    if self.selectedFXRunning == true {
+                        self.observeFXConnection()
+                    }
+                } else if let boot = reply.result["guest_boot"]?.text {
+                    try self.credentials.observeGuest(boot)
+                }
                 for role in CredentialKind.allCases {
                     if reply.result[role.rawValue + "_password_verified"]?.boolean == true, let value = authInput[role.bridgeField]?.text {
                         await self.credentials.authenticated(role, value: value, target: credentialTarget)
@@ -1395,7 +1532,12 @@ final class AppState: ObservableObject {
             : explicitCheck ? "check_environment" : launchGame ? "launch_game" : "configure_environment"
         beginDiagnostic(taskID, intent: intent, launchesGame: launchGame, requestedGraphics: modeChange, requestedTool: compatibilitySelection)
         checkingFXEnvironment = explicitCheck
-        if explicitCheck { checkedFXEnvironmentTask = taskID }
+        if explicitCheck {
+            checkedFXEnvironmentTask = taskID
+            checkFXEnvironmentFeedback?.cancel()
+            checkFXEnvironmentSuccessKey = nil
+            checkFXEnvironmentChanged = false
+        }
         workflowStarted = ProcessInfo.processInfo.systemUptime; workflowPhaseStarted = workflowStarted
         workflowEventIDs.removeAll(); workflowStageStarted.removeAll()
         workflowLog(taskID, "\(t(launchGame ? "ui.176" : "ui.workflow.result")): \(logStatus("started"))",
@@ -1408,10 +1550,12 @@ final class AppState: ObservableObject {
         }
         let root = runtimeRoot
         let launch = fxSelection.launchParameters(runtimeRoot: root)
-        let requestedMode = modeChange ?? graphicsChoice
-        let previous = launchGame && !restoreTool ? fxSelection.lastEnvironment(for: root) : nil
-        // The existing Compatible cold-start transaction owns its renderer restart.
-        let remembered = previous?.tool == GuestService.protonFX && selectedFXRunning != true ? nil : previous
+        let requestedTool = compatibilitySelection ?? compatibilityTool
+        let requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? graphicsChoice)
+        let profile = environmentProfile(at: root)
+        let rememberedBeforeBoot = launchGame && !restoreTool
+            ? profile.flatMap { configuredRecord(for: root, image: observedEnvironmentImage, profile: $0,
+                                                tool: requestedTool, mode: requestedMode) } : nil
         graphicsSwitching = compatibilitySelection != nil || modeChange != nil || compatibleMaintenance != nil
         retryGraphicsSelection = compatibilitySelection
         retryGraphicsMode = modeChange
@@ -1428,15 +1572,19 @@ final class AppState: ObservableObject {
                     self.finishDiagnostic(taskID, plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
                 }
                 self.checkingFXEnvironment = false
+                if explicitCheck { self.finishFXEnvironmentFeedback(taskID: taskID) }
                 self.graphicsSwitching = false
                 self.graphicsStage = nil
                 self.graphicsFraction = nil
                 if self.environmentWorkflow.phase == .completed { self.graphicsRecoveryRequired = false }
+                // A user-initiated launch/check may start observation. Mere
+                // startup metadata discovery never authenticates to a Guest.
+                self.observeFXConnection()
             }
             var resumeGraphics = self.graphicsHasTransaction
             var mutationMayHaveStarted = false
             do {
-                if remembered == nil { resumeGraphics = try await self.readGraphicsTransaction() }
+                if rememberedBeforeBoot == nil { resumeGraphics = try await self.readGraphicsTransaction() }
                 try Task.checkCancellation()
                 var input = launch
                 input["runtime_root"] = .string(root)
@@ -1444,9 +1592,13 @@ final class AppState: ObservableObject {
                 if !resumeGraphics {
                     // Cold start first. Resolve credentials against the actual worker,
                     // open disk and forward rather than the stopped instance.
-                    if let remembered, [GuestService.protonJE, GuestService.protonJEThin].contains(remembered.tool),
-                       remembered.mode == GraphicsMode.dx11.rawValue {
+                    if let remembered = rememberedBeforeBoot, [GuestService.protonJE, GuestService.protonJEThin, GuestService.protonFX].contains(remembered.tool),
+                       remembered.mode == GraphicsMode.dx11.rawValue,
+                       let generation = remembered.mutationGeneration {
                         input["graphics_mode"] = .string(remembered.mode)
+                        input["configured_tool"] = .string(remembered.tool)
+                        input["configured_image"] = .string(remembered.imageIdentity)
+                        input["configured_mutation_generation"] = .string(generation)
                     }
                     let fx = try await self.core.request("start_fx", timeout: 180, params: input)
                     self.environmentWorkflow.evidence = fx.result
@@ -1461,15 +1613,32 @@ final class AppState: ObservableObject {
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 input.merge(connection.parameters) { _, value in value }
                 let revision = connection.revision, identity = connection.identity, target = connection.scope
-                if let remembered, remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
-                   remembered.tool == GuestService.protonFX || remembered.mode == requestedMode.rawValue {
+                // Never let launch-time metadata fall into the ordinary repair route.
+                for key in ["configured_image", "configured_tool", "configured_mutation_generation", "graphics_mode"] {
+                    input.removeValue(forKey: key)
+                }
+                let remembered = rememberedBeforeBoot ?? (launchGame && !restoreTool && !resumeGraphics
+                    ? profile.flatMap { self.configuredRecord(for: root,
+                        image: connection.binding["ssh_image_identity"]?.text, profile: $0,
+                        tool: requestedTool, mode: requestedMode) } : nil)
+                if let remembered, let generation = remembered.mutationGeneration,
+                   remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
+                   remembered.diskFileIdentity == connection.binding["disk_file_identity"]?.text {
                     input["configured_image"] = .string(remembered.imageIdentity)
                     input["configured_tool"] = .string(remembered.tool)
+                    input["configured_mutation_generation"] = .string(generation)
                     input["graphics_mode"] = .string(remembered.mode)
                     self.recordCheckReuse("configured_image_history_no_maintenance")
-                    try await self.dispatchAlreadyConfigured(input, launch: launch, connection: connection, root: root, taskID: taskID)
+                    do {
+                        try await self.dispatchAlreadyConfigured(input, launch: launch, connection: connection, root: root, taskID: taskID)
+                    } catch let failure as ErrorState where ["CONFIGURED_ENVIRONMENT_CHANGED", "COMPATIBILITY_CHECK_FAILED"].contains(failure.code) {
+                        self.rememberEnvironment(connection.binding, root: root, tool: remembered.tool,
+                            mode: GraphicsMode(rawValue: remembered.mode) ?? requestedMode, result: .incomplete)
+                        throw failure
+                    }
                     return
                 }
+                if remembered != nil { throw ErrorState("CONFIGURED_ENVIRONMENT_CHANGED") }
                 if explicitCheck {
                     // Auto uses the live Steam mapping. A stale receipt never selects a tool.
                     if try await self.applyCompatible("fx_auto", launch: false, input: input, taskID: taskID) {
@@ -1488,8 +1657,9 @@ final class AppState: ObservableObject {
                                                        launch: false, input: input, taskID: taskID)
                     if applied && selection == .protonFX {
                         self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
-                    } else if applied, let image = connection.binding["ssh_image_identity"]?.text {
-                        self.fxSelection.forgetEnvironment(for: root, imageIdentity: image)
+                    } else if applied, let tool = self.environmentWorkflow.evidence["tool"]?.text {
+                        self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx12)
+                        self.saveGraphicsChoice(.dx12)
                     }
                     return
                 }
@@ -1509,8 +1679,9 @@ final class AppState: ObservableObject {
                        let tool = self.environmentWorkflow.evidence["tool"]?.text,
                        [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
                         self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx11)
-                    } else if modeChange != nil, let image = connection.binding["ssh_image_identity"]?.text {
-                        self.fxSelection.forgetEnvironment(for: root, imageIdentity: image)
+                    } else if requestedMode == .dx12, !self.graphicsPreservedTool,
+                              let tool = self.environmentWorkflow.evidence["tool"]?.text {
+                        self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx12)
                     }
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
@@ -1539,6 +1710,7 @@ final class AppState: ObservableObject {
                     }
                     guard let report = detected.result["plan"] else { throw ErrorState("PROTOCOL_ERROR") }
                     raw = report
+                    self.environmentWorkflow.evidence.merge(detected.result.filter { $0.key.hasPrefix("guest_mutation_") }) { _, value in value }
                     plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
                     if detected.result["ssh_password_verified"]?.boolean == true, let password = input["password"]?.text {
                         await self.credentials.authenticated(.ssh, value: password, target: target)
@@ -1590,6 +1762,8 @@ final class AppState: ObservableObject {
                     self.workflowPhase(.detecting)
                     let detected = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
                     guard let refreshed = detected.result["plan"] else { throw ErrorState("PROTOCOL_ERROR") }
+                    self.checkFXEnvironmentChanged = repaired.result["repair_attempted"]?.boolean == true
+                    self.environmentWorkflow.evidence.merge(detected.result.filter { $0.key.hasPrefix("guest_mutation_") }) { _, value in value }
                     raw = refreshed
                     plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
                 }
@@ -1638,9 +1812,11 @@ final class AppState: ObservableObject {
                             }
                         }
                     }
+                    self.environmentWorkflow.evidence.merge(deployed.result.filter { $0.key.hasPrefix("guest_mutation_") }) { _, value in value }
                     if let receipt = deployed.result["receipt"] {
                         let record = try JSONDecoder().decode(DeploymentReceipt.self, from: JSONEncoder().encode(receipt))
                         self.firstRunReceipt = record
+                        self.checkFXEnvironmentChanged = self.checkFXEnvironmentChanged || !record.applied.isEmpty
                         guard [.Completed, .NeedsConfiguration].contains(record.state) else {
                             throw ErrorState(record.failure ?? "DEPLOYMENT_FAILED")
                         }
@@ -1659,6 +1835,7 @@ final class AppState: ObservableObject {
                     } else {
                         let verified = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
                         guard let next = verified.result["plan"] else { throw ErrorState("PROTOCOL_ERROR") }
+                        self.environmentWorkflow.evidence.merge(verified.result.filter { $0.key.hasPrefix("guest_mutation_") }) { _, value in value }
                         verifiedPlan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(next))
                     }
                 } else if plan.firstUnverifiedSetupOperation == nil {
@@ -1679,8 +1856,12 @@ final class AppState: ObservableObject {
                 if launchGame, let blocked = fresh.operations.first(where: {
                     ["fex", "proton", "tool", "launch", "steam", "game"].contains($0.component) && $0.blocked != nil
                 }) { throw ErrorState(blocked.blocked ?? "VERIFY_FAILED", details: ["component": .string(blocked.component)]) }
-                if !launchGame, let unverified = fresh.firstUnverifiedSetupOperation {
-                    throw ErrorState(unverified.blocked ?? "VERIFY_FAILED", details: ["component": .string(unverified.component)])
+                let unverifiedSetup = explicitCheck ? fresh.firstUnverifiedCheckOperation(mode: requestedMode)
+                    : fresh.firstUnverifiedSetupOperation
+                if !launchGame, let unverified = unverifiedSetup {
+                    throw ErrorState(unverified.blocked ?? "VERIFY_FAILED",
+                                     details: ["component": .string(unverified.component),
+                                               "reason": .string("unverified_" + unverified.component)])
                 }
                 let verifiedTarget = root + "|" + revision + "|" + (input["credential_host_identity"]?.text ?? identity)
                 self.retainReadyPlan(fresh, scope: verifiedTarget)
@@ -1994,6 +2175,8 @@ final class AppState: ObservableObject {
         if observedEnvironmentImage != binding["ssh_image_identity"]?.text {
             observedEnvironmentImage = binding["ssh_image_identity"]?.text
         }
+        var selection = fxSelection
+        if selection.observeEnvironmentImage(for: root, binding: binding) { fxSelection = selection }
         await credentials.prepare(for: scope, savedTarget: binding["persistence_identity"]?.text,
                                   legacyTarget: binding["legacy_persistence_identity"]?.text, restoreManual: false)
         if let boot = binding["guest_boot"]?.text { try credentials.observeGuest(boot) }
@@ -2571,7 +2754,6 @@ final class AppState: ObservableObject {
     func rows(_ method: String, _ key: String) -> [[String: JSONValue]] { results[method]?[key]?.array.map(\.object) ?? [] }
     func refresh() {
         guard canPrepareEnvironment else { return }
-        if !hasLoaded, fxSelection.selectedPath != nil { updates.setGameplayActive(true) }
         inspectedTarget = nil
         let initialLoad = !hasLoaded
         tasks.start { [weak self] in await self?.load(initial: initialLoad) }
@@ -2609,7 +2791,7 @@ final class AppState: ObservableObject {
         fieldErrors = failures
         hasLoaded = true
         if fxSelection.selected == nil { updates.setGameplayActive(false) }
-        else { observeFXConnection() }
+        else if !gameMaintenancePaused { restoreRememberedGraphicsUI() }
         if snapshot.isEmpty { self.error = ErrorState("CORE_UNAVAILABLE"); stale = true } else { stale = false }
     }
     private func validate(_ method: String, result: [String: JSONValue]) throws {

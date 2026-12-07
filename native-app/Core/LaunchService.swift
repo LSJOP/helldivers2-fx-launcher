@@ -386,7 +386,8 @@ enum LaunchService {
     }
 
     @discardableResult
-    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws -> Bool {
+    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil,
+                        configuredTool: String? = nil, configuredImage: String? = nil) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         let current = try fxState(request: request, fx: fx)
@@ -402,6 +403,22 @@ enum LaunchService {
         let transport = SSHTransport.make(request.configuration)
         let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
+        if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
+            guard let configuredImage, let disk else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            let diskIdentity = try GraphicsModeService.id(ofDisk: disk)
+            guard request.context.verifiedSSHDiskFile == diskIdentity,
+                  request.configuration["verified_ssh_image"]?.text == configuredImage,
+                  let record = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk),
+                  record.stage == .armed, record.shutdownIdentity == nil,
+                  record.executable == integrity["actual_sha256"]?.text else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
+                                          compatibleEnvironment: [])
+            return true
+        }
         if graphicsMode == .dx11, let disk,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
@@ -561,6 +578,7 @@ enum GuestPrivilegedExecutor {
     enum Operation {
         case verify
         case reboot(boot: String, machine: String, ticket: UUID)
+        case fxLifecycle(boot: String, machine: String, restart: Bool)
         case ipv6(boot: String, values: [String: String])
         case networkIPv6(boot: String, before: [String: String], after: [String: String])
     }
@@ -585,6 +603,31 @@ enum GuestPrivilegedExecutor {
             printf 'HD2FX_REBOOT_SCHEDULED\\n'
             """
 
+        case .fxLifecycle(let boot, let machine, let restart):
+            guard UUID(uuidString: boot) != nil,
+                  machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
+                throw CoreError("INVALID_ARGUMENT")
+            }
+            let action = restart ? "reboot" : "poweroff"
+            // Recheck game/target in the timer too, immediately before dispatch.
+            // One unit per Guest boot prevents repeating or racing opposite actions.
+            let preflight = """
+            set -eu
+            [ "$(cat /proc/sys/kernel/random/boot_id)" = \(quote(boot)) ] || exit 73
+            [ "$(cat /etc/machine-id)" = \(quote(machine)) ] || exit 73
+            command -v systemd-run >/dev/null && [ -x /usr/bin/systemctl ] && command -v pgrep >/dev/null || exit 77
+            for n in reaper helldivers2.exe; do
+              if pgrep -x "$n" >/dev/null; then exit 75; else [ "$?" -eq 1 ] || exit 77; fi
+            done
+            """
+            let dispatch = preflight + "\nexec /usr/bin/systemctl " + action
+            return """
+            exec </dev/null
+            \(preflight)
+            printf 'HD2FX_COMMAND_STARTED\\n' >&2
+            systemd-run --on-active=5s --collect --unit=hd2-native-fx-power-\(boot.lowercased()) /bin/sh -c \(quote(dispatch)) >/dev/null 2>&1 || exit 79
+            printf 'HD2FX_LIFECYCLE_SCHEDULED\\n'
+            """
         case .networkIPv6(let boot, let before, let after):
             guard GuestIPv6Snapshot(boot: boot, values: before).valid,
                   GuestIPv6Snapshot(boot: boot, values: after).valid, Set(before.keys) == Set(after.keys) else { throw CoreError("INVALID_ARGUMENT") }
@@ -640,6 +683,7 @@ enum GuestPrivilegedExecutor {
         if result.status != 0 {
             if result.status == 73 { throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("guest_boot_changed")]) }
             if result.status == 78 { throw CoreError("VM_REBOOT_REQUEST_FAILED") }
+            if result.status == 79 { throw CoreError("FX_LIFECYCLE_REQUEST_FAILED") }
             if result.status == 77 { throw CoreError("UNSUPPORTED_CONFIGURATION") }
             if result.status == 75 { throw CoreError("GAME_ALREADY_RUNNING") }
             if result.status == 76 { throw CoreError("CONFIG_CHANGED") }
@@ -651,13 +695,18 @@ enum GuestPrivilegedExecutor {
         }
         // A scheduled reboot intentionally invalidates the old connection; the dedicated
         // workflow must observe the new boot and reauthenticate before reporting success.
-        if case .reboot = operation {} else { try verifyTarget() }
+        switch operation {
+        case .reboot, .fxLifecycle: break
+        default: try verifyTarget()
+        }
         let output = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         switch operation {
         case .verify:
             guard output == "0" else { throw CoreError("SUDO_COMMAND_FAILED") }
         case .reboot:
             guard output == "HD2FX_REBOOT_SCHEDULED" else { throw CoreError("VM_REBOOT_UNCONFIRMED") }
+        case .fxLifecycle:
+            guard output == "HD2FX_LIFECYCLE_SCHEDULED" else { throw CoreError("FX_LIFECYCLE_UNCONFIRMED") }
         case .ipv6, .networkIPv6:
             guard output == "HD2FX_IPV6_OK" else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
         }

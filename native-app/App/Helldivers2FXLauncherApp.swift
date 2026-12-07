@@ -56,7 +56,8 @@ import AppKit
     private static var didConfirmUpdate = false
     static func confirmUpdateStartup() async {
         let arguments = ProcessInfo.processInfo.arguments
-        guard !LauncherDistribution.isBeta, !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
+        guard (!LauncherDistribution.isBeta || UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:]).betaSigningReady),
+              !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
               arguments.indices.contains(index + 1),
               let token = UUID(uuidString: arguments[index + 1]) else { return }
         // The main scene has mounted. Give immediate startup crashes time to surface.
@@ -67,10 +68,11 @@ import AppKit
     }
     private static var checkedInterruptedUpdate = false
     static func recoverInterruptedUpdate() async {
-        guard !LauncherDistribution.isBeta, !checkedInterruptedUpdate else { return }
+        guard (!LauncherDistribution.isBeta || UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:]).betaSigningReady),
+              !checkedInterruptedUpdate, let identifier = Bundle.main.bundleIdentifier else { return }
         checkedInterruptedUpdate = true
         let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath()
-        let directory = bundle.deletingLastPathComponent().appendingPathComponent(".HD2FXNative-update")
+        let directory = bundle.deletingLastPathComponent().appendingPathComponent(NativeReleaseService.transactionName(identifier))
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("state.json").path) else { return }
         let deadline = ContinuousClock.now + .seconds(40)
         while ContinuousClock.now < deadline && !Task.isCancelled {

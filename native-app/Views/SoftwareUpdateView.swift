@@ -37,7 +37,8 @@ struct SoftwareUpdateView: View {
     }
 
     @ViewBuilder private func updateControls(_ installed: String) -> some View {
-        if let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
+        if manager.betaRelease == nil, manager.candidate == nil,
+           let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
             releaseLink(current)
         }
         if !LauncherDistribution.isBeta && manager.configuration.previewEnabled {
@@ -70,13 +71,13 @@ struct SoftwareUpdateView: View {
                 .accessibilityIdentifier("updates.check")
             if manager.canCancelOperation { Button(text(.cancel)) { manager.cancel() } }
         }
-        if manager.status != .ready {
+        if manager.status != .ready && manager.status != .available {
             Text(text(manager.status)).accessibilityIdentifier("updates.status")
         }
         if LauncherDistribution.isBeta, let release = manager.betaRelease {
             TacticalInfoRow(title: text(.available), value: release.tag)
             Link(destination: release.download) {
-                Label(text(.downloadOnly) + " · " + release.tag, systemImage: "arrow.down.circle")
+                Label(text(.downloadOnly), systemImage: "arrow.down.circle")
             }
             releaseLink(release.notes)
         } else if let candidate = manager.candidate {
@@ -95,7 +96,6 @@ struct SoftwareUpdateView: View {
                 TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
             }
         }
-        if manager.cachedArchive != nil { Text(text(.downloaded)) }
         if !manager.isConfigured && !LauncherDistribution.isBeta {
             TacticalWarningBanner(text: text(.trustBlocked))
         }

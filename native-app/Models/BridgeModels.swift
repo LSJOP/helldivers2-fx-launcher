@@ -98,6 +98,7 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
             return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
         case "FX_SSH_PORT_MISMATCH": return NativeStrings.text("ui.credentials.sshPortMismatch", language: language)
         case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY", "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.143", language: language)
+        case "CONFIGURED_ENVIRONMENT_CHANGED", "FX_CONFIGURED_BOOT_UNVERIFIED": return NativeStrings.text("ui.fx.environment.changed", language: language)
         case "CREDENTIAL_SCOPE_CHANGED", "CREDENTIAL_SCOPE_CHANGED_DURING_REQUEST": return NativeStrings.text("ui.session.targetChanged", language: language)
         case "AUTH_REQUIRED":
             if details["credential_kind"]?.text == "sudo_password" { return NativeStrings.text("ui.333", language: language) }
@@ -135,7 +136,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
 
 enum GUIAction: String, CaseIterable, Identifiable {
     case connect = "connect_fx", inspect = "inspect_guest_environment", fxState = "check_fx_state"
-    case startFX = "start_fx", steam = "start_steam", game = "launch_game"
+    case startFX = "start_fx", stopFX = "stop_fx", restartFX = "restart_fx"
+    case steam = "start_steam", game = "launch_game"
     var id: String { rawValue }
     var labelKey: String {
         switch self {
@@ -143,6 +145,8 @@ enum GUIAction: String, CaseIterable, Identifiable {
         case .inspect: return "ui.159"
         case .fxState: return "ui.048"
         case .startFX: return "ui.316"
+        case .stopFX: return "ui.323"
+        case .restartFX: return "ui.272"
         case .steam: return "ui.317"
         case .game: return "ui.176"
         }
@@ -155,7 +159,8 @@ enum GUIAction: String, CaseIterable, Identifiable {
             guard case .object(let components) = result["components"] else { return false }
             return result["ssh_connected"]?.boolean == true && result["guest_ready"]?.boolean == true && result["guest_os"]?.text != nil && ["steam_files","game_manifest","game_directory","game_executable","proton_files","fex_files"].allSatisfy { components[$0]?.boolean != nil }
         case .fxState: return result["fx_host_running"]?.boolean != nil
-        case .startFX: return result["fx_host_running"]?.boolean == true
+        case .startFX, .restartFX: return result["fx_host_running"]?.boolean == true
+        case .stopFX: return result["fx_host_running"]?.boolean == false
         case .steam: return result["ssh_connected"]?.boolean == true && result["steam_running"]?.boolean == true
         case .game: return result["game_process_detected"]?.boolean != nil
         }

@@ -546,7 +546,24 @@ enum GraphicsModeService {
         }
 
         let currentRows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        if !currentRows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) {
+        let vmRunning = currentRows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
+        let mutationDisk: String
+        if vmRunning {
+            mutationDisk = try id(ofDisk: observedDisk(fx, context: request.context))
+        } else {
+            guard let record, try id(ofDisk: record.disk) == record.diskIdentity else {
+                throw CoreError("FX_NOT_RUNNING")
+            }
+            mutationDisk = record.diskIdentity
+        }
+        if let expected = request.context.verifiedSSHDiskFile, expected != mutationDisk {
+            throw CoreError("TARGET_CHANGED")
+        }
+        // FX launch lock was acquired above; keep the same lock order as the
+        // lifecycle entry point. Only the raw disk identity chooses this lease.
+        let mutation = try GuestMutationCoordinator.acquire(forDiskFileIdentity: mutationDisk)
+        defer { mutation.release() }
+        if !vmRunning {
             guard let record else { throw CoreError("FX_NOT_RUNNING") }
             let target: GraphicsMode = mode == .dx11 && record.stage == .armed ? .dx11 : .dx12
             stage("StartingFX")
@@ -559,9 +576,24 @@ enum GraphicsModeService {
             throw CoreError(error.code, error.details.merging(["recovery": .string("unchanged")]) { _, value in value })
         }
         var (session, machine, runningMode) = initialConnection
+        func proveMutationTarget() throws {
+            guard try id(ofDisk: observedDisk(fx, context: request.context)) == mutationDisk else {
+                throw CoreError("TARGET_CHANGED")
+            }
+        }
+        func markMutation() throws {
+            try proveMutationTarget()
+            try mutation.markMutation()
+        }
+        func scopedResult(_ result: [String: JSONValue]) throws -> [String: JSONValue] {
+            try proveMutationTarget()
+            return result.merging(["guest_mutation_generation": .string(try mutation.generation()),
+                                   "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
+        }
+        try proveMutationTarget()
         if mode == .dx12, record == nil {
             guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            return ["state": .string("restored")]
+            return try scopedResult(["state": .string("restored")])
         }
         if let compatibleAction {
             guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
@@ -583,6 +615,9 @@ enum GraphicsModeService {
                 _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
                                             hostIdentity: hostIdentity)
                 guard try observedDisk(fx, context: request.context) == binding.disk else { throw CoreError("TARGET_CHANGED") }
+                if ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(action) {
+                    try markMutation()
+                }
                 let value = try worker(action, boot: session.boot, record: binding, configurationRevision: configurationRevision,
                                        transport: transport, context: request.context, onProgress: { line in
                     let fields = line.split(separator: " ")
@@ -602,6 +637,7 @@ enum GraphicsModeService {
                previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
                 stage("PreparingEnvironment")
+                try markMutation()
                 try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
             }
             let previousBoot = session.boot
@@ -612,6 +648,7 @@ enum GraphicsModeService {
                 var transition = record
                 let fromBoot = session.boot
                 _ = try compatibleWorker("idle")
+                try markMutation()
                 stage("RestartingFX")
                 try stop(&transition, fx: fx, request: request, persist: false)
                 transport.closeMaster()
@@ -724,7 +761,7 @@ enum GraphicsModeService {
                 }
             }
             if !launch, previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
-            return value
+            return try scopedResult(value)
         }
         let previousTool = try GuestService.compatibilityReport(transport, context: request.context)["tool"]
         guard previousTool?.text != GuestService.protonFX else {
@@ -777,6 +814,10 @@ enum GraphicsModeService {
         let startedInDX12 = mode == .dx11 && runningMode == .dx12
 
         func restoreJEAfterDX11Failure() throws {
+            // Preparation marked this lease before its first write. Recovery
+            // may run while the VM is stopped, so prove its saved raw image
+            // before any recovery boot; connect() then verifies it live.
+            guard try id(ofDisk: active.disk) == mutationDisk else { throw CoreError("TARGET_CHANGED") }
             stage("RestoringEnvironment")
             let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
             let running = rows.values.contains {
@@ -808,6 +849,7 @@ enum GraphicsModeService {
 
         if startedInDX12 {
             guard active.stage != .restoring else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            try markMutation()
             do {
                 stage("UpdatingDX11Configuration")
                 let prepared = try worker("prepare", boot: session.boot, record: active, configurationRevision: configurationRevision,
@@ -841,6 +883,7 @@ enum GraphicsModeService {
         if mode == .dx12 {
             let fromDX11 = runningMode == .dx11
             func runJEWorker(_ operation: String) throws -> [String: JSONValue] {
+                if ["restore", "prepare", "resume_dx11"].contains(operation) { try markMutation() }
                 let value = try worker(operation, boot: session.boot, record: active, configurationRevision: configurationRevision,
                                        transport: transport, context: request.context)
                 guard value["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
@@ -903,7 +946,7 @@ enum GraphicsModeService {
                 guard restored["state"]?.text == "restored" else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
                 try FileManager.default.removeItem(at: activeReceipt)
                 if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
-                return restored
+                return try scopedResult(restored)
             } catch {
                 guard fromDX11 else { throw error }
                 if let failure = error as? CoreError,
@@ -924,6 +967,7 @@ enum GraphicsModeService {
             var result = try worker("verify", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
             if result["state"]?.text == "configuration_update_required" {
                 stage("UpdatingDX11Configuration")
+                try markMutation()
                 result = try worker("migrate", boot: session.boot, record: active, configurationRevision: configurationRevision, transport: transport, context: request.context, restoreTool: restoreTool)
                 if launch {
                     try waitForSteam(session)
@@ -977,6 +1021,6 @@ enum GraphicsModeService {
             for field in fields { result[field] = runtime?[field] ?? result[field] }
             if result["renderer"] == nil { result["renderer"] = .string("unverified") }
         }
-        return result
+        return try scopedResult(result)
     }
 }

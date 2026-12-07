@@ -18,6 +18,12 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.4
+
+- Tie FX status and configured dispatch to the actual image and its write generation; keep outdated or incomplete setups distinct from configured ones.
+- Add verified idle-Guest FX Stop and Restart, structured selectable logs, and retain safe FX-native resource ownership.
+- Prepare an independent signed Beta installer path; the public build remains manual-install while the independent signer is unavailable.
+
 ### v1.6.0-beta.3
 
 - Local M4 Pro development build reached the ship bridge with FX 1.10.1 and Proton-JE/DXMT on an isolated image. Clean in-game exit, post-exit memory return and multiplayer are not verified.

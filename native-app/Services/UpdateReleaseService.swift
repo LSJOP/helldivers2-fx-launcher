@@ -328,6 +328,29 @@ struct NativeReleaseService {
     static let maximumArchiveBytes = UpdateZIPPreflight.maximumArchiveBytes
     static let legacyArchiveBytes: Int64 = 536_870_912
     static let bundleID = "com.lsjop.helldivers2fx.native.phase1"
+    static let betaBundleID = bundleID + ".beta"
+    static let betaRoot = "HELLDIVERS 2 FX Launcher Beta.app"
+    static let betaTagPattern = #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#
+    static func isBetaVersion(_ version: String) -> Bool {
+        ("v" + version).range(of: betaTagPattern, options: .regularExpression) != nil
+            && (try? NativeVersion(version)) != nil
+    }
+    static func validBetaPublicKey(_ encoded: String) -> Bool {
+        // Defense in depth against accidentally pinning the existing Stable trust root in Beta.
+        let stableReleaseKey = Data(base64Encoded: "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=")
+        guard let beta = Data(base64Encoded: encoded), beta.count == 32 else { return false }
+        return beta != stableReleaseKey
+    }
+    static func cachePath(_ identifier: String) -> String {
+        switch identifier {
+        case betaBundleID: return "Helldivers2FXLauncherBeta/VerifiedUpdates"
+        case testBundleID: return "HD2FXNativeUpdateTest/VerifiedUpdates"
+        default: return "Helldivers2FXLauncher/VerifiedUpdates"
+        }
+    }
+    static func transactionName(_ identifier: String) -> String {
+        identifier == betaBundleID ? ".HD2FXNative-beta-update" : ".HD2FXNative-update"
+    }
     static let testBundleID = bundleID + ".update-test"
     static let testChannel = "update-test"
     static let api = URL(string: "https://api.github.com/repos/\(NativeUpdateHTTP.repository)/releases?per_page=100&page=1")!
@@ -336,8 +359,10 @@ struct NativeReleaseService {
     init(transport: NativeUpdateTransport = NativeUpdateHTTP(), publicKey: Data? = nil) { self.transport = transport; self.publicKey = publicKey }
 
     func check(version: String, build: Int, channel: String, osVersion: String, architecture: String) async throws -> NativeReleaseResult {
-        guard ["stable","preview",Self.testChannel].contains(channel), build > 0 else { throw NativeUpdateFailure.malformed }
+        guard ["stable","preview","beta",Self.testChannel].contains(channel), build > 0 else { throw NativeUpdateFailure.malformed }
         let local = try NativeVersion(version)
+        let isBeta = channel == "beta"
+        guard !isBeta || (Self.isBetaVersion(version) && publicKey?.count == 32) else { throw NativeUpdateFailure.unconfigured }
         var releases: [NativeRelease] = []
         for page in 1...5 {
             let url = URL(string: "https://api.github.com/repos/\(NativeUpdateHTTP.repository)/releases?per_page=100&page=\(page)")!
@@ -350,12 +375,17 @@ struct NativeReleaseService {
         }
         let isTest = channel == Self.testChannel
         let testTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-update-test\.[1-9][0-9]*$"#
-        let betaTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#
+        let betaTag = Self.betaTagPattern
         let eligible = try releases.filter { release in
             guard !release.draft else { return false }
             let test = release.tag_name.range(of: testTag, options: .regularExpression) != nil
             if isTest { return test && release.prerelease }
             let beta = release.tag_name.range(of: betaTag, options: .regularExpression) != nil
+            if isBeta {
+                return beta && release.prerelease && release.assets.contains {
+                    $0.name == "beta-update-manifest.json" || $0.name == "beta-update-manifest.sig"
+                }
+            }
             return !test && !beta && (release.tag_name.hasPrefix("native-v") || release.tag_name.hasPrefix("v"))
                 && (channel == "preview" || !release.prerelease)
         }.map { release -> (NativeRelease, NativeVersion) in
@@ -369,8 +399,8 @@ struct NativeReleaseService {
         let modern = !legacy && release.assets.contains {
             $0.name == "update-manifest-v3.json" || $0.name == "update-manifest-v3.sig"
         }
-        let manifestName = legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
-        let signatureName = legacy ? "native-update.json.sig" : modern ? "update-manifest-v3.sig" : "update-manifest.sig"
+        let manifestName = isBeta ? "beta-update-manifest.json" : legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
+        let signatureName = isBeta ? "beta-update-manifest.sig" : legacy ? "native-update.json.sig" : modern ? "update-manifest-v3.sig" : "update-manifest.sig"
         guard release.assets.filter({ $0.name == manifestName }).count == 1, release.assets.filter({ $0.name == signatureName }).count == 1,
               let manifestAsset = release.assets.first(where: { $0.name == manifestName }), let signatureAsset = release.assets.first(where: { $0.name == signatureName }) else { throw NativeUpdateFailure.missingAsset }
         func assetURL(_ asset: NativeRelease.Asset) throws -> URL {
@@ -390,10 +420,17 @@ struct NativeReleaseService {
         let manifest: NativeUpdateManifest
         do { manifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifestBytes) } catch { throw NativeUpdateFailure.malformed }
         guard [1, 2, 3].contains(manifest.schema), !modern || manifest.schema == 3,
-              manifest.bundleID == (isTest ? Self.testBundleID : Self.bundleID), manifest.version == String(release.tag_name.dropFirst(legacy ? 8 : 1)), manifest.build > 0,
-              manifest.channel == (release.prerelease ? "preview" : "stable"), manifest.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
-              manifest.length > 0, manifest.length <= Self.archiveLimit(manifest.schema), manifest.archive == (legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
+              manifest.bundleID == (isBeta ? Self.betaBundleID : isTest ? Self.testBundleID : Self.bundleID), manifest.version == String(release.tag_name.dropFirst(legacy ? 8 : 1)), manifest.build > 0,
+              manifest.channel == (isBeta ? "beta" : release.prerelease ? "preview" : "stable"), manifest.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              manifest.length > 0, manifest.length <= Self.archiveLimit(manifest.schema), manifest.archive == (isBeta ? "HELLDIVERS2-FX-Launcher-v\(manifest.version)-arm64-update.zip" :
+                  legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
               legacy || manifest.sourceCommit?.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil else { throw NativeUpdateFailure.malformed }
+        if isBeta {
+            guard manifest.schema == 2, manifest.components == nil, verified,
+                  manifest.architecture == "arm64", Self.isBetaVersion(manifest.version),
+                  let archiveSignature = manifest.archiveEdSignature,
+                  Data(base64Encoded: archiveSignature)?.count == 64 else { throw NativeUpdateFailure.malformed }
+        }
         if manifest.schema == 3 {
             guard !legacy, verified, manifest.architecture == "arm64", let components = manifest.components else {
                 throw NativeUpdateFailure.malformed
@@ -407,6 +444,7 @@ struct NativeReleaseService {
         _ = try assetURL(archive)
         guard archive.size == manifest.length else { throw NativeUpdateFailure.integrity }
         // Both marketing version and monotonically increasing build must permit an upgrade.
+        if isBeta && remote <= local { return .upToDate }
         if remote < local || manifest.build < build { return .upToDate }
         if remote == local && manifest.build == build { return .upToDate }
         guard manifest.build > build else { throw NativeUpdateFailure.malformed }
@@ -439,7 +477,9 @@ struct NativeReleaseService {
                 throw NativeUpdateFailure.signature
             }
         }
-        return try UpdateZIPPreflight.validate(archive)
+        let beta = manifest.channel == "beta"
+        guard beta == (manifest.bundleID == betaBundleID) else { throw NativeUpdateFailure.incompatible }
+        return try UpdateZIPPreflight.validate(archive, expectedRoot: beta ? betaRoot : ComponentUpdate.rootName)
     }
 
     func download(_ candidate: NativeUpdateCandidate, to directory: URL, progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in },

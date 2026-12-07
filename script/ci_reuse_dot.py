@@ -1,4 +1,4 @@
-"""Reuse a verified dev/dot push for a byte-identical PR merge tree."""
+"""Reuse verified dev/dot inputs, including a strictly reporting-only follow-up."""
 import json
 import os
 from pathlib import Path
@@ -40,6 +40,25 @@ def verified_macos(jobs):
                for j in jobs)
 
 
+def reporting_only(paths):
+    """Keep source, workflow inputs and release copy outside this exception."""
+    return bool(paths) and all(
+        path in {"README.md", "README.zh-CN.md", "docs/DEVELOPMENT_TASKS.md"}
+        or (path.startswith("docs/reports/") and path.endswith(".md"))
+        or (path.startswith("docs/images/reviews/") and path.endswith(".png"))
+        for path in paths
+    )
+
+
+def report_ancestor(sha):
+    parent = git("rev-parse", f"{sha}^")
+    paths = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-only", "-z", parent, sha]
+    ).split(b"\0")
+    cooked = [os.fsdecode(path) for path in paths if path]
+    return parent if reporting_only(cooked) else None
+
+
 def main():
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["PR_HEAD_SHA"]
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
@@ -47,12 +66,16 @@ def main():
     if git("rev-parse", "HEAD^{tree}") != git("rev-parse", f"{sha}^{{tree}}"):
         print("The PR merge tree differs from dev/dot; run independent macOS validation.")
         return
+    report_base = report_ancestor(sha)
+    verified_sha = report_base or sha
+    if report_base:
+        print(f"Reporting-only follow-up; validate report/README independently and request native evidence from {report_base}.")
     discovered = False
     for attempt in range(40):
         # Query the existing workflow only, not an arbitrary successful status.
         runs = api(f"repos/{repo}/actions/workflows/native-ci.yml/runs", branch="dev/dot",
-                   event="push", head_sha=sha, per_page=10)["workflow_runs"]
-        selected = select_push(runs, sha)
+                   event="push", head_sha=verified_sha, per_page=10)["workflow_runs"]
+        selected = select_push(runs, verified_sha)
         if selected:
             discovered = True
             run_id = int(selected["id"])
@@ -66,7 +89,8 @@ def main():
                 print(f"Reused verified macOS fixtures and candidate artifact: {url}")
                 if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
                     with Path(summary).open("a") as output:
-                        print(f"Reused byte-identical dev/dot validation and [candidate artifact]({url}).", file=output)
+                        detail = "matching native inputs (reporting-only follow-up)" if report_base else "byte-identical dev/dot tree"
+                        print(f"Reused {detail} validation and [candidate artifact]({url}) at `{verified_sha}`.", file=output)
                 return
             if selected["status"] == "completed":
                 if selected["conclusion"] != "success":

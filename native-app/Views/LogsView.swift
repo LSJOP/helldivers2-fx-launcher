@@ -23,6 +23,15 @@ private struct SessionLogLine: Equatable {
     var header: String { "\(time) [\(source)] [\(level)]" }
     var plainText: String { "\(header) \(message)" }
 
+    // The v1.5.1 row hierarchy, in one selectable native text document.
+    func displayHeader(unclassified: String) -> (time: String, source: String, severity: String) {
+        (time + "   ", "[" + source + "]   ", "[" + (level == "UNCLASSIFIED" ? unclassified : level) + "]")
+    }
+    func displayedText(unclassified: String) -> String {
+        let fields = displayHeader(unclassified: unclassified)
+        return fields.time + fields.source + fields.severity + "\n" + message + "\n\n"
+    }
+
     // Producers use UTC ISO8601 with optional fractional seconds. A bare
     // second sorts before its fractional forms; the trailing Z must not flip it.
     var chronologicalKey: String {
@@ -110,7 +119,7 @@ struct LogsView: View {
             }
             SessionLogTextView(rows: filtered, followLatest: followLatest, scheme: scheme,
                                target: textTarget, filterKey: level + "\0" + search, emptyText: state.t("ui.200"),
-                               copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
+                               unclassifiedTitle: state.t("ui.364"), copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
                                onCopy: { value in copy(value, kind: .logs) })
                 .frame(height: 420)
                 .background(c.secondary, in: RoundedRectangle(cornerRadius: 5))
@@ -231,6 +240,7 @@ private struct SessionLogTextView: NSViewRepresentable {
     let target: SessionLogTextTarget
     let filterKey: String
     let emptyText: String
+    let unclassifiedTitle: String
     let copyTitle: String
     let selectAllTitle: String
     let onCopy: (String) -> Void
@@ -277,15 +287,53 @@ private struct SessionLogTextView: NSViewRepresentable {
         private var rendered: [SessionLogLine] = []
         private var lastScheme: ColorScheme?
         private var lastEmptyText: String?
-        private var following = false
+        private var lastUnclassifiedTitle: String?
+        private var followEnabled = false
+        private var followArmed = true
+        private var lastObservedY: CGFloat?
+        private var scrollObserver: NSObjectProtocol?
         private var lastFilterKey: String?
         private var updating = false
 
         func update(_ view: SessionLogTextView, scroll: NSScrollView, text: NativeSessionLogTextView) {
-            self.scroll = scroll
+            if self.scroll !== scroll {
+                if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+                let clip = scroll.contentView
+                clip.postsBoundsChangedNotifications = true
+                lastObservedY = clip.bounds.minY
+                scrollObserver = NotificationCenter.default.addObserver(
+                    forName: NSView.boundsDidChangeNotification, object: clip, queue: .main
+                ) { [weak self, weak clip] _ in
+                    // This notification is delivered on the main queue.
+                    MainActor.assumeIsolated {
+                        guard let clip else { return }
+                        self?.scrollBoundsChanged(clip)
+                    }
+                }
+                self.scroll = scroll
+            }
             self.text = text
             pending = view
             applyPending()
+        }
+
+        deinit {
+            if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
+        }
+
+        private func scrollBoundsChanged(_ clip: NSClipView) {
+            let y = clip.bounds.minY
+            defer { lastObservedY = y }
+            guard !updating, let previousY = lastObservedY, abs(y - previousY) > 0.75 else { return }
+            trackManualScroll(fromTop: y - clip.documentRect.minY,
+                              fromBottom: clip.documentRect.maxY - clip.bounds.maxY)
+        }
+
+        // Keep newest-first order. Browsing the interior pauses follow.
+        // Reaching either edge re-arms the next arrival without a forced jump now.
+        func trackManualScroll(fromTop: CGFloat, fromBottom: CGFloat) {
+            guard followEnabled else { return }
+            followArmed = fromTop <= 3 || fromBottom <= 3
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -307,9 +355,14 @@ private struct SessionLogTextView: NSViewRepresentable {
             if deliberateFilterChange && text.hasSelection { text.setSelectedRange(NSRange(location: 0, length: 0)) }
             defer { updating = false }
 
-            let changed = rendered != view.rows || lastScheme != view.scheme || lastEmptyText != view.emptyText
-            let followNow = view.followLatest && (changed || !following)
-            following = view.followLatest
+            let rowsChanged = rendered != view.rows
+            let changed = rowsChanged || lastScheme != view.scheme || lastEmptyText != view.emptyText
+                || lastUnclassifiedTitle != view.unclassifiedTitle
+            let justEnabled = view.followLatest && !followEnabled
+            if justEnabled || deliberateFilterChange { followArmed = true }
+            let followNow = lastScheme == nil || (view.followLatest && (justEnabled || deliberateFilterChange
+                || (rowsChanged && followArmed)))
+            followEnabled = view.followLatest
             guard changed else {
                 if followNow { move(scroll, to: .zero) }
                 return
@@ -326,28 +379,31 @@ private struct SessionLogTextView: NSViewRepresentable {
                     retainedCount += 1
                 }
             }
-            let canPatch = retainedCount > 0 && lastScheme == view.scheme
+            let canPatch = retainedCount > 0 && lastScheme == view.scheme && lastUnclassifiedTitle == view.unclassifiedTitle
             // Anchor to the visible character rather than a raw pixel offset.
             // This keeps a wrapped/multiline row still while new rows prepend.
             let anchor = canPatch && !followNow ? visibleAnchor(text, oldOrigin: oldOrigin) : nil
             var added = 0
             storage.beginEditing()
             if canPatch, let firstRetained {
-                let kept = previous.prefix(retainedCount).reduce(0) { $0 + ($1.plainText as NSString).length + 1 }
-                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors)
-                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors)
+                let kept = previous.prefix(retainedCount).reduce(0) {
+                    $0 + ($1.displayedText(unclassified: view.unclassifiedTitle) as NSString).length
+                }
+                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors, unclassified: view.unclassifiedTitle)
+                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors, unclassified: view.unclassifiedTitle)
                 storage.replaceCharacters(in: NSRange(location: kept, length: storage.length - kept), with: suffix)
                 storage.insert(prefix, at: 0)
                 added = prefix.length
             } else if view.rows.isEmpty {
                 storage.setAttributedString(NSAttributedString(string: view.emptyText, attributes: [.foregroundColor: NSColor(colors.muted)]))
             } else {
-                storage.setAttributedString(attributed(view.rows[...], colors: colors))
+                storage.setAttributedString(attributed(view.rows[...], colors: colors, unclassified: view.unclassifiedTitle))
             }
             storage.endEditing()
             rendered = view.rows
             lastScheme = view.scheme
             lastEmptyText = view.emptyText
+            lastUnclassifiedTitle = view.unclassifiedTitle
             if followNow {
                 move(scroll, to: .zero)
             } else if let anchor, let y = lineY(text, character: anchor.character + added) {
@@ -357,7 +413,7 @@ private struct SessionLogTextView: NSViewRepresentable {
             }
         }
 
-        private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors) -> NSAttributedString {
+        private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors, unclassified: String) -> NSAttributedString {
             let result = NSMutableAttributedString(string: "")
             let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
             for row in rows {
@@ -368,10 +424,17 @@ private struct SessionLogTextView: NSViewRepresentable {
                 case "SUCCESS": severity = colors.success
                 default: severity = colors.muted
                 }
-                result.append(NSAttributedString(string: row.header + " ", attributes: [
-                    .font: font, .foregroundColor: NSColor(severity)
+                let header = row.displayHeader(unclassified: unclassified)
+                result.append(NSAttributedString(string: header.time, attributes: [
+                    .font: font, .foregroundColor: NSColor(colors.muted)
                 ]))
-                result.append(NSAttributedString(string: row.message + "\n", attributes: [
+                result.append(NSAttributedString(string: header.source, attributes: [
+                    .font: font, .foregroundColor: NSColor(colors.accent)
+                ]))
+                result.append(NSAttributedString(string: header.severity + "\n", attributes: [
+                    .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor(severity)
+                ]))
+                result.append(NSAttributedString(string: row.message + "\n\n", attributes: [
                     .font: font, .foregroundColor: NSColor(colors.text)
                 ]))
             }
@@ -402,6 +465,7 @@ private struct SessionLogTextView: NSViewRepresentable {
             let clip = scroll.contentView
             clip.scroll(to: clip.constrainBoundsRect(NSRect(origin: point, size: clip.bounds.size)).origin)
             scroll.reflectScrolledClipView(clip)
+            lastObservedY = clip.bounds.minY
         }
     }
 }

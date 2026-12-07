@@ -1,0 +1,1962 @@
+# v1.6.0-beta.4 persistent development ledger
+
+Status: development in progress. Scope is the prior complete task, all later additions, and the Beta.3 audit, not only the Beta.4 delta. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
+
+- Repository: `LSJOP/helldivers2-fx-launcher`, `dev/dot`, [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24).
+- Baseline: [Beta.3 / 44db25c](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.3), [macOS CI #178](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909933708), [reused PR validation #179](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909949824).
+- Resume: read this ledger and the most recent version audit before editing. Retain outstanding rows and validated evidence when resuming or publishing.
+- Beta update preliminary blocker: authenticated repository metadata on 2026‑12‑07 UTC reports zero Actions secrets and zero deployment environments; there is no provisioned independently trusted Beta signing key. Never use Stable trust, disable verification or claim public in-app installation. Keep the manual bootstrap until a trusted Beta feed has actually been validated.
+
+## Original numbered ledger
+
+| 编号 | 要求 | 实现状态 | 源码/提交 | 自动化证据 | 实机/阻塞 |
+|---|---|---|---|---|---|
+| §1 | 继续此前 Beta 开发 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 已核对分支和基线 | 复用 dev/dot、PR #24、独立工作目录及缓存；未写 main/dev/core。 |
+| §2 | 本地 Mac 开发能力 | 已完成且已验证 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 本地 Debug 构建与隔离 VM | 本地 M4 Pro arm64/Xcode 27.2 可构建，隔离镜像已启动。 |
+| §3 | 最高优先级开发原则 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 文档检查 | 保留已有实现及原始验收要求，补规则与持久账本。 |
+| §4 | FX 上游变更专项研究 | 部分实现 | [`native-app/Core/GraphicsModeService.swift:447`](../native-app/Core/GraphicsModeService.swift#L447)；Beta.4 tag / stated baseline | 没有全量重测旧版渲染、网络和资源机制 | 复用官方 FX 1.10.1 代码与 Beta.3 研究；新版原生回收边界补查。 |
+| §5 | 优先解决 Beta.2 实际故障 | 部分实现 | [`native-app/Core/NativeCoreService.swift:1023`](../native-app/Core/NativeCoreService.swift#L1023)；Beta.4 tag / stated baseline | 并非此前所有症状的唯一根因；Beta.4 实机证据见实机表 | 保留真实 JE/DXMT 修复，补已认证签名层的原生 DXMT 连接就绪观察。 |
+| §6 | FX 启动及连接机制 | 部分实现 | [`native-app/Core/NativeCoreService.swift:1023`](../native-app/Core/NativeCoreService.swift#L1023)；Beta.4 tag / stated baseline | 端点真实变化和新镜像保存凭据回归待验证 | 区分 FX/SSH/Guest/Steam；源码含同镜像端点重绑保护。 |
+| §7 | 多版本 Profile | 已完成且已验证 | [`native-app/Core/EnvironmentDeployment.swift:82`](../native-app/Core/EnvironmentDeployment.swift#L82)；Beta.4 tag / stated baseline | 现有语义版本与部署夹具；仅发布包层 | 一个共享 Profile；兼容差异按能力识别。 |
+| §8 | 未来 FX 版本自动兼容 | 已完成且已验证 | [`native-app/Core/EnvironmentDeployment.swift:82`](../native-app/Core/EnvironmentDeployment.swift#L82)；Beta.4 tag / stated baseline | 夹具，未知版本未装 | 精确、范围、临近及边界语义版本回退。 |
+| §9 | 删除不必要的部署限制 | 部分实现 | [`native-app/Core/EnvironmentDeployment.swift:82`](../native-app/Core/EnvironmentDeployment.swift#L82)；Beta.4 tag / stated baseline | 没有重复并逐模块移除全部历史前置检查 | 不因未知版本拒绝正常流程；保留签名、安全、ABI 和目标证明。 |
+| §10 | 禁止覆盖 CPU 及内存配置 | 已完成且已验证 | [`native-app/Core/GraphicsModeService.swift:447`](../native-app/Core/GraphicsModeService.swift#L447)；Beta.4 tag / stated baseline | Beta.3 隔离进程参数证据，Beta.4 相关代码未另引入资源覆盖 | 保留 Beta.3 CPU/RAM/GPU 不覆盖及旧回执过滤。 |
+| §11 | FX 实例记忆 | 部分实现 | [`native-app/Services/FXSelectionManager.swift:133`](../native-app/Services/FXSelectionManager.swift#L133)；Beta.4 tag / stated baseline | 无法验证的现有老记录不直接恢复为已配置；首启迁移待实机 | 历史、Tool/Mode/镜像/状态按可信实际关联。 |
+| §12 | App 启动自动扫描一次 | 已完成且已验证 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 源码+Host 夹具；实际读取和时间另列 | 启动一次共享 Host 元数据扫描；加载窗口不再自动起 Guest 观察。 |
+| §13 | FX 列表增量更新 | 已完成且已验证 | [`native-app/Services/FXSelectionManager.swift:133`](../native-app/Services/FXSelectionManager.swift#L133)；Beta.4 tag / stated baseline | 34 项 FXSelection macOS 夹具（编译运行） | 可靠重命名，异步增量、顺序、旧条目和不可用保留。 |
+| §14 | 实例发现与环境检查彻底独立 | 已完成且已验证 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | Host 夹具；启动不会自动认证 Guest | 自动/手动发现仅本地；显式选择/检查/启动另有入口。 |
+| §15 | 各镜像独立保存环境状态 | 已完成且已验证 | [`native-app/Services/FXSelectionManager.swift:133`](../native-app/Services/FXSelectionManager.swift#L133)；Beta.4 tag / stated baseline | 同版本、复制与替换、不同模式夹具 | 绑定镜像、工具、模式、Profile 和共享 generation。 |
+| §16 | 环境状态显示及更新规则 | 部分实现 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 仍需实机确认长期断线、挂载恢复和所有状态 | 增加配置未完成；可用性与验证状态分开显示。 |
+| §17 | 部署记录自动迁移 | 部分实现 | [`native-app/Services/FXSelectionManager.swift:133`](../native-app/Services/FXSelectionManager.swift#L133)；Beta.4 tag / stated baseline | 跨卷复制不等同移动；无独立可信连续性凭据时拒绝自动继承 | 同卷移动在持久文件身份匹配时迁移；克隆/替换拒绝继承。 |
+| §18 | 游戏启动与环境扫描彻底分离 | 部分实现 | [`native-app/Core/NativeCoreService.swift:1023`](../native-app/Core/NativeCoreService.swift#L1023)；Beta.4 tag / stated baseline | 缺 FX 原生渲染回执时拒绝假成功；完整实机四种组合待验收 | 配置派发按镜像加锁比对 generation 和实际 Steam 映射；JE/FX 冷热可在可信证据时选快路径。 |
+| §19 | FX 控制卡片最终布局 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 选择/进度实机情况另列；生命周期原生夹具 | 真实 Stop/Restart 绑定按钮，保留布局和唯一检查入口。 |
+| §20 | 检查环境及按需修复 | 部分实现 | [`native-app/Core/EnvironmentAdapters.swift:737`](../native-app/Core/EnvironmentAdapters.swift#L737)；Beta.4 tag / stated baseline | 并非各操作都仅重验变更文件；全三类实机修复尚未覆盖 | 同镜像单次显式维护，按实际计划和已有能力处理。 |
+| §21 | 检查环境按钮交互 | 部分实现 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 动态布局与较窄窗口未全测 | 增加实际成功反馈并短时还原；保留任务与选择的锁。 |
+| §22 | 部署失败断点续接 | 部分实现 | [`native-app/Core/EnvironmentAdapters.swift:737`](../native-app/Core/EnvironmentAdapters.swift#L737)；Beta.4 tag / stated baseline | 多组件失败后继续的完整实机链未验收 | 复用带目标和阶段的回执；真实写入失效跨 App 历史。 |
+| §23 | 统一任务协调 | 部分实现 | [`native-app/Core/GuestMutationCoordinator.swift:7`](../native-app/Core/GuestMutationCoordinator.swift#L7)；Beta.4 tag / stated baseline | 旧 Stable、Guest 外部写入及双 App 同时操作不能假定全部受控 | 原生部署/恢复/图形/启动与生命周期共享物理镜像互斥。 |
+| §24 | 已配置环境优先 | 部分实现 | [`native-app/Stores/AppState.swift:1482`](../native-app/Stores/AppState.swift#L1482)；Beta.4 tag / stated baseline | 验证记录不足不跳过关键校验 | 可信且已配置时不重复部署；签名层条件仍适用。 |
+| §25 | 统一共享组件资源池 | 部分实现 | [`native-app/Core/ComponentDeploymentAdapters.swift:320`](../native-app/Core/ComponentDeploymentAdapters.swift#L320)；Beta.4 tag / stated baseline | 尚无所有组件离线池覆盖或可写环境合并 | 同一 Profile/可验证缓存及工具按既有池复用。 |
+| §26 | 组件部署优先级 | 部分实现 | [`native-app/Core/ComponentDeploymentAdapters.swift:320`](../native-app/Core/ComponentDeploymentAdapters.swift#L320)；Beta.4 tag / stated baseline | 其他组件仍部分复用原路径，未证明全链统一 | 保留健康原生/已装，然后内置、核验压缩缓存、可信源的 JE 路线。 |
+| §27 | 组件缓存自动复用 | 部分实现 | [`native-app/Core/ComponentDeploymentAdapters.swift:320`](../native-app/Core/ComponentDeploymentAdapters.swift#L320)；Beta.4 tag / stated baseline | 不共享可写前缀；未做全组件解压或跨 Guest 的设备实测 | 内容寻址已验证 JE 只读压缩包，复用相同文件描述符。 |
+| §28 | 组件体积优化 | 已完成且已验证 | [`script/component_size_report.py:344`](../script/component_size_report.py#L344)；Beta.4 tag / stated baseline | 26 项 CI 脚本夹具包括统计/回退 | 实际测包并复用体积基线；没有声称新删 Stable 大载荷。 |
+| §29 | 非通用组件专项统计 | 已完成且已验证 | [`script/component_size_report.py:344`](../script/component_size_report.py#L344)；Beta.4 tag / stated baseline | CI 正式结果须等发布；历史未知不是零 | 按通用/非通用、重复和未引用归档报告实际包范围。 |
+| §30 | 组件体积长期追踪 | 已完成且已验证 | [`script/component_size_report.py:344`](../script/component_size_report.py#L344)；Beta.4 tag / stated baseline | 已读验证 Beta.3 及 Stable 公开元数据；三项报告夹具 | 上一 Beta 与 Stable 双基线，缺失报告为空。 |
+| §31 | Proton-JE / Proton-FX 兼容 | 部分实现 | [`native-app/Core/GraphicsModeService.swift:447`](../native-app/Core/GraphicsModeService.swift#L447)；Beta.4 tag / stated baseline | 目标环境升级后 JE↔FX、JE DX11↔DX12 双向链未全跑 | 保留 Proton-JE 和 Proton-FX 路线，Beta.3 真 JE 舰桥保留；Beta.4 增加隔离与冷路径。 |
+| §32 | 新版原生内存管理 | 客观阻塞 | [`native-app/Stores/AppState.swift:95`](../native-app/Stores/AppState.swift#L95)；Beta.4 tag / stated baseline | 唯一手动宿主 FIFO 是 opt-in 测试控制（同时允许模拟输入/Guest 事件）；没有安全生产 API，不接入 GPU/缓存清除 | 官方自动压力/空闲回收保留；App 回收仍明确自己的缓存。 |
+| §33 | 极低资源占用 | 部分实现 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 断线/重开全套、压力及长期后台计数没有覆盖 | Host 扫描、快路径及运行锁的改动减少自动维护。 |
+| §34 | 保留现有视觉体系 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | Beta.3 实际发布画面；Beta.4 截图待记 | 黑金/Bento/顶部主视觉保留，改动限于目标 UI。 |
+| §35 | 全宽启动按钮与进度条融合 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | Beta.3 已有实机进度；Beta.4 未重设计 | 启动按钮原位转为真实进度。 |
+| §36 | 左侧插画渐隐 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | Beta.3 发布截图已有证据 | 保留左侧静态渐隐。 |
+| §37 | 右侧顶部主视觉保护 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 源码改动未涉及该资源 | 未换右侧顶部美术、构图及比例。 |
+| §38 | 状态及错误展示精简 | 部分实现 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 未重做所有页面的错误和进度边界 | 配置未完成、区域限定成功或出错；实际渲染和配置证据分开。 |
+| §39 | 面向玩家的 FX 术语 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 10 语言静态检查通过；以实际截图作进一步校验 | 沿用现有 FX 玩家文案与 Steam 技术分层。 |
+| §40 | 联机状态修复 | 已完成且已验证 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | Host 夹具；绿灯非联机验收 | 复用 Beta.3 IPv4 与 UDP 联机判定，非强制无增加探测。 |
+| §41 | 双版本独立运行 | 已完成且已验证 | [`native-app/Core/CoreSupport.swift:161`](../native-app/Core/CoreSupport.swift#L161)；Beta.4 tag / stated baseline | 更新隔离夹具；不称生产双实例同时运行已覆盖 | 沿用共同构建和独立 Bundle/偏好/数据；迁移不跨装凭据。 |
+| §42 | 双通道自动更新 | 客观阻塞 | [`native-app/script/package_beta_update.sh:3`](../native-app/script/package_beta_update.sh#L3)；Beta.4 tag / stated baseline | 仓库无受批准的独立 Beta 生产密钥配置；增量及公开签名更新未交付 | 独立签名路径及安装回滚已实现并用测试签名运行；公开只读发现+手动 DMG。 |
+| §43 | 更新目标严格隔离 | 已完成且已验证 | [`native-app/UpdateHelper/UpdateInstaller.swift:25`](../native-app/UpdateHelper/UpdateInstaller.swift#L25)；Beta.4 tag / stated baseline | 真实 macOS 更新助手隔离夹具，非公网已签名更新 | 绑定实际 App 身份/路径，分别拒绝跨通道。 |
+| §44 | 正式版及测试版入口 | 部分实现 | [`native-app/Services/AppUpdateManager.swift:153`](../native-app/Services/AppUpdateManager.swift#L153)；Beta.4 tag / stated baseline | 不自动跨通道；对应 Stable 发布时间提示及真实磁盘多安装路径仍待验收 | 保留返回 Stable 和获取 Beta，精简重复提示/入口。 |
+| §45 | 日志页面优化 | 已完成且已验证 | [`native-app/Views/LogsView.swift:53`](../native-app/Views/LogsView.swift#L53)；Beta.4 tag / stated baseline | 真实 AppKit 夹具含阅读暂停、到边缘重新跟随 | 恢复结构化行、标签、时间和分页交互；保留倒序/正序导出、搜索、复制和选区。 |
+| §46 | 真实失败诊断 | 部分实现 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 各故障分支/窗口没有全量实机重测 | 复用任务诊断，保留失败原因，补 Host 扫描/实际派发时间。 |
+| §47 | 云端必要验证 | 部分实现 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 实际运行 ID 在发布核对后补录 | 作用域测试、安装助手和原有 Native CI；实机证据单列。 |
+| §48 | 本地 Mac 必要实机验证 | 部分实现 | [`native-app/Core/FXLifecycleService.swift:57`](../native-app/Core/FXLifecycleService.swift#L57)；Beta.4 tag / stated baseline | Beta.4 本地过程须与发布构建、夹具分开 | 本机 arm64 与隔离双 VM 排除；保留 Beta.3 真舰桥证据。 |
+| §49 | 必要 UI 验证 | 部分实现 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 窄窗口、动画及所有本地化并非均已实测 | 日志与升级、副本状态和局部按钮待实际打包验证。 |
+| §50 | 禁止无关重复测试 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 只执行改动范围内验证 | 复用已有实机与缓存，未重跑联机和性能矩阵。 |
+| §51 | 启动耗时及资源统计 | 部分实现 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 缺可比冷/热及完整 SSH/部署/缓存实机表时标为未知 | 记录启动恢复、Host 扫描及真实派发时间钩子，读取操作实际计数。 |
+| §52 | GitHub Actions 与本地开发分工 | 已完成且已验证 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 26 项脚本夹具；发布只使用验证的实际提交 | 已有 Native CI 与相同输入复用；给纯报告更新增加严格文件白名单。 |
+| §53 | GitHub README | 部分实现 | [`README.md:23`](../README.md#L23)；Beta.4 tag / stated baseline | Beta.4 实际链接及截图在发布后仅更新报告/README | 保留 Stable 和双语 Beta 入口。 |
+| §54 | 中英文 UI 截图 | 部分实现 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | Beta.4 画面在有实际产物后补 | 只采用实际 App 深色截图，不用设计模拟图。 |
+| §55 | 实际更新仓库开发规范 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 没有现有子目录 AGENTS 可更新；所有遗留互相冲突条目未单独扫除 | 根 AGENTS、持久账本与受影响发布规范已更新。 |
+| §56 | 固化长期开发原则 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 已落源码/文档政策 | 明确禁止自行删项、发布≠结束、按证据恢复、签名禁降级。 |
+| §57 | 分支管理 | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 此前明确历史分支另行维护 | 沿用四长期分工和原 PR；未删历史分支/Tag。 |
+| §58 | 发布 v1.6.0-beta.3 | 部分实现 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 不可根据成功编译预认公开交付 | 版本与构建号已设定；发布结果之后由实际流水线核对。 |
+| §59 | 仅汇报实际结果 | 部分实现 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 在候选产物和 CI 确认可用后补最终链接 | 覆盖原始编号、追加项、偏差与阻塞。 |
+
+## Later requirements (additive, not replacement)
+
+| 编号 | 要求 | 实现状态 | 源码/提交 | 自动化证据 | 实机/阻塞 |
+|---|---|---|---|---|---|
+| B4-I | Durable task ledger, preservation, execution rules and resumption | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 已写入并保留原文，具备逐项证据 |
+| B4-II.1 | Independent Beta signed feed, update download/progress/install/rollback/restart, delta and full fallback | 客观阻塞 | [`native-app/script/package_beta_update.sh:3`](../native-app/script/package_beta_update.sh#L3)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 受保护的生产 Beta key 未配置；全 ZIP 安装/回滚通过本地测试签名，生产增量未开通 |
+| B4-II.2 | Installed-state retention; Stable/Beta identity isolation; Stable availability notice and clean channel entries | 部分实现 | [`native-app/Services/AppUpdateManager.swift:153`](../native-app/Services/AppUpdateManager.swift#L153)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 独立目录与事务，精简重复；对应 Stable 主动提示及真实双 App 迁移未全测 |
+| B4-III.1 | Upstream reuse, Profiles, safety checks and no unnecessary version gate | 部分实现 | [`native-app/Core/EnvironmentDeployment.swift:82`](../native-app/Core/EnvironmentDeployment.swift#L82)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 共用语义回退、实际能力优先；未重审所有历史门槛 |
+| B4-III.2 | Per-instance/image configuration/selection, trustworthy moves vs clones, temporary removal, incomplete state, startup Host-only scan | 部分实现 | [`native-app/Services/FXSelectionManager.swift:133`](../native-app/Services/FXSelectionManager.swift#L133)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 路径不能充当镜像；可靠同卷移动可恢复，跨卷必须重证；设备重新挂载待实测 |
+| B4-IV.1 | Unified secure SSH/sudo with identity-scoped endpoint reuse | 部分实现 | [`native-app/Services/LocalCredentialStore.swift:11`](../native-app/Services/LocalCredentialStore.swift#L11)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 官方凭据新实机；手动保存、端点/镜像变化实测未全面完成 |
+| B4-IV.2 | Configured JE/FX cold/hot dispatch without repeated maintenance | 部分实现 | [`native-app/Core/NativeCoreService.swift:1023`](../native-app/Core/NativeCoreService.swift#L1023)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 源码按可信映射和代数派发，不冒充四条实机链全通过 |
+| B4-IV.3 | Scoped selective repair, resume, coalescing, rollback and success feedback | 部分实现 | [`native-app/Core/EnvironmentAdapters.swift:737`](../native-app/Core/EnvironmentAdapters.swift#L737)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 为实际来源标记成功状态；未实现所有路径的仅变更项核验 |
+| B4-IV.4 | Functional exact-target stop and restart | 部分实现 | [`native-app/Core/FXLifecycleService.swift:57`](../native-app/Core/FXLifecycleService.swift#L57)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 实现经过身份/空闲/boot验证的操作；实际试验独立记录 |
+| B4-V.1 | Native/bundled/cache/download priority, immutable shared cache, offline and Beta/Stable size comparisons | 部分实现 | [`native-app/Core/ComponentDeploymentAdapters.swift:320`](../native-app/Core/ComponentDeploymentAdapters.swift#L320)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | JE 缓存和实测双基线接通；全组件离线覆盖未证 |
+| B4-V.2 | Same build architecture, scoped one-way Stable migration and image-level cross-App isolation | 部分实现 | [`native-app/Core/GuestMutationCoordinator.swift:7`](../native-app/Core/GuestMutationCoordinator.swift#L7)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 可信新格式才可导入；旧 Stable 不发 generation；跨版本实机待验 |
+| B4-VI | JE/FX and JE DX11/DX12 round trips, prefix/mapping rollback and runtime lock on rejoin | 部分实现 | [`native-app/Core/GraphicsModeService.swift:447`](../native-app/Core/GraphicsModeService.swift#L447)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 共享锁和独立 Prefix；真实双向、异常中断和重连未完全验收 |
+| B4-VII | Verified FX/Guest/GPU/cache reclamation and low-overhead runtime; preserve native sizing | 客观阻塞 | [`native-app/Stores/AppState.swift:95`](../native-app/Stores/AppState.swift#L95)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 上游自动机制可用性不等于项目实测；没有安全公开的手动回收接口 |
+| B4-VIII.1 | v1.5.1 structured log rows in current layout; preserve selection/copy/export and follow controls | 已完成且已验证 | [`native-app/Views/LogsView.swift:53`](../native-app/Views/LogsView.swift#L53)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | AppKit 最小原生夹具及本地化通过 |
+| B4-VIII.2 | Preserve dashboard/navigation design and scoped states/errors, localization and accessibility | 部分实现 | [`native-app/Views/DashboardView.swift:338`](../native-app/Views/DashboardView.swift#L338)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 沿用设计，关键 UI 仍需实际发布画面及缩窗复核 |
+| B4-IX.1 | Focused on-device matrix, including shipping App and true gameplay, and real operational counts | 部分实现 | [`native-app/Stores/AppState.swift:776`](../native-app/Stores/AppState.swift#L776)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 不伪造冷/热和未发生操作；仅有证据的试验另列 |
+| B4-IX.2 | Reuse scoped native CI, do not retest unaffected paths | 已完成且已验证 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 复用现有脚本、缓存、独立发布 lane；运行链接随后核对 |
+| B4-X | Immutable next Beta, same PR/branches, Stable unchanged, no claim of task completion from publication | 部分实现 | [`.github/workflows/native-ci.yml:120`](../.github/workflows/native-ci.yml#L120)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 等待验收与候选发布工具结果 |
+| B4-XI | Independent report with each original ID, source lines, commits, CI, live evidence, deviations and direct artifacts | 已完成且已验证 | [`AGENTS.md:13`](../AGENTS.md#L13)；Beta.4 tag / stated baseline | 见原始编号与验证记录 | 本报告保留原始编号、源码、提交关联、证据和缺口 |
+
+## Appendix: original requirements (verbatim)
+
+# 绝地潜兵2 FX启动器 v1.6.0-beta.3
+
+## FX 多版本兼容、实例记忆、共享组件、快速启动、UI 优化及长期开发规范
+
+GitHub 仓库：
+https://github.com/LSJOP/helldivers2-fx-launcher
+
+FX 官方项目：
+https://github.com/fxgl/steamac
+
+FX 官方网站：
+https://fxgl.github.io/steamac/
+
+开发负责人：豆包（Dot）
+
+开发分支：`dev/dot`
+
+开发基准：现有 v1.6.0-beta.2 及最新有效源码。
+
+目标版本：`v1.6.0-beta.3`，如已存在则使用下一个未占用的 Beta 版本号。
+
+直接执行开发、本地实机验证、开发规范更新及 Beta 发布，无需等待用户审核。
+
+---
+
+# 一、开发基准及执行原则
+
+## 1. 继续此前 Beta 开发
+
+目前已经具备连接本地 Mac 的条件。
+
+继续此前 v1.6.0 Beta 开发任务，不从头重新开发。
+
+直接复用：
+
+- 现有 dev/dot 分支。
+- 现有 PR #24。
+- 已完成的有效开发成果。
+- 已完成的 FX 上游研究。
+- 已有测试及隔离夹具。
+- GitHub Actions。
+- 可信组件及构建缓存。
+- 已有部署及发布机制。
+
+此前 Beta.1、Beta.2 已经实现的功能，在确认仍然有效后直接保留。
+
+存在实际问题的部分进行针对性修复。
+
+不重新实现已经正常工作的功能。
+
+不修改 dev/core，不合并 main，不影响现有 Stable 版本。
+
+不创建新分支或 Worktree。
+
+正式版代码审查、分支合并及 Stable 发布由 Codex 后续负责。
+
+## 2. 本地 Mac 开发能力
+
+利用已经建立的本地 Mac 连接，确认能够实际执行：
+
+- 本地 ARM64 命令。
+- Xcode 及 Swift 编译。
+- 本地项目源码读取及修改。
+- FX 虚拟机启动及控制。
+- Guest SSH 连接。
+- 组件部署及环境配置。
+- 游戏实际启动。
+- 游戏运行日志及截图采集。
+- 必要的 UI 操作及运行状态验证。
+
+已经确认的能力不重复验证。
+
+本地开发使用明确独立的 dev/dot 工作目录，不覆盖 Codex 原有工作目录及未提交成果。
+
+不得为了建立开发环境而无条件重装 Xcode、FX、虚拟机或游戏。
+
+如果个别本地操作仍然存在权限或连接限制，如实记录具体阻塞，不虚构执行结果。
+
+## 3. 最高优先级开发原则
+
+开始前针对性检查现有源码、AGENTS.md、开发手册及相关功能。
+
+统一遵循：
+
+- 已实现的功能直接复用。
+- 部分实现的功能仅补充缺失部分。
+- 未实现的功能进行最小必要改造。
+- 正常工作的模块不重构、不重写。
+- 不创建重复管理系统。
+- 不增加无实际用途的限制及部署前置条件。
+- 不为完善架构而扩大开发范围。
+- 不重复研究、开发、检测、测试、构建及汇报。
+
+如果仅涉及版本、路径、识别规则或配置参数变化，只修改对应内容。
+
+核心目标：
+
+提高 FX 兼容性及部署成功率，提高游戏启动速度，完善实例及环境状态记忆，改善 UI 体验，减少 App 体积、运行资源及长期维护成本。
+
+---
+
+# 二、FX 新版兼容适配
+
+## 4. FX 上游变更专项研究
+
+以此前已经正常运行游戏的 FX 1.9.17 为基准，对比：
+
+- FX 1.9.15。
+- FX 1.9.17。
+- FX 1.10.0。
+- FX 1.10.1。
+- 开发时官方最新版本。
+
+复用此前已完成的研究。
+
+结合官方更新说明、公开源码、提交记录、Issues、本机安装资源及真实运行日志，重点检查：
+
+- FX 实例及运行进程识别。
+- 虚拟机启动及连接机制。
+- SSH 监听地址、端口及认证。
+- SteamOS 用户会话及 Steam 登录机制。
+- Host / Guest 目录及环境变量。
+- FEX 运行环境。
+- Proton 兼容工具管理。
+- 新版独立 DXMT 兼容工具。
+- WineMetal / WMTR 接口。
+- DX11 / DX12 图形运行机制。
+- 游戏启动及退出机制。
+- Guest 内存归还。
+- GPU 资源释放。
+- 着色器缓存管理。
+- 与当前故障直接相关的网络及虚拟网卡变化。
+
+将具有明确证据的上游变化直接应用至源码。
+
+清理已经失效的旧版检测条件、重复功能及与新版 FX 冲突的部署机制。
+
+不根据更新公告推断未经验证的内部实现。
+
+不重复研究未发生变化的组件，不进行全仓库重新审计。
+
+## 5. 优先解决 Beta.2 实际故障
+
+用户此前实际测试发现：
+
+- FX 已经正常运行，但启动器提示 SteamOS 启动异常。
+- 设置页面持续等待 FX / SteamOS 启动。
+- sudo 授权未检查。
+- 图形运行时未验证。
+- 图形模式切换失败。
+- 正常连接目标变化导致原有凭据被清除。
+- IPv4、UDP 均为绿色，但联机状态为灰色。
+- 已配置环境仍然重复执行环境检查。
+
+历史诊断证据：
+
+- App：1.6.0（2026120601）。
+- FX：1.10.1（62e3371f3a）。
+- Operation：graphics_apply。
+- Technical reason：steam_login_not_observed。
+- Elapsed：约 105 秒。
+
+Beta.2 实际提示：
+
+「当前 FX 需要其他 DirectX 11 兼容工具，未改动现有 Proton。」
+
+以上仅为故障线索，不代表已经确认根因。
+
+此前 Beta.2 主要通过识别新版独立 DXMT 并阻止旧版注入保护现有环境，但尚未解决用户实际需要的 DX11 游戏运行问题。
+
+本次必须利用本地 Mac 定位并修复真实原因。
+
+优先完成：
+
+FX 1.10.1 + Proton-JE + DX11 + DXMT 实际进入游戏。
+
+不能仅通过增加等待时间、增加轮询、阻止 DX11 配置、要求降级 FX 或强制更换 Proton 解决问题。
+
+## 6. FX 启动及连接机制
+
+正确区分：
+
+- FX 应用进程。
+- 虚拟机运行状态。
+- SSH 可连接及认证状态。
+- Guest 用户环境。
+- Steam 用户会话。
+- Steam 登录状态。
+- 图形配置。
+- 游戏启动指令。
+- 游戏实际运行。
+
+FX 已运行时直接复用当前实例，不重复启动。
+
+FX 已启动但 SSH 尚未就绪时，显示实际连接状态，不误报 FX 启动失败。
+
+不同操作仅等待实际需要的就绪条件。
+
+检查 graphics_apply 等环境操作是否存在不必要的 Steam 登录前置条件。
+
+自动识别实际 SSH 监听地址及端口。
+
+复用已有 SSH 连接、任务及就绪状态。
+
+同一可信 Guest 的正常 SSH 地址或端口变化，不得无条件清除有效凭据。
+
+不同 Guest 保持认证隔离。
+
+保留 SSH 与 sudo 统一凭据及安全持久化机制。
+
+不增加高频轮询或额外常驻检测服务。
+
+## 7. 多版本 Profile
+
+检查现有 Profile 实现，已实现则直接复用。
+
+保留现有有效版本配置，并完成新版适配。
+
+多个 FX 版本允许共用一个 Profile。
+
+Profile 仅保存实际存在的差异：
+
+- 版本范围。
+- 实例识别及目录规则。
+- SSH 与用户会话策略。
+- 组件引用及部署策略。
+- Proton 及图形配置。
+- 游戏启动及退出策略。
+- 原生内存管理能力。
+- 必要兼容补丁。
+
+公共配置及运行逻辑统一复用。
+
+禁止为每个 FX 版本复制完整部署代码。
+
+## 8. 未来 FX 版本自动兼容
+
+FX 版本号仅用于选择配置，不作为强制部署门槛。
+
+匹配优先级：
+
+1. 完全对应的 Profile。
+2. 覆盖当前版本的 Profile。
+3. 不高于当前版本的最近内置 Profile。
+4. 高于全部内置版本时，使用最新 Profile。
+5. 低于全部内置版本时，使用最早 Profile 尝试部署。
+
+使用语义版本比较。
+
+假设内置配置为 1.9.15、1.9.17、1.10.1，且无其他覆盖范围：
+
+| 实际 FX 版本 | 使用 Profile |
+|---|---|
+| 1.9.16 | 1.9.15 |
+| 1.10.0 | 1.9.17 |
+| 1.10.2 | 1.10.1 |
+| 1.11.0 | 1.10.1 |
+| 1.12.0 | 1.10.1 |
+| 未来更高版本 | 最新内置 Profile |
+
+未知版本直接尝试正常部署。
+
+不增加额外检测、兼容性确认弹窗、手动 Profile 选择、多级解锁或后台兼容服务。
+
+不要求用户等待 App 更新或降级 FX。
+
+允许尝试运行不代表已经完成对应版本实机验证。
+
+## 9. 删除不必要的部署限制
+
+针对性删除或放宽：
+
+- 严格版本白名单。
+- 人为版本上限。
+- 强制完全匹配 Profile。
+- 非关键文件指纹限制。
+- 重复环境检测。
+- 无关完整性校验。
+- 非必要部署前置条件。
+- 多级解锁。
+- 强制推荐版本要求。
+- 非必要网络检测限制。
+- 缺少历史验证记录造成的限制。
+
+长期遵循：
+
+未知版本不等于不兼容。
+
+未验证不等于禁止部署。
+
+推荐版本仅作为建议。
+
+保留真正必要的组件来源、完整性验证、架构及 ABI 兼容、写入目标、权限、环境隔离、游戏运行锁定及事务回滚。
+
+不增加额外安全检查层级。
+
+---
+
+# 三、FX 原生设置保护
+
+## 10. 禁止覆盖 CPU 及内存配置
+
+用户此前发现 FX 高级设置显示启动器通过命令行覆盖：
+
+- `--cpus 8`
+- `--mem 12288`
+
+检查现有所有 FX 启动路径，删除启动器主动传入的 CPU 及内存覆盖参数，包括但不限于 `--cpus`、`--mem`。
+
+统一要求：
+
+- 不强制指定虚拟 CPU 核心数量。
+- 不强制指定虚拟机内存容量。
+- 不根据 Mac 硬件自动计算并传入资源分配参数。
+- 不修改 FX 原生 CPU、内存及 GPU 预算设置。
+- 不通过配置文件、环境变量或其他方式间接覆盖用户设置。
+- 不在启动器内新增 CPU 或内存分配选项。
+
+首次配置、启动 FX、重启 FX、检查环境、Proton 切换、图形模式切换及启动游戏均遵循上述规则。
+
+CPU 及内存分配完全交给 FX 原生设置，尊重用户选择的自动或手动配置。
+
+保留启动器的内存监控、内存压力及资源回收功能。
+
+SSH 等实际必要的连接参数继续遵循最小必要原则。
+
+不重新引入此前已经删除的网络强制启动参数。
+
+---
+
+# 四、FX 实例记忆及自动发现
+
+## 11. FX 实例记忆
+
+App 默认保存：
+
+- 已发现的全部 FX 实例。
+- 安装路径、版本及实例身份。
+- 对应虚拟机镜像路径及身份。
+- 上次选中的 FX 及镜像。
+- 对应 Profile。
+- 各镜像已有部署记录。
+- 已有 Proton 及图形配置。
+
+复用现有持久化机制，不创建重复状态系统。
+
+下次启动时立即恢复历史列表、上次选择及环境状态，不等待自动扫描完成。
+
+记忆功能默认启用，不增加设置开关。
+
+## 12. App 启动自动扫描一次
+
+执行流程：
+
+打开 App → 恢复历史 FX 列表及选择 → 显示 UI → 后台自动扫描一次本机 FX → 增量更新列表 → 保存结果。
+
+自动扫描与手动重新扫描复用同一机制。
+
+扫描范围：
+
+- 已知 FX 安装目录。
+- macOS 应用程序目录。
+- 历史安装路径。
+- 系统已有应用索引。
+- 已知外置磁盘位置。
+- 现有发现机制支持的其他合理位置。
+
+不遍历整个硬盘，不递归扫描整个用户目录，不读取无关大型文件。
+
+支持相同版本的多个独立 FX 实例，不按照版本号去重。
+
+仅在 App 进程完整启动时自动扫描一次。
+
+窗口重新打开、切换前台、页面切换、展开列表、状态刷新、FX 或游戏启动退出均不重复触发。
+
+自动与手动扫描同时触发时复用当前任务。
+
+不阻塞 UI 或游戏启动，不增加周期扫描、目录常驻监控或额外后台进程。
+
+## 13. FX 列表增量更新
+
+- 已有实例：保留选择及有效配置记录。
+- 新实例：加入列表，不自动切换或部署。
+- 实例升级：更新版本，继承有效配置。
+- 实例移动：可靠识别后更新路径及记录。
+- 外置磁盘未连接：保留记录，标记暂不可用。
+- 扫描失败：保留上次有效列表。
+- 扫描无变化：不重建列表。
+
+异步扫描结果不得覆盖用户在扫描期间进行的新选择。
+
+保持列表排序及布局稳定。
+
+## 14. 实例发现与环境检查彻底独立
+
+「重新扫描」只负责本机 FX 实例发现。
+
+禁止因此启动 FX、连接 SSH、进入 Guest、扫描 FEX/Proton/DXMT、校验组件、下载、部署或重新验证环境状态。
+
+「检查环境」负责当前选中镜像及运行路径的环境维护。
+
+两种任务的状态及结果独立管理，不允许间接相互触发。
+
+---
+
+# 五、环境状态持久化及快速启动
+
+## 15. 各镜像独立保存环境状态
+
+每个实际镜像独立关联：
+
+- FX 实例身份。
+- 镜像及 Guest 身份。
+- FX 版本及 Profile。
+- 已配置 Proton。
+- 已配置图形模式。
+- 实际配置完成结果。
+- 最近一次有效配置记录。
+
+同版本不同实例、不同镜像不得错误共享配置状态。
+
+同一个镜像被不同 FX 版本使用时，可靠确认后允许继承有效记录。
+
+不得仅凭用户选择 DX11 或安装 FX 就标记环境已配置。
+
+## 16. 环境状态显示及更新规则
+
+FX 实例列表及当前选中实例使用同一份状态数据。
+
+| 中文 | 英文 | 状态 |
+|---|---|---|
+| 环境已配置 | Configured | 绿色 |
+| 未配置 | Not Configured | 灰色 |
+| 配置未完成 | Configuration Incomplete | 对应异常样式 |
+| 暂不可用 | Unavailable | 独立可用性状态 |
+
+环境已配置表示此前已经成功完成配置，不代表实时完整性检测结果。
+
+App 或 FX 重启、实例扫描、镜像切换、页面刷新、SSH 短暂断线、缓存过期及游戏启动退出，只读取已有历史状态。
+
+不自动重新扫描或清除有效记录。
+
+首次配置、检查环境、Proton 或图形模式切换，根据实际结果更新记录。
+
+普通游戏启动失败或网络异常不直接清空环境状态。
+
+明确发现配置失效时，仅标记实际受影响部分。
+
+## 17. 部署记录自动迁移
+
+以下情况尽可能继承有效记录：
+
+- App 更新或重新安装。
+- FX 更新。
+- Profile 更新。
+- 镜像移动目录或磁盘。
+- 内置组件发布新版。
+
+正确区分原镜像移动、升级、新建、克隆及替换。
+
+不得仅凭路径、版本号或可能重复的单一标识继承记录。
+
+原有记录丢失或无法可靠关联时，通过用户主动检查环境恢复。
+
+不增加启动前环境扫描。
+
+## 18. 游戏启动与环境扫描彻底分离
+
+已经完成环境及图形配置的镜像，点击启动游戏后直接执行：
+
+1. 启动或连接当前 FX。
+2. 等待实际必要的用户会话。
+3. 调用已配置的 Steam 游戏入口。
+4. 更新实际游戏运行状态。
+
+禁止重复执行：
+
+- 环境扫描。
+- FEX、Proton、DXMT 扫描。
+- 全量 SHA-256 校验。
+- 组件版本核验。
+- DX11 重复配置。
+- Steam 兼容工具重新映射。
+- 自动修复。
+- 重复组件部署。
+
+即使 App 或 FX 刚刚重启，只要存在对应有效配置记录，仍然直接启动。
+
+本机 FX 自动扫描不得成为游戏启动前置条件。
+
+首次尚未配置的镜像沿用现有首次配置流程。
+
+游戏启动失败时显示真实原因，不自动全量修复。
+
+游戏退出后不补跑环境扫描及完整性校验。
+
+---
+
+# 六、FX 控制卡片及环境维护
+
+## 19. FX 控制卡片最终布局
+
+保留现有 FX 控制大卡片及各 FX 实例子卡片。
+
+顶部仅保留 FX 图标及「FX 控制」标题。
+
+中部各 FX 实例子卡片显示：
+
+- FX 名称。
+- FX 版本。
+- 对应镜像环境配置状态。
+- 当前选择标识。
+
+选中实例使用黄色边框及右上角黄色勾选图标。
+
+删除重复的「已选择」「当前操作目标」及重复未验证文字。
+
+底部操作区域：
+
+左侧：
+
+- 启动 FX。
+- 停止 FX。
+- 重启 FX。
+- 检查环境。
+
+右侧：
+
+- 重新扫描。
+- 手动定位 FX。
+
+将原有顶部的重新扫描及手动定位按钮移动至底部。
+
+窗口宽度不足时允许自然换行，不截断或溢出。
+
+保持现有按钮风格及间距。
+
+整个 FX 控制大卡片仅设置一个公共检查环境按钮。
+
+禁止每个 FX 实例分别设置检查按钮。
+
+检查环境始终作用于当前选中的 FX 实例、镜像、Proton 及图形模式。
+
+不新增独立环境管理卡片或页面。
+
+## 20. 检查环境及按需修复
+
+按钮名称：
+
+检查环境 / Check Environment。
+
+使用简洁扫描图标。
+
+点击后：
+
+检查当前镜像及运行路径 → 识别实际问题 → 仅配置受影响部分 → 核验实际修改 → 保存结果。
+
+仅检查当前选中的：
+
+- Proton-JE + DX11。
+- Proton-JE + DX12。
+- Proton-FX 固定 DX11。
+
+不同时扫描全部 Proton、Profile 或历史组件。
+
+处理原则：
+
+- 环境正常：不修改、不部署。
+- 组件缺失：只部署缺失组件。
+- 配置缺失：只恢复对应配置。
+- 组件损坏或实际不兼容：只处理受影响部分。
+- 仍然兼容的旧版组件：继续保留。
+
+安全情况下优先局部修复。
+
+必须整体替换时沿用事务及回滚机制。
+
+修复完成仅核验实际修改部分，不触发全量扫描。
+
+不修改其他游戏设置。
+
+FX 尚未运行时，复用现有 FX 启动及连接流程。
+
+不要求用户手动启动 FX 后再次点击检查。
+
+## 21. 检查环境按钮交互
+
+| 状态 | 中文 | 英文 |
+|---|---|---|
+| 默认 | 检查环境 | Check Environment |
+| 检查中 | 检查中… | Checking… |
+| 配置中 | 配置中… | Configuring… |
+| 环境正常 | 环境正常 | Environment Ready |
+| 修复成功 | 配置完成 | Configuration Complete |
+| 失败 | 重新检查 | Check Again |
+
+成功后短暂显示结果，随后恢复默认文案。
+
+检查及配置进度统一在 FX 控制卡片内部展示。
+
+保持按钮宽度及布局稳定。
+
+不新增进度弹窗、大段说明及技术详情。
+
+重复点击复用当前任务。
+
+检查期间锁定存在实际冲突的启动、Proton、图形及镜像切换操作。
+
+游戏运行期间锁定检查环境按钮。
+
+配置成功后立即持久化，并同步更新各实例显示状态。
+
+## 22. 部署失败断点续接
+
+复用现有事务记录及失败恢复机制。
+
+例如：
+
+FEX 部署成功、Proton 部署成功、DXMT 配置失败、Steam 映射尚未执行。
+
+重新操作时，只处理失败、未完成或受影响部分。
+
+不重新下载、解压或部署已成功且仍有效的组件。
+
+必须保持整体一致性的切换操作继续使用事务回滚。
+
+保留原有可用环境。
+
+不因单次失败永久标记整个 FX 版本不兼容、强制重装虚拟机或禁用整个 App。
+
+## 23. 统一任务协调
+
+首次配置、检查环境、Proton 切换、DX11/DX12 切换、组件部署、配置恢复及回滚，统一复用现有协调机制。
+
+任务绑定实际目标镜像。
+
+同一个 Guest 不允许存在冲突的并发写入。
+
+重复任务合并或复用。
+
+避免重复 SSH、下载、解压、部署、配置写入及校验。
+
+本机实例发现作为独立轻量只读任务。
+
+不创建常驻任务服务，不增加不必要的全局锁。
+
+---
+
+# 七、共享组件及体积优化
+
+## 24. 已配置环境优先
+
+检查不等于升级。
+
+配置不等于重装。
+
+App 更新不等于运行环境更新。
+
+已经正常工作的 FEX、Proton-JE、Proton-FX、DXMT 及其他依赖优先保留。
+
+不因新版组件、新 Profile 或新版 FX 发布自动覆盖。
+
+用户主动切换 Proton 或图形模式时，只处理目标路径实际需要的变化。
+
+不得静默替换用户选择的专用 Proton。
+
+## 25. 统一共享组件资源池
+
+检查现有组件共享及去重机制，已实现则复用。
+
+管理实际内置的 RF FEX、Proton-JE、Proton-FX（如已内置）、DXMT、WineMetal、WMTR、必要补丁及辅助工具。
+
+不要求额外内置尚未包含的组件。
+
+不同 Profile 通过组件 ID、版本约束及资源清单引用共享载荷。
+
+相同组件、架构及实际内容，在 App Bundle 内只保存一份。
+
+仅在实际 ABI、架构、接口或运行能力存在差异且无法安全复用时增加独立组件。
+
+禁止为每个 FX 版本复制完整组件资源。
+
+新增 Profile 原则上仅增加轻量配置。
+
+## 26. 组件部署优先级
+
+已经正常工作的已部署组件优先保留。
+
+对于尚未部署或实际需要修复的组件：
+
+1. FX 或 SteamOS 已有且满足需求的原生组件。
+2. App 内置兼容共享组件。
+3. 本地已验证缓存。
+4. 现有可信下载机制。
+
+启动器只补充实际缺失的运行能力。
+
+不为了满足旧版检测规则覆盖新版 FX 原生组件或恢复旧目录结构。
+
+## 27. 组件缓存自动复用
+
+复用现有下载、解压、清单及构建缓存。
+
+相同组件在不同 Profile、镜像及任务之间复用可信载荷。
+
+避免重复下载、解压、复制、校验及临时目录生成。
+
+按照实际内容、版本及架构管理缓存。
+
+已验证且未发生变化的缓存不重复全量校验。
+
+失效时仅处理受影响组件。
+
+不得跨环境共享可写运行目录或破坏 Prefix 隔离。
+
+不增加常驻缓存扫描、高频维护或无条件清理。
+
+保留必要离线部署及回滚能力。
+
+## 28. 组件体积优化
+
+清理确认无用的：
+
+- 重复组件归档。
+- 非必要归档及解压双份资源。
+- 无引用历史组件。
+- 测试及临时资源。
+- 开发构建产物。
+
+相同内容的归档只保存一次。
+
+不同版本但内容完全相同且兼容的组件允许共享资源。
+
+不为未来未知 FX 版本提前内置大量备用组件。
+
+不破坏首次配置、离线部署、旧版兼容、回滚、权限、符号链接、签名及许可证义务。
+
+非必要低频大型组件确实需要时才考虑按需下载。
+
+继续由 Guest Steam 管理 Steam Linux Runtime。
+
+不设置强制压缩比例。
+
+## 29. 非通用组件专项统计
+
+按照实际内置组件分类：
+
+| 类别 | 定义 |
+|---|---|
+| A 类 | 所有内置 FX Profile 通用 |
+| B 类 | 部分 FX Profile 共享 |
+| C 类 | 单独 FX Profile 专用 |
+
+逐项报告 B、C 类组件：
+
+- 名称及版本。
+- CPU 架构。
+- 适用 FX 或 Profile。
+- 实际内置文件路径。
+- 实际内置大小。
+- 解压部署大小。
+- 无法通用的具体技术原因。
+- 能否由 FX 原生组件替代。
+- 是否可以进一步复用。
+
+汇总：
+
+- A、B、C 类各自总占用。
+- B+C 非通用组件总占用及比例。
+- 重复组件实际占用。
+- 无引用资源占用。
+- 多版本兼容额外增加的实际空间。
+
+同一物理载荷仅统计一次。
+
+区分 App Bundle、解压部署、DMG 及更新包压缩大小。
+
+额外占用必须明确比较基准，不能直接将全部非通用组件视为新增空间。
+
+如果全部通用，报告非通用占用为零。
+
+不强行合并不兼容组件，不使用估算代替实际测量。
+
+## 30. 组件体积长期追踪
+
+纳入现有 GitHub Actions 构建及发布流程。
+
+每次发布自动记录：
+
+- App Bundle 大小。
+- DMG 大小。
+- 自动更新包大小。
+- 内置组件总大小。
+- 通用及非通用组件大小。
+- 重复及无引用组件大小。
+- 相较上一版本的变化。
+
+新增非通用组件必须说明技术必要性及空间占用。
+
+明确区分 Beta 与 Stable 的比较基准。
+
+只统计及报告，不因体积增长本身阻止发布。
+
+不创建重复工作流或重复构建组件。
+
+---
+
+# 八、Proton、内存及运行资源优化
+
+## 31. Proton-JE / Proton-FX 兼容
+
+适配新版 FX 独立 DXMT 兼容工具与现有专用 Proton 的实际映射。
+
+检查 DXMT 实际安装位置、兼容工具注册、运行环境变量、WineMetal 及 WMTR 接口。
+
+优先复用新版 FX 已提供且实际兼容的原生能力。
+
+清理已经失效的旧版 DXMT 注入及映射逻辑。
+
+保留：
+
+- Proton-JE 独立环境。
+- Proton-FX 独立环境。
+- 各自 Prefix 及配置。
+- JE 的 DX11/DX12 切换。
+- Proton-FX 固定 DX11。
+- 游戏运行期间切换锁定。
+- 原有事务及失败恢复机制。
+
+不可变组件载荷可以共享，实际可写运行环境必须保持隔离。
+
+不通过跨环境可写目录或硬链接强行合并。
+
+优先完成 Proton-JE + DX11/DXMT 的真实游戏适配。
+
+不得仅通过阻止旧版 DXMT 注入作为修复结果。
+
+如果问题属于 Proton-FX 底层研发，提供具体接口变化及错误证据，交给 Proton-FX 核心研发 Codex。
+
+不擅自修改 Proton-FX 独立仓库及其 dev/core、dev/fxfg 分支。
+
+## 32. 新版原生内存管理
+
+检查 FX 1.10.x 的实际原生能力：
+
+- Guest 内存归还 macOS。
+- DXMT 及 GPU 资源释放。
+- 文件缓存回收。
+- 着色器缓存管理。
+- 渲染线程退出。
+
+识别现有 App 回收机制是否与新版 FX 重复或冲突。
+
+旧版 FX 保留有效策略。
+
+新版优先复用已经确认可用的原生机制，停止被替代的重复操作。
+
+保留：
+
+- 内存卡片。
+- 内存压力监控。
+- 手动内存回收。
+- 退出游戏后自动回收开关。
+
+根据实际 Profile 自动选择策略。
+
+不强制清理 macOS Swap，不关闭交换内存，不使用破坏系统稳定性的命令。
+
+Guest 内存归还不等于 macOS Swap 已释放。
+
+## 33. 极低资源占用
+
+复用已有 SSH、组件清单、指纹、校验缓存及部署记录。
+
+以下操作不得间接触发 Guest 环境扫描：
+
+- App 启动及重启。
+- 本机 FX 实例扫描。
+- FX 重启。
+- 实例或镜像切换。
+- 展开 FX 列表。
+- 已配置镜像启动游戏。
+- 页面切换及状态刷新。
+- SSH 重连。
+- 游戏退出。
+- 软件更新检查。
+- 日志及诊断复制。
+- 后台定时任务。
+
+唯一新增的自动实例扫描是 App 启动时一次本机 FX 实例发现。
+
+不增加常驻组件扫描、版本检测、高频 SSH、完整性校验、缓存维护或兼容检测服务。
+
+从游戏启动到确认退出期间暂停非必要维护。
+
+短暂断线不得错误解除维护锁定。
+
+App 重启后如果游戏仍在运行，恢复必要的低负载监控及锁定。
+
+游戏退出后不补跑积压的全量检查。
+
+保留现有必要的网络、内存、游戏及图形状态监控。
+
+---
+
+# 九、全局 UI 及交互优化
+
+## 34. 保留现有视觉体系
+
+继续使用现有：
+
+- 黑金战术风格。
+- Bento Grid。
+- 原生动画。
+- 黄色主操作按钮。
+- 左侧导航。
+- 内存及网络详情切换。
+- 图形运行模式操作卡片。
+- FX 控制卡片。
+- 全宽游戏启动按钮。
+
+顶部四张状态卡片保持：
+
+内存、图形运行模式、网络、联机。
+
+默认显示内存详情。
+
+内存与网络详情每次只展示一个。
+
+侧边栏不因导航点击产生位置跳动。
+
+不新增无关页面、卡片、设置开关或技术说明。
+
+兼容 Reduce Motion。
+
+## 35. 全宽启动按钮与进度条融合
+
+当前启动后会出现灰色禁用按钮，并在下方额外显示独立进度条、阶段文字及百分比。
+
+改为同一个全宽组件完成状态切换。
+
+默认：
+
+保留现有黄色全宽「启动 HELLDIVERS 2」按钮。
+
+启动中：
+
+- 按钮原地平滑转换为进度条。
+- 保持原有位置、宽度、高度及圆角。
+- 黄色进度从左向右填充。
+- 未完成部分使用深色背景。
+- 当前真实启动阶段在按钮内部居中显示。
+- 有真实可计算进度时，可在内部显示百分比。
+- 无法确定进度时使用轻量不确定进度动画。
+- 不虚构进度或按固定时间模拟完成。
+
+阶段文案根据实际操作显示：
+
+- 正在启动 FX…
+- 正在连接 FX…
+- 正在等待 Steam…
+- 正在启动游戏…
+- 等待游戏响应…
+
+首次配置时允许展示实际环境配置阶段。
+
+已配置镜像不应出现重复环境检查阶段。
+
+游戏运行中：
+
+同一位置显示实际游戏运行状态，可使用低饱和绿色，停止启动动画。
+
+启动失败：
+
+恢复可操作状态，使用暗红色重试样式，并仅展示一处真实错误。
+
+游戏退出：
+
+平滑恢复原有黄色启动按钮。
+
+删除按钮下方原有独立进度条、重复阶段文字、独立百分比及空白占位。
+
+不改变周围卡片位置，不推动下方 FX 控制卡片。
+
+直接复用现有任务进度及状态机制，不新增轮询、进度管理系统或动画服务。
+
+## 36. 左侧插画渐隐
+
+保留现有左侧士兵、旗帜及超级地球插画。
+
+保留原有构图、品牌标识及文字。
+
+延续现有自然渐隐设计，仅在存在生硬边界时进行必要优化：
+
+- 使用自然、连续的透明度渐变。
+- 消除明显图片硬切线。
+- 保持士兵、旗帜及品牌标识清晰。
+- 不遮挡导航文字。
+- 保持不同窗口高度下的布局稳定。
+
+优先使用原生静态渐变遮罩，不重新生成美术资源。
+
+不增加模糊、动态粒子或高开销特效。
+
+## 37. 右侧顶部主视觉保护
+
+右侧顶部 HELLDIVERS 2 士兵及旗帜主视觉完全保持现状。
+
+禁止：
+
+- 更换图片。
+- 重新生成图片。
+- 修改裁切及构图。
+- 修改渐隐范围。
+- 修改横幅高度。
+- 修改顶部黄色线条。
+- 修改原有背景及布局。
+
+底部城市插画保持现状。
+
+不进行无关美术资源重构。
+
+## 38. 状态及错误展示精简
+
+删除重复的：
+
+- 已选择。
+- 当前操作目标。
+- 未验证与未配置的重复展示。
+- 相同错误的多处重复文字。
+- 无实际用途的技术说明。
+
+顶部图形运行模式状态必须依据实际游戏及渲染证据。
+
+游戏未运行时显示灰色「游戏未运行」。
+
+配置完成不等于游戏正在使用对应图形后端。
+
+准备、启动及必要切换中使用对应等待状态，实际运行后显示真实 DX11/DXMT 或 DX12。
+
+明确进度职责：
+
+- 图形配置切换进度：图形运行模式卡片。
+- 环境检查进度：FX 控制卡片。
+- 游戏启动进度：全宽启动按钮。
+
+不跨区域重复显示同一进度。
+
+## 39. 面向玩家的 FX 术语
+
+面向普通玩家的相关 UI 中，优先使用 FX：
+
+- 等待 FX 启动。
+- 正在连接 FX。
+- FX 镜像。
+- FX 连接失败。
+- FX 启动异常。
+
+根据实际失败阶段选择准确文案。
+
+实际 Steam 登录及游戏操作继续使用 Steam 名称。
+
+日志、源码及开发文档保留 SteamOS、Guest、SSH 等必要技术术语。
+
+不能只修改文字而不修复实际状态识别问题。
+
+## 40. 联机状态修复
+
+恢复统一状态规则：
+
+| IPv4 | UDP | 联机状态 |
+|---|---|---|
+| 绿色 | 绿色 | 绿色，可联机 |
+| 任意一项实际失败 | — | 红色 |
+| 尚未取得有效结果 | — | 灰色 |
+
+联机状态表示网络条件满足情况，不代表已经完成真实多人匹配。
+
+不依赖 FX 或游戏是否正在运行。
+
+网络状态不得成为游戏启动强制门槛。
+
+保留现有 STUN 测速架构、全球节点目录、5 秒刷新周期及真实趋势机制。
+
+不填充虚假趋势数据。
+
+如中文界面仍存在 Mumbai 等未本地化名称，仅修正显示文案，例如孟买，不修改节点身份及选择逻辑。
+
+不恢复外部 IPv6 检测。
+
+保留现有 FX 本地 IPv6 配置开关。
+
+---
+
+# 十、Stable 与 Beta 更新机制
+
+## 41. 双版本独立运行
+
+复用现有 Beta 开发成果，完善长期 Stable/Beta 双通道机制。
+
+两个通道使用同一源码、Xcode 工程、构建流程及兼容的不可变组件资源。
+
+Stable：
+
+- 中文：绝地潜兵2 FX启动器。
+- 英文：HELLDIVERS 2 FX Launcher。
+- App 文件名：HELLDIVERS 2 FX Launcher.app。
+- 保留现有正式版 Bundle ID。
+
+Beta：
+
+- 中文：绝地潜兵2 FX启动器 Beta。
+- 英文：HELLDIVERS 2 FX Launcher Beta。
+- App 文件名：HELLDIVERS 2 FX Launcher Beta.app。
+- 独立 Bundle ID。
+- 图标包含简洁 BETA 标识。
+
+两者分别管理：
+
+- 软件设置。
+- 窗口状态。
+- FX 实例及镜像选择。
+- Proton 及图形配置。
+- 环境部署记录。
+- 日志。
+- 自动更新状态。
+- 临时目录及更新事务。
+
+允许共享实际 FX、虚拟机镜像、Steam 游戏文件、可信不可变组件及下载缓存。
+
+不强制复制大型虚拟机镜像或游戏。
+
+涉及同一 Guest 的环境写入、兼容工具映射及游戏运行锁定必须跨通道协调。
+
+一个通道实际修改 Guest 后，另一通道不得错误使用已经失效的配置记录。
+
+利用已有事务及变更信息处理，不增加常驻环境扫描。
+
+首次启动 Beta 时，可以安全、一次性、只读继承 Stable 的兼容历史记录。
+
+不修改 Stable 原有数据。
+
+凭据迁移遵循现有安全授权及 Keychain 机制，不保存明文密码。
+
+## 42. 双通道自动更新
+
+Stable 与 Beta 默认开启自动检查更新。
+
+保留用户主动关闭自动检查的选择。
+
+两者均保留手动检查入口。
+
+支持各自通道的应用内下载、安装、进度、失败恢复及重新启动。
+
+Stable 仅检查正式版本。
+
+Beta 仅检查测试通道版本。
+
+正确比较正式版本及 Beta 版本号。
+
+Beta.2 已经实现自动及手动更新检查，但尚不支持应用内安装。
+
+本次重点补齐安全的 Beta 应用内更新。
+
+使用独立可信更新清单及签名配置，复用已有更新框架。
+
+不泄露正式版私钥，不将私钥提交至仓库。
+
+不绕过 Ed25519、SHA-256 或现有必要签名校验。
+
+如果 Beta 签名权限仍然不可用，提供经过验证的独立 DMG 安装方式，并如实报告阻塞。
+
+不得将仅提供 DMG 下载链接宣称为应用内更新已经完成。
+
+不得修改 Stable 更新清单。
+
+## 43. 更新目标严格隔离
+
+用户从某个 App 内发起更新，只允许更新该 App 本身。
+
+即使电脑中存在两个相同旧 Bundle ID、不同名称或不同路径的历史 App，也不得更新错误目标。
+
+更新事务必须绑定：
+
+- 实际发起更新的 App 路径。
+- 可靠应用身份。
+- 当前发布通道。
+- 对应更新资源。
+- 本次更新事务。
+
+执行替换前再次确认目标身份。
+
+下载、临时目录、锁定、备份、替换、回滚、重新启动及清理均限定在实际目标。
+
+禁止根据默认安装路径、App 名称或 Bundle ID 搜索结果随意替换其他 App。
+
+禁止批量退出或删除其他 App。
+
+不得修改另一个 App 的名称、路径、版本、文件、配置、日志及更新状态。
+
+目标不明确时停止更新，不自动选择其他 App。
+
+旧测试 App 无法安全迁移至新 Beta 身份时，提供独立 DMG，不覆盖其他 App。
+
+## 44. 正式版及测试版入口
+
+设置中的软件更新区域展示：
+
+- 当前版本及通道。
+- 自动检查更新开关。
+- 手动检查更新。
+
+Stable 提供：
+
+获取测试版 / Get Beta。
+
+Beta 提供：
+
+返回正式版 / Return to Stable。
+
+仅在用户点击对应入口时查找目标 App。
+
+已安装一个对应 App 时直接打开。
+
+存在多个对应 App 时才让用户选择。
+
+未安装时提供独立下载入口。
+
+对应正式版本尚未发布时，返回当前最新可用 Stable。
+
+不长期显示 App 选择下拉菜单。
+
+不通过切换通道覆盖当前 App。
+
+不自动关闭、删除或替换另一版本。
+
+---
+
+# 十一、日志及问题诊断
+
+## 45. 日志页面优化
+
+复用现有 Beta.2 日志功能。
+
+确保：
+
+- 最新日志显示在顶部。
+- 相同时间戳保持真实事件顺序。
+- 原始日志存储及导出保持时间正序。
+- 支持原生跨记录文本选择。
+- 支持 Command+C、Command+A。
+- 支持双击及右键复制。
+- 保留搜索、筛选、刷新及导出。
+- 保留跟随最新日志功能。
+
+跟随最新日志不得打断用户正在阅读或选择的内容。
+
+复制日志优先复制选中内容，无选区时复制当前筛选结果。
+
+保留实际时间、等级、来源、正文、JSON 及换行。
+
+完整导出不受当前界面筛选影响。
+
+删除非必要开发说明及冗余提示。
+
+不新增日志上传、服务器、反馈 SDK 或远程收集机制。
+
+## 46. 真实失败诊断
+
+诊断报告优先展示实际失败操作、阶段、错误码、原因及耗时。
+
+附带现有的：
+
+- App 版本、构建号及通道。
+- macOS 及设备信息。
+- FX 实例、版本及 Profile。
+- 当前镜像及 Proton。
+- 选择的图形模式及实际运行证据。
+- 环境配置状态。
+- FX、SSH、Guest、Steam 及游戏运行状态。
+- SSH 及会话复用情况。
+- 任务 ID。
+- 相关任务及关键日志。
+
+正确区分：
+
+已通过、实际失败、尚未执行、未验证及不适用。
+
+不将所有错误统一归类为 GAME_START_FAILED。
+
+不将历史成功结果伪装为当前运行证据。
+
+诊断及复制功能仅使用现有数据，不额外触发 SSH、组件扫描、网络检测或 FX 启动。
+
+隐藏密码、令牌、私钥及其他敏感凭据。
+
+---
+
+# 十二、开发验证及 GitHub Actions
+
+## 47. 云端必要验证
+
+优先复用此前 Beta 已有测试、夹具及历史证据。
+
+仅验证实际新增或发生变化的逻辑：
+
+- FX 识别及 Profile 匹配。
+- 未知版本自动回退。
+- FX 实例记忆及一次自动发现。
+- 列表增量更新。
+- 同版本不同镜像记录隔离。
+- 外置磁盘暂不可用时保留记录。
+- 实例发现与 Guest 环境检查解耦。
+- 已配置镜像直接启动。
+- 部署记录迁移及继承。
+- 缺失组件按需修复。
+- 部署结果持久化。
+- 失败断点续接。
+- 并发任务协调。
+- 组件共享、去重及缓存复用。
+- 正常组件不被自动覆盖。
+- 游戏运行期间维护锁定。
+- CPU 及内存覆盖参数移除。
+- Stable/Beta 更新目标隔离。
+- 同 Bundle ID 不同路径的历史 App 隔离。
+- 更新签名及失败回滚。
+- 日志排序及复制。
+- 诊断不触发额外检测。
+
+优先使用隔离测试夹具，不反复修改用户实际安装的 App 或虚拟机。
+
+## 48. 本地 Mac 必要实机验证
+
+这是本次 Beta 开发与此前云端开发的关键区别。
+
+利用本地 Mac M4 Pro 进行真实 FX 运行验证。
+
+优先完成：
+
+1. FX 1.10.1 实际识别及启动。
+2. 已运行 FX 实例正确复用。
+3. 实际 SSH 连接及 sudo 认证。
+4. 必要的 Guest 用户会话及 Steam 登录。
+5. Proton-JE + DX11/DXMT 实际配置。
+6. 首页一键启动游戏。
+7. 进入舰桥。
+8. 角色移动及菜单响应。
+9. 确认实际 DX11/DXMT 图形后端。
+10. 正常退出游戏。
+11. 验证本次修改涉及的原生内存管理。
+12. 确认 FX CPU 及内存原生配置未被覆盖。
+
+必要时使用开发时官方最新 FX 版本验证实际变化。
+
+优先使用已有安全测试环境，不破坏用户正常使用的镜像。
+
+UI 进度、游戏运行及退出状态验证合并至同一次必要游戏测试。
+
+仅在实际修改 JE/FX 双向切换或 DX11/DX12 切换逻辑时，才验证对应受影响路径。
+
+无法观察实际画面或获取充分运行证据时，不得宣称已完成舰桥实机验收。
+
+## 49. 必要 UI 验证
+
+- FX 控制卡片底部按钮布局。
+- 窄窗口自适应。
+- 检查环境按钮唯一性及目标绑定。
+- 各实例环境状态。
+- 黄色选中边框及选择图标。
+- 检查环境动态文案及进度。
+- 游戏启动按钮原地转换为进度条。
+- 实际启动阶段显示。
+- 启动失败及重试。
+- 游戏运行及退出状态恢复。
+- 启动过程布局稳定。
+- 左侧自然渐隐。
+- 右侧顶部主视觉未发生变化。
+- Reduce Motion 兼容。
+- IPv4、UDP 与联机状态一致。
+
+不为 UI 修改单独重复启动游戏。
+
+## 50. 禁止无关重复测试
+
+不进行：
+
+- 全仓库重新审计。
+- 大量旧版 FX 安装测试。
+- 长时间游戏测试。
+- 多人联机测试。
+- 性能测试矩阵。
+- 无关 UI 及网络测试。
+- 无关动画及美术审计。
+- 自动更新重复实机测试。
+- 未变化组件重复构建。
+
+旧版 FX 优先复用历史实机证据。
+
+未知未来版本使用模拟版本号验证。
+
+未实际验证的路径不得标记为通过。
+
+## 51. 启动耗时及资源统计
+
+优先使用已有日志及本次必要实机验证。
+
+记录：
+
+- App 打开至恢复历史列表耗时。
+- 本机 FX 自动扫描耗时。
+- 点击启动至发出游戏启动指令耗时。
+- 环境扫描次数。
+- 全量完整性校验次数。
+- 重复部署次数。
+- DX11 重复配置次数。
+- SSH 请求次数。
+- 重复下载及解压次数。
+
+目标：
+
+| 操作 | 次数 |
+|---|---:|
+| App 启动自动发现 FX | 1 |
+| App 启动自动 Guest 环境扫描 | 0 |
+| 已配置镜像启动环境扫描 | 0 |
+| 已配置镜像启动全量校验 | 0 |
+| 已配置镜像启动重复部署 | 0 |
+| 已配置镜像启动重复 DX11 配置 | 0 |
+
+区分启动器自身耗时、FX 启动、Steam 用户会话等待及游戏加载。
+
+区分冷启动与 FX 已运行状态。
+
+没有有效历史对照时标记不可用。
+
+不虚构性能提升比例，不为统计进行大量重复测试。
+
+不增加常驻性能监控或 UI 统计区域。
+
+## 52. GitHub Actions 与本地开发分工
+
+复用现有 Native CI、PR #24、构建缓存及发布流程。
+
+云端主要负责：
+
+- 逻辑验证。
+- Swift 编译及必要单元测试。
+- 组件引用及完整性检查。
+- 重复组件检测。
+- 通用及非通用组件统计。
+- 历史版本体积对比。
+- arm64 Release App 构建。
+- DMG 及更新包生成。
+- Beta 更新签名及 SHA-256 校验。
+
+本地主要负责：
+
+- 实际 FX 虚拟机。
+- SSH 及 Guest 环境。
+- DXMT 与 Proton 兼容。
+- 真实游戏运行。
+- 必要故障定位。
+- 最终 UI 及截图。
+
+未变化组件直接复用可信产物。
+
+已有增量更新机制直接使用。
+
+不因 Profile 数量重复构建组件。
+
+不创建重复工作流，不增加不必要的 Actions 消耗。
+
+---
+
+# 十三、README 及项目展示更新
+
+## 53. GitHub README
+
+更新 dev/dot 中现有中英文 README。
+
+仓库：
+https://github.com/LSJOP/helldivers2-fx-launcher
+
+保持现有 GitHub 首页黑金品牌风格及简洁布局。
+
+根据本次 Beta 实际完成情况更新：
+
+- Beta 版本及下载入口。
+- FX 官方下载入口。
+- 实际推荐 FX 版本。
+- FX 多版本兼容机制。
+- FX 实例自动发现及记忆。
+- 环境配置状态记忆。
+- 检查环境及按需修复。
+- 已配置环境快速启动。
+- 全宽动态启动进度按钮。
+- 新版 FX 控制卡片。
+- Proton-JE / Proton-FX 支持情况。
+- 共享组件及资源优化。
+- CPU 及内存由 FX 原生设置管理。
+- Stable/Beta 独立安装及更新机制。
+- 实际验证的兼容范围。
+- 安装及使用说明。
+- 必要问题排查及已知问题。
+
+中英文内容保持一致。
+
+不将开发技术报告直接堆放在 README。
+
+不虚构游戏性能、多人联机或未验证的兼容结果。
+
+保留有效历史游戏截图及性能证据。
+
+Beta 下载入口独立展示，不替代正式版下载入口。
+
+本次仅更新 dev/dot 中的 README，为后续 Codex 合并做好准备。
+
+不修改 main 中的正式版 README、Stable 下载链接及正式更新清单。
+
+Beta Release 页面同步提供最新使用说明及实际兼容信息。
+
+## 54. 中英文 UI 截图
+
+使用最终 Beta 构建的实际 App 截图。
+
+重点展示：
+
+- 总览页面。
+- 新版 FX 控制卡片。
+- 多个 FX 实例及配置状态。
+- 底部操作按钮。
+- 检查环境按钮。
+- 必要的启动进度状态。
+- 左侧插画渐隐。
+
+只采集深色界面截图。
+
+不采集浅色界面。
+
+未发生变化且仍然准确的页面截图直接复用。
+
+最终报告提供中文及英文各一张代表性截图即可。
+
+README 与最终报告复用同一批截图。
+
+如需动态启动状态证据，优先复用必要实机验证过程中的截图。
+
+不为截图额外重复启动游戏。
+
+不使用模拟设计图代替真实 App 截图。
+
+截图不得包含敏感路径、密码或其他认证信息。
+
+---
+
+# 十四、长期开发规则更新
+
+## 55. 实际更新仓库开发规范
+
+必须更新 dev/dot 中现有：
+
+- AGENTS.md。
+- 相关子目录 AGENTS.md。
+- 开发手册。
+- Profile 维护规范。
+- FX 实例发现规范。
+- 组件管理规范。
+- 环境部署及启动规范。
+- UI 设计规范。
+- 自动更新规范。
+- 日志及诊断规范。
+- 构建与发布规范。
+- 必要共享开发记录。
+
+删除、替换或合并过时及冲突规则。
+
+不只在旧规则末尾追加新要求。
+
+不创建大量重复规范文件。
+
+## 56. 固化长期开发原则
+
+### 开发效率
+
+- 已实现功能直接复用。
+- 正常模块不进行无关重构。
+- 不增加无实际用途的限制。
+- 避免重复开发、检测、测试、构建及汇报。
+- 云端负责适合自动化的工作，本地负责真实运行验证。
+
+### FX 兼容
+
+- 推荐版本不是强制版本。
+- 未知版本不等于不兼容。
+- 未验证不等于禁止部署。
+- 无对应 Profile 时使用最近内置配置。
+- 新版优先复用实际可用的原生能力。
+- 不以禁止运行代替真实兼容适配。
+
+### FX 原生设置保护
+
+- 不覆盖 FX 原生 CPU、内存及 GPU 预算。
+- 不传入 --cpus、--mem 等资源覆盖参数。
+- 不间接修改用户原生资源配置。
+- 不新增启动器资源分配选项。
+- FX 启动参数遵循最小必要原则。
+
+### 实例及环境记忆
+
+- 默认记忆全部 FX 实例及上次选择。
+- App 启动只自动发现一次本机 FX。
+- 自动与手动发现复用同一机制。
+- 实例发现与 Guest 环境检查彻底独立。
+- 每个实际镜像独立保存配置记录。
+- 实例扫描、重启及切换不触发环境扫描。
+- 外置磁盘暂不可用时保留记录。
+- 版本及路径变化尽可能继承有效记录。
+
+### 快速启动及环境维护
+
+- 已配置镜像直接启动。
+- 正常启动不执行全量校验。
+- 不重复应用 DX11 或覆盖 Proton。
+- 主动检查环境是主要维护入口。
+- 仅修复实际缺失、损坏或不兼容部分。
+- 部署失败从有效断点继续。
+- 环境写入任务统一协调。
+- 游戏退出不补跑全量检查。
+- 检查不等于升级，配置不等于重装。
+
+### 共享组件
+
+- 多个 FX 版本允许共享 Profile。
+- 不同 Profile 最大程度共享组件。
+- 相同物理载荷只保存一份。
+- 新增 FX 版本优先修改轻量配置。
+- 可信缓存自动复用。
+- 不重复编译、下载、解压及打包。
+- 保留必要完整性、离线部署、隔离及回滚。
+
+### UI 设计
+
+- 保持黑金、Bento Grid 及原生动画。
+- 保留左侧插画自然渐隐。
+- 右侧顶部主视觉完全保持现状。
+- 不随意更换美术资源。
+- FX 控制卡片统一提供一个检查环境按钮。
+- 各实例独立展示必要环境状态。
+- FX 操作按钮统一放置于底部。
+- 启动按钮原地转换为进度条。
+- 不新增独立启动进度区域。
+- 不虚构进度百分比。
+- 不增加重复状态、错误、弹窗及技术文字。
+- 保持界面布局稳定。
+- 兼容 Reduce Motion。
+
+### 软件更新及日志
+
+- Stable 与 Beta 独立通道及应用状态。
+- 更新仅作用于实际发起更新的 App。
+- 不跨通道覆盖其他 App。
+- 默认自动检查更新，保留用户主动关闭的选择。
+- 不降低更新签名及完整性验证要求。
+- 日志最新记录在顶部。
+- 支持原生文本选择及复制。
+- 诊断不触发额外环境检查。
+- 不新增日志上传服务。
+
+### 体积及发布
+
+- 非通用组件必须说明技术必要性及实际占用。
+- 持续统计 App、DMG 及更新包体积。
+- 不因体积增长本身阻止发布。
+- 复用 GitHub Actions 及构建缓存。
+- 启动优化报告实际数据。
+- README 与对应发布版本保持一致。
+- UI 截图默认使用深色界面。
+
+### 开发分工
+
+- 豆包继续负责 dev/dot 开发及 Beta 发布。
+- Codex 负责 dev/core、最终审查及 Stable 发布。
+- 不同时修改同一工作目录。
+- 不未经授权合并其他开发分支。
+- 实际运行结论必须有真实本机证据。
+- 不将云端编译通过等同于游戏实机通过。
+
+确保后续豆包及 Codex 接手时直接继承上述规则。
+
+以现有 AGENTS.md 及开发手册作为统一规则来源。
+
+---
+
+# 十五、Git 分支及 Beta 发布
+
+## 57. 分支管理
+
+长期保留：
+
+- main：正式版本及 Stable 发布。
+- dev/core：Codex 主开发分支。
+- dev/dot：豆包主开发分支。
+- legacy-script：历史脚本归档。
+
+本次继续使用 dev/dot 及 PR #24。
+
+不创建新分支或 Worktree。
+
+不修改 dev/core。
+
+不合并 main。
+
+不删除历史 Tag、Release 或回退资源。
+
+其他历史分支的清理交由后续统一仓库维护处理，不作为本次 Beta 发布任务。
+
+## 58. 发布 v1.6.0-beta.3
+
+本次开发优先级：
+
+**P0：实际兼容修复**
+
+FX 1.10.1、SSH、Steam 会话及 Proton-JE + DX11/DXMT。
+
+**P1：核心功能**
+
+多版本 Profile、取消过度限制、CPU 及内存配置保护、实例记忆、环境状态、快速启动、按需修复及断点续接。
+
+**P2：优化及完善**
+
+共享组件、缓存、体积、原生内存管理、UI、双通道更新、日志及诊断。
+
+**最终：**
+
+必要验证、开发规范、README、截图及 Beta 发布。
+
+完成必要开发及关键兼容路径验证后：
+
+- 更新 Beta 版本号及构建号。
+- 根据实际结果更新推荐 FX 版本。
+- 提交并推送 dev/dot。
+- 更新现有 PR #24。
+- 复用 GitHub Actions 构建 arm64 Beta App。
+- 生成及上传 Beta DMG。
+- 生成兼容 Beta 更新资源。
+- 更新 Beta Ed25519 签名及 SHA-256。
+- 更新 Beta 自动更新清单。
+- 更新 Beta 中英文 README 及深色 UI 截图。
+- 更新 CHANGELOG。
+- 更新关于页面及软件更新简介。
+- 发布 v1.6.0-beta.3。
+
+如果 Beta.3 已存在，使用下一个未占用的 Beta 版本号。
+
+Beta 必须标记为 GitHub Pre-release。
+
+不得设置为 Latest。
+
+不得修改正式版更新源。
+
+不得覆盖 Beta.1、Beta.2 等历史版本。
+
+不为每项修改单独发布 Beta。
+
+无需等待用户审核。
+
+不因非关键问题、体积增长或缺少无关测试阻止 Beta 发布。
+
+如果实际 DX11 游戏运行仍存在关键阻塞，优先继续修复，不将仅通过云端验证的版本标记为完成实机验收。
+
+仍无法解决时，如实报告阻塞及实际完成范围，保留现有可用版本。
+
+正式版最终审查、合并 main、同步 dev/core 及 v1.6.0 Stable / Latest 发布，由 Codex 后续负责。
+
+---
+
+# 十六、精简最终报告
+
+## 59. 仅汇报实际结果
+
+优先使用简洁表格。
+
+必须包含：
+
+### 本地 Mac
+
+- 实际连接及开发能力。
+- 本机 ARM64、Xcode 及 FX 验证结果。
+- 尚存在的连接或权限限制。
+
+### 兼容及运行
+
+- FX 新版不兼容的实际根因。
+- 实际修复及上游变化。
+- 各 FX 版本对应的 Profile。
+- Proton-JE + DX11/DXMT 舰桥实机结果。
+- 新版原生内存管理适配。
+- CPU 及内存覆盖参数删除结果。
+- 尚未解决的实际问题。
+
+### 实例及环境
+
+- Beta.2 已有成果复用情况。
+- 本次实际新增及修复功能。
+- FX 列表恢复及自动发现。
+- 各镜像独立配置状态。
+- 实例发现与环境检查解耦。
+- 已配置镜像直接启动。
+- 部署记录迁移。
+- 按需修复及断点续接。
+- 缓存及任务协调复用。
+- 删除或放宽的不必要限制。
+
+### 组件及体积
+
+- 通用组件清单及实际占用。
+- 非通用组件完整明细及技术原因。
+- 非通用组件总占用及比例。
+- 多版本兼容实际额外占用。
+- 重复及无引用资源占用。
+- 修改前后 App Bundle、DMG、更新包及组件大小对比。
+
+空间统一使用 MiB 或 GiB，保留必要实际字节数。
+
+### 启动效率
+
+- App 打开及历史列表恢复耗时。
+- 本机 FX 自动发现耗时。
+- 游戏启动耗时。
+- 环境扫描、完整性校验、重复部署、DX11 重复配置及 SSH 请求次数。
+
+### UI 及更新
+
+- FX 控制卡片最终布局。
+- 启动按钮进度融合。
+- 左侧插画渐隐。
+- 右侧顶部主视觉保护。
+- Stable/Beta 更新隔离。
+- Beta 应用内更新是否实际可用。
+- 联机状态修复。
+- 日志及诊断优化。
+- 中文及英文深色 UI 截图各一张。
+
+### GitHub
+
+- 已更新的开发规范。
+- README 更新结果。
+- Git 提交地址。
+- PR #24 更新情况。
+- GitHub Actions 地址。
+- 最新 Beta Release 地址。
+- DMG 下载地址。
+- 交给 Codex 后续审查的必要事项。
+
+明确区分历史证据、云端验证、本次本地 Mac 实机验证及尚未验证的路径。
+
+不输出冗长开发计划。
+
+不重复汇报历史成果。
+
+不虚构未实际测量的数据。
+
+直接执行开发、本地必要实机验证、规则更新及 Beta 发布。

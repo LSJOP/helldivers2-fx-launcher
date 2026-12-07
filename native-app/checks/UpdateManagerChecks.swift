@@ -60,6 +60,15 @@ import Foundation
         beta.setAutomaticChecks(false)
         let reopened = AppUpdateManager(preferences: preferences, info: betaInfo)
         try check(!reopened.automaticChecks, "an explicit Beta opt-out survives restart")
+        let signedBetaInfo = betaInfo.merging([
+            "HD2UpdateServiceEnabled": "YES", "HD2UpdateDistributionReady": "YES",
+            "HD2PreviewServiceReady": "NO", "SUPublicEDKey": Data(repeating: 2, count: 32).base64EncodedString()
+        ]) { _, new in new }
+        let signedBetaConfig = UpdateConfiguration(info: signedBetaInfo)
+        try check(signedBetaConfig.betaSigningReady && !signedBetaConfig.isValid && signedBetaConfig.resolvedFeed(channel: "stable") == nil,
+                  "signed Beta uses only its separate manifest route")
+        let reusedStableKey = signedBetaInfo.merging(["SUPublicEDKey": "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI="]) { _, new in new }
+        try check(!UpdateConfiguration(info: reusedStableKey).betaSigningReady, "Stable trust root rejected in Beta")
         let mismatched = betaInfo.merging(["CFBundleIdentifier": NativeReleaseService.bundleID]) { _, new in new }
         try check(UpdateConfiguration(info: mismatched).betaVersion == nil, "Stable identity cannot request Beta")
         try check(!UpdateConfiguration.trustedDistribution(),"standalone test executable is not the signed launcher bundle")

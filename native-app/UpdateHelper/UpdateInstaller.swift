@@ -61,8 +61,12 @@ enum UpdateInstaller {
         let installed = installedBundle
         guard installed.resolvingSymlinksInPath().path == installed.path,
               running.bundleURL?.resolvingSymlinksInPath() == installed else { throw NativeUpdateFailure.integrity }
+        guard let candidate = Bundle(url: installed), let installedID = candidate.bundleIdentifier,
+              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID, NativeReleaseService.betaBundleID].contains(installedID),
+              installedID != NativeReleaseService.betaBundleID || Self.betaReady(candidate)
+        else { throw NativeUpdateFailure.integrity }
         let parent = installed.deletingLastPathComponent()
-        let directory = parent.appendingPathComponent(".HD2FXNative-update", isDirectory: true)
+        let directory = parent.appendingPathComponent(NativeReleaseService.transactionName(installedID), isDirectory: true)
         let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard parentFD >= 0 else { throw NativeUpdateFailure.integrity }
         defer { close(parentFD) }
@@ -81,11 +85,11 @@ enum UpdateInstaller {
         var state = try JSONDecoder().decode(Transaction.self, from: readRegularFile(directory.appendingPathComponent("state.json"), limit: 16_384))
         guard state.target == installed.path,
               let bundle = Bundle(url: installed), let identifier = bundle.bundleIdentifier,
-              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID].contains(identifier),
+              identifier == installedID,
               bundle.infoDictionary?["SUPublicEDKey"] as? String == state.key
         else { throw NativeUpdateFailure.integrity }
         let name = installed.lastPathComponent
-        let staged = directory.appendingPathComponent("HD2FXNative.app")
+        let staged = directory.appendingPathComponent(identifier == NativeReleaseService.betaBundleID ? NativeReleaseService.betaRoot : ComponentUpdate.rootName)
         let installedIdentity = try identity(parentFD, name)
         if BundleIdentity(installedIdentity) == state.old {
             _ = try validate(installed, version: state.oldVersion, build: state.oldBuild, key: state.key, identifier: identifier)
@@ -186,9 +190,11 @@ enum UpdateInstaller {
         try log.seekToEnd()
         try log.write(contentsOf: Data("\(Date()): \(message)\n".utf8))
         try log.synchronize()
-        let history = parent.appendingPathComponent(".HD2FXNative-update-" + UUID().uuidString)
+        let history = parent.appendingPathComponent(directory.lastPathComponent + "-" + UUID().uuidString)
         try FileManager.default.moveItem(at: directory, to: history)
-        for name in ["archive.zip", "HD2FXNative.app"] {
+        let appRoot = directory.lastPathComponent == NativeReleaseService.transactionName(NativeReleaseService.betaBundleID)
+            ? NativeReleaseService.betaRoot : ComponentUpdate.rootName
+        for name in ["archive.zip", appRoot] {
             try? FileManager.default.removeItem(at: history.appendingPathComponent(name))
         }
     }
@@ -202,15 +208,19 @@ enum UpdateInstaller {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         guard let current = Bundle(url: installed), running.bundleURL?.resolvingSymlinksInPath() == installed.resolvingSymlinksInPath(),
               let identifier = current.bundleIdentifier,
-              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID].contains(identifier),
+              [NativeReleaseService.bundleID, NativeReleaseService.testBundleID, NativeReleaseService.betaBundleID].contains(identifier),
+              identifier != NativeReleaseService.betaBundleID || Self.betaReady(current),
               let currentBuild = current.infoDictionary?["CFBundleVersion"] as? String, let build = Int(currentBuild),
-              let currentVersion = current.infoDictionary?["CFBundleShortVersionString"] as? String,
+              let currentVersion = current.infoDictionary?[identifier == NativeReleaseService.betaBundleID
+                ? "HD2BetaReleaseVersion" : "CFBundleShortVersionString"] as? String,
               let encoded = current.infoDictionary?["SUPublicEDKey"] as? String,
               let publicBytes = Data(base64Encoded: encoded) else { throw NativeUpdateFailure.integrity }
         let parent = installed.deletingLastPathComponent()
         guard installed.path == installed.resolvingSymlinksInPath().standardizedFileURL.path,
               FileManager.default.isWritableFile(atPath: parent.path) else { throw POSIXError(.EACCES) }
-        let transaction = parent.appendingPathComponent(".HD2FXNative-update", isDirectory: true)
+        let beta = identifier == NativeReleaseService.betaBundleID
+        let appRoot = beta ? NativeReleaseService.betaRoot : ComponentUpdate.rootName
+        let transaction = parent.appendingPathComponent(NativeReleaseService.transactionName(identifier), isDirectory: true)
         guard mkdir(transaction.path, 0o700) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard parentFD >= 0 else { throw NativeUpdateFailure.integrity }
@@ -223,7 +233,7 @@ enum UpdateInstaller {
         guard fstat(transactionFD, &workspace) == 0, workspace.st_uid == getuid(),
               workspace.st_mode & 0o777 == 0o700, flock(transactionFD, LOCK_EX | LOCK_NB) == 0 else { throw NativeUpdateFailure.integrity }
         let log = transaction.appendingPathComponent("journal.log")
-        let staged = transaction.appendingPathComponent("HD2FXNative.app", isDirectory: true)
+        let staged = transaction.appendingPathComponent(appRoot, isDirectory: true)
         var swapped = false
         var preserve = false
         var finished = false
@@ -231,7 +241,7 @@ enum UpdateInstaller {
             if !preserve && !swapped && FileManager.default.fileExists(atPath: transaction.path) {
                 try? FileManager.default.removeItem(at: transaction.appendingPathComponent("archive.zip"))
                 try? FileManager.default.removeItem(at: staged)
-                let history = parent.appendingPathComponent(".HD2FXNative-update-" + UUID().uuidString)
+                let history = parent.appendingPathComponent(transaction.lastPathComponent + "-" + UUID().uuidString)
                 try? FileManager.default.moveItem(at: transaction, to: history)
             }
         }
@@ -257,8 +267,7 @@ enum UpdateInstaller {
         defer { if !finished { try? record("transaction ended with error") } }
         let request = URL(fileURLWithPath: arguments[1], isDirectory: true).standardizedFileURL
         let cacheRoot = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent(identifier == NativeReleaseService.testBundleID
-                ? "HD2FXNativeUpdateTest/VerifiedUpdates" : "Helldivers2FXLauncher/VerifiedUpdates", isDirectory: true)
+            .appendingPathComponent(NativeReleaseService.cachePath(identifier), isDirectory: true)
             .resolvingSymlinksInPath().standardizedFileURL
         let requestParent = request.deletingLastPathComponent()
         let requestFD = open(request.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -286,10 +295,24 @@ enum UpdateInstaller {
         }
         let manifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifestBytes)
         let incomingVersion = try NativeVersion(manifest.version)
-        guard manifest.bundleID == identifier, manifest.build > build,
-              ["stable", "preview"].contains(manifest.channel),
-              !incomingVersion.prerelease.contains(where: { $0.lowercased() == "beta" }),
-              incomingVersion >= (try NativeVersion(currentVersion)) else { throw NativeUpdateFailure.incompatible }
+        let localVersion = try NativeVersion(currentVersion)
+        guard manifest.bundleID == identifier, manifest.build > build else { throw NativeUpdateFailure.incompatible }
+        if beta {
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            let osVersion = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+            guard manifest.schema == 2, manifest.components == nil, manifest.channel == "beta",
+                  NativeReleaseService.isBetaVersion(manifest.version), incomingVersion > localVersion,
+                  manifest.platform == "macOS", manifest.architecture == "arm64",
+                  manifest.minimumSystemVersion.range(of: #"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil,
+                  osVersion.compare(manifest.minimumSystemVersion, options: .numeric) != .orderedAscending,
+                  manifest.sourceCommit?.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
+                  manifest.archive == "HELLDIVERS2-FX-Launcher-v\(manifest.version)-arm64-update.zip"
+            else { throw NativeUpdateFailure.incompatible }
+        } else {
+            guard ["stable", "preview"].contains(manifest.channel),
+                  !incomingVersion.prerelease.contains(where: { $0.lowercased() == "beta" }),
+                  incomingVersion >= localVersion else { throw NativeUpdateFailure.incompatible }
+        }
         let archive = transaction.appendingPathComponent("archive.zip")
         func requireSpace(_ bytes: Int64) throws {
             var volume = statfs()
@@ -392,10 +415,10 @@ enum UpdateInstaller {
         swapped = false
         finished = true
         // Preserve the journal and receipts without preventing the next transaction.
-        let history = parent.appendingPathComponent(".HD2FXNative-update-" + UUID().uuidString)
+        let history = parent.appendingPathComponent(transaction.lastPathComponent + "-" + UUID().uuidString)
         try FileManager.default.moveItem(at: transaction, to: history)
         try? FileManager.default.removeItem(at: history.appendingPathComponent("archive.zip"))
-        try? FileManager.default.removeItem(at: history.appendingPathComponent("HD2FXNative.app"))
+        try? FileManager.default.removeItem(at: history.appendingPathComponent(appRoot))
     }
 
     private static func copyArchive(_ source: URL, to archive: URL, length: Int64) throws {
@@ -422,6 +445,20 @@ enum UpdateInstaller {
         try output.synchronize()
     }
 
+    private static func betaReady(_ app: Bundle) -> Bool {
+        let info = app.infoDictionary ?? [:]
+        guard app.bundleIdentifier == NativeReleaseService.betaBundleID,
+              info["HD2UpdateChannel"] as? String == "beta",
+              info["HD2UpdateServiceEnabled"] as? String == "YES",
+              info["HD2UpdateDistributionReady"] as? String == "YES",
+              info["HD2PreviewServiceReady"] as? String == "NO",
+              (info["SUFeedURL"] as? String ?? "").isEmpty,
+              let key = info["SUPublicEDKey"] as? String, NativeReleaseService.validBetaPublicKey(key),
+              let version = info["HD2BetaReleaseVersion"] as? String, NativeReleaseService.isBetaVersion(version),
+              let numeric = info["CFBundleShortVersionString"] as? String else { return false }
+        return version.hasPrefix(numeric + "-beta.")
+    }
+
     private static func validate(_ app: URL, version: String, build: String, key: String, identifier: String) throws -> String {
         var code: SecStaticCode?
         guard app.resolvingSymlinksInPath().path == app.standardizedFileURL.path,
@@ -430,13 +467,18 @@ enum UpdateInstaller {
               SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode), nil) == errSecSuccess,
               let bundle = Bundle(url: app),
               bundle.bundleIdentifier == identifier,
-              (bundle.infoDictionary?["HD2UpdateChannel"] as? String)?.lowercased() != "beta",
               bundle.infoDictionary?["CFBundleVersion"] as? String == build,
-              bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
               bundle.infoDictionary?["SUPublicEDKey"] as? String == key,
-              let executable = bundle.infoDictionary?["CFBundleExecutable"] as? String,
-              ["HD2FXNative", "HELLDIVERS 2 FX Launcher"].contains(executable) else {
+              let executable = bundle.infoDictionary?["CFBundleExecutable"] as? String else {
             throw NativeUpdateFailure.integrity
+        }
+        if identifier == NativeReleaseService.betaBundleID {
+            guard betaReady(bundle), bundle.infoDictionary?["HD2BetaReleaseVersion"] as? String == version,
+                  executable == "HELLDIVERS 2 FX Launcher Beta" else { throw NativeUpdateFailure.integrity }
+        } else {
+            guard (bundle.infoDictionary?["HD2UpdateChannel"] as? String)?.lowercased() != "beta",
+                  bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
+                  ["HD2FXNative", "HELLDIVERS 2 FX Launcher"].contains(executable) else { throw NativeUpdateFailure.integrity }
         }
         return "Contents/MacOS/" + executable
     }

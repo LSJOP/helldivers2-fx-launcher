@@ -94,30 +94,129 @@ def artifacts(directory):
     return result
 
 
+BETA_TAG = re.compile(r"v([0-9]+)\.([0-9]+)\.([0-9]+)-beta\.([1-9][0-9]*)")
+MEASURED_FIELDS = ("dmgBytes", "fullUpdateZIPBytes", "appBundleLogicalBytes", "appBundleUniqueFileBytes",
+                   "componentBundleBytes", "nonUniversalBytes", "duplicateArchiveBytes", "unreferencedBytes",
+                   "additionalProfilePayloadBytes")
+
+
+def gh_json(args, repo):
+    stdout = subprocess.run(["gh", *args, "--repo", repo], capture_output=True, timeout=20, check=True).stdout
+    return json.loads(stdout)
+
+
+def previous_beta_tag(releases, candidate):
+    match = BETA_TAG.fullmatch(candidate)
+    if not match:
+        raise ValueError("Expected exact candidate Beta tag")
+    upper = tuple(map(int, match.groups()))
+    tags = []
+    for release in releases:
+        if release.get("isDraft") is not False or release.get("isPrerelease") is not True:
+            continue
+        tag = release.get("tagName", "")
+        parsed = BETA_TAG.fullmatch(tag)
+        if parsed:
+            version = tuple(map(int, parsed.groups()))
+            if version < upper:
+                tags.append((version, tag))
+    return max(tags)[1] if tags else None
+
+
+def asset_digest_available(asset):
+    return (type(asset.get("size")) is int and 0 < asset["size"] <= 65536
+            and re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest") or "") is not None)
+
+
+def gh_verified_json_asset(repo, tag, name, asset):
+    if not asset_digest_available(asset):
+        raise ValueError("bounded asset with public digest required")
+    payload = subprocess.run(["gh", "release", "download", tag, "--repo", repo,
+                              "--pattern", name, "--output", "-"],
+                             capture_output=True, timeout=20, check=True).stdout
+    if len(payload) != asset["size"] or "sha256:" + hashlib.sha256(payload).hexdigest() != asset["digest"]:
+        raise ValueError("asset digest mismatch")
+    result = json.loads(payload)
+    if not isinstance(result, dict):
+        raise ValueError("expected JSON object")
+    return result
+
+
+def beta_baseline(repo, candidate):
+    """Compare public Beta artifacts, not unsigned data from an arbitrary URL."""
+    tag = None
+    try:
+        releases = gh_json(["release", "list", "--exclude-drafts", "--limit", "100",
+                            "--json", "tagName,isDraft,isPrerelease"], repo)
+        tag = previous_beta_tag(releases, candidate)
+        if tag is None:
+            return {"tag": None, "available": False, "reason": "prior_beta_not_found"}
+        release = gh_json(["release", "view", tag, "--json", "tagName,isDraft,isPrerelease,assets"], repo)
+        if release.get("tagName") != tag or release.get("isDraft") is not False or release.get("isPrerelease") is not True:
+            return {"tag": tag, "available": False, "reason": "release_identity_mismatch"}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"tag": tag, "available": False, "reason": "release_metadata_unavailable"}
+    assets = {item["name"]: item for item in release.get("assets", [])}
+    prefix = f"HELLDIVERS2-FX-Launcher-{tag}-arm64"
+    result = dict(tag=tag, available=True, source="public GitHub Beta release asset metadata",
+                  dmgBytes=assets.get(prefix + ".dmg", {}).get("size"),
+                  fullUpdateZIPBytes=assets.get(prefix + ".zip", {}).get("size"))
+    report_asset = assets.get("component-size-report.json", {})
+    if not asset_digest_available(report_asset):
+        result["reportStatus"] = "no_verifiable_published_size_report"
+        return result
+    try:
+        report = gh_verified_json_asset(repo, tag, "component-size-report.json", report_asset)
+        current = report.get("current", {})
+        if (report.get("schema") not in (1, 2) or report.get("bundleVersion") != tag[1:].split("-")[0]
+                or any(current.get(key) != result[key] for key in ("dmgBytes", "fullUpdateZIPBytes"))):
+            raise ValueError("asset does not describe the selected release")
+        for key in MEASURED_FIELDS[2:]:
+            metric = current.get(key, report.get(key))
+            if type(metric) is int and metric >= 0:
+                result[key] = metric
+        comparable = report.get("sharedDeploymentModulesBytes", {})
+        if isinstance(comparable, dict) and all(type(x) is int and x >= 0 for x in comparable.values()):
+            result["comparableDeploymentModulesBytes"] = comparable
+        scope = report.get("profileScopeBundleBytes", {})
+        if isinstance(scope, dict) and set(scope) == set(SCOPE) and all(type(x) is int and x >= 0 for x in scope.values()):
+            result["profileScopeBundleBytes"] = scope
+        result["reportStatus"] = "verified_against_GitHub_asset_digest"
+    except (OSError, ValueError, subprocess.SubprocessError):
+        result["reportStatus"] = "published_size_report_unavailable_or_unverified"
+    return result
+
+
 def stable_baseline(repo, tag=None):
     """Use public GitHub asset sizes and the published component manifest."""
     command = ["gh", "release", "view"] + ([tag] if tag else [])
     try:
-        release = json.loads(subprocess.run(command + ["--repo", repo, "--json", "tagName,assets"],
+        release = json.loads(subprocess.run(command + ["--repo", repo, "--json", "tagName,isDraft,isPrerelease,assets"],
                                             capture_output=True, text=True, timeout=20, check=True).stdout)
     except (OSError, ValueError, subprocess.SubprocessError):
         return {"tag": tag, "available": False}
+    if release.get("isDraft") is not False or release.get("isPrerelease") is not False or (tag and release.get("tagName") != tag):
+        return {"tag": tag, "available": False, "reason": "release_identity_mismatch"}
     tag = release.get("tagName", tag)
-    assets = {item["name"]: item["size"] for item in release.get("assets", [])}
+    assets = {item["name"]: item for item in release.get("assets", [])}
     target = "update-manifest-v3.json" if "update-manifest-v3.json" in assets else "update-manifest.json"
     manifest = {}
-    if 0 < assets.get(target, 0) <= 65536:
-        try:
-            manifest = json.loads(subprocess.run(
-                ["gh", "release", "download", tag, "--repo", repo, "--pattern", target, "--output", "-"],
-                capture_output=True, text=True, timeout=20, check=True).stdout)
-        except (OSError, ValueError, subprocess.SubprocessError):
-            pass
+    try:
+        metadata = gh_verified_json_asset(repo, tag, target, assets.get(target, {}))
+        if metadata.get("version") != tag.removeprefix("v") or metadata.get("channel") != "stable":
+            raise ValueError("manifest release identity mismatch")
+        archive_asset = assets.get(metadata.get("archive"), {})
+        if archive_asset.get("size") != metadata.get("length") or archive_asset.get("digest") != "sha256:" + str(metadata.get("sha256")):
+            raise ValueError("manifest archive identity mismatch")
+        manifest = metadata
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
     components = manifest.get("components", {})
-    return dict(tag=tag, available=True, source="public GitHub Release and its update manifest",
-                dmgBytes=next((size for name, size in assets.items() if name.endswith("-arm64.dmg")), None),
-                fullUpdateZIPBytes=assets.get(manifest.get("archive"),
-                    next((size for name, size in assets.items()
+    return dict(tag=tag, available=True, source="public GitHub Stable release asset metadata",
+                manifestStatus="verified_against_GitHub_asset_digest" if manifest else "published_manifest_unavailable_or_unverified",
+                dmgBytes=next((asset["size"] for name, asset in assets.items() if name.endswith("-arm64.dmg")), None),
+                fullUpdateZIPBytes=assets.get(manifest.get("archive"), {}).get("size",
+                    next((asset["size"] for name, asset in assets.items()
                           if re.fullmatch(r"(HD2FXNative|HELLDIVERS2-FX-Launcher)-v[.0-9]+-arm64.zip", name)), None)),
                 appBundleLogicalBytes=components.get("targetBytes"),
                 comparableDeploymentModulesBytes={
@@ -125,7 +224,7 @@ def stable_baseline(repo, tag=None):
                 })
 
 
-def measure(app, output, baseline=None):
+def measure(app, output, baseline=None, prior_beta=None):
     profiles, components = catalogue(app / RESOURCE)
     entries = list(inventory(app))
     seen = set()
@@ -208,16 +307,25 @@ def measure(app, output, baseline=None):
         appBundleUniqueFileBytes=unique_bytes(entries),
     )
     baseline = baseline or {"available": False}
-    def difference(name):
-        before, after = baseline.get(name), current[name]
-        return None if before is None or after is None else after - before
-    old_modules = baseline.get("comparableDeploymentModulesBytes", {})
-    # Exact same module set is required; internal candidates deliberately omit
-    # release-only payloads and their absences must not be presented as savings.
-    comparable_delta = (sum(comparable.values()) - sum(old_modules.values())
-                        if comparable and comparable.keys() == old_modules.keys() else None)
+    comparable_current = dict(current, componentBundleBytes=total, nonUniversalBytes=payload_non_universal,
+                              duplicateArchiveBytes=duplicate_bytes, unreferencedBytes=None if extras else 0,
+                              additionalProfilePayloadBytes=payload_non_universal)
+    def deltas(previous):
+        def difference(name):
+            before, after = previous.get(name), comparable_current[name]
+            return None if before is None or after is None else after - before
+        old_modules = previous.get("comparableDeploymentModulesBytes", {})
+        # Require the exact same measured module set; a manual Beta's omitted
+        # release-only payloads must not be represented as savings.
+        delta = (sum(comparable.values()) - sum(old_modules.values())
+                 if old_modules is not None and comparable.keys() == old_modules.keys() else None)
+        old_scope = previous.get("profileScopeBundleBytes")
+        return dict(**{key: difference(key) for key in MEASURED_FIELDS},
+                    comparableDeploymentModulesBytes=delta,
+                    profileScopeBundleBytes={key: sums[key] - old_scope[key] for key in SCOPE} if old_scope else None)
+    prior_beta = prior_beta or {"available": False, "reason": "not_beta_packaging"}
     return dict(
-        schema=1, criteria="App/package byte measurements; unique bundle bytes deduplicate hard links, not APFS allocated blocks",
+        schema=2, criteria="App/package byte measurements; unique bundle bytes deduplicate hard links, not APFS allocated blocks",
         bundleVersion=plist["CFBundleShortVersionString"], build=plist["CFBundleVersion"], profiles=profiles,
         current=current, artifacts=artifacts_inventory, components=rows, componentBundleBytes=total,
         profileScopeBundleBytes=sums, nonUniversalBytes=payload_non_universal,
@@ -227,9 +335,10 @@ def measure(app, output, baseline=None):
         duplicateScope="identical bundled Deployment archives only, excluding filesystem hard links",
         unreferencedBytes=None if extras else 0, unclassifiedDeploymentPaths=[x[0] for x in extras],
         additionalProfilePayloadBytes=payload_non_universal, sharedDeploymentModulesBytes=comparable,
-        baseline=baseline, baselineDeltas=dict(
-            **{key: difference(key) for key in ("dmgBytes", "fullUpdateZIPBytes", "appBundleLogicalBytes")},
-            comparableDeploymentModulesBytes=comparable_delta))
+        baseline=baseline, baselineDeltas=deltas(baseline),
+        baselines={"stable": baseline, "previousBeta": prior_beta},
+        deltasByBaseline={"stable": deltas(baseline), "previousBeta": deltas(prior_beta)})
+
 
 
 def main():
@@ -237,11 +346,13 @@ def main():
     parser.add_argument("app", type=Path)
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("--baseline-tag")
+    parser.add_argument("--candidate-beta-tag")
     parser.add_argument("--repository")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     baseline = stable_baseline(args.repository, args.baseline_tag) if args.repository else None
-    data = measure(args.app, args.artifacts, baseline)
+    beta = beta_baseline(args.repository, args.candidate_beta_tag) if args.repository and args.candidate_beta_tag else None
+    data = measure(args.app, args.artifacts, baseline, beta)
     output = args.output or args.artifacts / "component-size-report.json"
     output.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     for key, value in data["current"].items():

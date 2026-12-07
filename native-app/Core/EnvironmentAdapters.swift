@@ -618,7 +618,13 @@ printf 'proton_component=%s\nproton_manifest=%s\n' "$proton_component" "$proton_
 for pair in 'fex:FEX-Emu/usr/bin/FEX'; do
  f="$S/steamapps/common/${pair#*:}"; if [ -f "$f" ]; then printf 'fex_sha256=%s\n' "$(sha256sum "$f" | cut -d' ' -f1)"; fi
 done
-if grep -qw 'steamac.gfx=vulkan' /proc/cmdline; then printf 'vulkan=configured\n'; else printf 'vulkan=UNKNOWN\n'; fi
+if grep -qw 'steamac.gfx=vulkan' /proc/cmdline; then
+ printf 'vulkan=configured\ngraphics_backend=vulkan\n'
+elif grep -qw 'steamac.gfx=dxmt' /proc/cmdline; then
+ printf 'vulkan=UNKNOWN\ngraphics_backend=dxmt\n'
+else
+ printf 'vulkan=UNKNOWN\ngraphics_backend=unknown\n'
+fi
 printf 'kosmickrisp=UNKNOWN\ngvproxy=available\n'
 for file in /proc/sys/net/ipv6/conf/*/disable_ipv6; do
  [ -f "$file" ] || continue
@@ -729,12 +735,40 @@ extension NativeCoreService {
         }
         backend.sudoPassword = request.sudoPassword
         backend.expectedGuestBoot = readyBoot
+        func openedDiskIdentity() throws -> String {
+            let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: true)
+            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            return try GraphicsModeService.id(ofDisk: disk)
+        }
+        let mutationDisk = try openedDiskIdentity()
+        if let expected = context.verifiedSSHDiskFile, expected != mutationDisk {
+            throw CoreError("TARGET_CHANGED")
+        }
+        let mutation = try GuestMutationCoordinator.acquire(forDiskFileIdentity: mutationDisk)
+        defer { mutation.release() }
+        func proveMutationTarget(verifiedBy active: SSHEnvironmentBackend) throws {
+            _ = try active.hostIdentity()
+            guard try openedDiskIdentity() == mutationDisk else {
+                throw CoreError("TARGET_CHANGED")
+            }
+        }
+        func markMutation() throws {
+            try proveMutationTarget(verifiedBy: backend)
+            try mutation.markMutation()
+        }
+        func scopedResult(_ result: [String: JSONValue], verifiedBy active: SSHEnvironmentBackend? = nil) throws -> [String: JSONValue] {
+            try proveMutationTarget(verifiedBy: active ?? backend)
+            return result.merging(["guest_mutation_generation": .string(try mutation.generation()),
+                                   "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
+        }
         if method.hasPrefix("first_run_fex_") {
             emit("INFO", "FX runtime workflow", ["deployment_state": .string(method == "first_run_fex_audit" ? "Checking" : "Deploying")])
             if method == "first_run_fex_repair" {
-                return try FEXWorkflow.repair(backend: backend, emit: emit)
+                try markMutation()
+                return try scopedResult(FEXWorkflow.repair(backend: backend, emit: emit))
             }
-            return try FEXWorkflow.run(method, backend: backend, params: params)
+            if method != "first_run_fex_audit" { try markMutation() }
+            return try scopedResult(FEXWorkflow.run(method, backend: backend, params: params))
         }
         let service = EnvironmentDeploymentService(backend: backend, receipts: deploymentReceipts)
         if method == "first_run_detect" {
@@ -747,7 +781,7 @@ extension NativeCoreService {
                 try SSHTransport.adoptReconnected(transport, configuration: request.configuration, context: context)
                 keepMaster = true
             }
-            return ["plan": try json(plan), "ssh_password_verified": .bool(transport.passwordWasSent)]
+            return try scopedResult(["plan": try json(plan), "ssh_password_verified": .bool(transport.passwordWasSent)])
         }
         if method == "first_run_deploy" {
             guard let raw = params["deployment_plan"] else { throw CoreError("INVALID_ARGUMENT") }
@@ -776,6 +810,7 @@ extension NativeCoreService {
                 emit(status == "failed" ? "ERROR" : "INFO", "Deployment component",
                      ["kind": .string("deployment_component"), "component": .string(component), "status": .string(status)])
             }
+            try markMutation()
             var receipt = try service.execute(plan, approved: Set(params["approved_steps"]?.array.compactMap(\.text) ?? []), context: context, componentProgress: onComponent) { status in
                 emit("INFO", "Environment deployment", ["deployment_state": .string(status.rawValue)])
             }
@@ -821,11 +856,12 @@ extension NativeCoreService {
                 keepReconnected = true
                 result["ssh_connected"] = .bool(true)
             }
-            return result
+            return try scopedResult(result, verifiedBy: active)
         }
         if method == "first_run_recover" {
             guard let id = params["receipt_id"]?.text.flatMap(UUID.init(uuidString:)) else { throw CoreError("INVALID_ARGUMENT") }
-            return ["receipt": try json(service.recover(id, selected: Set(params["approved_steps"]?.array.compactMap(\.text) ?? [])))]
+            try markMutation()
+            return try scopedResult(["receipt": try json(service.recover(id, selected: Set(params["approved_steps"]?.array.compactMap(\.text) ?? [])))])
         }
         throw CoreError("INVALID_ARGUMENT")
     }

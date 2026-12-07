@@ -311,6 +311,49 @@ final class ProgressRecorder: @unchecked Sendable {
         if case .noReleases = try await service.check(version: "0.1.0", build: 1, channel: "preview", osVersion: "26.1", architecture: "arm64") {
             try check(true, "manual Beta does not surface in the older signed Preview feed")
         } else { try check(false, "signed Preview excludes manual Beta") }
+        let betaTag = "v1.6.0-beta.10"
+        let betaBase = "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/\(betaTag)/"
+        let betaArchive = "HELLDIVERS2-FX-Launcher-\(betaTag)-arm64-update.zip"
+        let betaManifestURL = URL(string: betaBase + "beta-update-manifest.json")!
+        let betaSignatureURL = URL(string: betaBase + "beta-update-manifest.sig")!
+        var betaManifest: [String: Any] = [
+            "schema": 2, "channel": "beta", "bundleID": NativeReleaseService.betaBundleID,
+            "platform": "macOS", "architecture": "arm64", "minimumSystemVersion": "14.0",
+            "version": "1.6.0-beta.10", "build": 11, "sourceCommit": String(repeating: "a", count: 40),
+            "archive": betaArchive, "length": transport.archive.count, "sha256": sha,
+            "archiveEdSignature": try key.signature(for: transport.archive).base64EncodedString()
+        ]
+        func betaFixture() throws {
+            let bytes = try JSONSerialization.data(withJSONObject: betaManifest)
+            transport.responses[betaManifestURL] = bytes
+            transport.responses[betaSignatureURL] = try key.signature(for: bytes).base64EncodedData()
+            var listed = manualRelease(betaTag, prerelease: true)
+            listed["assets"] = [("beta-update-manifest.json",bytes.count), ("beta-update-manifest.sig",88),
+                                (betaArchive,transport.archive.count)].map { ["name":$0.0,"size":$0.1,"browser_download_url":betaBase+$0.0] }
+            transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+                listed, manualRelease("v1.6.0-beta.11", prerelease: true)])
+        }
+        func signedBeta() async throws -> NativeReleaseResult {
+            try await service.check(version: "1.6.0-beta.9", build: 10, channel: "beta", osVersion: "26.1", architecture: "arm64")
+        }
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.manifest.version == "1.6.0-beta.10",
+                      "signed Beta selects the newest verified channel and skips manual releases")
+        } else { try check(false, "signed Beta update candidate") }
+        if case .noReleases = try await service.check(version: "1.6.0", build: 10, channel: "stable", osVersion: "26.1", architecture: "arm64") {
+            try check(true, "Stable ignores signed Beta assets")
+        } else { try check(false, "Stable cannot see a signed Beta") }
+        let wrongKey = Curve25519.Signing.PrivateKey()
+        let wrong = NativeReleaseService(transport: transport, publicKey: wrongKey.publicKey.rawRepresentation)
+        try await failure(.signature, "a different key cannot authorize a signed Beta") {
+            _ = try await wrong.check(version: "1.6.0-beta.9", build: 10, channel: "beta", osVersion: "26.1", architecture: "arm64")
+        }
+        betaManifest["bundleID"] = NativeReleaseService.bundleID
+        try betaFixture()
+        try await failure(.malformed, "a valid signature cannot authorize the Stable Bundle ID in Beta") {
+            _ = try await signedBeta()
+        }
         // A GitHub prerelease can use a plain v1.0.0 tag; channel is a release property,
         // not necessarily a semantic-version suffix.
         let vTag = "v1.0.0"

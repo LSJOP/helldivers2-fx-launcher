@@ -68,7 +68,7 @@ fi
 # Native core contract, isolation and integrity checks.
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
   -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/NativeCoreChecks.swift \
+  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/FXLifecycleChecks.swift checks/NativeCoreChecks.swift \
   -o build/NativeCoreChecks >evidence/native-core-compile.txt 2>&1
 ./build/NativeCoreChecks >evidence/native-core-checks.txt 2>&1
 

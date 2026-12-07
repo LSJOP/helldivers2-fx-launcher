@@ -307,7 +307,7 @@ struct DashboardView: View {
                 TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.fx-check-environment.error")
             }
-            GUIActionFeedback(state: state, methods: [GUIAction.startFX.rawValue])
+            GUIActionFeedback(state: state, methods: [GUIAction.startFX.rawValue, GUIAction.stopFX.rawValue, GUIAction.restartFX.rawValue])
         }
         .modifier(DashboardSurface(inset: TacticalSpacing.panel))
         .accessibilityIdentifier("dashboard.fx-control")
@@ -341,6 +341,8 @@ struct DashboardView: View {
             key = state.environmentWorkflow.phase == .deploying ? "ui.fx.environment.configuring" : "ui.fx.environment.checking"
         } else if checkEnvironmentFailure != nil {
             key = "ui.fx.environment.retry"
+        } else if let result = state.checkFXEnvironmentSuccessKey {
+            key = result
         } else {
             key = "ui.fx.environment.check"
         }
@@ -357,9 +359,11 @@ struct DashboardView: View {
         let selected = !path.isEmpty && state.fxSelection.selectedPath == path
         let version = displayVersion(candidate)
         let unavailable = candidate["unavailable"]?.boolean == true
-        let configured = state.hasRememberedEnvironment(path)
+        let configuration = state.environmentStatus(path)
+        let configured = configuration == .configured
         let configurationKey = unavailable ? "ui.dashboard.unavailable"
-            : configured ? "ui.fx.environment.configured" : "ui.fx.environment.notConfigured"
+            : configured ? "ui.fx.environment.configured"
+            : configuration == .incomplete ? "ui.fx.environment.incomplete" : "ui.fx.environment.notConfigured"
         let accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey), path]
         return Button {
             guard !path.isEmpty else { return }
@@ -379,7 +383,7 @@ struct DashboardView: View {
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: 5) {
-                    DashboardLED(tone: configured && !unavailable ? .success : .unknown)
+                    DashboardLED(tone: unavailable ? .unknown : configured ? .success : configuration == .incomplete ? .failed : .unknown)
                     Text(state.t(configurationKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
                 }
             }
@@ -401,10 +405,19 @@ struct DashboardView: View {
                        disabledReason: actionDisabledReason, emphasized: true) { state.perform(.startFX) }
     }
     private var stopFXButton: some View {
-        TacticalButton(title: state.t("ui.323"), symbol: "stop.fill", disabledReason: state.t("ui.363")) {}
+        TacticalButton(title: state.t("ui.323"), symbol: "stop.fill",
+                       loading: state.guiRecords[GUIAction.stopFX.rawValue]?.status == .running,
+                       disabledReason: lifecycleDisabledReason) { state.perform(.stopFX) }
+            .accessibilityIdentifier("dashboard.fx-stop")
     }
     private var restartFXButton: some View {
-        TacticalButton(title: state.t("ui.272"), symbol: "arrow.clockwise", disabledReason: state.t("ui.363")) {}
+        TacticalButton(title: state.t("ui.272"), symbol: "arrow.clockwise",
+                       loading: state.guiRecords[GUIAction.restartFX.rawValue]?.status == .running,
+                       disabledReason: lifecycleDisabledReason) { state.perform(.restartFX) }
+            .accessibilityIdentifier("dashboard.fx-restart")
+    }
+    private var lifecycleDisabledReason: String? {
+        actionDisabledReason ?? (state.canManageFXLifecycle ? nil : state.t("ui.fx.lifecycle.waiting"))
     }
     private var actionDisabledReason: String? {
         if tasks.busy { return state.t("ui.224") }
