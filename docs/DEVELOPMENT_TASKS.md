@@ -14,6 +14,15 @@ Status: Beta.4 Pre-release published; unresolved items remain open. Scope is the
 
 The shipping Beta.4 screenshot remains the historical UTC evidence. On dev/dot, the log renderer now displays the Mac’s local time (explicit offset and original timestamp precision); chronological order and complete UTC export are unchanged. A targeted native AppKit fixture passed, including positive and negative time zones, date rollover, fractional seconds, retained export and invalid input. This correction is not inside the published Beta.4 binary or screenshots. A follow-up commit on an already-tagged Beta validates the changed source but cannot repackage or republish that tag.
 
+## Beta.5 independent-audit remediation
+
+The Beta.4 snapshot above is historical; do not count unchanged screenshots or the Beta.3 bridge as a new Beta.5 pass. The new [Beta.5 audit](reports/v1.6.0-beta.5-AUDIT.md) carries all original and additive IDs. Maintain original requirements while working through the matching implementation and actual evidence.
+
+- Production Beta trust: separately generated Ed25519 key, recovery held in the owner's macOS Keychain and encrypted Actions environment limited to `dev/dot`. Production build receives the pinned public key only. Exact bytes are verified before the signing and publishing jobs. No Stable private key or trust rule was accessed or modified.
+- Restored bundle input scope: publisher-signed public Stable RF FEX and Proton-JE, exact hashes, both required, with approved corresponding source included as a separate release asset. Runtime 4 remains Steam-managed; no build from source or removal of necessary components for size.
+- Runtime acceptance: only objective ownership and current Steam state may authorize retirement of a legacy DXMT transaction; retain rollback proof. Full real-game matrices and cross-channel deployment need actual Mac runs.
+- Two signed releases and new package registration are separate from the existing isolated-signature fixture; verify source, installation/relaunch and selected transfer counters before reporting production update success.
+
 ## Original numbered ledger
 
 | 编号 | 要求 | 实现状态 | 源码/提交 | 自动化证据 | 实机/阻塞 |

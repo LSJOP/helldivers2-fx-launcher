@@ -160,7 +160,7 @@ def beta_baseline(repo, candidate):
     prefix = f"HELLDIVERS2-FX-Launcher-{tag}-arm64"
     result = dict(tag=tag, available=True, source="public GitHub Beta release asset metadata",
                   dmgBytes=assets.get(prefix + ".dmg", {}).get("size"),
-                  fullUpdateZIPBytes=assets.get(prefix + ".zip", {}).get("size"))
+                  fullUpdateZIPBytes=assets.get(prefix + "-update.zip", assets.get(prefix + ".zip", {})).get("size"))
     report_asset = assets.get("component-size-report.json", {})
     if not asset_digest_available(report_asset):
         result["reportStatus"] = "no_verifiable_published_size_report"
@@ -347,12 +347,15 @@ def main():
     parser.add_argument("artifacts", type=Path)
     parser.add_argument("--baseline-tag")
     parser.add_argument("--candidate-beta-tag")
+    parser.add_argument("--component-inputs", type=Path)
     parser.add_argument("--repository")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     baseline = stable_baseline(args.repository, args.baseline_tag) if args.repository else None
     beta = beta_baseline(args.repository, args.candidate_beta_tag) if args.repository and args.candidate_beta_tag else None
     data = measure(args.app, args.artifacts, baseline, beta)
+    if args.component_inputs:
+        data["componentInputs"] = json.loads(args.component_inputs.read_bytes())
     output = args.output or args.artifacts / "component-size-report.json"
     output.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     for key, value in data["current"].items():

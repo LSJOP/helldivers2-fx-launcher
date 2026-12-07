@@ -207,7 +207,11 @@ enum FXDiscoveryService {
             add(identity)
         }
         var disks: [String: JSONValue] = [:]
-        for path in knownDiskPaths.prefix(CoreLimits.maxScanEntries) where disks[path] == nil {
+        let preferredDisks = candidates.compactMap { $0["preferred_disk_path"]?.text }
+        // Old and new paths are scanned together so exact same-volume moves
+        // can be proven without opening an image, hashing or connecting Guest.
+        let diskPaths = knownDiskPaths + preferredDisks
+        for path in diskPaths where disks.count < CoreLimits.maxScanEntries && disks[path] == nil {
             disks[path] = diskMetadata(at: path).map(JSONValue.string) ?? .null
         }
         return ["candidates": .array(candidates.map { .object($0) }), "known_disk_metadata": .object(disks),

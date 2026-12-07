@@ -300,7 +300,8 @@ enum UpdateInstaller {
         if beta {
             let os = ProcessInfo.processInfo.operatingSystemVersion
             let osVersion = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-            guard manifest.schema == 2, manifest.components == nil, manifest.channel == "beta",
+            guard [2, 3].contains(manifest.schema), (manifest.schema == 2) == (manifest.components == nil),
+                  manifest.channel == "beta",
                   NativeReleaseService.isBetaVersion(manifest.version), incomingVersion > localVersion,
                   manifest.platform == "macOS", manifest.architecture == "arm64",
                   manifest.minimumSystemVersion.range(of: #"^[0-9]+\.[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil,
@@ -320,12 +321,13 @@ enum UpdateInstaller {
             let available = UInt64(volume.f_bavail) * UInt64(volume.f_bsize)
             guard available > UInt64(bytes) + 1_048_576 else { throw NativeUpdateFailure.diskSpace }
         }
-        let prepared = request.appendingPathComponent(ComponentUpdate.rootName, isDirectory: true)
+        let prepared = request.appendingPathComponent(appRoot, isDirectory: true)
         let componentUpdate = manifest.schema == 3 ? manifest.components : nil
         if manifest.schema == 3 {
             guard let componentUpdate, manifest.platform == "macOS", manifest.architecture == "arm64",
-                  ["stable", "preview"].contains(manifest.channel) else { throw NativeUpdateFailure.incompatible }
-            try componentUpdate.validate(version: manifest.version, build: manifest.build)
+                  (beta ? manifest.channel == "beta" : ["stable", "preview"].contains(manifest.channel))
+            else { throw NativeUpdateFailure.incompatible }
+            try componentUpdate.validate(version: manifest.version, build: manifest.build, channel: manifest.channel)
             let os = ProcessInfo.processInfo.operatingSystemVersion
             let version = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
             guard manifest.minimumSystemVersion.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,

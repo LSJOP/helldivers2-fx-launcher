@@ -1,5 +1,6 @@
 """Offline checks for the format-sensitive graphics transaction boundaries."""
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import hashlib
 import os
@@ -14,6 +15,143 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    @contextmanager
+    def legacy_layer_fixture(self, gfx="vulkan"):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / ".local/share/Steam"
+            compatdata = steam / "steamapps/compatdata"
+            compatdata.mkdir(parents=True)
+            (steam / "steamapps/appmanifest_553850.acf").touch()
+            (steam / "steamapps/libraryfolders.vdf").touch()
+            conf = steam / "config/config.vdf"
+            conf.parent.mkdir()
+            local = steam / "userdata/1/config/localconfig.vdf"
+            local.parent.mkdir(parents=True)
+            data = home / ".local/state/HD2FXLauncher/graphics-mode-v1"
+            data.mkdir(parents=True, mode=0o700)
+            (data / "lock").touch()
+            live, saved, parked, archive = [compatdata / "553850", *(data / name for name in
+                                                 ("dx12-prefix", "dx11-prefix", "legacy-dx11-prefix"))]
+            for prefix in (live, saved):
+                (prefix / "pfx").mkdir(parents=True)
+            (live / ".hd2fx-dx11").write_text("1\n")
+            (live / "legacy-owned-data").write_text("old DX11")
+            (saved / "original-owned-data").write_text("original Vulkan")
+            tool = steam / "compatibilitytools.d" / MODULE["TOOL"]
+            tool.mkdir(parents=True)
+            (tool / ".hd2fx-dx11").write_text("1\n")
+            (tool / "compatibilitytool.vdf").write_text(f'"{MODULE["TOOL"]}"')
+            shadow = data / "fx-steam"
+            (shadow / "compatibilitytools.d").mkdir(parents=True)
+            (shadow / "compatibilitytools.d" / MODULE["TOOL"]).symlink_to(tool)
+            (shadow / "steamapps/compatdata/553850").mkdir(parents=True)
+            (shadow / "steamapps/compatdata/553850/pfx").symlink_to(live / "pfx")
+            dropins = []
+            for parent in MODULE["GFX_DROPINS"]:
+                bound = home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf"
+                bound.parent.mkdir(parents=True)
+                bound.write_text('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-steam"\n'
+                    'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
+                    'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
+                dropins.append(bound)
+            boot = "a" * 8 + "-1234-4657-a812-" + "b" * 12
+            machine, old_scope, current_scope = "1" * 32, "2" * 64, "3" * 64
+            baseline = {"name": MODULE["BASE"], "config": ""}
+            old_mapping = {**baseline, "name": MODULE["TOOL"]}
+            key, options, old_options = ("steam", "apps", "553850", "launchoptions"), "%command% --user", "%command% --user --use-d3d11"
+            local.write_text(old_options)
+            conf.write_text(json.dumps(old_mapping))
+            record_path = data / "receipt.json"
+            record = dict(machine=machine, library=str(steam), local=str(local), key=list(key), mapping=baseline,
+                          launch=options, launch_dxmt=old_options, original_prefix=True, phase="armed", preserve_taa=True,
+                          configuration_revision=1, configuration_scope=old_scope,
+                          prefix_binding=hashlib.sha256(f'{old_scope}|{machine}|553850|{MODULE["TOOL"]}'.encode()).hexdigest())
+            record_path.write_text(json.dumps(record))
+            compat = {"mappings": lambda contents: {"553850": json.loads(contents)},
+                      "set_mapping": lambda _, app_id, value: json.dumps(value),
+                      "vdf_entries": lambda _: ({}, {})}
+            title = {"vdf_entries": lambda contents: ({key: [contents]}, {}), "vdf_set": lambda _, path, value: value}
+            read = Path.read_text
+            responses = {"/proc/sys/kernel/random/boot_id": boot, "/proc/cmdline": "steamac.gfx=" + gfx,
+                         "/etc/machine-id": machine}
+            stopped, started = mock.Mock(), mock.Mock()
+
+            def read_text(path, *args, **kwargs):
+                return responses[str(path)] if str(path) in responses else read(path, *args, **kwargs)
+            with mock.patch.object(Path, "home", return_value=home), mock.patch.object(Path, "read_text", read_text), \
+                 mock.patch.dict(os.environ), mock.patch.dict(SCOPE, {
+                     "layer_helpers": lambda: (compat, title, True),
+                     "select_vdf": lambda *_: (local, key, local.read_text()), "stop_services": stopped,
+                     "start_steam": started, "restore_audio": lambda _: "user_audio_preserved", "run": mock.Mock()}):
+                call = lambda action, scope=current_scope: MODULE["main"](action, boot, 1, scope)
+                yield call, record, record_path, conf, local, live, saved, parked, archive, dropins, stopped, started
+
+    def test_legacy_clone_probe_and_explicit_retirement_do_not_reuse_legacy_prefix(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, started = row
+            # A previous safe JE selection already restored the baseline mapping.
+            conf.write_text(json.dumps(record["mapping"]))
+            before = receipt.read_bytes()
+            self.assertEqual(call("legacy_layer_probe")["state"], "legacy_layer_owned")
+            self.assertEqual(receipt.read_bytes(), before)
+            stopped.assert_not_called()
+            self.assertEqual(call("legacy_layer_recover")["state"], "legacy_layer_restored")
+            self.assertEqual(call("legacy_layer_probe")["state"], "not_needed")
+            self.assertEqual((live / "original-owned-data").read_text(), "original Vulkan")
+            self.assertEqual((archive / "legacy-owned-data").read_text(), "old DX11")
+            self.assertFalse(saved.exists() or parked.exists() or receipt.exists())
+            self.assertTrue(all(not dropin.exists() for dropin in dropins))
+            self.assertEqual(local.read_text(), record["launch"])
+            self.assertEqual(json.loads(conf.read_text()), record["mapping"])
+            stopped.assert_called_once()
+            started.assert_called_once_with(nonblocking=True)
+
+    def test_legacy_clone_does_not_touch_conflicting_mount_mapping_or_active_dxmt(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, _ = row
+            conf.write_text('{"name": "user-tool"}')
+            before = receipt.read_bytes()
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover")
+            self.assertEqual(receipt.read_bytes(), before)
+            self.assertEqual(conf.read_text(), '{"name": "user-tool"}')
+            stopped.assert_not_called()
+        with self.legacy_layer_fixture("dxmt") as row:
+            call, *_, stopped, _ = row
+            self.assertEqual(call("legacy_layer_probe")["graphics"], "dxmt")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_restore_requires_vulkan_boot"):
+                call("legacy_layer_recover")
+            stopped.assert_not_called()
+
+    def test_legacy_clone_failed_restore_can_resume_only_same_new_bound_disk_scope(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, _, _ = row
+            write = MODULE["write"]
+            def interrupt_at_first_mapping_write(path, content):
+                if path == conf:
+                    raise OSError("simulated interruption")
+                write(path, content)
+            with mock.patch.dict(SCOPE, {"write": interrupt_at_first_mapping_write}):
+                with self.assertRaises(OSError):
+                    call("legacy_layer_recover")
+            self.assertTrue(parked.exists() and live.exists() and receipt.exists())
+            self.assertEqual(call("legacy_layer_probe")["state"], "legacy_layer_retiring")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover", "4" * 64)
+            self.assertEqual(call("legacy_layer_recover")["state"], "legacy_layer_restored")
+            self.assertTrue(archive.exists() and live.exists())
+
+    def test_legacy_clone_missing_receipt_never_claims_stale_managed_state_is_clean(self):
+        with self.legacy_layer_fixture() as row:
+            call, _, receipt, _, _, _, _, _, _, _, stopped, _ = row
+            receipt.unlink()
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover")
+            stopped.assert_not_called()
+
     def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"

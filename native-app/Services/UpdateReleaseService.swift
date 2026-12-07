@@ -396,7 +396,7 @@ struct NativeReleaseService {
         guard let (release,remote) = eligible.first else { return .noReleases }
         guard release.html_url.scheme == "https", release.html_url.host == "github.com", release.html_url.path == "/\(NativeUpdateHTTP.repository)/releases/tag/\(release.tag_name)", release.html_url.query == nil, release.html_url.user == nil else { throw NativeUpdateFailure.malformed }
         let legacy = release.tag_name.hasPrefix("native-v")
-        let modern = !legacy && release.assets.contains {
+        let modern = !isBeta && !legacy && release.assets.contains {
             $0.name == "update-manifest-v3.json" || $0.name == "update-manifest-v3.sig"
         }
         let manifestName = isBeta ? "beta-update-manifest.json" : legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
@@ -426,16 +426,20 @@ struct NativeReleaseService {
                   legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
               legacy || manifest.sourceCommit?.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil else { throw NativeUpdateFailure.malformed }
         if isBeta {
-            guard manifest.schema == 2, manifest.components == nil, verified,
-                  manifest.architecture == "arm64", Self.isBetaVersion(manifest.version),
-                  let archiveSignature = manifest.archiveEdSignature,
-                  Data(base64Encoded: archiveSignature)?.count == 64 else { throw NativeUpdateFailure.malformed }
+            guard [2, 3].contains(manifest.schema), verified,
+                  manifest.architecture == "arm64", Self.isBetaVersion(manifest.version) else {
+                throw NativeUpdateFailure.malformed
+            }
+            if manifest.schema == 2 {
+                guard manifest.components == nil, let signature = manifest.archiveEdSignature,
+                      Data(base64Encoded: signature)?.count == 64 else { throw NativeUpdateFailure.malformed }
+            }
         }
         if manifest.schema == 3 {
             guard !legacy, verified, manifest.architecture == "arm64", let components = manifest.components else {
                 throw NativeUpdateFailure.malformed
             }
-            try components.validate(version: manifest.version, build: manifest.build)
+            try components.validate(version: manifest.version, build: manifest.build, channel: manifest.channel)
         }
         guard manifest.platform == "macOS", [architecture,"universal"].contains(manifest.architecture),
               manifest.minimumSystemVersion.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,
@@ -544,7 +548,7 @@ struct NativeReleaseService {
             guard let publicKey else { throw NativeUpdateFailure.unconfigured }
             try Self.verifyArchive(candidate.manifest, publicKey: publicKey, archive: target)
         } else if candidate.manifest.schema == 3 {
-            try UpdateZIPPreflight.validate(target)
+            try UpdateZIPPreflight.validate(target, expectedRoot: ComponentUpdate.archiveRoot(channel: candidate.manifest.channel))
         }
         completed = true
         return target
@@ -579,6 +583,7 @@ struct ComponentUpdate: Codable {
         "runtime4": "Contents/Resources/Deployment/SteamLinuxRuntime_4"
     ]
     static let rootName = "HD2FXNative.app"
+    static func archiveRoot(channel: String) -> String { channel == "beta" ? NativeReleaseService.betaRoot : rootName }
     let protocolVersion: Int
     let minimumBaseBuild: Int
     let targetTreeSHA256: String
@@ -590,14 +595,15 @@ struct ComponentUpdate: Codable {
         value.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil
     }
 
-    func validate(version: String, build: Int) throws {
+    func validate(version: String, build: Int, channel: String = "stable") throws {
+        let beta = channel == "beta"
         let ids = Set(modules.map(\.id))
         let current: Set<String> = ["rf-fex", "proton-je"]
         guard protocolVersion == 1, minimumBaseBuild > 0, minimumBaseBuild < build,
               (1...NativeReleaseService.maximumArchiveBytes).contains(targetBytes),
               Self.validHash(targetTreeSHA256),
               ids.count == modules.count,
-              ids.isEmpty || ids == current || ids == Set(Self.destinations.keys) else {
+              ids.isEmpty || ids == current || (!beta && ids == Set(Self.destinations.keys)) else {
             throw NativeUpdateFailure.malformed
         }
         func validateArtifact(_ item: Artifact, name: String, currentTagOnly: Bool) throws {
@@ -610,17 +616,20 @@ struct ComponentUpdate: Codable {
                 throw NativeUpdateFailure.malformed
             }
             let tag = String(parts[4])
-            guard tag.hasPrefix("v"), (!currentTagOnly || tag == "v" + version) else { throw NativeUpdateFailure.malformed }
+            guard tag.hasPrefix("v"), (!currentTagOnly || tag == "v" + version),
+                  !beta || NativeReleaseService.isBetaVersion(String(tag.dropFirst())) else { throw NativeUpdateFailure.malformed }
             _ = try NativeVersion(String(tag.dropFirst()))
         }
-        try validateArtifact(core, name: "HD2FXNative-v\(version)-core-arm64.zip", currentTagOnly: true)
+        let coreName = beta ? "HELLDIVERS2-FX-Launcher-v\(version)-core-arm64.zip" : "HD2FXNative-v\(version)-core-arm64.zip"
+        try validateArtifact(core, name: coreName, currentTagOnly: true)
         var bytes = core.expandedBytes
         for item in modules {
             guard Self.destinations[item.id] == item.path, Self.validHash(item.treeSHA256),
                   item.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"#, options: .regularExpression) != nil else {
                 throw NativeUpdateFailure.malformed
             }
-            try validateArtifact(item.artifact, name: "\(item.id)-\(item.treeSHA256).zip", currentTagOnly: false)
+            let prefix = beta ? "beta-" : ""
+            try validateArtifact(item.artifact, name: "\(prefix)\(item.id)-\(item.treeSHA256).zip", currentTagOnly: false)
             bytes += item.artifact.expandedBytes
         }
         guard bytes == targetBytes else { throw NativeUpdateFailure.malformed }
@@ -720,16 +729,21 @@ struct ComponentUpdate: Codable {
            let relative = Self.destinations["runtime4"] {
             try Self.requireAbsent(app.appendingPathComponent(relative))
         }
+        let beta = manifest.channel == "beta"
+        guard beta == (manifest.bundleID == NativeReleaseService.betaBundleID) else { throw NativeUpdateFailure.integrity }
+        let expectedExecutable = beta ? "HELLDIVERS 2 FX Launcher Beta" : "HD2FXNative"
+        let versionKey = beta ? "HD2BetaReleaseVersion" : "CFBundleShortVersionString"
         let inventory = try Self.tree(app, limit: targetBytes)
         guard inventory.hash == targetTreeSHA256, inventory.bytes == targetBytes,
               let bundle = Bundle(url: app), bundle.bundleIdentifier == manifest.bundleID,
-              bundle.infoDictionary?["CFBundleExecutable"] as? String == "HD2FXNative",
-              bundle.infoDictionary?["CFBundleShortVersionString"] as? String == manifest.version,
+              bundle.infoDictionary?["CFBundleExecutable"] as? String == expectedExecutable,
+              bundle.infoDictionary?[versionKey] as? String == manifest.version,
+              !beta || Self.betaBundleMatches(bundle, version: manifest.version),
               bundle.infoDictionary?["CFBundleVersion"] as? String == String(manifest.build),
               bundle.infoDictionary?["SUPublicEDKey"] as? String == publicKey.base64EncodedString(),
               let executable = bundle.executableURL,
               Bundle(url: app)?.executableArchitectures?.contains(NSNumber(value: CPU_TYPE_ARM64)) == true,
-              executable.path == app.appendingPathComponent("Contents/MacOS/HD2FXNative").path else {
+              executable.path == app.appendingPathComponent("Contents/MacOS/" + expectedExecutable).path else {
             throw NativeUpdateFailure.integrity
         }
         var code: SecStaticCode?
@@ -739,8 +753,19 @@ struct ComponentUpdate: Codable {
         }
     }
 
-    static func extract(_ archive: URL, at directory: URL, expectedBytes: Int64) throws {
-        guard try Int64(UpdateZIPPreflight.validate(archive)) == expectedBytes else { throw NativeUpdateFailure.integrity }
+    static func betaBundleMatches(_ bundle: Bundle, version: String) -> Bool {
+        let info = bundle.infoDictionary ?? [:]
+        guard let numeric = info["CFBundleShortVersionString"] as? String,
+              NativeReleaseService.isBetaVersion(version), version.hasPrefix(numeric + "-beta.") else { return false }
+        return info["HD2UpdateChannel"] as? String == "beta" &&
+            info["HD2UpdateServiceEnabled"] as? String == "YES" &&
+            info["HD2UpdateDistributionReady"] as? String == "YES" &&
+            info["HD2PreviewServiceReady"] as? String == "NO" &&
+            (info["SUFeedURL"] as? String ?? "").isEmpty
+    }
+
+    static func extract(_ archive: URL, at directory: URL, expectedBytes: Int64, root: String = rootName) throws {
+        guard try Int64(UpdateZIPPreflight.validate(archive, expectedRoot: root)) == expectedBytes else { throw NativeUpdateFailure.integrity }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         task.arguments = ["-x", "-k", archive.path, directory.path]
@@ -771,7 +796,7 @@ extension NativeReleaseService {
               key.isValidSignature(candidate.manifestSignature, for: candidate.manifestBytes) else {
             throw NativeUpdateFailure.signature
         }
-        try components.validate(version: manifest.version, build: manifest.build)
+        try components.validate(version: manifest.version, build: manifest.build, channel: manifest.channel)
         let build = Int(Bundle(url: installed)?.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
         return try components.plan(currentBuild: build, fullBytes: manifest.length) { item in
             do { return try ComponentUpdate.tree(installed.appendingPathComponent(item.path), limit: item.artifact.expandedBytes).hash }
@@ -786,6 +811,7 @@ extension NativeReleaseService {
                        progress: @escaping @Sendable (Int64, Int64) -> Void,
                        verifying: @escaping @Sendable () async -> Void) async throws -> URL {
         let manifest = candidate.manifest
+        let root = ComponentUpdate.archiveRoot(channel: manifest.channel)
         let fm = FileManager.default
         if let plan = try componentPlan(candidate, installed: installed), let components = manifest.components, let publicKey {
             progress(0, plan.bytes)
@@ -814,12 +840,12 @@ extension NativeReleaseService {
                     guard try ComponentUpdate.fileDigest(archive, length: artifact.length) == artifact.sha256 else {
                         throw NativeUpdateFailure.integrity
                     }
-                    try ComponentUpdate.extract(archive, at: folder, expectedBytes: artifact.expandedBytes)
+                    try ComponentUpdate.extract(archive, at: folder, expectedBytes: artifact.expandedBytes, root: root)
                     received += artifact.length
                     progress(received, total)
                 }
                 try await fetch(components.core, into: workspace)
-                let app = workspace.appendingPathComponent(ComponentUpdate.rootName, isDirectory: true)
+                let app = workspace.appendingPathComponent(root, isDirectory: true)
                 for relative in ComponentUpdate.destinations.values {
                     let destination = app.appendingPathComponent(relative)
                     try ComponentUpdate.requireAbsent(destination)
@@ -834,7 +860,7 @@ extension NativeReleaseService {
                     let stage = workspace.appendingPathComponent(item.id, isDirectory: true)
                     try fm.createDirectory(at: stage, withIntermediateDirectories: false)
                     try await fetch(item.artifact, into: stage)
-                    let component = stage.appendingPathComponent(ComponentUpdate.rootName).appendingPathComponent(item.path)
+                    let component = stage.appendingPathComponent(root).appendingPathComponent(item.path)
                     guard try ComponentUpdate.tree(component, limit: item.artifact.expandedBytes).hash == item.treeSHA256 else {
                         throw NativeUpdateFailure.integrity
                     }

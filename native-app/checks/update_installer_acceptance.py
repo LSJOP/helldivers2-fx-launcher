@@ -1,7 +1,10 @@
 """Exercise the real installer with isolated signed macOS AppKit bundles."""
+import sys
 import atexit, base64, hashlib, json, os, plistlib, shutil, signal, stat, subprocess, tempfile, time, uuid
 from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(repo / 'native-app/script'))
+from package_component_update import inventory, DESTINATIONS
 root = Path(tempfile.mkdtemp(prefix='hd2-helper-acceptance-', dir='/private/tmp'))
 # Use the helper's actual test-ID-only cache location, never Stable's.
 cache_root = (Path.home() / 'Library/Caches/HD2FXNativeUpdateTest/VerifiedUpdates').resolve()
@@ -206,25 +209,49 @@ for mode, kwargs, reason in (
     print('PASS rejects signed cross-channel fixture: ' + mode, flush=True)
 
 # Exercise Beta success, rollback and rejection of a Stable target with disposable fixture keys.
-def beta_request(location, failure, *, incoming_channel='beta', incoming_id=beta_id):
+def beta_request(location, failure, *, incoming_channel='beta', incoming_id=beta_id, modular=False, assembled=False):
     package = location/'package/HELLDIVERS 2 FX Launcher Beta.app'
     version = '1.6.0-beta.10'
     app(package, version, 11, failure, identifier=incoming_id, channel=incoming_channel)
+    if modular:
+        for identifier, relative in DESTINATIONS.items():
+            component = package/relative
+            component.mkdir(parents=True)
+            (component/'fixture').write_text(f'test isolated shared payload: {identifier}')
+        run('codesign','--force','--deep','--sign','-',package,stderr=subprocess.STDOUT)
     request = beta_cache_root/str(uuid.uuid4())
     request.mkdir(mode=0o700)
     created_requests.append(request)
     archive = request/'archive.zip'
     subprocess.run(['/usr/bin/zip','-qry',str(archive),package.name], cwd=package.parent, check=True)
     manifest = request/'manifest.json'
-    manifest.write_text(json.dumps(dict(schema=2, bundleID=incoming_id, version=version, build=11,
+    signed = dict(schema=3 if modular else 2, bundleID=incoming_id, version=version, build=11,
         channel=incoming_channel, platform='macOS', architecture='arm64', minimumSystemVersion='14.0',
         archive=f'HELLDIVERS2-FX-Launcher-v{version}-arm64-update.zip', sourceCommit='0'*40,
-        length=archive.stat().st_size, sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
-        archiveEdSignature=run(signer,'sign',key,archive).decode().strip())))
+        length=archive.stat().st_size, sha256=hashlib.sha256(archive.read_bytes()).hexdigest())
+    if modular:
+        tag = 'v' + version
+        release = f'https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/{tag}/'
+        target, size = inventory(package)
+        modules = []
+        for identifier, relative in DESTINATIONS.items():
+            tree, expanded = inventory(package/relative)
+            modules.append(dict(id=identifier, path=relative, version='fixture-1', treeSHA256=tree,
+                artifact=dict(url=f'{release}beta-{identifier}-{tree}.zip', length=300, sha256='1'*64, expandedBytes=expanded)))
+        core_bytes = size - sum(item['artifact']['expandedBytes'] for item in modules)
+        signed['components'] = dict(protocolVersion=1, minimumBaseBuild=1, targetTreeSHA256=target, targetBytes=size,
+            core=dict(url=f'{release}HELLDIVERS2-FX-Launcher-{tag}-core-arm64.zip', length=400,
+                      sha256='2'*64, expandedBytes=core_bytes), modules=modules)
+        if assembled:
+            shutil.copytree(package, request/package.name, symlinks=True)
+            archive.unlink()  # The installer cannot silently use a fallback.
+    else:
+        signed['archiveEdSignature'] = run(signer,'sign',key,archive).decode().strip()
+    manifest.write_text(json.dumps(signed))
     (request/'manifest.sig').write_bytes(base64.b64decode(run(signer,'sign',key,manifest).strip()))
     return request
 
-for mode in ('success', 'crash', 'stable'):
+for mode in ('success', 'crash', 'stable', 'modular-assembled', 'modular-full'):
     location = root / ('beta-' + mode)
     installed = location/'HELLDIVERS 2 FX Launcher Beta.app'
     app(installed, '1.6.0-beta.9', 10, 'success', identifier=beta_id, channel='beta')
@@ -232,7 +259,8 @@ for mode in ('success', 'crash', 'stable'):
     app(peer, '1.6.0', 10, 'success')
     before = identity_and_contents(peer)
     request = beta_request(location, mode, incoming_channel='stable' if mode == 'stable' else 'beta',
-                           incoming_id=test_id if mode == 'stable' else beta_id)
+                           incoming_id=test_id if mode == 'stable' else beta_id, modular=mode.startswith('modular-'),
+                           assembled=mode == 'modular-assembled')
     executable = installed/'Contents/MacOS/HELLDIVERS 2 FX Launcher Beta'
     if mode == 'stable':
         denied = subprocess.run([executable, request], capture_output=True, timeout=15)
@@ -251,10 +279,13 @@ for mode in ('success', 'crash', 'stable'):
             finally:
                 if old.poll() is None: old.terminate()
                 old.wait(timeout=5)
-        expected = ': confirmed' if mode == 'success' else 'old version restored and confirmed'
-        assert expected in logs[0].read_text(), logs[0].read_text()
+        expected = 'old version restored and confirmed' if mode == 'crash' else ': confirmed'
+        journal = logs[0].read_text()
+        assert expected in journal, journal
+        if mode == 'modular-assembled': assert 'checking assembled target' in journal and 'staging full archive' not in journal
+        if mode == 'modular-full': assert 'staging full archive' in journal
     info = plistlib.loads((installed/'Contents/Info.plist').read_bytes())
-    assert info['HD2BetaReleaseVersion'] == ('1.6.0-beta.10' if mode == 'success' else '1.6.0-beta.9')
+    assert info['HD2BetaReleaseVersion'] == ('1.6.0-beta.9' if mode in ('stable', 'crash') else '1.6.0-beta.10')
     assert not list(location.glob('.HD2FXNative-update*'))
     validate_peers([(peer, before)])
     print('PASS isolated signed Beta route: ' + mode, flush=True)

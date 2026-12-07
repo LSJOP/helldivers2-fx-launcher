@@ -354,6 +354,38 @@ final class ProgressRecorder: @unchecked Sendable {
         try await failure(.malformed, "a valid signature cannot authorize the Stable Bundle ID in Beta") {
             _ = try await signedBeta()
         }
+        let moduleDestinations = ComponentUpdate.destinations.filter { $0.key != "runtime4" }.sorted { $0.key < $1.key }
+        func betaArtifact(_ name: String, _ length: Int64, _ expanded: Int64) -> ComponentUpdate.Artifact {
+            .init(url: URL(string: betaBase + name)!, length: length, sha256: digest, expandedBytes: expanded)
+        }
+        let betaModules: [ComponentUpdate.Module] = moduleDestinations.map { id, path in
+            .init(id: id, version: "fixture-1", path: path, treeSHA256: digest,
+                  artifact: betaArtifact("beta-\(id)-\(digest).zip", 3, 6))
+        }
+        let betaComponents = ComponentUpdate(protocolVersion: 1, minimumBaseBuild: 5,
+            targetTreeSHA256: digest, targetBytes: 27,
+            core: betaArtifact("HELLDIVERS2-FX-Launcher-\(betaTag)-core-arm64.zip", 6, 15), modules: betaModules)
+        betaManifest["schema"] = 3
+        betaManifest["bundleID"] = NativeReleaseService.betaBundleID
+        betaManifest.removeValue(forKey: "archiveEdSignature")
+        betaManifest["components"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(betaComponents))
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.manifest.schema == 3, "authenticated modular Beta is offered")
+        } else { try check(false, "authenticated schema-3 Beta candidate") }
+        let reusedBeta = try betaComponents.plan(currentBuild: 10, fullBytes: 30) { _ in digest }
+        try check(reusedBeta?.bytes == 6 && reusedBeta?.downloads.isEmpty == true,
+                  "modular Beta can fetch Core only when both shared modules match")
+        let fallbackBeta = try betaComponents.plan(currentBuild: 4, fullBytes: 30) { _ in digest }
+        try check(fallbackBeta == nil, "older Beta builds use the authenticated full ZIP")
+        let stableModule = ComponentUpdate.Module(id: betaModules[0].id, version: betaModules[0].version, path: betaModules[0].path,
+            treeSHA256: digest, artifact: .init(url: URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.5.1/"
+                + betaModules[0].artifact.url.lastPathComponent)!, length: 3, sha256: digest, expandedBytes: 6))
+        let crossedBeta = ComponentUpdate(protocolVersion: 1, minimumBaseBuild: 5, targetTreeSHA256: digest, targetBytes: 27,
+                                         core: betaComponents.core, modules: [stableModule, betaModules[1]])
+        try await failure(.malformed, "signed Beta cannot reference a Stable release module URL") {
+            try crossedBeta.validate(version: "1.6.0-beta.10", build: 11, channel: "beta")
+        }
         // A GitHub prerelease can use a plain v1.0.0 tag; channel is a release property,
         // not necessarily a semantic-version suffix.
         let vTag = "v1.0.0"

@@ -63,6 +63,15 @@ xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVE
 app="$output/Products/$product.app"
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     /usr/bin/python3 -I -B "$root/script/prepare_beta_bundle.py" "$app"
+    # Assemble both reviewed public Stable payloads in the unsigned Beta app.
+    # A missing, revoked or altered input never produces a thin public Beta.
+    component_args=(--resources "$app/Contents/Resources" --source-output "$output"
+                    --provenance "$output/component-input-provenance.json")
+    if [[ -n "${HD2_PREVIOUS_STABLE_TAG:-}" ]]; then component_args+=(--tag "$HD2_PREVIOUS_STABLE_TAG"); fi
+    if [[ -n "${HD2_RELEASE_COMPONENT_CACHE:-}" ]]; then component_args+=(--cache "$HD2_RELEASE_COMPONENT_CACHE"); fi
+    if [[ "${HD2_RELEASE_COMPONENT_OFFLINE:-0}" == 1 ]]; then component_args+=(--offline); fi
+    /usr/bin/python3 -I -B "$root/script/shared_release_components.py" "${component_args[@]}"         > "$output/component-assembly.log" 2>&1 || { cat "$output/component-assembly.log" >&2; exit 1; }
+    /bin/cp "$root/../THIRD_PARTY_NOTICES.md" "$output/THIRD_PARTY_NOTICES.md"
 fi
 codesign --force --deep --sign - "$app"
 codesign -dv --verbose=4 "$app" > "$output/signature.log" 2>&1

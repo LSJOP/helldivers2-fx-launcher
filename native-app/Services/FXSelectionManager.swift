@@ -41,6 +41,7 @@ struct FXSelectionManager {
     private var imageAssociations: [String: ImageAssociation]
     // Never persist observations as fresh evidence after the process restarts.
     private var diskMetadata: [String: String] = [:]
+    private var inspectedDiskPaths: Set<String> = []
     private var observedImages: [String: String] = [:]
 
     private static let stableHistoryImportKey = "HD2BetaImportedVerifiedImageHistoryV2"
@@ -71,18 +72,25 @@ struct FXSelectionManager {
         var consumed = Set(defaults?.stringArray(forKey: Self.stableHistoryImportKey) ?? [])
         let initial = consumed
         var imported = false
-        for record in candidates.reversed() {
-            let idKey = Self.stableHistoryID(record)
-            guard !consumed.contains(idKey) else { continue }
-            guard record.result == .configured, let stamp = record.diskStamp,
-                  diskMetadata[record.diskPath] == stamp,
-                  let id = record.instanceIdentity, instanceIdentity(for: record.fxPath) == id,
-                  let preferred = self.candidates.first(where: { $0["path"]?.text == record.fxPath })?["preferred_disk_path"]?.text,
-                  preferred == record.diskPath, let file = record.diskFileIdentity,
-                  let token = record.mutationGeneration, currentGeneration(file) == token else { continue }
+        // Old versions appended or imported rows in different orders. Use the
+        // newest evidence for each exact route, including a later failure.
+        var examined = Set<String>()
+        for original in candidates.sorted(by: { $0.checkedAt > $1.checkedAt }) {
+            let idKey = Self.stableHistoryID(original)
+            guard !consumed.contains(idKey), examined.insert(idKey).inserted else { continue }
+            guard original.result == .configured, let stamp = original.diskStamp,
+                  let id = original.instanceIdentity, instanceIdentity(for: original.fxPath) == id,
+                  let preferred = preferredDisk(for: original.fxPath), diskMetadata[preferred] == stamp,
+                  preferred == original.diskPath || (inspectedDiskPaths.contains(original.diskPath) &&
+                                                       diskMetadata[original.diskPath] != stamp),
+                  let file = original.diskFileIdentity, let token = original.mutationGeneration,
+                  currentGeneration(file) == token else { continue }
             consumed.insert(idKey)
             if !environmentHistory.contains(where: { Self.stableHistoryID($0) == idKey }) {
-                rememberEnvironment(record)
+                var record = original
+                record.diskPath = preferred
+                let existingImage = imageAssociations[record.fxPath]?.imageIdentity
+                rememberEnvironment(record, updateAssociation: existingImage == nil || existingImage == record.imageIdentity)
                 imported = true
             }
         }
@@ -96,13 +104,51 @@ struct FXSelectionManager {
         candidates.first { $0["path"]?.text == path && $0["unavailable"]?.boolean != true }?["file_identity"]?.text
     }
 
+    private func preferredDisk(for path: String) -> String? {
+        candidates.first { $0["path"]?.text == path && $0["unavailable"]?.boolean != true }?["preferred_disk_path"]?.text
+    }
+
     @discardableResult
     mutating func observeDiskMetadata(_ observations: [String: JSONValue]) -> Bool {
         var changed = false
         for (path, stamp) in observations {
+            if inspectedDiskPaths.insert(path).inserted { changed = true }
             if diskMetadata[path] != stamp.text { diskMetadata[path] = stamp.text; changed = true }
         }
-        return changed
+
+        // A bounded scan can reconnect an exact, same-volume file move when
+        // the selected native FX preference follows it. Both old and new paths
+        // must have been observed in this pass. Never migrate by file name,
+        // GPT GUID, path similarity or an unseen/unmounted prior location.
+        var relocated = false
+        for (path, association) in imageAssociations {
+            guard instanceIdentity(for: path) == association.instanceIdentity,
+                  let destination = preferredDisk(for: path), destination != association.diskPath,
+                  let old = observations[association.diskPath], old.text != association.diskStamp,
+                  observations[destination]?.text == association.diskStamp else { continue }
+            imageAssociations[path] = ImageAssociation(imageIdentity: association.imageIdentity,
+                diskPath: destination, diskStamp: association.diskStamp, instanceIdentity: association.instanceIdentity)
+            relocated = true
+        }
+        if relocated {
+            saveAssociations()
+            var movedRecords = false
+            for index in environmentHistory.indices {
+                let record = environmentHistory[index]
+                guard let association = imageAssociations[record.fxPath], association.diskPath != record.diskPath,
+                      association.imageIdentity == record.imageIdentity, association.diskStamp == record.diskStamp,
+                      observations[association.diskPath]?.text == association.diskStamp else { continue }
+                environmentHistory[index].diskPath = association.diskPath
+                movedRecords = true
+            }
+            if movedRecords { saveEnvironmentHistory() }
+        }
+        return changed || relocated
+    }
+
+    @discardableResult
+    mutating func invalidateObservedEnvironmentImage(for path: String) -> Bool {
+        observedImages.removeValue(forKey: path) != nil
     }
 
     @discardableResult
@@ -114,9 +160,10 @@ struct FXSelectionManager {
         // or missing observation never overwrites history with a guessed path.
         let next = ImageAssociation(imageIdentity: image, diskPath: disk,
                                     diskStamp: stamp, instanceIdentity: instance)
+        let liveImage = binding["fx_running"]?.boolean == true ? image : nil
         let changed = imageAssociations[path] != next || diskMetadata[disk] != stamp ||
-            observedImages[path] != image
-        observedImages[path] = image
+            observedImages[path] != liveImage
+        observedImages[path] = liveImage
         imageAssociations[path] = next
         diskMetadata[disk] = stamp
         if changed { saveAssociations() }
@@ -138,8 +185,7 @@ struct FXSelectionManager {
         // earlier disk might no longer be the selected disk. A separately
         // observed live association keeps priority over that default.
         if observedImages[path] != association.imageIdentity,
-           let disk = candidates.first(where: { $0["path"]?.text == path })?["preferred_disk_path"]?.text,
-           disk != association.diskPath { return nil }
+           let disk = preferredDisk(for: path), disk != association.diskPath { return nil }
         return association.imageIdentity
     }
 
@@ -152,7 +198,10 @@ struct FXSelectionManager {
         }
         // Caller supplies a positively matched image. For a missing/unknown
         // image never fall back to the last row at the same app path.
-        return matches.first { $0.fxPath == path } ?? matches.first
+        return matches.max { left, right in
+            if left.checkedAt != right.checkedAt { return left.checkedAt < right.checkedAt }
+            return left.fxPath != path && right.fxPath == path
+        }
     }
 
     func configuredEnvironment(for path: String, imageIdentity: String? = nil, tool: String? = nil,
@@ -179,10 +228,10 @@ struct FXSelectionManager {
         return .configured
     }
 
-    mutating func rememberEnvironment(_ initial: EnvironmentHistory) {
+    mutating func rememberEnvironment(_ initial: EnvironmentHistory, updateAssociation: Bool = true) {
         var record = initial
         record.instanceIdentity = instanceIdentity(for: record.fxPath)
-        if let fx = record.instanceIdentity, let stamp = record.diskStamp {
+        if updateAssociation, let fx = record.instanceIdentity, let stamp = record.diskStamp {
             imageAssociations[record.fxPath] = ImageAssociation(imageIdentity: record.imageIdentity,
                 diskPath: record.diskPath, diskStamp: stamp, instanceIdentity: fx)
             diskMetadata[record.diskPath] = stamp

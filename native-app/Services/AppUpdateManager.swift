@@ -326,7 +326,9 @@ struct UpdateReminderPreference: Codable {
                                 channel: "beta", osVersion: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)",
                                 architecture: "arm64")
                             try Task.checkCancellation()
-                            if case .available(let found) = result {
+                            if case .available(var found) = result {
+                                found.estimatedDownloadBytes = await self.estimateBytes(for: found)
+                                try Task.checkCancellation()
                                 self.betaRelease = nil
                                 self.reminderCandidate = found
                                 self.selectCandidate(found)
@@ -583,7 +585,7 @@ struct UpdateReminderPreference: Codable {
                 try candidate.manifestBytes.write(to: request.appendingPathComponent("manifest.json"))
                 try candidate.manifestSignature.write(to: request.appendingPathComponent("manifest.sig"))
                 if assembled {
-                    try FileManager.default.moveItem(at: cachedArchive, to: request.appendingPathComponent(ComponentUpdate.rootName, isDirectory: true))
+                    try FileManager.default.moveItem(at: cachedArchive, to: request.appendingPathComponent(ComponentUpdate.archiveRoot(channel: candidate.manifest.channel), isDirectory: true))
                     try? FileManager.default.removeItem(at: cachedArchive.deletingLastPathComponent())
                     self.cachedArchive = nil
                 } else {

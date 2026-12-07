@@ -20,6 +20,13 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.5
+
+- Establishes the independent production Beta update trust chain, modular updates and the signed full package fallback. Beta.4 needs one final DMG installation.
+- Restores the approved RF FEX and Proton-JE payloads in the Beta, including the corresponding source on the release.
+- Recovers verified legacy DXMT ownership before changing the active graphics layer; ignores unproven clone state.
+- Shows local time in structured log rows while preserving exact UTC in the full export.
+
 ### v1.6.0-beta.4
 
 - Tie FX status and configured dispatch to the actual image and its write generation; keep outdated or incomplete setups distinct from configured ones.

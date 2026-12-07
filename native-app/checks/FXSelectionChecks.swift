@@ -120,6 +120,67 @@ import Foundation
         try check(manager.lastEnvironment(for: renamed, imageIdentity: "image-A", mode: "dx11") != nil &&
                   manager.associatedImage(for: renamed) == nil,
                   "host unavailability does not remove per-image history")
+        var moveOnly = FXSelectionManager(defaults: nil)
+        moveOnly.reconcile([identified(path, "fx-file-1")], incomplete: false)
+        moveOnly.rememberEnvironment(first)
+        var movedPreference = identified(path, "fx-file-1")
+        movedPreference["preferred_disk_path"] = .string(movedDisk)
+        moveOnly.reconcile([movedPreference], incomplete: false)
+        moveOnly.observeDiskMetadata([movedDisk: .string("clone-birth-and-inode"), first.diskPath: .null])
+        try check(moveOnly.associatedImage(for: path) == nil,
+                  "cloned preferred disk never inherits verified history")
+        moveOnly.observeDiskMetadata([movedDisk: .string(first.diskStamp!)])
+        try check(moveOnly.associatedImage(for: path) == nil,
+                  "partial metadata pass does not prove a move")
+        moveOnly.observeDiskMetadata([movedDisk: .string(first.diskStamp!), first.diskPath: .null])
+        try check(moveOnly.associatedImage(for: path) == "image-A" &&
+                  moveOnly.configuredEnvironment(for: path, currentGeneration: generation)?.diskPath == movedDisk,
+                  "read-only metadata scan proves a same-volume image move without Guest")
+
+        var newest = completed("image-A")
+        newest = .init(fxPath: newest.fxPath, fxVersion: newest.fxVersion, diskPath: newest.diskPath,
+                       imageIdentity: newest.imageIdentity, tool: newest.tool, mode: newest.mode,
+                       checkedAt: first.checkedAt.addingTimeInterval(60), instanceIdentity: newest.instanceIdentity,
+                       diskFileIdentity: newest.diskFileIdentity, diskStamp: newest.diskStamp, profileID: newest.profileID,
+                       profileRevision: newest.profileRevision, guestIdentity: newest.guestIdentity,
+                       mutationGeneration: newest.mutationGeneration, result: newest.result)
+        let stable = try JSONEncoder().encode([newest, first])
+        var imported = FXSelectionManager(defaults: nil, stableHistoryData: stable)
+        var preferredOriginal = identified(path, "fx-file-1")
+        preferredOriginal["preferred_disk_path"] = .string(first.diskPath)
+        imported.reconcile([preferredOriginal], incomplete: false)
+        imported.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        try check(imported.inheritVerifiedStableHistory(currentGeneration: generation) &&
+                  imported.configuredEnvironment(for: path, currentGeneration: generation)?.checkedAt == newest.checkedAt,
+                  "Stable import uses newest qualified receipt, regardless of source order")
+        var existingBeta = FXSelectionManager(defaults: nil, stableHistoryData: stable)
+        existingBeta.reconcile([preferredOriginal], incomplete: false)
+        existingBeta.rememberEnvironment(second)
+        existingBeta.observeEnvironmentImage(for: path, binding: [
+            "disk": .string(second.diskPath), "disk_stamp": .string(second.diskStamp!),
+            "ssh_image_identity": .string(second.imageIdentity), "fx_running": .bool(true)
+        ])
+        existingBeta.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        try check(existingBeta.inheritVerifiedStableHistory(currentGeneration: generation) &&
+                  existingBeta.associatedImage(for: path) == second.imageIdentity &&
+                  existingBeta.configuredEnvironment(for: path, imageIdentity: first.imageIdentity,
+                                                     currentGeneration: generation) != nil,
+                  "import adds verified Stable history without replacing a live Beta disk association")
+
+        newest.result = .incomplete
+        var failedLatest = FXSelectionManager(defaults: nil, stableHistoryData: try JSONEncoder().encode([first, newest]))
+        failedLatest.reconcile([preferredOriginal], incomplete: false)
+        failedLatest.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        try check(!failedLatest.inheritVerifiedStableHistory(currentGeneration: generation),
+                  "a newer incomplete Stable route blocks import of an older configured result")
+        var legacy = newest
+        legacy.result = .configured
+        legacy.mutationGeneration = nil
+        var legacyOnly = FXSelectionManager(defaults: nil, stableHistoryData: try JSONEncoder().encode([legacy]))
+        legacyOnly.reconcile([preferredOriginal], incomplete: false)
+        legacyOnly.observeDiskMetadata([first.diskPath: .string(first.diskStamp!)])
+        try check(!legacyOnly.inheritVerifiedStableHistory(currentGeneration: generation),
+                  "legacy path-and-stamp history without matching write generation is not trusted")
         print("PASS: \(checks) FX selection checks; no processes or game started")
     }
 }

@@ -2321,6 +2321,11 @@ final class AppState: ObservableObject {
             credentialDisk = binding["disk"]?.text
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
+            if !running {
+                observedEnvironmentImage = nil
+                var updated = fxSelection
+                if updated.invalidateObservedEnvironmentImage(for: root) { fxSelection = updated }
+            }
             if binding["ssh_master"] != nil { liveGameBinding = binding }
             else if !running { liveGameBinding = nil }
             let currentGame = running ? binding["game_running"]?.boolean : false

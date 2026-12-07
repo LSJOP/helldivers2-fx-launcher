@@ -486,6 +486,44 @@ func runChecks() {
           graphicsRecovery.details["stage"]?.text == "UpdatingDX11Configuration",
           "failed rollback preserves primary graphics failure and redacts untrusted inspection details")
 
+    do {
+        let fx = "/fixture/FX.app"
+        let disk = "/fixture/steam.img"
+        let diskID = "7:11"
+        let machine = String(repeating: "a", count: 32)
+        let digest = String(repeating: "b", count: 64)
+        let baseline = GraphicsModeService.Transaction(fxPath: fx, disk: disk, diskIdentity: diskID,
+            machine: machine, executable: digest, revision: "fixture", stage: .armed,
+            launchOverrides: ["--display", "fixture"], originalPreferenceDomain: "fixture.fx")
+        let valid = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                                                               diskID: diskID, machine: machine)
+        check(valid?.originalPreferenceDomain == "fixture.fx" && valid?.launchOverrides == ["--display", "fixture"],
+              "historical host recovery retains the verified launch baseline")
+        let empty = try GraphicsModeService.recoveryBaseline([], fxPath: fx, disk: disk,
+                                                               diskID: diskID, machine: machine)
+        let clone = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                                                               diskID: "7:12", machine: machine)
+        let moved = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: "/fixture/moved.img",
+                                                               diskID: diskID, machine: machine)
+        check(empty == nil && clone == nil && moved == nil,
+              "missing or nonexact historical host receipts never synthesize rollback")
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "copied machine name cannot override authenticated Guest identity") {
+            _ = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                diskID: diskID, machine: String(repeating: "c", count: 32))
+        }
+        var incomplete = baseline
+        incomplete.launchOverrides = nil
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "unknown original FX launch flags cannot become rollback defaults") {
+            _ = try GraphicsModeService.recoveryBaseline([incomplete], fxPath: fx, disk: disk, diskID: diskID, machine: machine)
+        }
+        var conflicting = baseline
+        conflicting.originalPreferenceDomain = "another.fx"
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "conflicting host rollback states cannot be arbitrarily selected") {
+            _ = try GraphicsModeService.recoveryBaseline([baseline, conflicting], fxPath: fx,
+                                                         disk: disk, diskID: diskID, machine: machine)
+        }
+    } catch { check(false, "historical host recovery fixtures could not complete") }
+
     // SteamOS may authenticate SSH before local auto-login has supplied the user bus.
     do {
         let boot = UUID().uuidString

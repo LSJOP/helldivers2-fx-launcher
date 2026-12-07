@@ -24,56 +24,19 @@ PY
 xcrun swiftc "$root/script/update_signing.swift" -o "$work/signer"
 public="$("$work/signer" public "$key")"
 [[ -n "$public" && "$public" == "$("/usr/libexec/PlistBuddy" -c 'Print :SUPublicEDKey' "$plist")" ]]
-base="HELLDIVERS2-FX-Launcher-v$tag-arm64-update.zip"
-bash "$root/script/package_update_zip.sh" "$app" "$work/$base"
-"$work/signer" sign "$key" "$work/$base" > "$work/archive.sig"
-commit="$(git -C "$root" rev-parse HEAD)"
-/usr/bin/python3 -I -B - "$plist" "$work/$base" "$commit" <<'PY'
-import hashlib, json, pathlib, plistlib, re, sys
-plist, archive, commit = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
-info = plistlib.loads(plist.read_bytes())
-metadata = json.loads((plist.parent / "Resources/BuildMetadata.json").read_bytes())
-assert re.fullmatch(r"[0-9a-f]{40}", commit) and metadata["commit"] == commit and not metadata["source_dirty"]
-assert archive.stat().st_size <= 536870912
-sha = hashlib.sha256()
-with archive.open("rb") as f:
-    for chunk in iter(lambda: f.read(1048576), b""):
-        sha.update(chunk)
-m = dict(schema=2, bundleID=info["CFBundleIdentifier"], channel="beta", platform="macOS",
-         architecture="arm64", minimumSystemVersion=info["LSMinimumSystemVersion"],
-         version=info["HD2BetaReleaseVersion"], build=int(info["CFBundleVersion"]),
-         archive=archive.name, length=archive.stat().st_size, sha256=sha.hexdigest(),
-         archiveEdSignature=(archive.parent / "archive.sig").read_text().strip(), sourceCommit=commit)
-(archive.parent / "beta-update-manifest.json").write_text(json.dumps(m, sort_keys=True) + "\n")
-PY
-"$work/signer" sign "$key" "$work/beta-update-manifest.json" > "$work/beta-update-manifest.sig"
-cat > "$work/VerifyBeta.swift" <<'SWIFT'
-import Foundation
-import CryptoKit
-
-@main struct VerifyBeta {
-    static func main() throws {
-        let args = CommandLine.arguments
-        guard args.count == 5, NativeReleaseService.validBetaPublicKey(args[1]),
-              let bytes = Data(base64Encoded: args[1]) else { throw NativeUpdateFailure.unconfigured }
-        let key = try Curve25519.Signing.PublicKey(rawRepresentation: bytes)
-        let manifest = try Data(contentsOf: URL(fileURLWithPath: args[2]))
-        let encoded = try String(contentsOfFile: args[3], encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let signature = Data(base64Encoded: encoded), key.isValidSignature(signature, for: manifest)
-        else { throw NativeUpdateFailure.signature }
-        let update = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifest)
-        guard update.schema == 2, update.channel == "beta", update.bundleID == NativeReleaseService.betaBundleID,
-              NativeReleaseService.isBetaVersion(update.version),
-              URL(fileURLWithPath: args[4]).lastPathComponent == update.archive
-        else { throw NativeUpdateFailure.integrity }
-        try NativeReleaseService.verifyArchive(update, publicKey: bytes, archive: URL(fileURLWithPath: args[4]))
-    }
-}
-SWIFT
 xcrun swiftc "$root/UpdateHelper/ArchivePathPolicy.swift" "$root/UpdateHelper/UpdateZIPPreflight.swift" \
-    "$root/Services/UpdateReleaseService.swift" "$work/VerifyBeta.swift" -o "$work/verify-beta"
-"$work/verify-beta" "$public" "$work/beta-update-manifest.json" "$work/beta-update-manifest.sig" "$work/$base"
+    "$root/Services/UpdateReleaseService.swift" "$root/script/verify_beta_update.swift" -o "$work/verify-beta"
+base="HELLDIVERS2-FX-Launcher-v$tag-arm64-update.zip"
+mkdir "$work/artifacts"
+args=()
+if [[ -n "${HD2_BETA_PREVIOUS_DIR:-}" ]]; then
+    args+=(--previous "$HD2_BETA_PREVIOUS_DIR" --previous-verifier "$work/verify-beta")
+fi
+/usr/bin/python3 -B "$root/script/package_beta_components.py" "$app" "$work/artifacts" \
+    ${args[@]+"${args[@]}"} --minimum-build "${HD2_BETA_MINIMUM_BASE_BUILD:-1}"
+"$work/signer" sign "$key" "$work/artifacts/beta-update-manifest.json" > "$work/artifacts/beta-update-manifest.sig"
+"$work/verify-beta" "$public" "$work/artifacts/beta-update-manifest.json" "$work/artifacts/beta-update-manifest.sig" "$work/artifacts/$base"
 mkdir "$out"
-cp "$work/$base" "$work/beta-update-manifest.json" "$work/beta-update-manifest.sig" "$out/"
-(cd "$out"; shasum -a 256 "$base" beta-update-manifest.{json,sig} > BETA-UPDATE-SHA256SUMS.txt
+cp "$work/artifacts/"* "$out/"
+(cd "$out"; shasum -a 256 ./*.zip beta-update-manifest.{json,sig} > BETA-UPDATE-SHA256SUMS.txt
  shasum -a 256 -c BETA-UPDATE-SHA256SUMS.txt)

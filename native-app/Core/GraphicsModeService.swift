@@ -42,9 +42,47 @@ enum GraphicsModeService {
         return state
     }
 
-    private static func scopedReceipt(fx: URL, diskID: String) -> URL {
+    private static func scopedReceipt(fx: URL, diskID: String, root: URL? = nil) -> URL {
         let scope = CoreHash.sha256(Data((fx.path + "|" + diskID).utf8))
-        return directory.appendingPathComponent(scope + ".json")
+        return (root ?? directory).appendingPathComponent(scope + ".json")
+    }
+
+    /// A Guest receipt owns Guest rollback data, not the original host flags.
+    /// Import a host baseline only by independently matching exact image,
+    /// authenticated machine, and selected publisher-verified FX.
+    static func recoveryBaseline(_ records: [Transaction], fxPath: String, disk: String,
+                                 diskID: String, machine: String) throws -> Transaction? {
+        let exact = records.filter { $0.fxPath == fxPath && $0.disk == disk && $0.diskIdentity == diskID }
+        guard let preferred = exact.first else { return nil }
+        guard exact.allSatisfy({ candidate in
+            candidate.machine == machine && (candidate.stage == .armed || candidate.stage == .restoring) &&
+            candidate.launchOverrides != nil &&
+            candidate.executable.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil &&
+            candidate.launchOverrides == preferred.launchOverrides &&
+            candidate.originalPreferenceDomain == preferred.originalPreferenceDomain
+        }) else {
+            throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("historical_host_baseline_conflict")])
+        }
+        return preferred
+    }
+
+    private static func historicalRecoveryBaseline(fx: URL, disk: String, diskID: String,
+                                                    machine: String) throws -> Transaction? {
+        guard LauncherDistribution.isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil else { return nil }
+        let root = CoreFS.stableAppSupport().appendingPathComponent("native/graphics-mode", isDirectory: true)
+        guard CoreFS.noSymlink(root) else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+        let urls = [scopedReceipt(fx: fx, diskID: diskID, root: root), root.appendingPathComponent("transaction.json")]
+        let records = try urls.compactMap { url -> Transaction? in
+            var info = stat()
+            if lstat(url.path, &info) != 0, errno == ENOENT { return nil }
+            guard info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+                  info.st_nlink == 1, info.st_mode & 0o077 == 0,
+                  info.st_size > 0, info.st_size < 65_536 else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("historical_host_baseline_unverified")])
+            }
+            return try load(url)
+        }
+        return try recoveryBaseline(records, fxPath: fx.path, disk: disk, diskID: diskID, machine: machine)
     }
 
     private static func transaction(fx: URL, disk: String?) throws -> (Transaction, [URL])? {
@@ -383,7 +421,7 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
-        guard ["je_dx11_capability", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["je_dx11_capability", "legacy_layer_probe", "legacy_layer_recover", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -403,7 +441,8 @@ enum GraphicsModeService {
             let reason = restored ? String(reported.dropFirst("restored:".count)) : reported
             let code = switch reason {
             case "steam_game_running": "GAME_RUNNING"
-            case "graphics_recovery_required", "dxmt_restore_before_layer_switch": "GRAPHICS_RECOVERY_REQUIRED"
+            case "graphics_recovery_required", "dxmt_restore_before_layer_switch",
+                 "dxmt_legacy_evidence_unverified", "dxmt_legacy_transition_pending": "GRAPHICS_RECOVERY_REQUIRED"
             default: "GRAPHICS_TRANSACTION_FAILED"
             }
             var details: [String: JSONValue] = ["reason": .string(reason)]
@@ -459,7 +498,7 @@ enum GraphicsModeService {
         let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
         let disk = running ? try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true)
             : NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
-        let source = try transaction(fx: fx, disk: disk)
+        var source = try transaction(fx: fx, disk: disk)
         var record = source?.0
         if let disk {
             record?.fxPath = fx.path
@@ -473,7 +512,9 @@ enum GraphicsModeService {
             guard record.fxPath == fx.path,
                   try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
         }
-        if mode == .dx12, record == nil, !running { return ["state": .string("restored")] }
+        if mode == .dx12, record == nil, !running {
+            throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("graphics_baseline_not_observed")])
+        }
         if mode == .dx12, record != nil {
             guard FXDiscoveryService.integrity(app: fx, context: request.context)["state"]?.text == "verified" else {
                 throw CoreError("FX_INTEGRITY_UNVERIFIED")
@@ -591,9 +632,91 @@ enum GraphicsModeService {
                                    "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
         }
         try proveMutationTarget()
+        let initialGraphicsBoot = session.boot
+        var legacyRecoveryCompleted = false
+        // Configuration requests may resume a proven legacy Guest restore. Do not
+        // add this maintenance branch to a normal launch from a configured image.
+        if !launch && compatibleAction == nil {
+            let path = try observedDisk(fx, context: request.context)
+            let scope = CoreHash.sha256(Data((fx.path + "|" + mutationDisk + "|" + machine).utf8))
+            func legacyWorker(_ action: String) throws -> [String: JSONValue] {
+                try proveMutationTarget()
+                _ = try GuestService.verify(transport, session: session, context: request.context, allowDXMT: true,
+                                            hostIdentity: hostIdentity)
+                let result = try worker(action, boot: session.boot, scope: scope, configurationRevision: configurationRevision,
+                                        transport: transport, context: request.context)
+                let liveGraphics = runningMode == .dx11 ? "dxmt" : "vulkan"
+                guard result["machine"]?.text == machine, result["graphics"]?.text == liveGraphics else {
+                    throw CoreError("TARGET_CHANGED")
+                }
+                return result
+            }
+            let legacy = try legacyWorker("legacy_layer_probe")
+            switch legacy["state"]?.text {
+            case "legacy_layer_owned", "legacy_layer_retiring":
+                stage("RestoringEnvironment")
+                guard FXDiscoveryService.integrity(app: fx, context: request.context)["state"]?.text == "verified" else {
+                    throw CoreError("FX_INTEGRITY_UNVERIFIED")
+                }
+                if runningMode == .dx11 {
+                    let baseline: Transaction?
+                    if let original = source?.0 {
+                        baseline = try recoveryBaseline([original], fxPath: fx.path, disk: path,
+                                                        diskID: mutationDisk, machine: machine)
+                    } else {
+                        baseline = try historicalRecoveryBaseline(fx: fx, disk: path, diskID: mutationDisk, machine: machine)
+                    }
+                    guard var active = baseline else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("legacy_host_receipt_missing")])
+                    }
+                    // Keep a private recovery receipt before shutdown. Never
+                    // mutate or retire the historical other-channel receipt.
+                    active.stage = .restoring
+                    active.executable = executable
+                    active.revision = revision
+                    try markMutation()
+                    try save(active)
+                    record = active
+                    let priorBoot = session.boot
+                    stage("RestartingFX")
+                    try stop(&active, fx: fx, request: request)
+                    transport.closeMaster()
+                    try start(.dx12, record: active, request: request, fx: fx, transport: transport)
+                    (session, machine, runningMode) = try connect()
+                    guard runningMode == .dx12, session.boot != priorBoot, machine == active.machine else {
+                        throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("legacy_vulkan_boot_unverified")])
+                    }
+                }
+                try markMutation()
+                let restored = try legacyWorker("legacy_layer_recover")
+                guard restored["state"]?.text == "legacy_layer_restored", runningMode == .dx12 else {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("legacy_guest_restore_unverified")])
+                }
+                for previous in Set(source?.1 ?? []).union([scopedReceipt(fx: fx, diskID: mutationDisk)])
+                    where FileManager.default.fileExists(atPath: previous.path) {
+                    try FileManager.default.removeItem(at: previous)
+                }
+                record = nil
+                source = nil
+                legacyRecoveryCompleted = true
+            case "managed_current":
+                guard record != nil else {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("graphics_host_receipt_missing")])
+                }
+            case "not_needed":
+                break
+            default:
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("legacy_graphics_proof_unverified")])
+            }
+        }
         if mode == .dx12, record == nil {
-            guard runningMode == .dx12 else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            return try scopedResult(["state": .string("restored")])
+            guard runningMode == .dx12 else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("graphics_host_receipt_missing")])
+            }
+            var value: [String: JSONValue] = ["state": .string("restored")]
+            if legacyRecoveryCompleted { value["legacy_graphics_restored"] = .bool(true) }
+            if initialGraphicsBoot != session.boot { value["previous_boot"] = .string(initialGraphicsBoot) }
+            return try scopedResult(value)
         }
         if let compatibleAction {
             guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
@@ -767,7 +890,7 @@ enum GraphicsModeService {
         guard previousTool?.text != GuestService.protonFX else {
             throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
         }
-        let initialBoot = session.boot
+        let initialBoot = initialGraphicsBoot
         if mode == .dx11 && runningMode == .dx12 {
             // A verified layer may supply a separate compatibility tool rather
             // than the managed JE in-place injection. Detect this before saving
@@ -995,6 +1118,7 @@ enum GraphicsModeService {
             throw recovered(primary)
         }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
+        if legacyRecoveryCompleted { result["legacy_graphics_restored"] = .bool(true) }
         if let drawables = try? observedLaunch(fx, context: request.context).drawables,
            let count = Int(drawables) { result["wmtr_drawables"] = .number(Double(count)) }
         if let digest = try? CoreHash.sha256File(wmtr(fx)) { result["wmtr_sha256"] = .string(digest) }

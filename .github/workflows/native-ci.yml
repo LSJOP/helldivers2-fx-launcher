@@ -190,7 +190,11 @@ jobs:
           BETA_VERSION: ${{ needs.checks.outputs.beta_version }}
         run: |
           mode=internal
-          if [[ -n "$BETA_VERSION" ]]; then mode=beta; fi
+          if [[ -n "$BETA_VERSION" ]]; then
+            mode=beta
+            export HD2_PACKAGE_BETA_PUBLIC_KEY="$(<native-app/Config/BetaUpdatePublicKey.txt)"
+            test -n "$HD2_PACKAGE_BETA_PUBLIC_KEY"
+          fi
           bash script/ci_package.sh "$RUNNER_TEMP/hd2-package" "$mode"
           if [[ "$mode" == beta ]]; then
             cp native-app/evidence/beta-update-boundary.txt "$RUNNER_TEMP/hd2-package/"
@@ -231,13 +235,82 @@ jobs:
             ${{ runner.temp }}/hd2-package/SOURCE-COMMIT.txt
             ${{ runner.temp }}/hd2-package/component-size-report.json
             ${{ runner.temp }}/hd2-package/beta-update-boundary.txt
+            ${{ runner.temp }}/hd2-package/proton-je-11.0-20261014-3-corresponding-source.tar.xz
+            ${{ runner.temp }}/hd2-package/THIRD_PARTY_NOTICES.md
+            ${{ runner.temp }}/hd2-package/component-input-provenance.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  sign-beta:
+    name: Sign exact arm64 Beta update
+    needs: [checks, macos]
+    if: github.repository == 'LSJOP/helldivers2-fx-launcher' && github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    environment: beta-release-signing
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BETA_VERSION: ${{ needs.checks.outputs.beta_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify and extract the exact tested App
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          input="$RUNNER_TEMP/hd2-sign-input"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name internal-arm64-package --dir "$input"
+          test "$(cat "$input/SOURCE-COMMIT.txt")" = "$GITHUB_SHA"
+          (cd "$input" && shasum -a 256 -c SHA256SUMS.txt)
+          mkdir "$RUNNER_TEMP/hd2-sign-app"
+          ditto -x -k "$input/HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip" "$RUNNER_TEMP/hd2-sign-app"
+          app="$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app"
+          codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = "$(cat native-app/Config/BetaUpdatePublicKey.txt)"
+      - name: Sign the Beta manifest and application archives
+        shell: bash
+        env:
+          BETA_SIGNING_KEY_BASE64: ${{ secrets.BETA_SIGNING_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/hd2-beta-signing.XXXXXX")"
+          trap 'rm -f "$key"' EXIT
+          /usr/bin/python3 -I -B - "$key" <<'PYKEY'
+          import base64, os, sys
+          data = base64.b64decode(os.environ["BETA_SIGNING_KEY_BASE64"], validate=True)
+          if len(data) != 32:
+              raise SystemExit("Independent Beta key is missing or invalid.")
+          with open(sys.argv[1], "wb") as out:
+              out.write(data)
+          PYKEY
+          unset BETA_SIGNING_KEY_BASE64
+          if [[ "$BETA_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]] &&
+             (( ${BASH_REMATCH[2]} > 1 )); then
+            previous="v${BASH_REMATCH[1]}-beta.$(( ${BASH_REMATCH[2]} - 1 ))"
+            if gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets                  --jq 'select(.isDraft==false and .isPrerelease==true)|[.assets[].name]|index("beta-update-manifest.sig")' 2>/dev/null | grep -qx '[0-9][0-9]*'; then
+              export HD2_BETA_PREVIOUS_DIR="$RUNNER_TEMP/hd2-beta-previous"
+              gh release download "$previous" --repo "$GITHUB_REPOSITORY" --dir "$HD2_BETA_PREVIOUS_DIR"                 --pattern beta-update-manifest.json --pattern beta-update-manifest.sig
+            fi
+          fi
+          bash native-app/script/package_beta_update.sh "$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app" "$RUNNER_TEMP/hd2-beta-signed" "$key"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-beta-update
+          path: ${{ runner.temp }}/hd2-beta-signed/
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
 
   publish-beta:
     name: Publish verified Beta (never Latest)
-    needs: [checks, macos]
+    needs: [checks, macos, sign-beta]
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

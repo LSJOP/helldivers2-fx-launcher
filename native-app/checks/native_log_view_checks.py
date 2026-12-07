@@ -13,7 +13,7 @@ fixture = r"""
     @MainActor static func main() {
         _ = NSApplication.shared
         let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 420, height: 200))
-        let text = NativeSessionLogTextView(frame: scroll.bounds)
+        let text = NativeSessionLogTextView.structured(frame: scroll.bounds)
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = false
@@ -55,6 +55,27 @@ fixture = r"""
         precondition(newer.plainText.hasPrefix("2026-12-06T21:00:00.01Z"))
         precondition(row("invalidZ", "unknown").displayTime(in: east) == "invalidZ")
         precondition(original.hasPrefix(newer.displayTime() + "   [Fixture]   [ERROR]\nsecond\n\n"))
+        precondition(text.layoutManager is SessionLogLayoutManager)
+        let firstSeparator = (displayed(newer) as NSString).length - 1
+        precondition(text.textStorage?.attribute(SessionLogLayoutManager.separator,
+                     at: firstSeparator, effectiveRange: nil) is NSColor)
+        precondition(text.textStorage?.attribute(SessionLogLayoutManager.separator,
+                     at: firstSeparator - 1, effectiveRange: nil) == nil)
+        let layout = text.layoutManager!
+        let container = text.textContainer!
+        layout.ensureLayout(for: container)
+        let glyph = layout.glyphIndexForCharacter(at: firstSeparator)
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 420, pixelsHigh: 200,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        NSColor.black.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: 420, height: 200)).fill()
+        layout.drawBackground(forGlyphRange: NSRange(location: glyph, length: 1), at: .zero)
+        NSGraphicsContext.restoreGraphicsState()
+        precondition((0..<200).contains { (bitmap.colorAt(x: 100, y: $0)?.redComponent ?? 0) > 0.05 },
+                     "The actual TextKit separator must paint into the blank row")
         let selection = NSRange(location: 0, length: (original as NSString).length - 2)
         text.setSelectedRange(selection)
         show(refreshed)

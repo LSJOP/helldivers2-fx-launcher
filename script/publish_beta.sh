@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publish a tested Beta with manual installation without touching the Stable channel.
+# Publish the independently signed exact Beta build. The Stable channel is untouched.
 set -euo pipefail
 [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/dev/dot ]]
 [[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -24,9 +24,15 @@ if ! absent "repos/$repo/releases/tags/$tag" || ! absent "repos/$repo/git/ref/ta
     exit 0
 fi
 
-gh run download "$GITHUB_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$tmp"
+package="$tmp/package"
+signed="$tmp/signed"
+gh run download "$GITHUB_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$package"
+gh run download "$GITHUB_RUN_ID" --repo "$repo" --name signed-beta-update --dir "$signed"
 dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"
-zip="HELLDIVERS2-FX-Launcher-$tag-arm64.zip"
+build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcconfig)"
+[[ "$build" =~ ^[1-9][0-9]*$ ]]
+python3 script/verify_beta_publication.py "$signed" "$package" native-app/Config/BetaUpdatePublicKey.txt   "$tag" "$GITHUB_SHA" "$build" >"$tmp/signed-asset-names.txt"
+[[ -s "$package/beta-update-boundary.txt" ]]
 # Derive the public notes from the exact version's reviewed bilingual changelogs.
 python3 - "$tag" "$tmp/changes.md" <<'PYNOTES'
 from pathlib import Path
@@ -46,31 +52,51 @@ for filename, title in (("CHANGELOG.zh-CN.md", "更新内容"), ("CHANGELOG.md",
     sections.append(f"## {title}\n\n{section}")
 Path(sys.argv[2]).write_text("\n\n".join(sections) + "\n", encoding="utf-8")
 PYNOTES
-cd "$tmp"
-[[ "$(cat SOURCE-COMMIT.txt)" == "$GITHUB_SHA" ]]
-[[ -s "$dmg" && -s "$zip" && -s component-size-report.json && -s beta-update-boundary.txt ]]
-python3 - "$dmg" "$zip" <<'PY'
+publish="$tmp/publish"
+mkdir "$publish"
+cp "$package/$dmg" "$package/SOURCE-COMMIT.txt" "$package/component-size-report.json"    "$package/THIRD_PARTY_NOTICES.md" "$package/proton-je-11.0-20261014-3-corresponding-source.tar.xz"    "$package/component-input-provenance.json" "$publish/"
+while IFS= read -r name; do
+    [[ "$name" =~ ^[[:alnum:]][[:alnum:]_.-]*$ ]]
+    cp "$signed/$name" "$publish/"
+done <"$tmp/signed-asset-names.txt"
+cp "$signed/BETA-UPDATE-SHA256SUMS.txt" "$publish/"
+cd "$publish"
+python3 - <<'PYREPORT'
 from pathlib import Path
-import re
-import sys
-
-lines = Path("SHA256SUMS.txt").read_text().splitlines()
-files = []
-for line in lines:
-    match = re.fullmatch(r"[0-9a-f]{64} [ *]\./([^/]+)", line)
-    assert match, line
-    files.append(match.group(1))
-assert sorted(files) == sorted(sys.argv[1:])
-PY
+import json
+p = Path("component-size-report.json")
+size = json.loads(p.read_bytes())
+manifest = json.loads(Path("beta-update-manifest.json").read_bytes())
+name, full = manifest["archive"], manifest["length"]
+assert Path(name).stat().st_size == full
+size["artifacts"][name] = {"bytes": full, "expandedBytes": manifest["components"]["targetBytes"]}
+size["publishedSignedUpdate"] = {
+    "fullArchive": name, "fullArchiveBytes": full,
+    "coreArchiveBytes": manifest["components"]["core"]["length"],
+    "moduleArchiveBytes": {row["id"]: row["artifact"]["length"] for row in manifest["components"]["modules"]},
+    "unchangedInstalledModulesTransferBytes": 0,
+}
+size["current"]["fullUpdateZIPBytes"] = full
+for name_, baseline in size.get("baselines", {}).items():
+    if name_ in size.get("deltasByBaseline", {}):
+        value = baseline.get("fullUpdateZIPBytes")
+        size["deltasByBaseline"][name_]["fullUpdateZIPBytes"] = full - value if isinstance(value,int) else None
+if "baseline" in size and "baselineDeltas" in size:
+    value = size["baseline"].get("fullUpdateZIPBytes")
+    size["baselineDeltas"]["fullUpdateZIPBytes"] = full - value if isinstance(value,int) else None
+p.write_text(json.dumps(size, indent=2) + "\n")
+PYREPORT
+files=(./*)
+sha256sum "${files[@]}" > SHA256SUMS.txt
 sha256sum --check --strict SHA256SUMS.txt
 cat > notes.md <<NOTES
 这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。本包通过云端编译、测试及 DMG 挂载检查。具体本地验证范围见下方版本说明。
-此 Beta 为 ad-hoc 签名，未经 Apple 公证。请使用 DMG 手动安装；ZIP 仅为手动分发包。本版可检查 Beta 更新，但不支持应用内安装；不影响 Stable 更新。
+此 Beta 的应用为 ad-hoc 签名，未经 Apple 公证；更新资源另经独立 Beta Ed25519 签名。Beta.4 和更早版本没有该公钥，需用 DMG 手动升级一次；之后的受信任 Beta 可检查并安装同通道的更高版本。不影响 Stable。
 
 Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixtures and DMG mounting were checked. See the release notes below for the scope of any local verification.
-Ad-hoc signed, not Apple notarized. Install manually via DMG; the ZIP is a manual distribution archive. This build checks for Beta releases but cannot install updates in-app. The Stable update feed is unchanged.
+The App is ad-hoc signed and not Apple notarized. Update assets use an independent Beta Ed25519 signature. Beta.4 and earlier need a one-time manual DMG install to establish trust; a trusted Beta can install newer compatible Beta updates only. The Stable feed is unchanged.
 
-$(cat changes.md)
+$(cat "$tmp/changes.md")
 
 Source: $GITHUB_SHA
 CI: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
@@ -79,7 +105,7 @@ NOTES
 # Create the immutable tag explicitly at the verified commit; no update/force path.
 gh api --method POST "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" >/dev/null
 # Upload while draft to avoid exposing a partial public release.
-gh release create "$tag" "$dmg" "$zip" SHA256SUMS.txt SOURCE-COMMIT.txt component-size-report.json \
+gh release create "$tag" "${files[@]}" SHA256SUMS.txt \
     --repo "$repo" --verify-tag --draft --prerelease --latest=false --title "$tag Beta" --notes-file notes.md
 gh release edit "$tag" --repo "$repo" --draft=false --prerelease=true --latest=false
 gh release view "$tag" --repo "$repo" --json isPrerelease,isDraft,url \

@@ -221,7 +221,46 @@ private final class SessionLogTextTarget {
     weak var view: NativeSessionLogTextView?
 }
 
+// The separator is painted under the blank line already in the text model.
+// It has no characters to leak into selection, copying or export.
+private final class SessionLogLayoutManager: NSLayoutManager {
+    static let separator = NSAttributedString.Key("hd2.log.separator")
+
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, glyphsToShow.length > 0 else { return }
+        let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(Self.separator, in: visible) { value, characters, _ in
+            guard let color = value as? NSColor else { return }
+            for character in characters.location..<NSMaxRange(characters) {
+                let glyph = glyphIndexForCharacter(at: character)
+                guard NSLocationInRange(glyph, glyphsToShow), glyph < numberOfGlyphs else { continue }
+                let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+                let inset: CGFloat = 5
+                guard fragment.width > 2 * inset else { continue }
+                let y = (origin.y + fragment.midY).rounded(.down) + 0.5
+                let line = NSBezierPath()
+                line.move(to: NSPoint(x: origin.x + fragment.minX + inset, y: y))
+                line.line(to: NSPoint(x: origin.x + fragment.maxX - inset, y: y))
+                line.lineWidth = 1
+                color.setStroke()
+                line.stroke()
+            }
+        }
+    }
+}
+
 private final class NativeSessionLogTextView: NSTextView {
+    static func structured(frame: NSRect) -> NativeSessionLogTextView {
+        let storage = NSTextStorage()
+        let layout = SessionLogLayoutManager()
+        let container = NSTextContainer(containerSize: NSSize(width: frame.width, height: .greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        return NativeSessionLogTextView(frame: frame, textContainer: container)
+    }
+
     var didFinishMouseSelection: (() -> Void)?
     var onPlainCopy: ((String) -> Void)?
     var copyTitle = ""
@@ -280,7 +319,7 @@ private struct SessionLogTextView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        let text = NativeSessionLogTextView(frame: .zero)
+        let text = NativeSessionLogTextView.structured(frame: .zero)
         text.isEditable = false
         text.isSelectable = true
         text.isRichText = false
@@ -462,8 +501,11 @@ private struct SessionLogTextView: NSViewRepresentable {
                 result.append(NSAttributedString(string: header.severity + "\n", attributes: [
                     .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor(severity)
                 ]))
-                result.append(NSAttributedString(string: row.message + "\n\n", attributes: [
+                result.append(NSAttributedString(string: row.message + "\n", attributes: [
                     .font: font, .foregroundColor: NSColor(colors.text)
+                ]))
+                result.append(NSAttributedString(string: "\n", attributes: [
+                    .font: font, SessionLogLayoutManager.separator: NSColor(colors.line).withAlphaComponent(0.56)
                 ]))
             }
             return result
