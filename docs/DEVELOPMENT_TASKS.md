@@ -1,11 +1,11 @@
-# v1.6.0-beta.4 persistent development ledger
+# v1.6.0 persistent development ledger
 
-Status: Beta.4 Pre-release published; unresolved items remain open. Scope is the prior complete task, all later additions, and the Beta.3 audit, not only the Beta.4 delta. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
+Beta.5 and Beta.6 public signed Pre-releases are delivered. The production public update service and full fallback passed; exact UI restart, screenshots and remaining runtime acceptance are still open. The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 
 - Repository: `LSJOP/helldivers2-fx-launcher`, `dev/dot`, [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24).
 - Baseline: [Beta.3 / 44db25c](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.3), [macOS CI #178](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909933708), [reused PR validation #179](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909949824).
 - Resume: read this ledger and the most recent version audit before editing. Retain outstanding rows and validated evidence when resuming or publishing.
-- Beta update preliminary blocker: authenticated repository metadata on 2026‑12‑07 UTC reports zero Actions secrets and zero deployment environments; there is no provisioned independently trusted Beta signing key. Never use Stable trust, disable verification or claim public in-app installation. Keep the manual bootstrap until a trusted Beta feed has actually been validated.
+- Historical Beta.4 update blocker (superseded by independent provisioning below): authenticated repository metadata on 2026‑12‑07 UTC reports zero Actions secrets and zero deployment environments; there is no provisioned independently trusted Beta signing key. Never use Stable trust, disable verification or claim public in-app installation. Keep the manual bootstrap until a trusted Beta feed has actually been validated.
 
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
@@ -18,10 +18,24 @@ The shipping Beta.4 screenshot remains the historical UTC evidence. On dev/dot, 
 
 The Beta.4 snapshot above is historical; do not count unchanged screenshots or the Beta.3 bridge as a new Beta.5 pass. The new [Beta.5 audit](reports/v1.6.0-beta.5-AUDIT.md) carries all original and additive IDs. Maintain original requirements while working through the matching implementation and actual evidence.
 
+- [Beta.5 public signed release](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.5) and [Native CI #192](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47937905089) are verified. [Native CI #194](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47941663834) is the signed update successor.
 - Production Beta trust: separately generated Ed25519 key, recovery held in the owner's macOS Keychain and encrypted Actions environment limited to `dev/dot`. Production build receives the pinned public key only. Exact bytes are verified before the signing and publishing jobs. No Stable private key or trust rule was accessed or modified.
 - Restored bundle input scope: publisher-signed public Stable RF FEX and Proton-JE, exact hashes, both required, with approved corresponding source included as a separate release asset. Runtime 4 remains Steam-managed; no build from source or removal of necessary components for size.
-- Runtime acceptance: only objective ownership and current Steam state may authorize retirement of a legacy DXMT transaction; retain rollback proof. Full real-game matrices and cross-channel deployment need actual Mac runs.
+- Runtime acceptance: only objective ownership and current Steam state may authorize retirement of a legacy DXMT transaction; retain rollback proof. Actual M4 Pro JE/DXMT entered the bridge, moved the character, responded to menu input and exited through the game UI. Active-game switching was refused. JE/Vulkan also reached the bridge and quit normally. JE/DX modes and JE↔Proton-FX selection were switched both ways. Actual Proton-FX 0.3.0 crashed before the bridge; v0.3.2 sees publisher-pinned renderer mismatches on FX 1.10.1, with an early fail-closed guard in the successor. Cross-channel deployment still requires separate actual Mac evidence.
 - Two signed releases and new package registration are separate from the existing isolated-signature fixture; verify source, installation/relaunch and selected transfer counters before reporting production update success.
+
+## Active release checks and remaining acceptance
+
+| ID | Scope | Current evidence | Open evidence |
+|---|---|---|---|
+| B5-A1 | Beta production trust | Independent pin and branch-restricted signing configured; exact source [2a071cf](https://github.com/LSJOP/helldivers2-fx-launcher/commit/2a071cf61abea591b3756508120a5c6b895bb120) | Live public Beta.5→Beta.6 verification, Core-only transfer and full fallback passed; install/relaunch on the actual old Beta remains separate. |
+| B5-A2 | Shared component delivery | Online and offline cache assembly passed for exact signed RF FEX and Proton-JE; no rebuild | Verify published package and actual first Guest installation offline |
+| B5-A3 | Legacy DXMT refusal on the isolated clone | Receipt absent, no active managed mapping or service override, old parked prefix intact. Follow-up scope keeps it untouched; real isolated JE DXMT configuration passed in 26,521 ms | Real JE/DXMT bridge and in-game exit verified; other routes and switching vary by later evidence |
+| B5-A4 | Local log clock | Native TextKit, time zones and UTC export fixtures pass | Packaged Chinese/English screenshots |
+| B5-A5 | Native FX resource return | Official automatic FX mechanism retained; no supported production manual endpoint established | Guest/GPU and Host observations after real game exit |
+| B5-A6 | Configuration and credentials | Existing FX image-selection and identity safeguards exercised in scoped fixtures | Stable/Beta initial migration, real external-volume reconnect, old Stable shared-image safety and private credentials end-to-end |
+| B5-A7 | Pending reproducible runtime acceptance | M4 Pro console was locked during follow-up configuration evidence | JE DXMT, JE DX12 and Proton-FX bridge/checklist, actual exit/recovery, cold/hot metrics and player-facing captures |
+| B5-A8 | Release and completion deltas | [Native CI #192](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47937905089) and [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) | See the version audit for final release verification; publication is not task completion |
 
 ## Original numbered ledger
 
