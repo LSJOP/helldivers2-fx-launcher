@@ -182,6 +182,23 @@ class GraphicsChecks(unittest.TestCase):
                 call("legacy_layer_probe")
             stopped.assert_not_called()
 
+    def test_proton_fx_rejects_signed_layer_mismatch_before_using_vendor_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            payload = Path(directory).resolve()
+            path = payload / "x86_64-unix/winemetal.so"
+            path.parent.mkdir()
+            old, current = b"old signed FX layer", b"current signed FX layer"
+            path.write_bytes(current)
+            key = str(path.relative_to(payload))
+            actual = hashlib.sha256(current).hexdigest()
+            verify = MODULE["verify_compatible_fx_layer"]
+            self.assertIsNone(verify({"fx": {"dxmt_source_sha256": {key: actual}}}, payload))
+            with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                verify({"fx": {"dxmt_source_sha256": {key: hashlib.sha256(old).hexdigest()}}}, payload)
+            with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                verify({"fx": {"dxmt_source_sha256": {"../other.so": actual}}}, payload)
+            self.assertEqual(path.read_bytes(), current)
+
     def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"

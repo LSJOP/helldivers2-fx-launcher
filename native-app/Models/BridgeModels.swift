@@ -65,6 +65,7 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "GRAPHICS_TRANSACTION_FAILED":
             let key = switch details["reason"]?.text {
             case "fx_thin_dxmt_je_unavailable", "fx_thin_dxmt_requires_compatible_tool": "ui.graphics.fxThinDXMT"
+            case "proton_fx_layer_mismatch": "ui.graphics.fxLayerMismatch"
             case "proton_fx_deployment_failed": "ui.graphics.session.installFailed"
             case "proton_fx_not_installed": "ui.graphics.toolMissing"
             case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"

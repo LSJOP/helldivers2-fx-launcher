@@ -810,6 +810,22 @@ def compatible_progress(stage, received=0, total=0):
     print(f"HD2_PROGRESS {stage} {received} {total}", file=sys.stderr, flush=True)
 
 
+def verify_compatible_fx_layer(manifest, payload):
+    # The upstream installer requires these exact source hashes. Verify its
+    # signed contract before downloading or unpacking the large JE payload.
+    fx = manifest.get("fx") if isinstance(manifest, dict) else None
+    expected = fx.get("dxmt_source_sha256") if isinstance(fx, dict) else None
+    require(isinstance(expected, dict) and 0 < len(expected) <= 32, "proton_fx_integrity")
+    for relative, digest in expected.items():
+        require(isinstance(relative, str)
+                and re.fullmatch(r"x86_64-(?:windows/[A-Za-z0-9_.-]+\.dll|unix/[A-Za-z0-9_.-]+\.so)", relative)
+                and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "proton_fx_integrity")
+        source = payload / relative
+        require(source.is_file() and not source.is_symlink() and source.resolve() == source
+                and 0 < source.stat().st_size <= 128 * 1024 * 1024 and sha(source) == digest,
+                "proton_fx_layer_mismatch")
+
+
 def public_compatible(stage, inbox, home, rollback=False):
     base = "https://github.com/LSJOP/Proton-FX/releases"
 
@@ -890,11 +906,13 @@ def public_compatible(stage, inbox, home, rollback=False):
         for asset, _ in assets:
             shutil.copyfile(stage / asset, storage / asset)
             os.replace(storage / asset, cached_release / asset)
+        if rollback:
+            return None, None
+        manifest = json.loads((stage / "compatible.json").read_text())
+        verify_compatible_fx_layer(manifest, FX / "dxmt")
         (storage / "last-verified").write_text(tag + "\n")
         os.replace(storage / "last-verified", pointer)
-    if rollback:
-        return None, None
-    je = json.loads((stage / "compatible.json").read_text())["proton_je"]
+    je = manifest["proton_je"]
     require(je["archive_name"] == "proton-je-11.0-20261014-3.tar.xz" and
             je["archive_url"] == "https://github.com/jegglest/proton-je/releases/download/proton-je-11.0-20261014-3/" + je["archive_name"],
             "proton_fx_integrity")

@@ -20,6 +20,11 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.6
+
+- Uses the same independent production Beta signing key and unchanged runtime components for the next signed modular update.
+- Check the exact renderer contract in the signed Proton-FX installer before fetching Proton-JE; preserve the previous tool when the FX layer does not match.
+
 ### v1.6.0-beta.5
 
 - Establishes the independent production Beta update trust chain, modular updates and the signed full package fallback. Beta.4 needs one final DMG installation.
