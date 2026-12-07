@@ -21,6 +21,22 @@ def scope(paths):
     return native, docs
 
 
+def beta_candidate_scope(native, docs, beta):
+    """A corrective push must validate all inputs since the prior Beta tag."""
+    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD", "--sort=-version:refname"], text=True)
+    previous = next((tag for tag in tags.splitlines() if
+                     re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*", tag)
+                     and tag != "v" + beta), None)
+    if previous is None:
+        return "full", True
+    subprocess.run(["git", "diff", "--check", previous, "HEAD"], check=True)
+    delta = os.fsdecode(subprocess.check_output(
+        ["git", "diff", "--name-only", "--no-renames", "-z", previous, "HEAD"])).split("\0")
+    historical_native, historical_docs = scope([path for path in delta if path])
+    rank = {"none": 0, "ui": 1, "full": 2}
+    return max((native, historical_native), key=rank.__getitem__), docs or historical_docs
+
+
 def main():
     base = os.environ.get("BASE", "")
     candidate = False
@@ -62,6 +78,7 @@ def main():
                     or not re.fullmatch(re.escape(versions[0]) + r"-beta\.[1-9][0-9]*", beta_fields[0])):
                 raise SystemExit("Invalid explicit Beta version; expected MARKETING_VERSION-beta.N")
             beta = beta_fields[0]
+            native, docs = beta_candidate_scope(native, docs, beta)
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",

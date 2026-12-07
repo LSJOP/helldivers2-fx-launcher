@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import scope
+from ci_scope import beta_candidate_scope, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos
 from sync_stable_release import release_for, REPO
 
@@ -19,6 +19,16 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))
         self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
+
+
+    @patch("ci_scope.subprocess.run")
+    @patch("ci_scope.subprocess.check_output", side_effect=[
+        "v1.6.0-beta.4\nv1.6.0-beta.3\nv1.5.1\n",
+        b"native-app/Core/NativeCoreService.swift\0native-app/Resources/native-locales.json\0",
+    ])
+    def test_beta_localization_followup_still_checks_prior_native_changes(self, output, run):
+        self.assertEqual(beta_candidate_scope("ui", False, "1.6.0-beta.4"), ("full", False))
+        run.assert_called_once_with(["git", "diff", "--check", "v1.6.0-beta.3", "HEAD"], check=True)
 
 
 class DotReuseTests(unittest.TestCase):
