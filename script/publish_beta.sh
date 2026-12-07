@@ -41,7 +41,7 @@ import sys
 
 heading = re.compile(r"(?m)^### " + re.escape(sys.argv[1]) + r"[ \t]*$")
 sections = []
-for filename, title in (("CHANGELOG.zh-CN.md", "更新内容"), ("CHANGELOG.md", "Changes")):
+for filename, title in (("CHANGELOG.zh-CN.md", "简体中文"), ("CHANGELOG.md", "English")):
     book = Path(filename).read_text(encoding="utf-8")
     matches = list(heading.finditer(book))
     if len(matches) != 1:

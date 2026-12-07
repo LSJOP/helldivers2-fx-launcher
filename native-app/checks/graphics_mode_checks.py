@@ -152,6 +152,36 @@ class GraphicsChecks(unittest.TestCase):
                 call("legacy_layer_recover")
             stopped.assert_not_called()
 
+    def test_dormant_unstamped_prefix_is_left_untouched_for_a_fresh_thin_layout(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, _ = row
+            live.rename(parked)
+            saved.rename(live)
+            conf.write_text(json.dumps(record["mapping"]))
+            local.write_text(record["launch"])
+            receipt.unlink()
+            for dropin in dropins:
+                dropin.unlink()
+            original = (parked / "legacy-owned-data").read_bytes()
+            self.assertEqual(call("legacy_layer_probe")["state"], "not_needed")
+            thin = parked.parent / "dx11-prefix-thin"
+            self.assertEqual(MODULE["parked_slot"](parked.parent, None, True), thin)
+            self.assertEqual(MODULE["parked_slot"](parked.parent, {"managed_tool": MODULE["THIN_TOOL"],
+                             "parked_slot": thin.name}, True), thin)
+            self.assertEqual((parked / "legacy-owned-data").read_bytes(), original)
+            self.assertFalse(thin.exists() or receipt.exists())
+            self.assertFalse((parked / ".hd2fx-layout").exists())
+            stopped.assert_not_called()
+            # Dormancy is invalidated by any active managed mapping or an uncertain park.
+            conf.write_text(json.dumps({"name": MODULE["TOOL"]}))
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            conf.write_text(json.dumps(record["mapping"]))
+            (parked / ".hd2fx-layout").symlink_to(local)
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            stopped.assert_not_called()
+
     def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"

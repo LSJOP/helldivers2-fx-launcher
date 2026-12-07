@@ -2,6 +2,7 @@
 """Dependency-free, bounded release/index secret gate. Never prints matched data."""
 import argparse
 import ast
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,11 @@ import zipfile
 
 MAX_FILE=64*1024*1024
 MAX_TOTAL=512*1024*1024
+# Compressed vendor artifact used by both channels: exact approved bytes, not
+# a skip for large files. Limits and secret rules for all other files stay intact.
+PINNED_VENDOR=("Contents/Resources/Deployment/Proton-JE/proton-je-11.0-20261014-3.tar.xz",
+               348245820, "aa5430696ca39451299e2f007ef652bc030e6419242776343d48947e21827485")
+APP_ROOTS={"HELLDIVERS 2 FX Launcher.app", "HELLDIVERS 2 FX Launcher Beta.app", "HD2FXNative.app"}
 PRIVATE=re.compile(rb'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\s+[A-Za-z0-9+/=\r\n]{64,}-----END [A-Z0-9 ]*PRIVATE KEY-----')
 TOKEN=re.compile(rb'(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})')
 AUTH=re.compile(rb'(?i)authorization["\x27]?\s*[:=]\s*["\x27]?(?:bearer|basic)\s+[A-Za-z0-9_./+=-]{12,}')
@@ -88,6 +94,30 @@ class Scan:
         if Path(name).suffix.lower()=='.json':
             try:json.loads(data)
             except (ValueError,UnicodeError,RecursionError):self.unable.append({'file':self.label(label),'reason':'unreadable_json'})
+    def pinned_vendor(self,label,relative,size,opener):
+        parts=Path(relative).parts
+        if len(parts)<2 or parts[0] not in APP_ROOTS or "/".join(parts[1:])!=PINNED_VENDOR[0]:
+            return False
+        self.files+=1
+        self.total+=size
+        if size!=PINNED_VENDOR[1] or self.files>10000 or self.total>MAX_TOTAL:
+            self.unable.append({'file':self.label(label),'reason':'vendor_size_or_scan_limit'})
+            return True
+        try:
+            digest=hashlib.sha256()
+            remaining=size
+            with opener() as stream:
+                while remaining:
+                    block=stream.read(min(remaining,1024*1024))
+                    if not block:
+                        raise ValueError("short vendor artifact")
+                    remaining-=len(block)
+                    digest.update(block)
+                if stream.read(1) or digest.hexdigest()!=PINNED_VENDOR[2]:
+                    raise ValueError("unexpected vendor bytes")
+        except (OSError,ValueError,zipfile.BadZipFile,RuntimeError):
+            self.unable.append({'file':self.label(label),'reason':'unverified_vendor_artifact'})
+        return True
     def path(self,root):
         root=Path(root)
         if not root.exists():self.unable.append({'file':root.name,'reason':'missing_input'});return
@@ -104,7 +134,10 @@ class Scan:
                 seen.add(resolved)
                 label=root.name+'/'+str(item.relative_to(root)) if root.is_dir() else root.name
                 try:
-                    if item.stat().st_size>MAX_FILE:raise ValueError('limit')
+                    size=item.stat().st_size
+                    if not item.is_symlink() and self.pinned_vendor(label,label,size,lambda: item.open('rb')):
+                        continue
+                    if size>MAX_FILE:raise ValueError('limit')
                     self.add(label,item.read_bytes())
                 except (OSError,ValueError):self.unable.append({'file':self.label(label),'reason':'unreadable_or_large'})
         except OSError:self.unable.append({'file':root.name,'reason':'unreadable_directory'})
@@ -116,7 +149,13 @@ class Scan:
                     if self.files>=10000 or self.total>=MAX_TOTAL:self.unable.append({'file':path.name,'reason':'scan_limit'});break
                     if entry.is_dir():continue
                     label=path.name+'/'+entry.filename
-                    if entry.flag_bits&1 or entry.file_size>MAX_FILE or entry.file_size/max(1,entry.compress_size)>1000 or '..' in Path(entry.filename).parts or Path(entry.filename).is_absolute():
+                    if entry.flag_bits&1 or entry.file_size/max(1,entry.compress_size)>1000 or '..' in Path(entry.filename).parts or Path(entry.filename).is_absolute():
+                        self.unable.append({'file':self.label(label),'reason':'unsafe_or_unreadable_archive_entry'});continue
+                    mode=entry.external_attr >> 16
+                    if not stat.S_ISLNK(mode) and self.pinned_vendor(
+                            label,entry.filename,entry.file_size,lambda: archive.open(entry)):
+                        continue
+                    if entry.file_size>MAX_FILE:
                         self.unable.append({'file':self.label(label),'reason':'unsafe_or_unreadable_archive_entry'});continue
                     self.add(label,archive.read(entry))
         except (OSError,ValueError,zipfile.BadZipFile,RuntimeError):self.unable.append({'file':path.name,'reason':'unreadable_archive'})

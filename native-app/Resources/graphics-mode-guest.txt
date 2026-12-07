@@ -371,6 +371,43 @@ def configuration_status(record, revision, scope):
     return installed == revision and record.get("configuration_scope") == scope and not pending
 
 
+def parked_prefix_matches(directory, tool, allow_unstamped=False):
+    if not (directory.is_dir() and not directory.is_symlink() and directory.resolve() == directory
+            and directory.stat().st_uid == os.getuid()):
+        return False
+    marker, stamp = directory / ".hd2fx-dx11", directory / ".hd2fx-layout"
+    if not (marker.is_file() and not marker.is_symlink() and marker.stat().st_uid == os.getuid()
+            and marker.stat().st_size == 2 and marker.read_text() == "1\n"):
+        return False
+    if not stamp.exists() and not stamp.is_symlink():
+        return allow_unstamped
+    return (stamp.is_file() and not stamp.is_symlink() and stamp.stat().st_uid == os.getuid()
+            and stamp.stat().st_size <= 128 and stamp.read_text() == tool + "\n")
+
+
+def parked_slot(data, receipt, thin):
+    old, separate = data / "dx11-prefix", data / "dx11-prefix-thin"
+    present = lambda path: path.exists() or path.is_symlink()
+    if receipt is not None:
+        if "parked_slot" not in receipt:
+            return old
+        require(receipt["parked_slot"] == separate.name and receipt.get("managed_tool") == THIN_TOOL,
+                "dxmt_legacy_evidence_unverified")
+        return separate
+    if not thin:
+        return old
+    if present(separate):
+        require(parked_prefix_matches(separate, THIN_TOOL)
+                and not parked_prefix_matches(old, THIN_TOOL), "dxmt_legacy_evidence_unverified")
+        return separate
+    if present(old) and (parked_prefix_matches(old, TOOL, allow_unstamped=True)):
+        # Dormant legacy prefix: never activate, stamp, rename or remove it.
+        # The caller still requires proof that no legacy mapping, live prefix,
+        # saved baseline or service overrides are active.
+        return separate
+    return old
+
+
 def historical_layer_state(record, *, machine, library, path, key, options, mapping, scope, revision,
                            gfx, live, saved, parked, archive, legacy_tool, dropins, old_scope, old_links):
     """Prove an intact launcher-owned legacy layout, not a matching machine-id alone.
@@ -1293,14 +1330,12 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         # A partial prefix or stale managed Steam/FX binding is NOT clean.
         # Reusing a parked prefix is safe only after this launcher stamped its
         # specific graphics layout; a copied legacy stamp is never treated as thin.
-        park_stamp = parked / ".hd2fx-layout"
-        parked_safe = (prefix_owned(parked) and park_stamp.is_file() and not park_stamp.is_symlink()
-                       and park_stamp.stat().st_uid == os.getuid() and park_stamp.stat().st_size <= 128
-                       and park_stamp.read_text() == tool_name + "\n")
+        selected_park = parked_slot(data, None, thin_dxmt)
+        parked_safe = parked_prefix_matches(selected_park, tool_name)
         require(current_tool not in (TOOL, THIN_TOOL) and not prefix_owned(live)
                 and not saved.exists() and not saved.is_symlink()
-                and not any(p.exists() for p in all_dropin_paths)
-                and (not parked.exists() and not parked.is_symlink() or parked_safe),
+                and not any(p.exists() or p.is_symlink() for p in all_dropin_paths)
+                and (not selected_park.exists() and not selected_park.is_symlink() or parked_safe),
                 "dxmt_legacy_evidence_unverified")
         return layer_result("not_needed")
     def recover_legacy_layer(record):
@@ -1405,6 +1440,9 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     lock = lock_path.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     record = json.loads(receipt.read_text()) if receipt.exists() else None
+    parked = mutable_path(parked_slot(data, record, thin_dxmt), home)
+    if parked.name == "dx11-prefix-thin" and parked.exists():
+        require(parked_prefix_matches(parked, THIN_TOOL), "dxmt_legacy_evidence_unverified")
     prefix_binding = hashlib.sha256(f"{scope}|{machine}|{GAME}|{TOOL}".encode()).hexdigest()
     if record:
         require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
@@ -1431,6 +1469,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
                       mapping=mapping, launch=migrate_legacy_proxy(original_options), launch_dxmt=options_dx11,
                       original_prefix=live.exists(), phase="prepared", preserve_taa=True, managed_tool=tool_name)
+        if parked.name == "dx11-prefix-thin":
+            record["parked_slot"] = parked.name
         write(receipt, json.dumps(record))
 
     if action == "prepare":
