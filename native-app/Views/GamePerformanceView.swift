@@ -30,9 +30,6 @@ struct GamePerformanceView: View {
     }
     private var confirmation: Binding<Bool> { Binding(get: { !state.performancePreview.isEmpty }, set: { if !$0 { state.discardPerformancePreview() } }) }
     private var changed: Bool { keys.contains { GamePerformanceInferenceService.differs(current[$0], state.editedPerformance[$0]) == true } }
-    private func integer(_ key: String, fallback: Int) -> Binding<Int> {
-        Binding(get: { state.editedPerformance[key]?.integer ?? fallback }, set: { state.editedPerformance[key] = .number(Double($0)) })
-    }
     private func flag(_ key: String) -> Binding<Bool> {
         Binding(get: { state.editedPerformance[key]?.boolean ?? false }, set: { state.editedPerformance[key] = .bool($0) })
     }
@@ -71,12 +68,6 @@ struct GamePerformanceView: View {
                     state.runOperation("performance_read")
                 }
                 if !configuration.isEmpty {
-                    Stepper(value: integer("cpus", fallback: 8), in: (rules["cpu_min"]?.integer ?? 1)...max(rules["cpu_min"]?.integer ?? 1, rules["cpu_max"]?.integer ?? 1)) {
-                        Text(label("cpus") + ": " + GamePerformanceInferenceService.render(state.editedPerformance["cpus"]))
-                    }
-                    Stepper(value: integer("memMiB", fallback: 8192), in: (rules["memory_min"]?.integer ?? 4096)...max(rules["memory_min"]?.integer ?? 4096, rules["memory_max"]?.integer ?? 4096), step: 256) {
-                        Text(label("memMiB") + ": " + GamePerformanceInferenceService.render(state.editedPerformance["memMiB"]) + " MiB")
-                    }
                     Picker(label("vulkanDriver"), selection: Binding(get: { state.editedPerformance["vulkanDriver"]?.text ?? "" }, set: { state.editedPerformance["vulkanDriver"] = .string($0) })) {
                         ForEach((rules["drivers"]?.array ?? []).compactMap(\.text), id: \.self) { Text($0).tag($0) }
                     }
@@ -85,7 +76,6 @@ struct GamePerformanceView: View {
                 }
             }
             TacticalPanel(number: "E", title: l("ui.021"), symbol: "arrow.uturn.backward") {
-                TacticalWarningBanner(text: l("ui.integrated.011"))
                 Text(changed ? l("ui.integrated.013") : l("ui.integrated.014"))
                 if let status = configuration["status"]?.text {
                     Text(status == "restored" ? l("ui.integrated.015") : l("ui.integrated.016"))

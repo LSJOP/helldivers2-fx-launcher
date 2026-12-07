@@ -70,3 +70,7 @@ Use the shared scroll-indicator modifier at scene and sheet roots, in the nested
 ## Dashboard interaction
 
 Use shared SwiftUI surfaces, status capsules, data typography, chart rendering and separators. Keep detail transitions around 180 ms and align each independent detail with the configuration card in its own row. Reuse proven navigation, launch and FX animations and honor Reduce Motion locally. Keep telemetry refreshes scoped to the affected controls and avoid decorative loops, duplicate tasks and new high-frequency timers. Preserve existing monitoring cadence and use bounded history. Use the five reference images for visual decisions only. Settings keeps release highlights with Software Update and the project link in About. For focused iterations, verify the changed areas once with the real App and reuse matching CI and earlier functional evidence.
+
+### FX controls and launch feedback
+
+Keep the FX title clear. Give each instance one configuration status and the existing yellow selection indicator. Put scoped management below the instances and discovery at the trailing edge, wrapping without narrowing labels below the window minimum. Show launch progress in the same full-width action using actual stage data and Reduce Motion. The sidebar art may fade; do not change the upper-right hero through this layout work. Capture only dark Chinese and English actual app windows for this Beta.

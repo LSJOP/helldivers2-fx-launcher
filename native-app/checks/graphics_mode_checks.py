@@ -1,6 +1,9 @@
 """Offline checks for the format-sensitive graphics transaction boundaries."""
 from pathlib import Path
 import json
+import hashlib
+import os
+import struct
 import runpy
 import tempfile
 import unittest
@@ -11,26 +14,76 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
-    def test_thin_dxmt_does_not_reconcile_launcher_managed_je(self):
+    def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"
             helper.write_text('reconcile() { :; }\nreconcile\nif [[ $mode == dxmt ]]; then\n'
                               '    "${STEAMAC_DXMT_TOOL:-$(dirname "$0")/steam-dxmt-tool}" || log deferred\nfi\n')
             self.assertTrue(MODULE["thin_dxmt_reconciliation"](helper))
-            require_route = MODULE["require_legacy_dxmt_path"]
-            with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
-                require_route(True, "je_dx11_capability", "vulkan", "explicit-user-tool", False)
-            with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
-                require_route(True, "prepare", "vulkan", "explicit-user-tool", False)
-            for action in ("je_dx11_capability", "migrate", "verify", "resume_dx11"):
-                with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
-                    require_route(True, action, "dxmt", MODULE["TOOL"], False)
-                with self.assertRaisesRegex(MODULE["Refused"], "fx_thin_dxmt_requires_compatible_tool"):
-                    require_route(True, action, "dxmt", "explicit-user-tool", True)
-                require_route(True, action, "dxmt", "explicit-user-tool", False)
-            helper.write_text('# no thin tool; inject DXMT in place\npatch_protons\n')
+            helper.write_text('# existing legacy path\npatch_protons\n')
             self.assertFalse(MODULE["thin_dxmt_reconciliation"](helper))
-            require_route(False, "prepare", "vulkan", MODULE["TOOL"], True)
+
+    def test_thin_scope_creates_its_own_empty_steam_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            shadow = home / "new-managed-graphics-data" / "fx-steam-thin"
+            MODULE["prepare_graphics_scope"](shadow, home)
+            MODULE["prepare_graphics_scope"](shadow, home)
+            self.assertTrue((shadow / "steamapps/common").is_dir())
+            self.assertEqual(list((shadow / "steamapps/common").iterdir()), [])
+
+    def test_signed_layer_contract_builds_isolated_je_tool(self):
+        # Opt-in exact publisher source supplied offline; don't download in
+        # normal fixture runs or vendor another copy of the helper.
+        helper_path = os.environ.get("HD2_FX101_DXMT_HELPER")
+        if not helper_path:
+            self.skipTest("exact FX 1.10.1 helper not supplied")
+        helper = Path(helper_path).resolve()
+        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),
+                         "bd6272d7fed03f009b191a9dde41413d65f682a1e6aecb25881275afd06553ec")
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / "steam"
+            base = steam / "compatibilitytools.d" / MODULE["BASE"]
+            destination = base.parent / MODULE["THIN_TOOL"]
+            inputs = {
+                "proton": b"#!/usr/bin/env python3\nCURRENT_PREFIX_VERSION=\"11.0-100\"\ng_proton = Proton(os.path.dirname(sys.argv[0]))\n",
+                "toolmanifest.vdf": b'{"commandline" "/proton %verb%" "require_tool_appid" "4183110"}',
+                "version": b"JE",
+                MODULE["NTDLL"]: b"JE PE ntdll",
+                "files/lib/wine/x86_64-unix/ntdll.so": b"JE UNIX ntdll",
+                "files/lib/wine/dxvk/x86_64-windows/d3d11.dll": b"stock DXVK",
+                "files/share/default_pfx/system.reg": b"private prefix template",
+            }
+            for name, blob in inputs.items():
+                file = base / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(blob)
+            payload = home / "signed-dxmt"
+            (payload / "x86_64-windows").mkdir(parents=True)
+            (payload / "x86_64-unix").mkdir()
+            pe = b"MZ" + bytes(58) + struct.pack("<I", 80) + b"Wine builtin DLL" + b"PE\0\0" + struct.pack("<H", 0x8664)
+            for name in ("d3d11", "dxgi", "d3d10core", "winemetal"):
+                (payload / "x86_64-windows" / (name + ".dll")).write_bytes(pe)
+            elf = b"\x7fELF\x02\x01" + bytes(12) + struct.pack("<H", 62)
+            (payload / "x86_64-unix/winemetal.so").write_bytes(elf)
+            digests = {name: hashlib.sha256(inputs[name]).hexdigest() for name in MODULE["THIN_JE_INPUTS"]}
+            with mock.patch.dict(SCOPE, {"NTDLL_HASH": hashlib.sha256(inputs[MODULE["NTDLL"]]).hexdigest(),
+                                         "THIN_JE_INPUTS": digests}), mock.patch.object(Path, "home", return_value=home):
+                builder = MODULE["thin_je_builder"](helper, steam)
+                self.assertTrue(MODULE["prepare_thin_je"](builder, payload, destination))
+                self.assertTrue(MODULE["thin_je_ready"](builder, payload, destination))
+                self.assertFalse(MODULE["prepare_thin_je"](builder, payload, destination))
+                tool = destination / "tool"
+                for name, original in inputs.items():
+                    self.assertEqual((base / name).read_bytes(), original)
+                self.assertEqual((tool / "proton").resolve(), base / "proton")
+                self.assertFalse((tool / "files/share/default_pfx").is_symlink())
+                self.assertIn(b'"/run %verb%"', (tool / "toolmanifest.vdf").read_bytes())
+                self.assertIn(b'"4183110"', (tool / "toolmanifest.vdf").read_bytes())
+                (tool / "files/lib/wine/dxvk/x86_64-windows/dxgi.dll").write_bytes(b"damaged")
+                self.assertFalse(MODULE["thin_je_ready"](builder, payload, destination))
+                self.assertTrue(MODULE["prepare_thin_je"](builder, payload, destination))
 
     def test_private_compatible_installer_preserves_executable_entry(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -121,15 +174,39 @@ class GraphicsChecks(unittest.TestCase):
                 with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
                     verify("fx_verify", steam, conf, compat, "boot", "machine", prior)
 
+    def test_fx_110_uses_steam_unit_and_does_not_stop_missing_gfx_unit(self):
+        for state, units in (("not-found", ("steam.service",)),
+                             ("loaded", ("steamac-gfx-path.service", "steam.service"))):
+            with self.subTest(state=state):
+                shell = mock.Mock(side_effect=["loaded\n", state + "\n", "", ""])
+                idle = mock.Mock()
+                with mock.patch.dict(SCOPE, {"run": shell, "ensure_idle": idle}):
+                    MODULE["stop_services"]()
+                self.assertEqual(shell.call_args_list[2],
+                                 mock.call("systemctl", "--user", "stop", *units, reason="steam_service_stop_failed"))
+                self.assertEqual(shell.call_args_list[-1].args[0], "pgrep")
+                self.assertEqual(idle.call_count, 2)
+
+    def test_invalid_unit_probe_and_surviving_steam_process_fail_closed(self):
+        for responses, reason in ((["not-found"], "steam_service_unavailable"),
+                                  (["loaded", ""], "steam_gfx_service_unverified"),
+                                  (["loaded", "not-found", "", "123\n"], "steam_stop_unverified")):
+            with self.subTest(reason=reason):
+                shell = mock.Mock(side_effect=responses)
+                with mock.patch.dict(SCOPE, {"run": shell, "ensure_idle": mock.Mock()}):
+                    with self.assertRaisesRegex(MODULE["Refused"], reason):
+                        MODULE["stop_services"]()
+                self.assertEqual(shell.call_count, len(responses))
+
     def test_failed_steam_start_rolls_back_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
             home, steam, conf, compat, _, _ = self.compatible_fixture(directory)
             prior = {"name": MODULE["BASE"], "config": "kept", "priority": "120"}
             conf.write_text(json.dumps(prior))
-            steam_start = mock.Mock(side_effect=[OSError("start failed"), ""])
+            steam_start = mock.Mock(side_effect=[MODULE["Refused"]("steam_service_start_failed"), ""])
             with mock.patch.object(Path, "home", return_value=home), mock.patch.dict(SCOPE, {
                     "ensure_idle": mock.Mock(), "stop_services": mock.Mock(), "run": steam_start}):
-                with self.assertRaisesRegex(MODULE["Refused"], "restored:graphics_transaction_incomplete"):
+                with self.assertRaisesRegex(MODULE["Refused"], "restored:steam_service_start_failed"):
                     MODULE["compatible_action"]("fx_select", steam, conf, compat, "boot", "machine")
             self.assertEqual(json.loads(conf.read_text()), prior)
             self.assertEqual(steam_start.call_count, 2)

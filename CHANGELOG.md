@@ -18,6 +18,14 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.3
+
+- Local M4 Pro development build reached the ship bridge with FX 1.10.1 and Proton-JE/DXMT on an isolated image. Clean in-game exit, post-exit memory return and multiplayer are not verified.
+- Leave FX CPU, RAM and GPU budget settings in the user’s control, including graphics restarts and old receipts.
+- Adapt the managed Proton-JE DX11 route to FX’s standalone DXMT layout without patching stock Proton, and handle FX versions where Steam owns graphics preparation.
+- Move FX discovery and maintenance actions below the instance list and display actual launch progress in place.
+- Show the multiplayer indicator as ready when IPv4 and UDP pass and no explicit failure is observed.
+
 ### v1.6.0-beta.2
 
 - Distinguishes an already-running FX from pending or disabled SSH; reuses the selected instance and awaits fresh Steam sign-in evidence before launching the game.

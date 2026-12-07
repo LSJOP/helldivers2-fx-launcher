@@ -20,6 +20,12 @@
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
 
+### Beta 测试通道
+
+Beta 与正式版可同时安装，设置独立。[查看最新 Beta 预发行版](https://github.com/LSJOP/helldivers2-fx-launcher/releases)。Beta 可检查自己的新版本；独立签名更新未启用前，请使用校验过的 DMG 安装。推荐 FX 版本以对应发布说明为准。
+
+在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
+
 ### 软件总览
 
 以下截图来自 v1.3.1。

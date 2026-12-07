@@ -1,5 +1,4 @@
 import Darwin
-import CoreFoundation
 import Foundation
 import MachO
 
@@ -236,7 +235,7 @@ enum GraphicsModeService {
             throw CoreError("FX_IDENTITY_UNVERIFIED")
         }
         let args = Array(fields[1...argc])
-        let argumentKeys = ["--cpus", "--mem", "--display", "--vulkan-driver", "--cmdline",
+        let argumentKeys = ["--display", "--vulkan-driver", "--cmdline",
                             "--refresh", "--dpi", "--display-mm", "--mouse", "--pad", "--steam-client"]
         var overrides: [String] = []
         for key in argumentKeys {
@@ -265,48 +264,50 @@ enum GraphicsModeService {
         let environment = directorySettings.compactMap { key in
             fields.dropFirst(argc + 1).first { $0.hasPrefix(key + "=/") && !$0.contains(where: \.isNewline) }
         }
-        return (overrides, domain, drawables, environment)
+        return (resourceNeutralOverrides(overrides), nativeFXPreferenceDomain(domain), drawables, environment)
     }
 
-    // FX reads these from its active defaults domain whenever no CLI override
-    // exists. Mirror only non-path settings into the isolated DX11 domain.
-    static let inheritedFXPreferences = [
-        "cpus", "memMiB", "network", "lanRemotePlay", "steamClient", "followMacTime", "vulkanDriver",
-        "windowWidth", "windowHeight", "windowSizePreset", "retinaResolution", "openFullscreen",
-        "followWindowSize", "refreshRate", "dpiSource", "fixedDPI", "fixedWidthMM", "fixedHeightMM",
-        "metalHUD", "superResolution", "perfStats", "virtualPad", "padType", "swapABXY", "stickDeadzone",
-        "soundOutputUID", "soundVolume", "soundMute", "soundLatency", "muteInBackground", "pauseInBackground"
-    ]
-
-    static func configureProfile(inheriting sourceDomain: String?, destinationDomain: String = profileDomain) throws {
-        let key = "profile.553850" as CFString
-        let data = Data(#"{"env":"","gfx":"dxmt"}"#.utf8)
-        let domain = destinationDomain as CFString
-        if let previous = CFPreferencesCopyValue(key, domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost),
-           previous as? Data != data { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
-
-        var values: [String: Any] = [key as String: data]
-        var keysToRemove: [String] = []
-        if let sourceDomain, sourceDomain != destinationDomain {
-            let source = sourceDomain as CFString
-            guard CFPreferencesSynchronize(source, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else {
-                throw CoreError("GRAPHICS_PROFILE_CONFLICT")
-            }
-            let inherited = CFPreferencesCopyMultiple(inheritedFXPreferences as CFArray, source,
-                kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as NSDictionary
-            for name in inheritedFXPreferences {
-                if let value = inherited[name], value is NSNumber || value is String {
-                    values[name] = value
-                } else {
-                    keysToRemove.append(name)
+    // Persisted graphics transactions from older builds may contain resource
+    // overrides, including the GPU allowance in the Guest kernel command line.
+    // Rebuild from the known safe options rather than replaying arbitrary flags.
+    static func resourceNeutralOverrides(_ arguments: [String]) -> [String] {
+        let flags: Set<String> = ["--perf-stats", "--no-share", "--no-share-library", "--no-gamepad",
+                                  "--lan-remote-play", "--no-lan-remote-play", "--no-sound"]
+        let valued: Set<String> = ["--display", "--vulkan-driver", "--cmdline", "--refresh", "--dpi",
+                                   "--display-mm", "--mouse", "--pad", "--steam-client"]
+        var result: [String] = []
+        var index = 0
+        while index < arguments.count {
+            let key = arguments[index]
+            index += 1
+            if flags.contains(key) {
+                result.append(key)
+            } else if valued.contains(key), index < arguments.count, !arguments[index].hasPrefix("--") {
+                let value = arguments[index]
+                index += 1
+                if key == "--cmdline" {
+                    // Leave opaque command lines intact unless they contain a
+                    // known resource override. Let FX generate its native line
+                    // in that case; rewriting quoted kernel args is unsafe.
+                    if value.range(of: #"(?i)(?:steamac[.](?:gpu|mem|cpu)|(?:^|\s)(?:mem|maxcpus|nr_cpus)=)"#,
+                                   options: .regularExpression) != nil { continue }
                 }
+                result += [key, value]
+            } else if key.hasPrefix("--"), index < arguments.count, !arguments[index].hasPrefix("--") {
+                index += 1
             }
         }
-        CFPreferencesSetMultiple(values as CFDictionary, keysToRemove as CFArray, domain,
-            kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-        guard CFPreferencesSynchronize(domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) else {
-            throw CoreError("GRAPHICS_PROFILE_CONFLICT")
-        }
+        return result
+    }
+
+    // Legacy launches redirected FX to an App-created domain. Continuing to
+    // use it would silently replace the user's resource preferences with stale
+    // values or FX defaults. Preserve a genuine user domain, if present.
+    static func nativeFXPreferenceDomain(_ observed: String?) -> String? {
+        guard let observed, observed != profileDomain else { return nil }
+        let suffix = ".hd2fx.graphics"
+        let original = observed.hasSuffix(suffix) ? String(observed.dropLast(suffix.count)) : observed
+        return original.isEmpty || original == PerformanceDomain.name ? nil : original
     }
 
     static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL,
@@ -319,18 +320,11 @@ enum GraphicsModeService {
         try LaunchService.verifyDiskAvailable(record.disk, fx: fx, context: request.context)
         guard let wrapper = LaunchResources.wrapper else { throw CoreError("GVPROXY_UNAVAILABLE") }
         var arguments = ["--gvproxy", wrapper.path, "--ssh-port", String(transport.settings.port)]
-        arguments += record.launchOverrides ?? []
-        let destinationDomain: String
-        if compatibleEnvironment != nil, let original = record.originalPreferenceDomain,
-           original != PerformanceDomain.name, original != profileDomain {
-            destinationDomain = original.hasSuffix(".hd2fx.graphics") ? original : original + ".hd2fx.graphics"
-        } else {
-            destinationDomain = profileDomain
-        }
+        arguments += resourceNeutralOverrides(record.launchOverrides ?? [])
         if mode == .dx11 {
+            // The Guest transaction applies the explicit game mapping and
+            // graphics settings. Do not replace the host FX preferences domain.
             try capability(fx, context: request.context)
-            let source = record.launchOverrides.map { _ in record.originalPreferenceDomain ?? PerformanceDomain.name }
-            try configureProfile(inheriting: source, destinationDomain: destinationDomain)
             if compatibleEnvironment == nil { arguments.removeAll { $0 == "--no-sound" } }
             for flag in ["--no-share", "--no-share-library"] where !arguments.contains(flag) { arguments.append(flag) }
             arguments += ["--wmtr-lib", wmtr(fx).path]
@@ -339,11 +333,10 @@ enum GraphicsModeService {
         }
         arguments += ["--disk", record.disk, "--disk", layer(fx).path + ":ro"]
         var environment: [String] = []
-        if mode == .dx11 {
-            environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(destinationDomain)", "--env", "WMTR_DRAWABLES=3"]
-        } else if let domain = record.originalPreferenceDomain {
-            environment = ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
+        if let domain = nativeFXPreferenceDomain(record.originalPreferenceDomain) {
+            environment += ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
         }
+        if mode == .dx11 { environment += ["--env", "WMTR_DRAWABLES=3"] }
         for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
         let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
                                          timeout: 20, context: request.context)
@@ -410,7 +403,7 @@ enum GraphicsModeService {
             let reason = restored ? String(reported.dropFirst("restored:".count)) : reported
             let code = switch reason {
             case "steam_game_running": "GAME_RUNNING"
-            case "graphics_recovery_required": "GRAPHICS_RECOVERY_REQUIRED"
+            case "graphics_recovery_required", "dxmt_restore_before_layer_switch": "GRAPHICS_RECOVERY_REQUIRED"
             default: "GRAPHICS_TRANSACTION_FAILED"
             }
             var details: [String: JSONValue] = ["reason": .string(reason)]
@@ -427,6 +420,28 @@ enum GraphicsModeService {
         if let rehashed = state["payload_files_hashed"]?.integer, rehashed > 0 { context.record("proton_fx_files_hashed", count: rehashed) }
         if let reused = state["payload_files_reused"]?.integer, reused > 0 { context.record("proton_fx_files_reused", count: reused) }
         return state
+    }
+
+    /// Preserve both causal boundaries without serializing guest paths, command
+    /// output or arbitrary error descriptions into a copyable task report.
+    static func recoveryFailure(primary: Error, rollback: Error, stage: String) -> CoreError {
+        func fields(_ error: Error, fallback: String) -> (String, String) {
+            func token(_ value: String?) -> String? {
+                guard let value, value.range(of: #"^[A-Za-z][A-Za-z0-9_]{0,95}$"#,
+                                             options: .regularExpression) != nil else { return nil }
+                return value
+            }
+            let error = error as? CoreError
+            let code = token(error?.code) ?? fallback
+            return (code, token(error?.details["reason"]?.text) ?? code)
+        }
+        let (code, reason) = fields(primary, fallback: "GRAPHICS_TRANSACTION_FAILED")
+        let (rollbackCode, rollbackReason) = fields(rollback, fallback: "GRAPHICS_RECOVERY_REQUIRED")
+        return CoreError("GRAPHICS_RECOVERY_REQUIRED", [
+            "reason": .string(reason), "original_code": .string(code), "recovery": .string("failed"),
+            "recovery_code": .string(rollbackCode), "recovery_reason": .string(rollbackReason),
+            "stage": .string(stage)
+        ])
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false, compatibleAction: String? = nil,
@@ -467,7 +482,9 @@ enum GraphicsModeService {
         let transport = SSHTransport.make(request.configuration)
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
 
+        var currentStage = "CheckingEnvironment"
         func stage(_ message: String) {
+            currentStage = message
             request.emit("INFO", message, ["graphics_stage": .string(message)])
         }
         func recovered(_ error: Error) -> CoreError {
@@ -727,7 +744,7 @@ enum GraphicsModeService {
                                         context: request.context, restoreTool: restoreTool)
             guard capability["machine"]?.text == machine else { throw CoreError("TARGET_CHANGED") }
             guard capability["state"]?.text == "je_dx11_capable" else {
-                throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("fx_thin_dxmt_requires_compatible_tool"),
+                throw CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("fx_thin_dxmt_je_unavailable"),
                     "stage": .string("VerifyingDX11")])
             }
         }
@@ -814,9 +831,11 @@ enum GraphicsModeService {
                     throw CoreError("GRAPHICS_PROFILE_CONFLICT")
                 }
             } catch {
+                let primary = error
+                let failedStage = currentStage
                 do { try restoreJEAfterDX11Failure() }
-                catch { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-                throw recovered(error)
+                catch { throw recoveryFailure(primary: primary, rollback: error, stage: failedStage) }
+                throw recovered(primary)
             }
         }
         if mode == .dx12 {
@@ -925,9 +944,11 @@ enum GraphicsModeService {
             result = try verifyDX11()
         } catch {
             guard startedInDX12 else { throw error }
+            let primary = error
+            let failedStage = currentStage
             do { try restoreJEAfterDX11Failure() }
-            catch { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            throw recovered(error)
+            catch { throw recoveryFailure(primary: primary, rollback: error, stage: failedStage) }
+            throw recovered(primary)
         }
         if initialBoot != session.boot { result["previous_boot"] = .string(initialBoot) }
         if let drawables = try? observedLaunch(fx, context: request.context).drawables,

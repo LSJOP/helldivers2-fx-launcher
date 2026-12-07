@@ -124,9 +124,11 @@ struct SidebarView: View, Equatable {
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.21),
-                            .init(color: .white, location: 0.54),
-                            .init(color: .white.opacity(0.20), location: 0.84),
+                            .init(color: .white.opacity(0.32), location: 0.13),
+                            .init(color: .white, location: 0.30),
+                            .init(color: .white, location: 0.50),
+                            .init(color: .white.opacity(0.62), location: 0.68),
+                            .init(color: .white.opacity(0.14), location: 0.86),
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     }

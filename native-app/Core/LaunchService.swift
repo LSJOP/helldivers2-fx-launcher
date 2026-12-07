@@ -359,16 +359,14 @@ enum LaunchService {
 
     static func launchArguments(transport: SSHTransport) -> [String] {
         let values = (try? CFPreferencesStore(domain: PerformanceDomain.name).read()) ?? [:]
-        let cores = SystemProbe.physicalCores() ?? 8
-        let cpus = min(max(values["cpus"]?.integer ?? 8, 1), max(1, cores))
-        let memory = values["memMiB"]?.integer ?? 8192
-        let mem = (4096...24576).contains(memory) && memory % 256 == 0 ? memory : 8192
         let configuredDriver = values["vulkanDriver"]?.text ?? ""
         let driver = ["kosmickrisp", "moltenvk"].contains(configuredDriver) ? configuredDriver : "kosmickrisp"
         guard let wrapper = LaunchResources.wrapper else { return [] }
-        return ["--no-wmtr", "--vulkan-driver", driver, "--gvproxy", wrapper.path,
-                "--ssh-port", String(transport.settings.port), "--cpus", String(cpus), "--mem", String(mem),
-                "--cmdline", "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--perf-stats"]
+        return fxBootArguments(driver: driver, wrapper: wrapper.path, port: transport.settings.port)
+    }
+
+    static func fxBootArguments(driver: String, wrapper: String, port: Int) -> [String] {
+        ["--no-wmtr", "--vulkan-driver", driver, "--gvproxy", wrapper, "--ssh-port", String(port), "--perf-stats"]
     }
 
     static func verifyDiskAvailable(_ disk: String?, fx: URL, context: CoreContext) throws {

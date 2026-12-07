@@ -38,32 +38,24 @@ struct NativeCoreIntegrationChecks {
 
         let compatible = run("compatible_apply", ["compatible_action": .string("fx_select")])
         ok(compatible.error == "CONFIRMATION_REQUIRED", "the Compatible action is admitted to the confirmation gate")
-        let suffix = UUID().uuidString
-        let sourceDomain = "local.hd2fx-check-source." + suffix
-        let destinationDomain = "local.hd2fx-check-dx11." + suffix
-        let sourceStore = CFPreferencesStore(domain: sourceDomain)
-        let destinationStore = CFPreferencesStore(domain: destinationDomain)
-        defer {
-            for domain in [sourceDomain, destinationDomain] {
-                let application = domain as CFString
-                let names = CFPreferencesCopyKeyList(application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-                CFPreferencesSetMultiple(nil, names, application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-                CFPreferencesSynchronize(application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-            }
-        }
-        let settings: [String: JSONValue] = ["cpus": .number(6), "memMiB": .number(7168),
-            "windowWidth": .number(1440), "retinaResolution": .bool(false), "network": .bool(true)]
-        try! sourceStore.write(settings.mapValues(Optional.some).merging(
-            ["diskImage": .string("/fixture/original.img"), "sharedFolder": .string("/fixture/share")]) { _, value in value })
-        try! destinationStore.write(["refreshRate": .number(144), "unrelated": .string("preserved")])
-        try! GraphicsModeService.configureProfile(inheriting: sourceDomain, destinationDomain: destinationDomain)
-        let originalPreferences = try! sourceStore.read()
-        let isolatedPreferences = try! destinationStore.read()
-        ok(settings.allSatisfy { isolatedPreferences[$0.key] == $0.value && originalPreferences[$0.key] == $0.value },
-           "isolated graphics profile preserves CPU, memory, display and network preferences")
-        ok(isolatedPreferences["diskImage"] == nil && isolatedPreferences["sharedFolder"] == nil &&
-           isolatedPreferences["refreshRate"] == nil && isolatedPreferences["unrelated"] == .string("preserved"),
-           "isolated graphics profile excludes paths and clears only obsolete inherited preferences")
+        ok(GraphicsModeService.nativeFXPreferenceDomain(nil) == nil &&
+           GraphicsModeService.nativeFXPreferenceDomain(PerformanceDomain.name) == nil,
+           "graphics restart uses the official default FX preference domain")
+        ok(GraphicsModeService.nativeFXPreferenceDomain(GraphicsModeService.profileDomain) == nil &&
+           GraphicsModeService.nativeFXPreferenceDomain("fixture.user.defaults.hd2fx.graphics") == "fixture.user.defaults" &&
+           GraphicsModeService.nativeFXPreferenceDomain("fixture.user.defaults") == "fixture.user.defaults",
+           "legacy receipts resolve to original native domain without writing resource preferences")
+        let legacyArguments = ["--cpus", "8", "--mem", "8192", "--gpu-mib=6144", "--cmdline",
+                               "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--display", "1920x1080",
+                               "--perf-stats", "--no-sound"]
+        ok(GraphicsModeService.resourceNeutralOverrides(legacyArguments) ==
+            ["--display", "1920x1080", "--perf-stats", "--no-sound"],
+            "restart drops historic CPU, RAM and GPU overrides while preserving safe arguments")
+        ok(GraphicsModeService.resourceNeutralOverrides(["--cmdline", "console=hvc0 rootwait"]) ==
+            ["--cmdline", "console=hvc0 rootwait"], "resource-neutral custom command line is preserved")
+        ok(LaunchService.fxBootArguments(driver: "moltenvk", wrapper: "/fixture/gvproxy", port: 2222) ==
+            ["--no-wmtr", "--vulkan-driver", "moltenvk", "--gvproxy", "/fixture/gvproxy", "--ssh-port", "2222", "--perf-stats"],
+            "normal boot delegates resource policy to FX while retaining SSH and selected renderer")
 
         // PROTOCOL_ERROR regression: get_logs contract now matches AppState validation.
         let logs = run("get_logs")

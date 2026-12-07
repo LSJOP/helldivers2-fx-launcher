@@ -66,7 +66,9 @@ import Network
         var passed = HostNetworkObservation()
         passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .failed).multiplayer == .limited)
-        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .unverified)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .available)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .checking).multiplayer == .available)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: .checking, guest: .unverified).multiplayer == .checking)
         var ipv6Only = HostNetworkObservation()
         for _ in 0..<2 { ipv6Only.record(.rejected(.noRoute), kind: .ipv4, now: .now, date: Date()) }
         precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .unavailable)

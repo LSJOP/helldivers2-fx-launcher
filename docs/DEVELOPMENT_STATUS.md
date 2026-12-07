@@ -1,5 +1,13 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.0 Beta.3 · Mac validation · 2026-12-07
+
+- Work is isolated on `dev/dot`. Stable, `dev/core` and historical Beta releases are unchanged.
+- Local Mac mini (M4 Pro, 24 GiB, arm64, Xcode 27.2): signed FX 1.10.1 booted an APFS CoW copy of an existing test image. The bound forward, publisher-issued SSH authentication and sudo challenge passed. The first App launch reused that instance, reached Steam and dispatched the game under its pre-existing **Proton-FX** mapping. This is not JE or ship-bridge acceptance.
+- A real Proton-FX → JE attempt recovered the original mapping after the old standalone graphics-unit stop failed. The running Guest reports that unit not found and the graphics hook in `steam.service` ExecStartPre. The fix probes installed units and keeps the verified Steam stop before mapping mutation; the verified FX thin-tool path does not require the absent unit.
+- After correcting parent creation for the isolated thin tools directory, the launcher completed the JE/DXMT path and reached the actual HELLDIVERS 2 ship bridge. Live Guest evidence: active mapping `steamac-dxmt-hd2fx-je`, managed WineMetal loaded, approved Proton-JE runtime and Guest graphics `dxmt`. The launch reported a detected game process, no mapping writes, deployments or file repairs. This validation used a local arm64 development build on an isolated clone, not the distribution DMG. An interactive menu/normal in-game exit and post-exit resource reclamation are not asserted.
+- No launcher CPU, RAM or GPU budget argument was present after the observed graphics reboot. Legacy argument replay and preferences restore cover these fields in native fixtures.
+
 ## v1.5.1 Stable · 2026-12-05
 
 - Stable / Latest 构建 2026120505，标签源码 `20f7951`。arm64 DMG、兼容更新 ZIP、两套 Ed25519 更新签名和 SHA-256 清单已通过验证。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.1) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47486772811) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47488072144)

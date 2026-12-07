@@ -63,7 +63,7 @@ if [ -e "$config" ]; then
   [ -f "$config" ] && [ ! -L "$config" ] && [ "$(wc -c < "$config")" -le 262144 ] || exit 4
   printf 'config='; base64 -w 0 "$config"; printf '\n'
 fi
-for tool in proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
+for tool in steamac-dxmt-hd2fx-je proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
   root="$S/compatibilitytools.d/$tool"
   [ -d "$root" ] || continue
   printf 'installed=%s\n' "$tool"
@@ -257,6 +257,7 @@ struct GuestSession {
 
 enum GuestService {
     static let protonJE = ProtonJERelease.version + "-dxmt-local"
+    static let protonJEThin = "steamac-dxmt-hd2fx-je"
     static let protonFX = "proton-fx-compatible-reclaim" // Proton-FX Compatible publication metadata.
 
     static func compatibilityReport(_ transport: SSHTransport, context: CoreContext?) throws -> [String: JSONValue] {
@@ -279,7 +280,7 @@ enum GuestService {
             "tool": .string(try mappedTool(fields["config"]) ?? ""),
             "fx_installed": .bool(installed.contains(protonFX)),
             "fx_rollback_available": .bool(fields["fx_rollback_available"] == "1"),
-            "je_installed": .bool(installed.contains(protonJE)),
+            "je_installed": .bool(installed.contains(protonJE) || installed.contains(protonJEThin)),
             "je_stock_installed": .bool(installed.contains(ProtonJERelease.version))
         ]
         if installed.contains(protonFX), let encoded = fields["fx_receipt"], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
@@ -293,7 +294,7 @@ enum GuestService {
                   (try? NativeVersion(receipt.version)) != nil {
             report["fx_version"] = .string(receipt.version)
         }
-        for (id, key) in [(protonJE, "je_version"), (ProtonJERelease.version, "je_stock_version")] {
+        for (id, key) in [(protonJE, "je_version"), (protonJEThin, "je_version"), (ProtonJERelease.version, "je_stock_version")] {
             guard installed.contains(id), let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
                   let source = String(data: bytes, encoding: .utf8),
                   let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),

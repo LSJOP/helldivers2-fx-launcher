@@ -1,5 +1,10 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+## Beta.3 resource and FX 1.10.x handoff
+
+The Beta work stays on dev/dot. Use the independent Stable branch as directed by the owner. For FX 1.10.x, validate current services and layer capabilities rather than relying on version constraints; the sealed thin JE tool is separate from stock Proton, and the loaded Steam unit owns graphics preparation. Respect the original image and FX sizing preferences on ordinary boot and on transaction replay. See the current development status for actual Mac acceptance. Legacy absent-signature Beta builds retain DMG fallback and do not share Stable trust.
+
+
 ## v1.6.0 Beta · dev/dot
 
 - 现有 PR #24 交付至 dev/core。Dot 使用同一源码和 Native CI 发布独立 Beta Pre-release，不更新 Stable 或 Latest；Codex 继续负责 Mac 验证和 Stable。历史分支删除不作为 Beta 门槛。

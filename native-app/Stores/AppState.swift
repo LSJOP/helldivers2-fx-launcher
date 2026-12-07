@@ -155,7 +155,7 @@ final class AppState: ObservableObject {
     private var steamUsesProtonFX: Bool { steamTool == GuestService.protonFX }
     var externalSteamTool: String? {
         guard let tool = steamTool, !tool.isEmpty,
-              ![GuestService.protonJE, ProtonJERelease.version, GuestService.protonFX].contains(tool) else { return nil }
+              ![GuestService.protonJE, GuestService.protonJEThin, ProtonJERelease.version, GuestService.protonFX].contains(tool) else { return nil }
         return tool
     }
 
@@ -1187,7 +1187,7 @@ final class AppState: ObservableObject {
         if evidence["fx_host_running"]?.boolean == true { task.observations["FX host"] = .passed }
         if evidence["game_process_detected"]?.boolean == true { task.observations["Game process"] = .passed }
         let allow = ["reason", "diagnostic_reason", "summary", "stage", "component", "exit_code", "steam_exit_code",
-                     "status", "recovery", "timeout_ms", "expected", "actual"]
+                     "status", "recovery", "recovery_reason", "recovery_code", "original_code", "timeout_ms", "expected", "actual"]
         let safe = failure.map { error in
             ErrorState(error.code, method: error.method,
                        details: credentials.redactor.diagnostic(error.details.filter { allow.contains($0.key) }))
@@ -1444,7 +1444,7 @@ final class AppState: ObservableObject {
                 if !resumeGraphics {
                     // Cold start first. Resolve credentials against the actual worker,
                     // open disk and forward rather than the stopped instance.
-                    if let remembered, remembered.tool == GuestService.protonJE,
+                    if let remembered, [GuestService.protonJE, GuestService.protonJEThin].contains(remembered.tool),
                        remembered.mode == GraphicsMode.dx11.rawValue {
                         input["graphics_mode"] = .string(remembered.mode)
                     }
@@ -1504,11 +1504,13 @@ final class AppState: ObservableObject {
                 if resumeGraphics || modeChange == .dx12 {
                     mutationMayHaveStarted = true
                     try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
-                    if let modeChange {
-                        self.saveGraphicsChoice(modeChange)
-                        if let image = connection.binding["ssh_image_identity"]?.text {
-                            self.fxSelection.forgetEnvironment(for: root, imageIdentity: image)
-                        }
+                    if let modeChange { self.saveGraphicsChoice(modeChange) }
+                    if requestedMode == .dx11, !self.graphicsPreservedTool,
+                       let tool = self.environmentWorkflow.evidence["tool"]?.text,
+                       [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
+                        self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx11)
+                    } else if modeChange != nil, let image = connection.binding["ssh_image_identity"]?.text {
+                        self.fxSelection.forgetEnvironment(for: root, imageIdentity: image)
                     }
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
@@ -1688,8 +1690,9 @@ final class AppState: ObservableObject {
                     mutationMayHaveStarted = true
                     try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
                     if let modeChange { self.saveGraphicsChoice(modeChange) }
-                    if !self.graphicsPreservedTool {
-                        self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonJE, mode: .dx11)
+                    if !self.graphicsPreservedTool, let tool = self.environmentWorkflow.evidence["tool"]?.text,
+                       [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
+                        self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx11)
                     }
                     if launchGame { self.environmentWorkflow.completedSteps = 6 }
                 } else if launchGame {
@@ -2392,9 +2395,21 @@ final class AppState: ObservableObject {
         if launchSession.processDetected {
             observeGame(running: true, hostRunning: true)
         }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
+        let version = LauncherDistribution.version ?? "unknown"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
-        let record = launchSession.diagnostic(appVersion: version + " (" + build + ")")
+        var record = launchSession.diagnostic(appVersion: version + " (" + build + ")")
+        if launchSession.taskID == environmentWorkflow.taskID {
+            // A reused, identity-bound host is real evidence even when the
+            // native launch variant did not emit a dedicated launch_context event.
+            let host = environmentWorkflow.evidence
+            if host["fx_host_running"]?.boolean == true,
+               let path = host["fx_path"]?.text, path == fxSelection.selectedPath {
+                if record["fx_path"]?.text == "unverified" { record["fx_path"] = .string(path) }
+                if record["fx_version"]?.text == "unverified", let observed = host["fx_version"]?.text {
+                    record["fx_version"] = .string(observed)
+                }
+            }
+        }
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         guard let bytes = try? encoder.encode(JSONValue.object(record)), let text = String(data: bytes, encoding: .utf8) else { return }
         var row: [String: JSONValue] = ["id": .string(UUID().uuidString),

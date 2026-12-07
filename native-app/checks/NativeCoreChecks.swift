@@ -320,35 +320,48 @@ func runChecks() {
     // MARK: Performance scoped preferences (in-memory store)
     let store = MemoryPreferencesStore(["cpus": .number(8), "memMiB": .number(8192),
                                         "vulkanDriver": .string("kosmickrisp"),
-                                        "metalHUD": .bool(false), "superResolution": .bool(false),
+                                        "metalHUD": .bool(false), "superResolution": .bool(false), "gpuMemMiB": .number(6144),
                                         "unrelated": .string("keep")])
-    let rules = PerformanceRules(version: "future-build", cpuMin: 1, cpuMax: 12, memoryMin: 4096, memoryMax: 12288,
-                                 memoryStep: 256, drivers: ["kosmickrisp", "moltenvk"],
-                                 writable: ["cpus", "memMiB", "vulkanDriver", "metalHUD"])
+    let rules = PerformanceRules(version: "future-build", drivers: ["kosmickrisp", "moltenvk"],
+                                 writable: PerformanceDomain.editable)
     let snapshotResult = try! PerformanceConfigurationService.snapshot(store: store, rules: rules)
     check(snapshotResult["current"]?.object["cpus"]?.integer == 8, "performance snapshot")
     check(snapshotResult["effective"]?.text == "unverified", "performance not claimed effective")
-    let values: [String: JSONValue] = ["cpus": .number(10), "memMiB": .number(10240),
+    let values: [String: JSONValue] = ["cpus": .number(8), "memMiB": .number(8192),
                                        "vulkanDriver": .string("moltenvk"), "metalHUD": .bool(true),
                                        "superResolution": .bool(false)]
     let preview = try! PerformanceConfigurationService.preview(values: values, revision: snapshotResult["revision"]!.text!,
                                                                restore: false, store: store, rules: rules, probe: {})
-    check(preview["changes"]?.object.count == 4, "preview changes")
+    check(preview["changes"]?.object.count == 2, "preview changes")
     let applied = try! PerformanceConfigurationService.commit(values: values, revision: snapshotResult["revision"]!.text!,
                                                               token: preview["token"]!.text!, restore: false,
                                                               store: store, rules: rules, probe: {}, emit: { _ in })
     check(applied["status"]?.text == "saved", "performance saved")
-    check(store.box.values["cpus"]?.integer == 10, "preference write")
+    check(store.box.writtenKeys == [Set(["vulkanDriver", "metalHUD"])], "apply sends only changed launcher-owned settings to the store")
     check(store.box.values["unrelated"]?.text == "keep", "unrelated preference preserved")
     check(applied["can_restore"]?.boolean == true, "restore receipt recorded")
+    // An otherwise valid receipt from an older launcher may include resource
+    // values. Restore must ignore those rather than replaying them.
+    var legacyReceipt = try! PerformanceConfigurationService.receipt()
+    var legacyBefore = legacyReceipt["before"]!.object
+    legacyBefore["cpus"] = .number(3)
+    legacyBefore["memMiB"] = .number(4096)
+    legacyBefore["gpuMemMiB"] = .number(3072)
+    legacyReceipt["before"] = .object(legacyBefore)
+    try! PerformanceConfigurationService.save(PerformanceConfigurationService.envelope(legacyReceipt),
+        to: PerformanceConfigurationService.directory.appendingPathComponent("last.json"))
     let restorePreview = try! PerformanceConfigurationService.preview(values: nil, revision: applied["revision"]!.text!,
                                                                       restore: true, store: store, rules: rules, probe: {})
     let restoredPerformance = try! PerformanceConfigurationService.commit(values: nil, revision: applied["revision"]!.text!,
                                                                          token: restorePreview["token"]!.text!, restore: true,
                                                                          store: store, rules: rules, probe: {}, emit: { _ in })
     check(restoredPerformance["status"]?.text == "restored", "performance restored")
-    check(store.box.values["cpus"]?.integer == 8, "restored preference value")
-    checkThrows("PERF_RANGE", "out-of-range memory rejected") {
+    check(store.box.values["cpus"]?.integer == 8 && store.box.values["memMiB"]?.integer == 8192 &&
+          store.box.values["gpuMemMiB"]?.integer == 6144 && store.box.values["vulkanDriver"]?.text == "kosmickrisp",
+          "legacy restore applies the driver but preserves current FX CPU, RAM and GPU")
+    check(store.box.writtenKeys.count == 2 && store.box.writtenKeys.last == Set(["vulkanDriver", "metalHUD"]),
+          "restore sends no native resource fields to the store")
+    checkThrows("PERF_PARAMETER", "attempted resource change rejected") {
         _ = try PerformanceConfigurationService.preview(values: ["cpus": .number(10), "memMiB": .number(999),
                                                                  "vulkanDriver": .string("kosmickrisp"),
                                                                  "metalHUD": .bool(false), "superResolution": .bool(false)],
@@ -399,6 +412,17 @@ func runChecks() {
     checkThrows("GUEST_INSPECTION_FAILED", "corrupt guest output rejected") {
         _ = try GuestService.parse("not json", expected: "GUEST_INSPECTION_FAILED")
     }
+
+    let graphicsRecovery = GraphicsModeService.recoveryFailure(
+        primary: CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("fx_thin_dxmt_je_unavailable")]),
+        rollback: CoreError("TARGET_CHANGED", ["reason": .string("/private/guest/path")]),
+        stage: "UpdatingDX11Configuration")
+    check(graphicsRecovery.code == "GRAPHICS_RECOVERY_REQUIRED" &&
+          graphicsRecovery.details["original_code"]?.text == "GRAPHICS_TRANSACTION_FAILED" &&
+          graphicsRecovery.details["reason"]?.text == "fx_thin_dxmt_je_unavailable" &&
+          graphicsRecovery.details["recovery_reason"]?.text == "TARGET_CHANGED" &&
+          graphicsRecovery.details["stage"]?.text == "UpdatingDX11Configuration",
+          "failed rollback preserves primary graphics failure and redacts untrusted inspection details")
 
     // SteamOS may authenticate SSH before local auto-login has supplied the user bus.
     do {

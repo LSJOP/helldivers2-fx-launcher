@@ -64,10 +64,10 @@ assert sorted(files) == sorted(sys.argv[1:])
 PY
 sha256sum --check --strict SHA256SUMS.txt
 cat > notes.md <<NOTES
-这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。本包通过云端编译、测试及 DMG 挂载检查；未完成本地游戏实机验收。
+这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。本包通过云端编译、测试及 DMG 挂载检查。具体本地验证范围见下方版本说明。
 此 Beta 为 ad-hoc 签名，未经 Apple 公证。请使用 DMG 手动安装；ZIP 仅为手动分发包。本版可检查 Beta 更新，但不支持应用内安装；不影响 Stable 更新。
 
-Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixtures and DMG mounting were checked; in-game acceptance is pending.
+Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixtures and DMG mounting were checked. See the release notes below for the scope of any local verification.
 Ad-hoc signed, not Apple notarized. Install manually via DMG; the ZIP is a manual distribution archive. This build checks for Beta releases but cannot install updates in-app. The Stable update feed is unchanged.
 
 $(cat changes.md)

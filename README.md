@@ -20,6 +20,12 @@
 
 An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher on Apple Silicon Macs.
 
+### Beta testing channel
+
+The Beta app installs alongside Stable and keeps separate settings. [Find the latest Beta pre-release](https://github.com/LSJOP/helldivers2-fx-launcher/releases). Beta can check its own releases; use the verified DMG for installation until an independent signed updater is available. Start with the FX version listed in the specific release notes.
+
+Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
+
 ### Launcher overview
 
 These screenshots show v1.3.1.
@@ -126,6 +132,12 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 ## 简体中文
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
+
+### Beta 测试通道
+
+Beta 与正式版可同时安装，设置独立。[查看最新 Beta 预发行版](https://github.com/LSJOP/helldivers2-fx-launcher/releases)。Beta 可检查自己的新版本；独立签名更新未启用前，请使用校验过的 DMG 安装。推荐 FX 版本以对应发布说明为准。
+
+在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
 ### 软件总览
 

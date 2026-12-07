@@ -228,14 +228,6 @@ struct DashboardView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.graphicsSwitching)
     }
 
-    private var statusInputs: (LaunchSession, EnvironmentWorkflow, [String: JSONValue]) {
-        DashboardStatus.boundInputs(root: state.runtimeRoot, session: state.launchSession,
-                                    workflow: state.environmentWorkflow, evidence: state.latestGUIEvidence)
-    }
-    private var statusSession: LaunchSession { statusInputs.0 }
-    private var statusWorkflow: EnvironmentWorkflow { statusInputs.1 }
-    private var statusEvidence: [String: JSONValue] { statusInputs.2 }
-
     private var hero: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: compactOverview ? 10 : 14) {
@@ -260,16 +252,7 @@ struct DashboardView: View {
     }
     private var fxControl: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ViewThatFits(in: .horizontal) {
-                HStack { fxHeading; Spacer(minLength: 16); fxScanActions.fixedSize(horizontal: true, vertical: false) }
-                VStack(alignment: .leading, spacing: 10) {
-                    fxHeading
-                    ViewThatFits(in: .horizontal) {
-                        fxScanActions.fixedSize(horizontal: true, vertical: false)
-                        VStack(alignment: .leading, spacing: 8) { scanButton; locateButton }
-                    }
-                }
-            }
+            fxHeading
             TacticalDivider()
             if let scan = state.results["list_fx_versions"], scan["scan_incomplete"]?.boolean == true,
                scan["scope"]?.text != "remembered_application_metadata_only" {
@@ -288,14 +271,33 @@ struct DashboardView: View {
                 }
             }
             TacticalDivider()
-            Label(operationTarget, systemImage: "scope")
-                .font(TacticalTypography.body.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
-                .help(state.fxSelection.selectedPath ?? "")
-                .accessibilityIdentifier("dashboard.fx-target")
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { fxActions; checkEnvironmentButton }.fixedSize(horizontal: true, vertical: false)
-                VStack(alignment: .leading, spacing: 8) { fxActions; checkEnvironmentButton }
+                HStack(spacing: 8) {
+                    fxManagementActions.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 12)
+                    fxScanActions.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ViewThatFits(in: .horizontal) {
+                        fxManagementActions.fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) { startFXButton; stopFXButton; restartFXButton }
+                                    .fixedSize(horizontal: true, vertical: false)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 8) { startFXButton; stopFXButton }
+                                    restartFXButton
+                                }
+                            }
+                            checkEnvironmentButton
+                        }
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Spacer(minLength: 0); fxScanActions.fixedSize(horizontal: true, vertical: false) }
+                        VStack(alignment: .trailing, spacing: 8) { scanButton; locateButton }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                }
             }
             .accessibilityIdentifier("dashboard.fx-actions")
             if state.checkingFXEnvironment {
@@ -356,16 +358,9 @@ struct DashboardView: View {
         let version = displayVersion(candidate)
         let unavailable = candidate["unavailable"]?.boolean == true
         let configured = state.hasRememberedEnvironment(path)
-        let configurationKey = configured ? "ui.fx.environment.configured" : "ui.fx.environment.notConfigured"
-        let liveStatus = selected && !unavailable
-            ? DashboardStatus.resolve(key: "fx_host_running", stage: .startingFX, session: statusSession,
-                                      workflow: statusWorkflow, evidence: statusEvidence, stale: state.stale)
-            : nil
-        let liveStatusKey: String? = liveStatus.flatMap { $0.tone == .unknown ? nil : $0.textKey }
-        var accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey)]
-        if unavailable { accessibilityStatus.append(state.t("ui.dashboard.unavailable")) }
-        if let liveStatusKey { accessibilityStatus.append(state.t(liveStatusKey)) }
-        accessibilityStatus.append(path)
+        let configurationKey = unavailable ? "ui.dashboard.unavailable"
+            : configured ? "ui.fx.environment.configured" : "ui.fx.environment.notConfigured"
+        let accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey), path]
         return Button {
             guard !path.isEmpty else { return }
             state.selectFX(path)
@@ -384,25 +379,9 @@ struct DashboardView: View {
                         .accessibilityHidden(true)
                 }
                 HStack(spacing: 5) {
-                    DashboardLED(tone: configured ? .success : .unknown)
+                    DashboardLED(tone: configured && !unavailable ? .success : .unknown)
                     Text(state.t(configurationKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
                 }
-                if unavailable {
-                    Text(state.t("ui.dashboard.unavailable"))
-                        .font(TacticalTypography.caption)
-                        .foregroundStyle(c.muted)
-                } else if let liveStatus, let liveStatusKey {
-                    HStack(spacing: 5) {
-                        DashboardLED(tone: liveStatus.tone)
-                        Text(state.t(liveStatusKey)).font(TacticalTypography.caption).foregroundStyle(c.text)
-                    }
-                }
-                Text(state.t("ui.dashboard.selected")).font(TacticalTypography.caption.weight(.semibold))
-                    .foregroundStyle(c.ink)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(c.yellow, in: RoundedRectangle(cornerRadius: 4))
-                    .opacity(selected ? 1 : 0)
-                    .accessibilityHidden(true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -413,11 +392,18 @@ struct DashboardView: View {
         .accessibilityLabel(accessibilityStatus.joined(separator: ", "))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-    @ViewBuilder private var fxActions: some View {
+    private var fxManagementActions: some View {
+        HStack(spacing: 8) { startFXButton; stopFXButton; restartFXButton; checkEnvironmentButton }
+    }
+    private var startFXButton: some View {
         TacticalButton(title: state.t("ui.316"), symbol: "play.fill",
                        loading: state.guiRecords[GUIAction.startFX.rawValue]?.status == .running,
                        disabledReason: actionDisabledReason, emphasized: true) { state.perform(.startFX) }
+    }
+    private var stopFXButton: some View {
         TacticalButton(title: state.t("ui.323"), symbol: "stop.fill", disabledReason: state.t("ui.363")) {}
+    }
+    private var restartFXButton: some View {
         TacticalButton(title: state.t("ui.272"), symbol: "arrow.clockwise", disabledReason: state.t("ui.363")) {}
     }
     private var actionDisabledReason: String? {
@@ -447,11 +433,6 @@ struct DashboardView: View {
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
-    private var operationTarget: String {
-        guard let target = state.fxSelection.selected else { return state.t("ui.fx.choose") }
-        let name = target["name"]?.text ?? "FX Steam Launcher"
-        return state.t("ui.dashboard.operationTarget") + " " + name + " · " + displayVersion(target)
-    }
     private func displayVersion(_ candidate: [String: JSONValue]) -> String {
         guard let version = candidate["version"]?.text, !version.isEmpty, version != "unknown" else {
             return state.t("ui.366")
@@ -459,16 +440,29 @@ struct DashboardView: View {
         return version
     }
     private var launchControls: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            launchButton.frame(maxWidth: .infinity)
-            let workflow = state.environmentWorkflow
-            if workflow.launchesGame && (workflow.active || workflow.failure != nil) {
-                LaunchProgressView(state: state)
+        let workflow = state.environmentWorkflow
+        let launchActive = workflow.launchesGame && workflow.active
+        return VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                if launchActive {
+                    LaunchProgressView(state: state)
+                        .transition(.opacity)
+                } else {
+                    launchButton
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 40)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: launchActive)
+            if workflow.launchesGame, let failure = workflow.failure {
+                TacticalWarningBanner(text: failure.message(state.languageCode), isError: true)
+                    .accessibilityIdentifier("dashboard.launch.error")
             }
         }
     }
     private var launchButton: some View {
-        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, loading: state.environmentWorkflow.active && state.environmentWorkflow.launchesGame, fillsWidth: true) { state.perform(.game) }
+        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, fillsWidth: true) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
             .disabled(!state.canStartDashboardGame)
     }

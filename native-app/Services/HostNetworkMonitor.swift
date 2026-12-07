@@ -191,9 +191,8 @@ struct HostNetworkSnapshot: Equatable {
     var multiplayer: Multiplayer {
         if ipv4.reason == .offline || ipv4.reason == .noRoute { return .unavailable }
         if guest == .failed { return .limited }
-        if guest == .unverified { return .unverified }
-        if guest == .checking { return .checking }
         if ipv4.status == .passed && udp.status == .passed { return .available }
+        if guest == .checking { return .checking }
         if ipv4.status == .checking || udp.status == .checking { return .checking }
         if udp.status == .failed { return .limited }
         return .unverified
