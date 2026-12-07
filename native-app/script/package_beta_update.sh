@@ -32,8 +32,14 @@ args=()
 if [[ -n "${HD2_BETA_PREVIOUS_DIR:-}" ]]; then
     args+=(--previous "$HD2_BETA_PREVIOUS_DIR" --previous-verifier "$work/verify-beta")
 fi
-/usr/bin/python3 -B "$root/script/package_beta_components.py" "$app" "$work/artifacts" \
-    ${args[@]+"${args[@]}"} --minimum-build "${HD2_BETA_MINIMUM_BASE_BUILD:-1}"
+# ditto creates symlinks with the inherited umask on extraction. Use the
+# same mode as the ordinary update client only in this private artifact tree.
+# The signing seed and operator still use their restrictive outer umask.
+(
+    umask 022
+    /usr/bin/python3 -B "$root/script/package_beta_components.py" "$app" "$work/artifacts" \
+        ${args[@]+"${args[@]}"} --minimum-build "${HD2_BETA_MINIMUM_BASE_BUILD:-1}"
+)
 "$work/signer" sign "$key" "$work/artifacts/beta-update-manifest.json" > "$work/artifacts/beta-update-manifest.sig"
 "$work/verify-beta" "$public" "$work/artifacts/beta-update-manifest.json" "$work/artifacts/beta-update-manifest.sig" "$work/artifacts/$base"
 mkdir "$out"
