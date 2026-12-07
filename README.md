@@ -22,9 +22,11 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Beta testing channel
 
-The Beta app installs alongside Stable and keeps separate settings. [Find the latest Beta pre-release](https://github.com/LSJOP/helldivers2-fx-launcher/releases). Beta can check its own releases; use the verified DMG for installation until an independent signed updater is available. Start with the FX version listed in the specific release notes.
+The Beta app installs alongside Stable and keeps separate settings. [Download Beta.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4). Beta can check its own releases; use the verified DMG for installation until an independent signed updater is available. Start with the FX version listed in the specific release notes.
 
 Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
+
+Beta.4 captures: [Dashboard](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-dashboard-en.png) · [Logs](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-logs-zh.png) · [Software Update](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-updates-zh.png). FX 1.10.1 Stop and Restart passed on an isolated image; the ship-bridge result is from Beta.3. See [the verification report](docs/reports/v1.6.0-beta.4-AUDIT.md) before treating Beta.4 as fully validated.
 
 ### Launcher overview
 
@@ -135,9 +137,11 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置独立。[查看最新 Beta 预发行版](https://github.com/LSJOP/helldivers2-fx-launcher/releases)。Beta 可检查自己的新版本；独立签名更新未启用前，请使用校验过的 DMG 安装。推荐 FX 版本以对应发布说明为准。
+Beta 与正式版可同时安装，设置独立。[下载 Beta.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4)。Beta 可检查自己的新版本；独立签名更新未启用前，请使用校验过的 DMG 安装。推荐 FX 版本以对应发布说明为准。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
+
+Beta.4 深色实拍：[总览](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-dashboard-zh.png) · [日志](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-logs-zh.png) · [软件更新](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-updates-zh.png)。FX 1.10.1 已在隔离镜像验证停止和重启；舰桥证据来自 Beta.3。[查看实机范围及交付审计](docs/reports/v1.6.0-beta.4-AUDIT.md)。
 
 ### 软件总览
 
