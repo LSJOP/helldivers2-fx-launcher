@@ -79,9 +79,23 @@ import Darwin
         check(isolatedA.settings.host == transport.settings.host && isolatedA.settings.port == transport.settings.port, "setup retains effective local endpoint")
         check(isolatedA.settings.cdpLocalPort >= 1024 && isolatedA.settings.cdpLocalPort <= 65_535,
               "setup uses a kernel-selected nonprivileged tunnel port")
+        let rejectedDetails: [String: JSONValue] = [
+            "password": .string("fixture-never-bridge"), "password_challenged": .bool(true),
+            "nested": .object(["password_challenged": .bool(true)])]
+        let bridged = CoreRedaction.operationFailureDetails(rejectedDetails)
+        check(bridged["password_challenged"]?.boolean == true, "redacted Core error preserves typed SSH challenge proof for recovery")
+        check(bridged["password"] == nil && bridged["nested"]?.object["password_challenged"] == nil,
+              "Core error does not preserve a secret or nested lookalike")
+        check(CoreRedaction.operationFailureDetails(["password_challenged": .bool(false)])["password_challenged"]?.boolean == false,
+              "explicit absence of challenge survives the bridge")
+        check(CoreRedaction.operationFailureDetails(["password_challenged": .string("fixture-never-bridge")])["password_challenged"] == nil,
+              "a nonboolean challenge lookalike remains redacted")
+        check(CoreRedaction.container(.object(rejectedDetails)).object["password_challenged"] == nil,
+              "general diagnostic filtering remains unchanged")
         let passwordRejected = CoreError("SSH_AUTH_FAILED", ["password_challenged": .bool(true)])
         let liveGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: true)
-        check(liveGraphics.details["reason"]?.text == "password_rejected_before_operation" &&
+        let liveFailure = CoreRedaction.operationFailureDetails(liveGraphics.details)
+        check(liveFailure["password_challenged"]?.boolean == true && liveFailure["reason"]?.text == "password_rejected_before_operation" &&
               liveGraphics.details["recovery"]?.text == "unchanged", "only the initial live graphics SSH challenge is eligible for bounded recovery")
         let coldGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: false)
         check(coldGraphics.details["reason"] == nil, "graphics authentication after starting FX cannot replay the operation")

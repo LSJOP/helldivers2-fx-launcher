@@ -502,6 +502,16 @@ enum CoreRedaction {
         }
     }
 
+    /// Bridge a trusted Core failure into in-process recovery. The generic
+    /// diagnostic scrubber must still drop arbitrary password-named fields.
+    static func operationFailureDetails(_ details: [String: JSONValue]) -> [String: JSONValue] {
+        var safe = container(.object(details)).object
+        if case .bool(let observed)? = details["password_challenged"] {
+            safe["password_challenged"] = .bool(observed)
+        }
+        return safe
+    }
+
     static func containsSecret(_ text: String) -> Bool {
         text.range(of: #"(?i)(password|passphrase|token|authorization|private[_-]?key|api[_-]?key)\s*[:=]\s*\S{3,}"#, options: .regularExpression) != nil
     }

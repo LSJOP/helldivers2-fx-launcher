@@ -48,7 +48,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         code == "SSH_AUTH_FAILED" || (code == "AUTH_REQUIRED" && details["credential_kind"]?.text == "password")
     }
     var offersCredentialSettings: Bool {
-        ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(code)
+        if code == "SSH_AUTH_FAILED", details["password_challenged"]?.boolean == false { return false }
+        return ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(code)
     }
     func message(_ zh: Bool) -> String { message(zh ? "zh-CN" : "en") }
     func message(_ language: String) -> String {
@@ -131,7 +132,9 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "STEAM_RUNTIME_INCOMPATIBLE": return NativeStrings.text("ui.steamRuntime.incompatible", language: language)
         case "FEX_PROTON_INTEGRATED_UNVERIFIED": return NativeStrings.text("ui.fex.integrated", language: language)
         case "ARTIFACT_UNAVAILABLE", "ARTIFACT_UNAPPROVED": return NativeStrings.text("ui.setup.artifactUnavailable", language: language)
-        case "SSH_AUTH_FAILED": return NativeStrings.text("ui.289", language: language)
+        case "SSH_AUTH_FAILED":
+            return NativeStrings.text(details["password_challenged"]?.boolean == false
+                                      ? "ui.credentials.sshNotChallenged" : "ui.289", language: language)
         case "SUDO_AUTH_FAILED": return NativeStrings.text("ui.147", language: language)
         case "SENSITIVE_CONFIGURATION", "SENSITIVE_CHANGE_BLOCKED": return NativeStrings.text("ui.231", language: language)
         case "COMPATIBILITY_CHECK_FAILED": return NativeStrings.text("ui.070", language: language)

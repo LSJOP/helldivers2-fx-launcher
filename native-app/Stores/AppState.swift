@@ -591,7 +591,11 @@ final class AppState: ObservableObject {
         let kind = failure.details["credential_kind"]
         let code = failure.code == "AUTH_REQUIRED" && kind?.text == "sudo_password" && credentials.rejected.contains(.sudo)
             ? "SUDO_AUTH_FAILED" : failure.code
-        credentialIssue = ErrorState(code, method: failure.method, details: kind.map { ["credential_kind": $0] } ?? [:])
+        var evidence = kind.map { ["credential_kind": $0] } ?? [:]
+        if let challenged = failure.details["password_challenged"]?.boolean {
+            evidence["password_challenged"] = .bool(challenged)
+        }
+        credentialIssue = ErrorState(code, method: failure.method, details: evidence)
     }
 
     func openCredentialSettings() {

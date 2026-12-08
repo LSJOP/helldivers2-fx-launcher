@@ -78,6 +78,11 @@ class ProductRequirements(unittest.TestCase):
         self.assertEqual(retry.count("refreshAutomaticCredential("), 1)
         self.assertIn("(input, connection) = (probe.input, probe.connection)", store)
 
+    def test_core_recovery_uses_typed_failure_redaction(self):
+        core = source("Core/NativeCoreService.swift")
+        perform = block(core, "nonisolated static func perform(", "nonisolated static func dispatch(")
+        self.assertIn("CoreRedaction.operationFailureDetails(error.details)", perform)
+
     def test_direct_click_does_not_remove_native_protections(self):
         core = source("Core/NativeCoreService.swift")
         for method in ("start_fx", "stop_fx", "restart_fx", "launch_game", "graphics_apply"):

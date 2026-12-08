@@ -100,6 +100,8 @@ import Foundation
                   !ErrorState("AUTH_REQUIRED", details: ["credential_kind": .string("sudo_password")]).resolvedByVerifiedSSHPassword,
                   "verified SSH password never clears a prior sudo failure")
         try check(!staleEndpoint.resolvedByVerifiedSSHPassword, "password success does not clear unclassified target errors")
+        try check(!ErrorState("SSH_AUTH_FAILED", details: ["password_challenged": .bool(false)]).offersCredentialSettings &&
+                  cachedRejected.offersCredentialSettings, "do not offer password entry when no password was challenged")
         let image = UUID().uuidString, fixtureBoot = UUID().uuidString
         let mappedSSH: [String: JSONValue] = ["host": .string("127.0.0.1"), "username": .string("deck"),
                                                "port": .number(2222), "auth": .string("password")]

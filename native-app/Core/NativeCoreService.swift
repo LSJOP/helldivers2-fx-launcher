@@ -192,7 +192,7 @@ actor NativeCoreService {
                 emit("ERROR", error.code, ["kind": .string("authentication_failed"), "method": .string(method)])
             }
             throw ErrorState(error.code, method: method,
-                             details: CoreRedaction.container(.object(error.details)).object)
+                             details: CoreRedaction.operationFailureDetails(error.details))
         } catch {
             emit("ERROR", method + " failed")
             throw ErrorState("CORE_UNAVAILABLE", method: method)
