@@ -120,7 +120,7 @@ struct DashboardView: View {
                         Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
                             get: { state.effectiveDXMT }, set: state.selectDXMT
                         ))
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(c.yellow)
+                        .labelsHidden().tacticalSwitch(size: .small)
                         .disabled(!state.canSelectCompatibilityTool)
                         .accessibilityIdentifier("graphics.dxmt")
                     }

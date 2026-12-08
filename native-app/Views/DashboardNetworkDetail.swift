@@ -116,7 +116,7 @@ struct DashboardNetworkDetail: View {
                         if let key = ranges[minutes] { Text(state.t(key)).tag(minutes) }
                     }
                 }
-                .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                .labelsHidden().tacticalMenuPicker().controlSize(.small)
                 .accessibilityIdentifier("dashboard.network.range")
             }
             DashboardTrend(points: points, window: interval, upperBound: ceiling, unit: "ms",
@@ -288,7 +288,7 @@ struct DashboardNetworkDetail: View {
                         }
                     }
                 }
-                .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
+                .tacticalSwitch(size: .small)
                 .disabled(applying || !state.canChangeDashboardIPv6 || tasks.busy)
             } else {
                 Text(state.t("ui.net.ipv6"))

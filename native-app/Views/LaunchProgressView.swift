@@ -145,7 +145,7 @@ struct DashboardMemoryCard: View {
                     Spacer(minLength: 6)
                 }
             }
-            .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
+            .tacticalSwitch(size: .small)
             if let key = state.memoryReclaimRunning ? "ui.memory.reclaiming" : state.memoryReclaimResult {
                 Text(state.t(key)).foregroundStyle(colors.muted).font(TacticalTypography.caption)
             }

@@ -70,9 +70,9 @@ struct GamePerformanceView: View {
                 if !configuration.isEmpty {
                     Picker(label("vulkanDriver"), selection: Binding(get: { state.editedPerformance["vulkanDriver"]?.text ?? "" }, set: { state.editedPerformance["vulkanDriver"] = .string($0) })) {
                         ForEach((rules["drivers"]?.array ?? []).compactMap(\.text), id: \.self) { Text($0).tag($0) }
-                    }
-                    Toggle(label("metalHUD"), isOn: flag("metalHUD"))
-                    Toggle(label("superResolution"), isOn: flag("superResolution")).disabled(true)
+                    }.tacticalMenuPicker()
+                    Toggle(label("metalHUD"), isOn: flag("metalHUD")).tacticalSwitch()
+                    Toggle(label("superResolution"), isOn: flag("superResolution")).tacticalSwitch().disabled(true)
                 }
             }
             TacticalPanel(number: "E", title: l("ui.021"), symbol: "arrow.uturn.backward") {

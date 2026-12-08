@@ -7,7 +7,6 @@ struct SoftwareUpdateView: View {
     let protonFXVersion: String
     let protonFXStatus: String?
     let checkProtonFX: () -> Void
-    @Environment(\.colorScheme) private var scheme
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var installTitle: String {
         switch manager.status {
@@ -29,7 +28,6 @@ struct SoftwareUpdateView: View {
             let highlights = StableUpdateHighlights.installed(installed, language: language)
             if !highlights.isEmpty { summary(highlights) }
             updateControls(installed)
-            LauncherOtherChannelView(language: language)
             TacticalDivider()
             TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
                 .accessibilityIdentifier("updates.proton-fx")
@@ -37,10 +35,6 @@ struct SoftwareUpdateView: View {
     }
 
     @ViewBuilder private func updateControls(_ installed: String) -> some View {
-        if manager.betaRelease == nil, manager.candidate == nil,
-           let current = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
-            releaseLink(current)
-        }
         if !LauncherDistribution.isBeta && manager.configuration.previewEnabled {
             Picker(text(.channel), selection: Binding(get: { manager.channel }, set: { manager.selectChannel($0) })) {
                 if manager.channel == NativeReleaseService.testChannel {
@@ -49,45 +43,63 @@ struct SoftwareUpdateView: View {
                     Text(text(.stable)).tag("stable")
                     Text(text(.preview)).tag("preview")
                 }
-            }.disabled(!manager.canCheck)
+            }.tacticalMenuPicker().disabled(!manager.canCheck)
         }
-        Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { manager.setAutomaticChecks($0) }))
-            .toggleStyle(.switch).tint(TacticalColors(scheme: scheme).yellow)
-            .disabled(!manager.isConfigured).accessibilityIdentifier("updates.automatic")
-        Picker(NativeStrings.text("ui.update.frequency", language: language), selection: Binding(
-            get: { manager.interval }, set: { manager.setInterval($0) }
-        )) {
-            ForEach(UpdateCheckInterval.allCases, id: \.self) { interval in
-                Text(NativeStrings.text(interval.titleKey, language: language)).tag(interval)
+        let frequencyTitle = NativeStrings.text("ui.update.frequency", language: language)
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+            GridRow {
+                Text(text(.automaticChecks))
+                Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { manager.setAutomaticChecks($0) }))
+                    .labelsHidden().tacticalSwitch().disabled(!manager.isConfigured)
+                    .accessibilityIdentifier("updates.automatic")
+            }
+            GridRow {
+                Text(frequencyTitle)
+                Picker(frequencyTitle, selection: Binding(get: { manager.interval }, set: { manager.setInterval($0) })) {
+                    ForEach(UpdateCheckInterval.allCases, id: \.self) { interval in
+                        Text(NativeStrings.text(interval.titleKey, language: language)).tag(interval)
+                    }
+                }
+                .labelsHidden().tacticalMenuPicker()
+                .disabled(!manager.automaticChecks)
+                .accessibilityIdentifier("updates.frequency")
             }
         }
-        .disabled(!manager.automaticChecks)
-        .accessibilityIdentifier("updates.frequency")
-        HStack {
-            TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise", disabledReason: manager.canCheck ? nil : text(.checking)) {
-                manager.checkForUpdates()
-                checkProtonFX()
-            }
-                .accessibilityIdentifier("updates.check")
-            if manager.canCancelOperation { Button(text(.cancel)) { manager.cancel() } }
-        }
-        if manager.status != .ready && manager.status != .available {
-            Text(text(manager.status)).accessibilityIdentifier("updates.status")
-        }
-        if LauncherDistribution.isBeta, let release = manager.betaRelease {
+
+        if let release = manager.betaRelease, LauncherDistribution.isBeta {
             TacticalInfoRow(title: text(.available), value: release.tag)
-            Link(destination: release.download) {
-                Label(text(.downloadOnly), systemImage: "arrow.down.circle")
-            }
-            releaseLink(release.notes)
         } else if let candidate = manager.candidate {
             TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
             summary(StableUpdateHighlights.remote(candidate.release.body, language: language))
-            releaseLink(candidate.release.html_url)
-            TacticalButton(title: installTitle, symbol: "arrow.down.app", primary: true,
-                           disabledReason: manager.canStartInstall ? nil : text(manager.canCheck ? .trustBlocked : manager.status)) {
-                manager.downloadAndInstall()
-            }.accessibilityIdentifier("updates.install")
+        }
+
+        TacticalActionRow {
+            if let release = manager.betaRelease, LauncherDistribution.isBeta {
+                TacticalLink(title: text(.downloadOnly), destination: release.download,
+                             symbol: "arrow.down.circle", presentation: .primary)
+            } else if manager.candidate != nil {
+                TacticalButton(title: installTitle, symbol: "arrow.down.app", primary: true,
+                               disabledReason: manager.canStartInstall ? nil : text(manager.canCheck ? .trustBlocked : manager.status)) {
+                    manager.downloadAndInstall()
+                }.accessibilityIdentifier("updates.install")
+            }
+            TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise",
+                           primary: manager.candidate == nil && manager.betaRelease == nil,
+                           disabledReason: manager.canCheck ? nil : text(.checking)) {
+                manager.checkForUpdates()
+                checkProtonFX()
+            }.accessibilityIdentifier("updates.check")
+            if manager.canCancelOperation {
+                TacticalButton(title: text(.cancel), symbol: "xmark") { manager.cancel() }
+            }
+            if let notes = manager.betaRelease?.notes ?? manager.candidate?.release.html_url ??
+                URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
+                releaseLink(notes)
+            }
+            LauncherOtherChannelView(language: language)
+        }
+        if manager.status != .ready && manager.status != .available {
+            Text(text(manager.status)).accessibilityIdentifier("updates.status")
         }
         if manager.status == .downloading {
             ProgressView(value: manager.downloadProgress)
@@ -102,10 +114,8 @@ struct SoftwareUpdateView: View {
     }
 
     private func releaseLink(_ url: URL) -> some View {
-        Link(destination: url) {
-            Label(NativeStrings.text("ui.update.fullNotes", language: language), systemImage: "arrow.up.right.square")
-        }
-        .tint(TacticalColors(scheme: scheme).accent)
+        TacticalLink(title: NativeStrings.text("ui.update.fullNotes", language: language), destination: url,
+                     presentation: .secondary)
     }
 
     private func summary(_ items: [String]) -> some View {
@@ -135,14 +145,15 @@ struct SoftwareUpdateView: View {
     }
 
     var body: some View {
-        let label = NativeStrings.text(otherIsBeta ? "ui.update.getBeta" : "ui.update.returnStable", language: language)
+        let label = NativeStrings.text(otherIsBeta ? "ui.update.getBeta" : "ui.update.openStable", language: language)
         TacticalButton(title: label, symbol: "macwindow", loading: opening) {
             Task { await chooseOtherChannel() }
         }
         .accessibilityIdentifier("updates.other-channel")
         .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(label).font(TacticalTypography.caption).bold()
+                Text(!otherIsBeta && apps.isEmpty ? NativeStrings.text("ui.update.getStable", language: language) : label)
+                    .font(TacticalTypography.caption).bold()
                 if apps.count > 1 {
                     ForEach(apps, id: \.self) { app in
                         Button {
@@ -169,17 +180,17 @@ struct SoftwareUpdateView: View {
         case .idle, .loading:
             ProgressView().controlSize(.small)
         case .found(let release):
-            Link(destination: release.download) {
-                Label(UpdateString.downloadOnly.text(language) + " " + channelName + " · " + release.tag,
-                      systemImage: "arrow.down.circle")
-            }
-            Link(NativeStrings.text("ui.update.fullNotes", language: language), destination: release.notes)
+            let getTitle = otherIsBeta ? UpdateString.downloadOnly.text(language) + " " + channelName
+                : NativeStrings.text("ui.update.getStable", language: language)
+            TacticalLink(title: getTitle + " · " + release.tag, destination: release.download,
+                         symbol: "arrow.down.circle", presentation: .secondary)
+            TacticalLink(title: NativeStrings.text("ui.update.fullNotes", language: language), destination: release.notes)
         case .missing, .failed:
             Text((lookupFailed ? UpdateString.network : .noReleases).text(language))
                 .font(TacticalTypography.caption)
             if !otherIsBeta {
-                Link(NativeStrings.text("ui.update.fullNotes", language: language),
-                     destination: LauncherManualRelease.stableNotes)
+                TacticalLink(title: NativeStrings.text("ui.update.getStable", language: language),
+                             destination: LauncherManualRelease.stableNotes)
             }
         }
     }
@@ -334,7 +345,9 @@ struct UpdateReminderPresenter: View {
                        disabledReason: manager.isConfigured ? nil : UpdateString.trustBlocked.text(language)) {
             manager.installFromReminder()
         }
-        Button(UpdateString.remindLater.text(language)) { manager.deferReminder(skip: false) }
-        Button(NativeStrings.text("ui.update.skipVersion", language: language)) { manager.deferReminder(skip: true) }
+        TacticalButton(title: UpdateString.remindLater.text(language), symbol: "clock") { manager.deferReminder(skip: false) }
+        TacticalButton(title: NativeStrings.text("ui.update.skipVersion", language: language), symbol: "forward.end") {
+            manager.deferReminder(skip: true)
+        }
     }
 }

@@ -177,6 +177,9 @@ struct TacticalWarningBanner: View {
 enum TacticalControlMetrics {
     static let cardRadius: CGFloat = 12
     static let buttonRadius: CGFloat = 8
+    static let buttonHeight: CGFloat = 40
+    static let iconWidth: CGFloat = 16
+    static let horizontalInset: CGFloat = 12
     static let border: CGFloat = 1
     static let emphasisBorder: CGFloat = 2
     static let transition: Double = 0.2
@@ -229,8 +232,8 @@ struct TacticalButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)
         configuration.label.font(TacticalTypography.body.weight(.semibold))
             .foregroundStyle(primary && enabled ? c.ink : enabled ? c.text : c.muted)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(minHeight: 40)
+            .padding(.horizontal, TacticalControlMetrics.horizontalInset).padding(.vertical, 8)
+            .frame(minHeight: TacticalControlMetrics.buttonHeight)
             .background(surface, in: shape)
             .overlay(shape.strokeBorder(focused || (emphasized && enabled) ? c.accent : c.line,
                                         lineWidth: focused ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border))
@@ -255,7 +258,7 @@ struct TacticalButton: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 if loading { ProgressView().controlSize(.mini) }
-                else { Image(systemName: symbol).accessibilityHidden(true) }
+                else { TacticalControlIcon(symbol: symbol) }
                 Text(title)
             }
             .frame(maxWidth: fillsWidth ? .infinity : nil)
@@ -264,6 +267,141 @@ struct TacticalButton: View {
         .disabled(loading || disabledReason != nil)
         .help(disabledReason ?? title)
         .accessibilityLabel(title).accessibilityHint(disabledReason ?? "")
+    }
+}
+
+// Keep native menu, switch and link semantics. These styles change the shared
+// chrome, not how the controls open, receive keyboard focus or resolve actions.
+private struct TacticalMenuChrome: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        let c = TacticalColors(scheme: scheme)
+        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)
+        content.pickerStyle(.menu)
+            .tint(enabled ? c.text : c.muted)
+            .foregroundStyle(enabled ? c.text : c.muted)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 32, alignment: .leading)
+            .background(!enabled ? c.disabled : hovered ? c.hover : c.elevated, in: shape)
+            .overlay(shape.strokeBorder(focused && enabled ? c.accent : c.line,
+                                        lineWidth: focused && enabled ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border)
+                .allowsHitTesting(false))
+            .onHover { hovered = $0 }
+    }
+}
+
+extension View {
+    func tacticalMenuPicker() -> some View { modifier(TacticalMenuChrome()) }
+}
+
+private struct TacticalSwitchChrome: ViewModifier {
+    @Environment(\.colorScheme) private var scheme
+    var size: ControlSize
+    func body(content: Content) -> some View {
+        content.toggleStyle(.switch).controlSize(size).tint(TacticalColors(scheme: scheme).yellow)
+    }
+}
+
+extension View {
+    func tacticalSwitch(size: ControlSize = .regular) -> some View {
+        modifier(TacticalSwitchChrome(size: size))
+    }
+}
+
+private struct TacticalControlIcon: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .frame(width: TacticalControlMetrics.iconWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+struct TacticalLink: View {
+    let title: String
+    let destination: URL
+    var symbol = "arrow.up.right.square"
+    var presentation: Presentation = .inline
+    enum Presentation { case inline, secondary, primary }
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+
+    var body: some View {
+        let c = TacticalColors(scheme: scheme)
+        if presentation == .inline {
+            Link(destination: destination) {
+                HStack(spacing: 6) {
+                    TacticalControlIcon(symbol: symbol)
+                    Text(title).underline()
+                }.font(TacticalTypography.caption)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(enabled ? c.accent : c.muted)
+            .opacity(hovered && enabled && !focused ? 0.82 : 1)
+            .onHover { hovered = $0 }
+            .accessibilityLabel(title)
+        } else {
+            Link(destination: destination) {
+                HStack(spacing: 8) {
+                    TacticalControlIcon(symbol: symbol)
+                    Text(title)
+                }
+            }
+            .buttonStyle(TacticalButtonStyle(primary: presentation == .primary))
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+// Wrap translated actions into the next row without recreating each control's
+// identity (e.g. an open channel chooser) when the available width changes.
+struct TacticalActionRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { TacticalActionLayout().callAsFunction(content) }
+}
+
+private struct TacticalActionLayout: Layout {
+    private let gap = TacticalSpacing.small
+
+    private func placements(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        var frames: [CGRect] = []
+        for item in subviews {
+            let ideal = item.sizeThatFits(.unspecified)
+            let itemWidth = min(ideal.width, width)
+            let size = item.sizeThatFits(ProposedViewSize(width: itemWidth, height: nil))
+            if x > 0 && x + itemWidth > width {
+                x = 0
+                y += rowHeight + gap
+                rowHeight = 0
+            }
+            frames.append(CGRect(x: x, y: y, width: itemWidth, height: size.height))
+            usedWidth = max(usedWidth, x + itemWidth)
+            x += itemWidth + gap
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (frames, CGSize(width: usedWidth, height: y + rowHeight))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        placements(width: max(1, proposal.width ?? .greatestFiniteMagnitude), subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (item, frame) in zip(subviews, placements(width: max(1, bounds.width), subviews: subviews).frames) {
+            item.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
     }
 }
 
