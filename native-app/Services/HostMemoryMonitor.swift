@@ -121,7 +121,15 @@ enum HostMemoryProbe {
     static let physical = ProcessInfo.processInfo.physicalMemory
     static let pageSize = UInt64(vm_kernel_page_size)
 
-    static func read(pressureEvent: HostMemoryLevel? = nil) -> HostMemoryReading? {
+    private static func readKernelPressure() -> HostMemoryLevel {
+        var pressure: Int32 = 0
+        var pressureSize = MemoryLayout<Int32>.size
+        let available = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &pressureSize, nil, 0) == 0
+        return HostMemoryLevel(pressure: available ? pressure : nil)
+    }
+
+    static func read(pressureEvent: HostMemoryLevel? = nil,
+                     readPressure: () -> HostMemoryLevel = readKernelPressure) -> HostMemoryReading? {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
         let host = mach_host_self()
@@ -136,16 +144,13 @@ enum HostMemoryProbe {
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.size
         let hasSwap = sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0
-        var pressure: Int32 = 0
-        var pressureSize = MemoryLayout<Int32>.size
-        let hasPressure = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &pressureSize, nil, 0) == 0
         let anonymous = UInt64(stats.internal_page_count)
         let purgeable = min(anonymous, UInt64(stats.purgeable_count))
         let compressed = UInt64(stats.compressor_page_count) * pageSize
         let used = (anonymous - purgeable + UInt64(stats.wire_count)) * pageSize + compressed
         return HostMemoryReading(physical: physical, used: min(physical, used), compressed: compressed,
                                  swapUsed: hasSwap ? swap.xsu_used : nil,
-                                 pressure: pressureEvent ?? HostMemoryLevel(pressure: hasPressure ? pressure : nil),
+                                 pressure: pressureEvent ?? readPressure(),
                                  activity: .init(time: ProcessInfo.processInfo.systemUptime, swapIn: stats.swapins,
                                                  swapOut: stats.swapouts, compressions: stats.compressions,
                                                  decompressions: stats.decompressions))

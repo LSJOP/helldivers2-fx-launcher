@@ -52,6 +52,18 @@ struct HostMemoryChecks {
         } else {
             preconditionFailure("Native host VM statistics unavailable")
         }
+        var pressureReads = 0
+        let readPressure: () -> HostMemoryLevel = {
+            pressureReads += 1
+            return .warning
+        }
+        let notification = HostMemoryProbe.read(pressureEvent: .critical, readPressure: readPressure)
+        precondition(notification?.pressure == .critical && pressureReads == 0,
+                     "a pressure notification must not make a duplicate kernel pressure query")
+        let poll = HostMemoryProbe.read(readPressure: readPressure)
+        precondition(poll?.pressure == .warning && pressureReads == 1,
+                     "a poll must query the kernel pressure exactly once")
         print("Host memory counter, reset, pressure and activity checks PASS")
+        print("Pressure fallback calls: notification=0, timer/poll=1")
     }
 }
