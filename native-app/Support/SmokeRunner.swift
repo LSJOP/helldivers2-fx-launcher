@@ -335,19 +335,6 @@ import ApplicationServices
                 window.center()
                 try await Task.sleep(nanoseconds: 700_000_000)
                 window.contentView?.layoutSubtreeIfNeeded()
-                #if DEBUG
-                if page == .dashboard && args.contains("--dashboard-confirmation") {
-                    state.pendingAction = .startFX
-                    try await Task.sleep(nanoseconds: 800_000_000)
-                    let detail = "dashboard-confirmation.png"
-                    guard try await capture(window, name: detail, directory: directory, external: true) else {
-                        throw ErrorState("CAPTURE_FAILED")
-                    }
-                    state.pendingAction = nil
-                    files.append(detail)
-                    continue
-                }
-                #endif
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
                 if args.contains("--scroll-audit"), let root = window.contentView {
@@ -560,8 +547,7 @@ import ApplicationServices
             state.runtimeRoot = ""
             state.perform(.game)
             try await waitForTask(state)
-            guard state.pendingAction == nil,
-                  (state.fxSelection.selected != nil ? state.operationSelection?.method == "launch_game" : state.selection == .dashboard) else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
+            guard state.operationSelection == nil else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
             try await Task.sleep(nanoseconds: 150_000_000)
             state.operationSelection = nil
             var renders = 0
@@ -608,22 +594,22 @@ import ApplicationServices
             }
             state.languageCode = "zh-CN"
             state.runtimeRoot = "" // Smoke must never use a remembered real launch target.
+            guard state.fxSelection.selectedPath == nil else { throw ErrorState("ISOLATION_FAILED") }
             state.runOperation("read_configuration"); try await waitForTask(state)
             guard state.operationError == nil, state.operationResult["revision"]?.text != nil else { throw ErrorState("CONFIG_READ_FAILED") }
             state.runOperation("launch_game"); try await waitForTask(state)
             guard state.operationError?.code == "CONFIRMATION_REQUIRED" else { throw ErrorState("CONSENT_FAILED") }
             state.runOperation("launch_game", params: ["confirmed": .bool(true)]); try await waitForTask(state)
-            guard state.operationError?.code == "RUNTIME_ROOT_REQUIRED" else { throw ErrorState("ROOT_GUARD_FAILED") }
-            state.operationSelection = NativeOperation(method: "launch_game")
-            try await Task.sleep(nanoseconds: 300_000_000)
-            guard NSApp.windows.contains(where: { $0.isVisible }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
-            state.operationSelection = nil
-            state.perform(.connect)
-            guard state.operationSelection?.method == "connect_fx" else { throw ErrorState("GUI_ENTRY_FAILED") }
-            state.operationSelection = nil
+            guard state.operationError?.code == "FX_UNAVAILABLE" else { throw ErrorState("ROOT_GUARD_FAILED") }
+            // A direct UI action must retain the Core target guard and report
+            // its failure inline without opening the legacy operation sheet.
+            state.perform(.startFX)
+            try await waitForTask(state)
+            guard state.operationSelection == nil, state.operationError?.code == "FX_UNAVAILABLE",
+                  state.guiRecords["start_fx"]?.status == .failed else { throw ErrorState("GUI_ENTRY_FAILED") }
             for method in ["connect_fx", "inspect_guest_environment", "check_fx_state"] {
                 state.runOperation(method, params: ["confirmed": .bool(true)]); try await waitForTask(state)
-                guard state.operationError?.code == "RUNTIME_ROOT_REQUIRED", state.guiRecords[method]?.status == .failed else { throw ErrorState("GUI_ROOT_GUARD_FAILED") }
+                guard state.operationError?.code == "FX_UNAVAILABLE", state.guiRecords[method]?.status == .failed else { throw ErrorState("GUI_ROOT_GUARD_FAILED") }
             }
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) {
                 for zh in [true, false] {

@@ -33,6 +33,7 @@ final class AppState: ObservableObject {
     private var canPrepareEnvironment: Bool {
         !gameMaintenancePaused && (selectedFXRunning != true || gameRuntime == .idle)
     }
+    var canRequestFXAction: Bool { canPrepareEnvironment }
     var canManageFXLifecycle: Bool { selectedFXRunning == true && !tasks.busy && canPrepareEnvironment }
 
     private func observeGame(running: Bool?, hostRunning: Bool) {
@@ -565,7 +566,6 @@ final class AppState: ObservableObject {
     @Published private(set) var networkApplyingIPv6 = false
     @Published private(set) var guestNetworkConnected = false
     @Published var guestRestorePath = ""
-    @Published var pendingAction: GUIAction?
     @Published private(set) var credentialIssue: ErrorState?
     static let credentialErrorCodes: Set<String> = ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED", "CREDENTIAL_SCOPE_CHANGED"]
 
@@ -1193,10 +1193,6 @@ final class AppState: ObservableObject {
                 self.guiRecords[method]?.finish(self.operationError)
                 self.finishDiagnostic(generation, failure: self.operationError)
                 self.recordGUIOperation(method)
-                if GUIAction(rawValue: method) != nil,
-                   ["CHANGE_CONFIRMATION_REQUIRED", "RUNTIME_ROOT_REQUIRED"].contains(failure.code), self.operationSelection == nil {
-                    self.operationSelection = NativeOperation(method: method)
-                }
             }
         }
     }
@@ -1223,18 +1219,14 @@ final class AppState: ObservableObject {
             else { scanFX(openingLaunch: true) }
             return
         }
-        if runtimeRoot.isEmpty { operationSelection = NativeOperation(method: action.rawValue) }
-        else if action.needsReview { pendingAction = action }
-        else { runOperation(action.rawValue, params: ["confirmed": .bool(true)]) }
+        // An explicit control click supplies consent; Core still verifies the target,
+        // operation authorization, readiness and conflicting work independently.
+        runOperation(action.rawValue, params: ["confirmed": .bool(true)])
     }
     var latestGUIEvidence: [String: JSONValue] {
         if environmentWorkflow.phase != .idle { return environmentWorkflow.evidence }
         return guiRecords.values.filter { $0.target == runtimeRoot && $0.status == .succeeded && guiSnapshots[$0.method] != nil }
             .max { $0.startedAt < $1.startedAt }.flatMap { guiSnapshots[$0.method] } ?? [:]
-    }
-    func confirmPendingAction(_ action: GUIAction) {
-        pendingAction = nil
-        runOperation(action.rawValue, params: ["confirmed": .bool(true)])
     }
     private func recordGUIOperation(_ method: String) {
         guard let record = guiRecords[method] else { return }

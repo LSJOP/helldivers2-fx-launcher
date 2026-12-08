@@ -64,8 +64,32 @@ func checkStablePreferenceMigration() {
           "persisted Beta update choice wins and oversized remembered candidates are rejected")
 }
 
+func checkBoundFXBootDisk() {
+    do {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fx-boot-disk-check-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("selected.img"), copy = root.appendingPathComponent("copy.img")
+        try Data([0]).write(to: first)
+        try FileManager.default.copyItem(at: first, to: copy)
+        let disk = try GraphicsModeService.id(ofDisk: first.path)
+        try LaunchService.enforceFXBootDisk(selected: first.path, explicitSelection: true, requiredIdentity: disk)
+        try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: false)
+        check(true, "allow the bound disk and preserve genuine unconfigured first start")
+        checkThrows("TARGET_CHANGED", "a copied image cannot substitute for the pinned local acceptance target") {
+            try LaunchService.enforceFXBootDisk(selected: copy.path, explicitSelection: true, requiredIdentity: disk)
+        }
+        checkThrows("FX_IDENTITY_UNVERIFIED", "a missing explicitly selected image cannot boot the default mirror") {
+            try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: true)
+        }
+    } catch {
+        check(false, "isolated boot disk guard completed")
+    }
+}
+
 func runChecks() {
     checkStablePreferenceMigration()
+    checkBoundFXBootDisk()
     checkFXLifecycle()
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -716,5 +740,11 @@ func runChecks() {
 
 @main
 struct NativeCoreChecksEntry {
-    static func main() { runChecks() }
+    static func main() {
+        if CommandLine.arguments.contains("--boot-disk-only") {
+            checkBoundFXBootDisk()
+            exit(failed == 0 ? 0 : 1)
+        }
+        runChecks()
+    }
 }

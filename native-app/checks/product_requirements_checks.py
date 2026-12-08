@@ -1,0 +1,52 @@
+"""Fast structural guardrails; behavior remains covered by the native fixtures."""
+from pathlib import Path
+import re
+import unittest
+
+APP = Path(__file__).resolve().parents[1]
+
+
+def source(path):
+    return (APP / path).read_text(encoding="utf-8")
+
+
+def block(text, start, end):
+    index = text.index(start)
+    return text[index:text.index(end, index + len(start))]
+
+
+class ProductRequirements(unittest.TestCase):
+    def test_routine_click_dispatches_without_modal(self):
+        store = source("Stores/AppState.swift")
+        entry = block(store, "func perform(_ action: GUIAction)", "var latestGUIEvidence")
+        self.assertIn("startEnvironmentWorkflow(launchGame: true)", entry)
+        self.assertIn('runOperation(action.rawValue, params: ["confirmed": .bool(true)])', entry)
+        self.assertNotIn("operationSelection", entry)
+        self.assertNotIn("pendingAction", store + source("Views/ContentView.swift"))
+        self.assertNotIn("needsReview", source("Models/BridgeModels.swift"))
+        self.assertNotIn("operationSelection =", block(
+            store, "func runOperation(_ method: String", "func discardPerformancePreview"
+        ).split("self.recordGUIOperation(method)")[-1])
+
+    def test_routine_views_do_not_present_confirmations_or_status_modals(self):
+        modal = re.compile(r"\.(?:alert|confirmationDialog|sheet)\s*\(|\bNSAlert\s*\(")
+        for name in ("DashboardView", "GamePerformanceView", "SoftwareUpdateView", "LogsView"):
+            with self.subTest(view=name):
+                self.assertIsNone(modal.search(source("Views/" + name + ".swift")))
+        content = source("Views/ContentView.swift")
+        self.assertIsNone(re.search(r"\.(?:confirmationDialog|alert)\s*\(", content))
+
+    def test_direct_click_does_not_remove_native_protections(self):
+        core = source("Core/NativeCoreService.swift")
+        for method in ("start_fx", "stop_fx", "restart_fx", "launch_game", "graphics_apply"):
+            self.assertRegex(core, rf'Operation\(method: "{method}", scope: "[a-z]+", confirmation: true')
+        store = source("Stores/AppState.swift")
+        self.assertIn("guard canPrepareEnvironment", store)
+        self.assertIn("!gameMaintenancePaused", store)
+        launch = source("Core/LaunchService.swift")
+        self.assertLess(launch.index("try enforceFXBootDisk(selected: disk, explicitSelection: (preferences"),
+                        launch.index('CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path'))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

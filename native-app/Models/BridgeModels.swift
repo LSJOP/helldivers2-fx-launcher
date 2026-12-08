@@ -152,7 +152,6 @@ enum GUIAction: String, CaseIterable, Identifiable {
         case .game: return "ui.176"
         }
     }
-    var needsReview: Bool { self == .startFX || self == .steam || self == .game }
     func accepts(_ result: [String: JSONValue]) -> Bool {
         switch self {
         case .connect: return result["ssh_connected"]?.boolean == true && result["guest_ready"]?.boolean == true

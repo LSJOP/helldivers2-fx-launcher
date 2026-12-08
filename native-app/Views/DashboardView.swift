@@ -403,6 +403,7 @@ struct DashboardView: View {
         TacticalButton(title: state.t("ui.316"), symbol: "play.fill",
                        loading: state.guiRecords[GUIAction.startFX.rawValue]?.status == .running,
                        disabledReason: actionDisabledReason, emphasized: true) { state.perform(.startFX) }
+            .accessibilityIdentifier("dashboard.fx-start")
     }
     private var stopFXButton: some View {
         TacticalButton(title: state.t("ui.323"), symbol: "stop.fill",
@@ -422,6 +423,7 @@ struct DashboardView: View {
     private var actionDisabledReason: String? {
         if tasks.busy { return state.t("ui.224") }
         if state.fxSelection.selected == nil { return state.t("ui.fx.choose") }
+        if !state.canRequestFXAction { return state.t("ui.fx.lifecycle.waiting") }
         return nil
     }
     private var scanWarning: String {

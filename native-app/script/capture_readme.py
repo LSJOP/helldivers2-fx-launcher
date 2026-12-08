@@ -21,7 +21,6 @@ parser.add_argument('--fx-only',action='store_true',help='Capture only the Dashb
 dashboard_review = parser.add_mutually_exclusive_group()
 dashboard_review.add_argument('--dashboard-graphics',action='store_true',help='Capture both runtime selector states in the graphics panel')
 dashboard_review.add_argument('--dashboard-network',action='store_true',help='Capture the Dashboard network detail')
-dashboard_review.add_argument('--dashboard-confirmation',action='store_true',help='Capture and dismiss the FX confirmation without executing it')
 parser.add_argument('--connection-settings-only',action='store_true',help='Capture the connection settings and product name')
 parser.add_argument('--credentials-only',action='store_true',help='Capture only Settings and First-Run Setup, with no credential-store access')
 parser.add_argument('--manual-credentials',action='store_true',help='Capture manual password controls in the isolated review profile')
@@ -44,10 +43,9 @@ launch_args=['--readme-screenshots',str(output),args.language,
              '-NativeLanguage',initial,'-AppleLanguages','('+apple_languages[initial]+')',
              '-NativeRememberedRuntimeRoot','',
              '-NativeCredentialAutoLoadDisabled','YES','-ApplePersistenceIgnoreState','YES','-NSQuitAlwaysKeepsWindows','NO']
-if args.fx_only or args.dashboard_confirmation: launch_args.append('--fx-only')
+if args.fx_only: launch_args.append('--fx-only')
 if args.dashboard_graphics: launch_args.append('--dashboard-graphics')
 if args.dashboard_network: launch_args.append('--dashboard-network')
-if args.dashboard_confirmation: launch_args.append('--dashboard-confirmation')
 if args.scroll_audit: launch_args.append('--scroll-audit')
 if args.manual_credentials: launch_args.append('--capture-manual-credentials')
 if args.connection_settings_only: launch_args.append('--connection-settings-only')

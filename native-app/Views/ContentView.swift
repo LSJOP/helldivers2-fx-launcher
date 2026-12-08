@@ -58,18 +58,10 @@ struct ContentView: View {
         .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
             if compactSidebar != compact { compactSidebar = compact }
         }
-        .confirmationDialog(state.t("ui.075"), isPresented: Binding(get: { state.pendingAction != nil }, set: { if !$0 { state.pendingAction = nil } }), titleVisibility: .visible) {
-            if let action = state.pendingAction {
-                Button(state.t(action.labelKey)) { state.confirmPendingAction(action) }
-            }
-            Button(state.t("ui.037"), role: .cancel) { state.pendingAction = nil }
-        } message: {
-            Text(state.t(state.pendingAction == .startFX ? "ui.dashboard.confirmFX" : "ui.358"))
-        }
         .background {
             UpdateReminderPresenter(manager: state.updates, language: state.languageCode,
                                     blocked: state.updateReminderBlocked ||
-                                             state.pendingAction != nil || state.operationSelection != nil)
+                                             state.operationSelection != nil)
         }
         .sheet(item: $state.operationSelection) { item in
             LegacyOperationSheet(state: state, operation: item.method)

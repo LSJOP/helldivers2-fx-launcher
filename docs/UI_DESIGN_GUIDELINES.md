@@ -48,7 +48,7 @@ Use `TacticalButton` and `TacticalButtonStyle` for primary and secondary actions
 
 ## Loading and dialogs
 
-Use the shared button loading state or a native progress indicator for ongoing work; bind it to the existing service/task state. Show real errors and recovery options. Enter SteamOS credentials on the Settings page. Other pages show credential failures inline with a Settings action. Reserve sheets and dialogs for target selection, important conflicts and consequential confirmation. Show active reads and connections with a progress indicator or neutral text. Settings card order is Interface, SSH connection, Credentials, Software Update, configuration backup, then About and credits.
+Use the shared button loading state or a native progress indicator for ongoing work; bind it to the existing service/task state. Show real errors and recovery options. Enter SteamOS credentials on the Settings page. Other pages show credential failures inline with a Settings action. Do not add confirmation dialogs for routine actions or use modal windows for ordinary status, errors, warnings, diagnostics or retries. A deliberate button click starts the action; show progress and recovery in the owning card or button, and disable conflicting controls. Required system authorization, necessary credential entry or an irreversible dangerous operation may warrant a system dialog; obtain explicit user approval for any new modal type. Choosing among actual targets and editing a user-requested value are input, not additional confirmation. Preserve Core consent, verified target, privilege, and running-game checks. Show active reads and connections with a progress indicator or neutral text. Settings card order is Interface, SSH connection, Credentials, Software Update, configuration backup, then About and credits.
 
 ## Localization and accessibility
 
@@ -65,7 +65,7 @@ Maintain all ten existing languages through the localization resources. User-vis
 
 ## Dashboard V003
 
-Use the shared scroll-indicator modifier at scene and sheet roots, in the nested log view and in editors. It combines SwiftUI’s hidden-indicator preference with window-scoped AppKit scroller flags. Keep the scroll containers, selection and scrolling behavior active. Use the Dashboard content width to reduce the hero and status-card height in compact layouts. Keep the full-width emblem asset in the compact sidebar and retain the existing safety confirmation with concise copy for FX launch.
+Use the shared scroll-indicator modifier at scene and sheet roots, in the nested log view and in editors. It combines SwiftUI’s hidden-indicator preference with window-scoped AppKit scroller flags. Keep the scroll containers, selection and scrolling behavior active. Use the Dashboard content width to reduce the hero and status-card height in compact layouts. Keep the full-width emblem asset in the compact sidebar and start FX from its button without a second confirmation. Start/stop/restart FX, start the game, check the environment and change graphics mode are direct actions; do not reintroduce the retired “Confirm launch” modal.
 
 ## Dashboard interaction
 

@@ -66,7 +66,9 @@ struct SoftwareUpdateView: View {
             }
         }
 
-        if let release = manager.betaRelease, LauncherDistribution.isBeta {
+        if let reminder = manager.reminder {
+            reminderDetails(reminder)
+        } else if let release = manager.betaRelease, LauncherDistribution.isBeta {
             TacticalInfoRow(title: text(.available), value: release.tag)
         } else if let candidate = manager.candidate {
             TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
@@ -74,7 +76,16 @@ struct SoftwareUpdateView: View {
         }
 
         TacticalActionRow {
-            if let release = manager.betaRelease, LauncherDistribution.isBeta {
+            if manager.reminder != nil {
+                TacticalButton(title: text(.downloadInstall), symbol: "arrow.down.app", primary: true,
+                               disabledReason: manager.isConfigured ? nil : text(.trustBlocked)) {
+                    manager.installFromReminder()
+                }.accessibilityIdentifier("updates.install")
+                TacticalButton(title: text(.remindLater), symbol: "clock") { manager.deferReminder(skip: false) }
+                TacticalButton(title: NativeStrings.text("ui.update.skipVersion", language: language), symbol: "forward.end") {
+                    manager.deferReminder(skip: true)
+                }
+            } else if let release = manager.betaRelease, LauncherDistribution.isBeta {
                 TacticalLink(title: text(.downloadOnly), destination: release.download,
                              symbol: "arrow.down.circle", presentation: .primary)
             } else if manager.candidate != nil {
@@ -84,7 +95,7 @@ struct SoftwareUpdateView: View {
                 }.accessibilityIdentifier("updates.install")
             }
             TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise",
-                           primary: manager.candidate == nil && manager.betaRelease == nil,
+                           primary: manager.reminder == nil && manager.candidate == nil && manager.betaRelease == nil,
                            disabledReason: manager.canCheck ? nil : text(.checking)) {
                 manager.checkForUpdates()
                 checkProtonFX()
@@ -122,6 +133,27 @@ struct SoftwareUpdateView: View {
         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
             Text("• " + item).font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private func reminderDetails(_ reminder: NativeUpdateCandidate) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TacticalInfoRow(title: NativeStrings.text("ui.update.latestVersion", language: language),
+                            value: reminder.manifest.version + " (" + String(reminder.manifest.build) + ")")
+            if let bytes = reminder.estimatedDownloadBytes {
+                let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
+                TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
+            }
+            let notes = reminder.notes(language: language)
+            if !notes.isEmpty {
+                ScrollView {
+                    Text(notes).font(TacticalTypography.caption)
+                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+                .tacticalHiddenScrollIndicators()
+                .frame(maxHeight: 160)
+            }
+        }
+        .accessibilityIdentifier("updates.reminder")
     }
 
 }
@@ -299,55 +331,9 @@ struct UpdateReminderPresenter: View {
                 appIsActive = false
                 updateAvailability()
             }
-            .sheet(isPresented: Binding(get: { manager.reminder != nil }, set: { showing in
-                if !showing { manager.deferReminder(skip: false) }
-            })) {
-                if let reminder = manager.reminder {
-                    reminderView(reminder)
-                }
-            }
     }
 
     private func updateAvailability() {
         manager.setReminderBlocked(blocked || !appIsActive)
-    }
-
-    private func reminderView(_ reminder: NativeUpdateCandidate) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(UpdateString.available.text(language)).font(.title2.bold())
-            TacticalInfoRow(title: UpdateString.currentVersion.text(language), value: manager.version)
-            TacticalInfoRow(title: NativeStrings.text("ui.update.latestVersion", language: language),
-                            value: reminder.manifest.version)
-            if let bytes = reminder.estimatedDownloadBytes {
-                let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
-                TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
-            }
-            let notes = reminder.notes(language: language)
-            if !notes.isEmpty {
-                ScrollView {
-                    Text(notes).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                }
-                .tacticalHiddenScrollIndicators()
-                .frame(maxHeight: 220)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { actions }
-                VStack(alignment: .leading, spacing: 8) { actions }
-            }
-        }
-        .padding(24)
-        .frame(width: 550)
-        .accessibilityIdentifier("updates.reminder")
-    }
-
-    @ViewBuilder private var actions: some View {
-        TacticalButton(title: UpdateString.downloadInstall.text(language), symbol: "arrow.down.app", primary: true,
-                       disabledReason: manager.isConfigured ? nil : UpdateString.trustBlocked.text(language)) {
-            manager.installFromReminder()
-        }
-        TacticalButton(title: UpdateString.remindLater.text(language), symbol: "clock") { manager.deferReminder(skip: false) }
-        TacticalButton(title: NativeStrings.text("ui.update.skipVersion", language: language), symbol: "forward.end") {
-            manager.deferReminder(skip: true)
-        }
     }
 }

@@ -393,13 +393,43 @@ enum LaunchService {
         }
     }
 
+    static func enforceFXBootDisk(selected: String?, explicitSelection: Bool,
+                                  requiredIdentity: String? = nil) throws {
+        if explicitSelection, selected == nil {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("configured_disk_missing")])
+        }
+        if let requiredIdentity {
+            guard let selected, try GraphicsModeService.id(ofDisk: selected) == requiredIdentity else {
+                throw CoreError("TARGET_CHANGED", ["reason": .string("expected_boot_disk_mismatch")])
+            }
+        }
+    }
+
+    /// An opt-in local acceptance fixture can restrict (never redirect) boot
+    /// to an expected file identity. Published builds do not read this setting.
+    private static var requiredLocalFXAcceptanceDisk: String? {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["HD2FX_NATIVE_TEST_ROOT"]?.isEmpty == false {
+            return environment["HD2FX_NATIVE_TEST_REQUIRED_DISK"]
+        }
+        #endif
+        return nil
+    }
+
     @discardableResult
     static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil,
                         configuredTool: String? = nil, configuredImage: String? = nil) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
+        let expectedBootDisk = requiredLocalFXAcceptanceDisk ?? request.context.verifiedSSHDiskFile
         let current = try fxState(request: request, fx: fx)
         if current["fx_host_running"]?.boolean == true {
+            if let expected = expectedBootDisk {
+                let rows = try processTable(context: request.context)
+                let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: request.context)
+                try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expected)
+            }
             _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
             return false
         }
@@ -409,7 +439,10 @@ enum LaunchService {
         }
         _ = try LaunchResources.verifiedForLaunch()
         let transport = SSHTransport.make(request.configuration)
-        let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
+        let preferences = NativeCoreService.fxPreferences(fx)
+        let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: preferences, context: request.context)
+        try enforceFXBootDisk(selected: disk, explicitSelection: (preferences["diskImage"] as? String)?.isEmpty == false,
+                              requiredIdentity: expectedBootDisk)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
             guard let configuredImage, let disk else {

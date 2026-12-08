@@ -784,7 +784,9 @@ struct GUIActionFeedback: View {
                 }
                 if let error = record.error {
                     Text(error.message(state.languageCode)).font(TacticalTypography.body)
-                    Button(state.t("ui.271")) { state.operationSelection = NativeOperation(method: record.method) }
+                    if AppState.credentialErrorCodes.contains(error.code) {
+                        Button(state.t("ui.271")) { state.openCredentialSettings() }
+                    }
                 }
                 Button(state.t("ui.380")) { state.selection = .logs }
             }.padding(14).background(.primary.opacity(0.035))

@@ -188,6 +188,7 @@ jobs:
             python3 native-app/checks/update_signing_checks.py
           else
             python3 native-app/checks/dashboard_led_checks.py
+            python3 native-app/checks/product_requirements_checks.py
           fi
       - name: Verify update target isolation on macOS
         id: beta_boundary
