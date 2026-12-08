@@ -1,6 +1,6 @@
 # Proton-FX Compatible handoff: launcher Beta.7 / FX 1.10.1
 
-Status: **blocked on a trusted, matching Proton-FX candidate**. Prepared from previously captured M4 Pro evidence; no game rerun, new install, private artifact download, or change to Proton-FX was made for this report.
+Status: **blocked on a trusted, matching Proton-FX candidate**. Prepared from previously captured M4 Pro evidence; no game rerun, new install, private artifact download, or code change to Proton-FX was made for this report. Actual handoff: [Proton-FX issue #2](https://github.com/LSJOP/Proton-FX/issues/2); no maintainer response or compatible candidate is inferred.
 
 ## Reproduction and evidence
 
