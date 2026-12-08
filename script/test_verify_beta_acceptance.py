@@ -1,0 +1,57 @@
+from pathlib import Path
+import tempfile
+import unittest
+
+from verify_beta_acceptance import verify_files, verify_run
+from verify_beta_publication import REPO, sha
+
+
+class BetaFinalArtifactGateTests(unittest.TestCase):
+    def setUp(self):
+        self.commit = "c" * 40
+        self.meta = dict(id=123, head_sha=self.commit, head_branch="dev/dot", event="push",
+                         path=".github/workflows/native-ci.yml", status="completed", conclusion="success",
+                         repository={"full_name": REPO}, head_repository={"full_name": REPO})
+
+    def test_only_the_exact_successful_native_push_qualifies(self):
+        verify_run(self.meta, "123", self.commit)
+        for field, wrong in (
+            ("id", 124), ("head_sha", "b" * 40), ("head_branch", "dev/core"), ("event", "workflow_dispatch"),
+            ("event", "pull_request"), ("path", ".github/workflows/other.yml"), ("status", "in_progress"),
+            ("conclusion", "failure"), ("repository", {"full_name": "fork/launcher"}),
+            ("head_repository", {"full_name": "fork/launcher"}), ("head_repository", None),
+        ):
+            with self.subTest(field=field, wrong=wrong):
+                with self.assertRaises(ValueError):
+                    verify_run(dict(self.meta, **{field: wrong}), "123", self.commit)
+
+    def test_malformed_run_selector_and_commit_fail_closed(self):
+        for run_id, commit in (("0123", self.commit), ("123/other", self.commit),
+                               ("123", self.commit.upper()), ("123", "HEAD")):
+            with self.assertRaises(ValueError):
+                verify_run(self.meta, run_id, commit)
+
+    def test_accepted_bytes_not_substituted_after_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            dmg = Path(directory) / "beta.dmg"
+            manifest = Path(directory) / "beta-update-manifest.json"
+            dmg.write_bytes(b"accepted DMG")
+            manifest.write_bytes(b'{"accepted":true}')
+            dmg_digest, manifest_digest = sha(dmg), sha(manifest)
+            verify_files(dmg, dmg_digest, manifest, manifest_digest)
+            for path in (dmg, manifest):
+                exact = path.read_bytes()
+                path.write_bytes(b"wrong")
+                with self.assertRaises(ValueError):
+                    verify_files(dmg, dmg_digest, manifest, manifest_digest)
+                path.write_bytes(exact)
+            link = dmg.with_name("symlink.dmg")
+            link.symlink_to(dmg)
+            with self.assertRaises(ValueError):
+                verify_files(link, dmg_digest, manifest, manifest_digest)
+            with self.assertRaises(ValueError):
+                verify_files(dmg, dmg_digest.upper(), manifest, manifest_digest)
+
+
+if __name__ == "__main__":
+    unittest.main()

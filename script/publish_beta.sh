@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Publish the independently signed exact Beta build. The Stable channel is untouched.
 set -euo pipefail
-[[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/dev/dot ]]
+[[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/dev/dot ]]
+[[ "$BETA_FINAL_ARTIFACT_ACCEPTED" == true && "$BETA_CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+[[ "$BETA_ACCEPTED_DMG_SHA256" =~ ^[0-9a-f]{64}$ && "$BETA_ACCEPTED_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
 [[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+BETA_VERSION="$(sed -n 's/^HD2_BETA_RELEASE_VERSION = //p' native-app/Config/Updates.xcconfig)"
 [[ "$BETA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
 [[ "HD2_BETA_RELEASE_VERSION = $BETA_VERSION" == "$(grep '^HD2_BETA_RELEASE_VERSION = ' native-app/Config/Updates.xcconfig)" ]]
 [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
@@ -26,11 +29,14 @@ fi
 
 package="$tmp/package"
 signed="$tmp/signed"
-gh run download "$GITHUB_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$package"
-gh run download "$GITHUB_RUN_ID" --repo "$repo" --name signed-beta-update --dir "$signed"
+gh api "repos/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID" >"$tmp/candidate-run.json"
+python3 script/verify_beta_acceptance.py run "$tmp/candidate-run.json" "$BETA_CANDIDATE_RUN_ID" "$GITHUB_SHA"
+gh run download "$BETA_CANDIDATE_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$package"
+gh run download "$BETA_CANDIDATE_RUN_ID" --repo "$repo" --name signed-beta-update --dir "$signed"
 dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"
 build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcconfig)"
 [[ "$build" =~ ^[1-9][0-9]*$ ]]
+python3 script/verify_beta_acceptance.py files "$package/$dmg" "$BETA_ACCEPTED_DMG_SHA256"     "$signed/beta-update-manifest.json" "$BETA_ACCEPTED_MANIFEST_SHA256"
 python3 script/verify_beta_publication.py "$signed" "$package" native-app/Config/BetaUpdatePublicKey.txt   "$tag" "$GITHUB_SHA" "$build" >"$tmp/signed-asset-names.txt"
 [[ -s "$package/beta-update-boundary.txt" ]]
 # Derive the public notes from the exact version's reviewed bilingual changelogs.
@@ -99,9 +105,12 @@ The App is ad-hoc signed and not Apple notarized. Update assets use an independe
 $(cat "$tmp/changes.md")
 
 Source: $GITHUB_SHA
-CI: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
+Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
+Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
+# Check the branch again after downloads and verification to reject stale candidates.
+[[ "$(gh api "repos/$repo/git/ref/heads/dev/dot" --jq '.object.sha')" == "$GITHUB_SHA" ]]
 # Create the immutable tag explicitly at the verified commit; no update/force path.
 gh api --method POST "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" >/dev/null
 # Upload while draft to avoid exposing a partial public release.
