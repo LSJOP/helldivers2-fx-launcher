@@ -31,7 +31,28 @@ enum LaunchService {
     static func selectedFX(_ request: LaunchRequest) throws -> URL {
         guard !request.fxPath.isEmpty else { throw CoreError("FX_UNAVAILABLE") }
         guard let identity = FXDiscoveryService.identity(of: request.fxPath), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
-        return URL(fileURLWithPath: identity.path)
+        let fx = URL(fileURLWithPath: identity.path)
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        return fx
+    }
+
+    static func enforceFXActionInstance(_ fx: URL, expected: String?) throws {
+        if let expected, FXDiscoveryService.bundleFileIdentity(at: fx.path) != expected {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("fx_installation_changed")])
+        }
+    }
+
+    static func enforceFXActionDisk(_ disk: String?, expectedFile: String?, expectedPath: String?,
+                                    expectedStamp: String? = nil) throws {
+        guard expectedFile != nil || expectedPath != nil || expectedStamp != nil else { return }
+        guard let disk else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_image_unavailable")]) }
+        if let expectedPath, disk != expectedPath {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("selected_image_path_changed")])
+        }
+        if let expectedStamp, FXDiscoveryService.diskMetadata(at: disk) != expectedStamp {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("selected_image_file_changed")])
+        }
+        try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expectedFile)
     }
 
     static func fxVersion(_ app: URL) -> String { DependencyProbe.bundleVersion(app) ?? "unknown" }
@@ -422,7 +443,11 @@ enum LaunchService {
                         configuredTool: String? = nil, configuredImage: String? = nil) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
-        let expectedBootDisk = requiredLocalFXAcceptanceDisk ?? request.context.verifiedSSHDiskFile
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        let expectedBootDisk = request.context.actionExpectedDiskFile ?? requiredLocalFXAcceptanceDisk ?? request.context.verifiedSSHDiskFile
+        if let required = requiredLocalFXAcceptanceDisk, expectedBootDisk != required {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("local_acceptance_disk_mismatch")])
+        }
         let current = try fxState(request: request, fx: fx)
         if current["fx_host_running"]?.boolean == true {
             if let expected = expectedBootDisk {
@@ -471,6 +496,8 @@ enum LaunchService {
             arguments += ["--disk", disk, "--disk", fx.appendingPathComponent("Contents/Resources/steamac-layer.img").path + ":ro"]
         }
         request.emit("StartingFX", "running", [:])
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        try enforceFXActionDisk(disk, expectedFile: expectedBootDisk, expectedPath: nil)
         let open = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path, "--args"] + arguments, timeout: 20, context: request.context)
         guard open.status == 0 else { throw CoreError("FX_START_FAILED", ["exit_code": .number(Double(open.status))]) }
         request.emit("WaitingForFXReady", "running", [:])

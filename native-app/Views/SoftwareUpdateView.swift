@@ -75,7 +75,7 @@ struct SoftwareUpdateView: View {
             summary(StableUpdateHighlights.remote(candidate.release.body, language: language))
         }
 
-        TacticalActionRow {
+        LauncherOtherChannelView(language: language) {
             if manager.reminder != nil {
                 TacticalButton(title: text(.downloadInstall), symbol: "arrow.down.app", primary: true,
                                disabledReason: manager.isConfigured ? nil : text(.trustBlocked)) {
@@ -107,7 +107,6 @@ struct SoftwareUpdateView: View {
                 URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v" + installed) {
                 releaseLink(notes)
             }
-            LauncherOtherChannelView(language: language)
         }
         if manager.status != .ready && manager.status != .available {
             Text(text(manager.status)).accessibilityIdentifier("updates.status")
@@ -161,8 +160,9 @@ struct SoftwareUpdateView: View {
 
 /// A separate, read-only channel chooser. It does not alter the current app's updater
 /// channel or install anything. Launch Services resolves registered app locations.
-@MainActor private struct LauncherOtherChannelView: View {
+@MainActor private struct LauncherOtherChannelView<Actions: View>: View {
     let language: String
+    @ViewBuilder let actions: () -> Actions
     @State private var apps: [URL] = []
     @State private var opening = false
     @State private var openFailed = false
@@ -178,30 +178,44 @@ struct SoftwareUpdateView: View {
 
     var body: some View {
         let label = NativeStrings.text(otherIsBeta ? "ui.update.getBeta" : "ui.update.openStable", language: language)
-        TacticalButton(title: label, symbol: "macwindow", loading: opening) {
-            Task { await chooseOtherChannel() }
+        VStack(alignment: .leading, spacing: 8) {
+            TacticalActionRow {
+                actions()
+                TacticalButton(title: label, symbol: "macwindow", loading: opening,
+                               disabledReason: lookupInProgress ? UpdateString.checking.text(language) : nil) {
+                    if showsOptions { showsOptions = false }
+                    else { Task { await chooseOtherChannel() } }
+                }
+                .accessibilityIdentifier("updates.other-channel")
+            }
+            if showsOptions {
+                TacticalDivider()
+                otherChannelOptions(label)
+            }
         }
-        .accessibilityIdentifier("updates.other-channel")
-        .popover(isPresented: $showsOptions, arrowEdge: .bottom) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(!otherIsBeta && apps.isEmpty ? NativeStrings.text("ui.update.getStable", language: language) : label)
-                    .font(TacticalTypography.caption).bold()
-                if apps.count > 1 {
-                    ForEach(apps, id: \.self) { app in
-                        Button {
-                            Task { await open(app) }
-                        } label: {
-                            Text(app.path).lineLimit(2).multilineTextAlignment(.leading)
-                        }
-                        .disabled(opening)
-                        .help(app.path)
+    }
+
+    private func otherChannelOptions(_ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(!otherIsBeta && apps.isEmpty ? NativeStrings.text("ui.update.getStable", language: language) : label)
+                .font(TacticalTypography.caption).bold()
+            if apps.count > 1 {
+                ForEach(apps, id: \.self) { app in
+                    TacticalButton(title: app.path, symbol: "macwindow",
+                                   disabledReason: opening ? UpdateString.checking.text(language) : nil) {
+                        Task { await open(app) }
                     }
                 }
-                if apps.isEmpty || openFailed { downloadOptions }
             }
-            .padding(14)
-            .frame(minWidth: 300, maxWidth: 480, alignment: .leading)
+            if apps.isEmpty || openFailed { downloadOptions }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("updates.other-channel-options")
+    }
+
+    private var lookupInProgress: Bool {
+        if case .loading = lookup { return true }
+        return false
     }
 
     @ViewBuilder private var downloadOptions: some View {
@@ -233,7 +247,7 @@ struct SoftwareUpdateView: View {
     }
 
     private func chooseOtherChannel() async {
-        guard !opening else { return }
+        guard !opening, !lookupInProgress else { return }
         openFailed = false
         lookup = .idle
         var visited = Set<URL>()

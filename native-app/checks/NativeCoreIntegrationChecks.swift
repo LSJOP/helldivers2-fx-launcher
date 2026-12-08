@@ -52,6 +52,24 @@ func checkSameGPTCredentialIsolation(root: URL) async throws {
     ok(kA != kB && tA["disk_file_identity"] != tB["disk_file_identity"] &&
        tA["ssh_image_identity"] != tB["ssh_image_identity"] && tA["official_account_key"] != tB["official_account_key"],
        "same-GUID files have independent saved, trust, provider cache and live binding scopes")
+    guard let expectedFX = FXDiscoveryService.bundleFileIdentity(at: fixture.path),
+          let expectedDisk = tA["disk_file_identity"]?.text else {
+        ok(false, "physical action fixtures are bound")
+        return
+    }
+    let intent: [String: JSONValue] = ["fx_path": .string(fixture.path), "expected_fx_file": .string(expectedFX),
+        "expected_disk_file": .string(expectedDisk), "expected_disk_path": .string(a.path)]
+    func validatesIntent(_ path: String, expected: String?) -> Bool {
+        do {
+            _ = try NativeCoreService.credentialTarget(intent, context: CoreContext(timeout: 5), includeGuest: false,
+                                                       fxSettings: ["diskImage": path])
+            return expected == nil
+        } catch let error as CoreError { return error.code == expected } catch { return false }
+    }
+    ok(validatesIntent(a.path, expected: nil), "same verified App and disk permit the action preflight")
+    ok(validatesIntent(b.path, expected: "TARGET_CHANGED"), "pending action cannot follow a changed preference to a same-GPT copy")
+    ok(validatesIntent(root.appendingPathComponent("absent.img").path, expected: "FX_IDENTITY_UNVERIFIED"),
+       "missing explicit disk aborts without searching for a different default")
     let renamed = root.appendingPathComponent("first-renamed.img")
     try FileManager.default.moveItem(at: a, to: renamed)
     let moved = try target(renamed)
@@ -73,6 +91,22 @@ func checkSameGPTCredentialIsolation(root: URL) async throws {
     let replacement = try target(a)
     ok(replacement["disk_guid"]?.text == g && replacement["persistence_identity"]?.text != kA,
        "same path and same GPT do not restore a replaced physical image")
+    ok(validatesIntent(a.path, expected: "TARGET_CHANGED"), "a same-path same-GPT replacement invalidates the frozen action")
+    let snapshotOnly: [String: JSONValue] = ["fx_path": .string(fixture.path), "expected_fx_file": .string(expectedFX),
+        "expected_disk_path": .string(a.path), "expected_disk_stamp": tA["disk_stamp"] ?? .string("fixture-absent")]
+    do {
+        _ = try NativeCoreService.credentialTarget(snapshotOnly, context: CoreContext(timeout: 5), includeGuest: false,
+                                                   fxSettings: ["diskImage": a.path])
+        ok(false, "a replaced disk cannot be captured against the displayed stamp")
+    } catch let error as CoreError {
+        ok(error.code == "TARGET_CHANGED", "displayed disk stamp rejects a replacement even before preflight freezes inode")
+    }
+
+    let movedFX = root.appendingPathComponent("Previous FX.app")
+    try FileManager.default.moveItem(at: fixture, to: movedFX)
+    try FileManager.default.copyItem(at: movedFX, to: fixture)
+    ok(validatesIntent(a.path, expected: "TARGET_CHANGED"), "a same-path FX replacement invalidates the frozen installation")
+
 }
 
 @main

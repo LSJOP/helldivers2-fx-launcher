@@ -84,6 +84,7 @@ actor NativeCoreService {
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision", "await_launch_ssh",
+        "expected_fx_file", "expected_disk_file", "expected_disk_path", "expected_disk_stamp",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
@@ -165,6 +166,8 @@ actor NativeCoreService {
         do {
             try context.check()
             guard Set(params.keys).isSubset(of: allowedParams) else { throw CoreError("INVALID_ARGUMENT") }
+            context.actionExpectedFXFile = params["expected_fx_file"]?.text
+            context.actionExpectedDiskFile = params["expected_disk_file"]?.text
             if let revision = params["credential_revision"]?.text {
                 let (_, current) = try ConfigurationService.read()
                 guard current == revision else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
@@ -512,11 +515,13 @@ actor NativeCoreService {
     }
 
     static func credentialTarget(_ params: [String: JSONValue], context: CoreContext,
-                                 includeGuest: Bool = true, fxSettings: [String: Any]? = nil) throws -> [String: JSONValue] {
+                                 includeGuest: Bool = true, fxSettings: [String: Any]? = nil,
+                                 allowUnopenedExpectedDisk: Bool = false) throws -> [String: JSONValue] {
         var (configuration, revision) = try ConfigurationService.read()
         configuration.removeValue(forKey: "verified_ssh_image")
         guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
         let fx = URL(fileURLWithPath: identity.path)
+        try LaunchService.enforceFXActionInstance(fx, expected: params["expected_fx_file"]?.text ?? context.actionExpectedFXFile)
         let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
         let rows = try LaunchService.processTable(context: context)
         let executable = LaunchService.normalizedExecutable(fx)
@@ -527,7 +532,7 @@ actor NativeCoreService {
         let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
         if running {
             disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
-        } else if let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
+        } else if let configured, let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
             // The host key identifies the verified image. Live authorization is
@@ -537,6 +542,12 @@ actor NativeCoreService {
             disk = configured
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
+        if !(allowUnopenedExpectedDisk && running && disk == nil) {
+            try LaunchService.enforceFXActionDisk(disk,
+                expectedFile: params["expected_disk_file"]?.text ?? context.actionExpectedDiskFile,
+                expectedPath: params["expected_disk_path"]?.text,
+                expectedStamp: params["expected_disk_stamp"]?.text)
+        }
         let guid = disk.flatMap { diskGUID($0, context: context) }
         let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
         let savedSSH = configuration["ssh"]?.object ?? ConfigurationService.sshDefaults
@@ -641,7 +652,7 @@ actor NativeCoreService {
         var pending = "ssh_listener_not_ready"
         while true {
             try context.check()
-            let binding = try credentialTarget(params, context: context, includeGuest: false)
+            let binding = try credentialTarget(params, context: context, includeGuest: false, allowUnopenedExpectedDisk: true)
             guard binding["fx_running"]?.boolean == true, let current = binding["fx_supervisor"]?.text,
                   !current.isEmpty else { throw CoreError("FX_NOT_RUNNING") }
             if let supervisor, supervisor != current { throw CoreError("TARGET_CHANGED") }

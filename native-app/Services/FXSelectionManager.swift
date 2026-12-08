@@ -104,6 +104,8 @@ struct FXSelectionManager {
         candidates.first { $0["path"]?.text == path && $0["unavailable"]?.boolean != true }?["file_identity"]?.text
     }
 
+    func inspectedStamp(for path: String) -> String? { diskMetadata[path] }
+
     private func preferredDisk(for path: String) -> String? {
         candidates.first { $0["path"]?.text == path && $0["unavailable"]?.boolean != true }?["preferred_disk_path"]?.text
     }

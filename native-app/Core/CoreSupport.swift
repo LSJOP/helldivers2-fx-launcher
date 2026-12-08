@@ -56,6 +56,8 @@ final class CoreContext: @unchecked Sendable {
     private var counters: [String: Int] = [:]
     private let started = CoreClock.monotonic
     let deadline: TimeInterval
+    var actionExpectedFXFile: String?
+    var actionExpectedDiskFile: String?
     var verifiedSSHImage: String?
     var verifiedSSHDiskFile: String?
     var verifiedSSHSettings: [String: JSONValue]?

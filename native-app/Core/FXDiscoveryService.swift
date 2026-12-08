@@ -128,6 +128,10 @@ enum FXDiscoveryService {
         return "\(volume.lowercased()):\(file):\(time.bitPattern)"
     }
 
+    static func bundleFileIdentity(at path: String) -> String? {
+        fileMetadata(at: path, type: .typeDirectory)
+    }
+
     static func diskMetadata(at path: String) -> String? {
         fileMetadata(at: path, type: .typeRegular)
     }
@@ -144,7 +148,7 @@ enum FXDiscoveryService {
                 "location": .string(location),
                 "launch": .string("unverified"), "eac": .string("unverified"),
                 "multiplayer": .string("unverified")]
-        if let file = fileMetadata(at: identity.path, type: .typeDirectory) { row["file_identity"] = .string(file) }
+        if let file = bundleFileIdentity(at: identity.path) { row["file_identity"] = .string(file) }
         if let selected = UserDefaults.standard.persistentDomain(forName: identity.bundleIdentifier)?["diskImage"] as? String,
            !selected.isEmpty, selected.count <= 4096, !selected.contains("\0") {
             let path = (selected as NSString).expandingTildeInPath

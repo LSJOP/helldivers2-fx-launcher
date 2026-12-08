@@ -954,6 +954,7 @@ final class AppState: ObservableObject {
             }
         }
         let destination = workflow ?? (openingLaunch ? .game : nil)
+        let confirmedPathBeforeScan = fxSelection.selected?["path"]?.text
         guard manualPath != nil || destination != nil else { return }
         let completion = fxDiscoveryCompletion
         Task { @MainActor [weak self] in
@@ -972,11 +973,13 @@ final class AppState: ObservableObject {
                 }
             }
             if let destination {
-                if self.fxSelection.selected == nil {
+                if let current = self.fxSelection.selectedPath, self.fxSelection.selected != nil,
+                   (current == confirmedPathBeforeScan || manualPath != nil && !self.fxSelectionIssue) {
+                    self.startEnvironmentWorkflow(launchGame: destination == .game)
+                } else {
+                    // Discovery is not consent to boot a newly found or moved target.
                     self.pendingEnvironmentDestination = destination
                     self.selection = .dashboard
-                } else {
-                    self.startEnvironmentWorkflow(launchGame: destination == .game)
                 }
             }
         }
@@ -1058,6 +1061,38 @@ final class AppState: ObservableObject {
 
     func t(_ key: String) -> String { NativeStrings.text(key, language: languageCode) }
     func pageTitle(_ page: Page) -> String { page.title(languageCode) }
+    /// Freeze the installation presented to the user immediately. A read-only
+    /// Host preflight resolves the physical image before any launch or writes.
+    private func capturedFXAction(root: String) -> [String: JSONValue] {
+        var result = fxSelection.launchParameters(runtimeRoot: root)
+        if let expected = fxSelection.instanceIdentity(for: root) { result["expected_fx_file"] = .string(expected) }
+        if let path = selectedFXRunning == true ? credentialDisk : fxSelection.selected?["preferred_disk_path"]?.text {
+            result["expected_disk_path"] = .string(path)
+            if let observed = observedActionDisk, observed.fx == root, observed.disk == path {
+                result["expected_disk_stamp"] = .string(observed.stamp)
+            } else if let stamp = fxSelection.inspectedStamp(for: path) {
+                result["expected_disk_stamp"] = .string(stamp)
+            }
+        }
+        return result
+    }
+
+    private func bindFXAction(_ captured: [String: JSONValue]) async throws -> [String: JSONValue] {
+        guard let path = captured["fx_path"]?.text, !path.isEmpty else { throw ErrorState("FX_UNAVAILABLE") }
+        guard captured["expected_fx_file"]?.text != nil else { throw ErrorState("FX_IDENTITY_UNVERIFIED") }
+        var probe = captured
+        probe["observe_only"] = .bool(true)
+        let evidence = try await core.request("credential_target", timeout: 30, params: probe).result
+        try Task.checkCancellation()
+        guard path == runtimeRoot, path == fxSelection.selectedPath else { throw ErrorState("TARGET_CHANGED") }
+        guard let disk = evidence["disk_file_identity"]?.text, evidence["disk_guid"]?.text != nil else {
+            throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+        }
+        var bound = captured
+        bound["expected_disk_file"] = .string(disk)
+        return bound
+    }
+
     func runOperation(_ method: String, params: [String: JSONValue] = [:]) {
         guard !tasks.busy else { return }
         guard canPrepareEnvironment || ["get_logs", "read_configuration"].contains(method) else {
@@ -1070,7 +1105,8 @@ final class AppState: ObservableObject {
         }
         workflowLog(generation, "\(method): \(logStatus("started"))", operation: method, status: "started")
         let selectedRoot = runtimeRoot
-        let launchParameters = fxSelection.launchParameters(runtimeRoot: selectedRoot)
+        let requiresBoundFX = ["start_fx", "stop_fx", "restart_fx", "start_steam", "launch_game"].contains(method)
+        let queuedLaunchParameters = requiresBoundFX ? capturedFXAction(root: selectedRoot) : fxSelection.launchParameters(runtimeRoot: selectedRoot)
         var redactor = credentials.redactor
         if method == "launch_game" { launchSession.begin(root: selectedRoot, taskID: generation); recordLaunch() }
         if method == "observe_launch", selectedRoot != launchSession.root { launchSession.begin(root: selectedRoot) }
@@ -1083,6 +1119,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 var input = params.filter { !["password","passphrase","sudo_password"].contains($0.key) }
+                let launchParameters = try await (requiresBoundFX ? self.bindFXAction(queuedLaunchParameters) : queuedLaunchParameters)
                 if !selectedRoot.isEmpty { input["runtime_root"] = .string(selectedRoot) }
                 if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "stop_fx", "restart_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
@@ -1224,7 +1261,7 @@ final class AppState: ObservableObject {
         if action == .game {
             guard canStartDashboardGame else { return }
             if fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: true) }
-            else { scanFX(openingLaunch: true) }
+            else { scanFX(); selection = .dashboard }
             return
         }
         // An explicit control click supplies consent; Core still verifies the target,
@@ -1582,7 +1619,7 @@ final class AppState: ObservableObject {
             launchSession = LaunchSession()
         }
         let root = runtimeRoot
-        let launch = fxSelection.launchParameters(runtimeRoot: root)
+        let captured = capturedFXAction(root: root)
         let requestedTool = compatibilitySelection ?? compatibilityTool
         let requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? graphicsChoice)
         let profile = environmentProfile(at: root)
@@ -1621,6 +1658,7 @@ final class AppState: ObservableObject {
             var resumeGraphics = self.graphicsHasTransaction
             var mutationMayHaveStarted = false
             do {
+                let launch = try await self.bindFXAction(captured)
                 if rememberedBeforeBoot == nil { resumeGraphics = try await self.readGraphicsTransaction() }
                 try Task.checkCancellation()
                 var input = launch
@@ -2054,6 +2092,14 @@ final class AppState: ObservableObject {
     @Published private(set) var credentialConnectionStatus = "idle"
     @Published private(set) var credentialConnectionError: ErrorState?
     @Published private(set) var credentialDisk: String?
+    private var observedActionDisk: (fx: String, disk: String, stamp: String)?
+    private func rememberObservedActionDisk(_ binding: [String: JSONValue], root: String) {
+        guard let disk = binding["disk"]?.text, let stamp = binding["disk_stamp"]?.text else {
+            observedActionDisk = nil
+            return
+        }
+        observedActionDisk = (root, disk, stamp)
+    }
     @Published private(set) var selectedFXRunning: Bool?
     var gameRunningForUpdate: Bool? {
         switch gameRuntime {
@@ -2256,6 +2302,7 @@ final class AppState: ObservableObject {
             }
         }
         credentialDisk = binding["disk"]?.text
+        rememberObservedActionDisk(binding, root: root)
         if observedEnvironmentImage != binding["ssh_image_identity"]?.text {
             observedEnvironmentImage = binding["ssh_image_identity"]?.text
         }
@@ -2362,6 +2409,7 @@ final class AppState: ObservableObject {
         credentialConnectionStatus = "idle"
         credentialConnectionError = nil
         credentialDisk = nil
+        observedActionDisk = nil
         observedEnvironmentImage = nil
         selectedFXRunning = nil
         graphicsHasTransaction = false
@@ -2431,6 +2479,7 @@ final class AppState: ObservableObject {
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }
             credentialDisk = binding["disk"]?.text
+            rememberObservedActionDisk(binding, root: root)
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
             if !running {
