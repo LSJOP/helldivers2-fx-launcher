@@ -78,6 +78,19 @@ class ProductRequirements(unittest.TestCase):
         self.assertEqual(retry.count("refreshAutomaticCredential("), 1)
         self.assertIn("(input, connection) = (probe.input, probe.connection)", store)
 
+    def test_passive_disk_observation_suppresses_unchanged_ui_events_not_identity_reads(self):
+        store = source("Stores/AppState.swift")
+        observation = block(store, "private func updateFXConnection(", 'let running = binding["fx_running"]')
+        lines = [line.strip() for line in observation.splitlines()]
+        assignment = lines.index('let observedDisk = binding["disk"]?.text')
+        self.assertEqual(lines[assignment + 1:assignment + 3], [
+            "if credentialDisk != observedDisk { credentialDisk = observedDisk }",
+            "rememberObservedActionDisk(binding, root: root)",
+        ])
+        stamp = block(store, "private func rememberObservedActionDisk(", "@Published private(set) var selectedFXRunning")
+        self.assertIn('binding["disk_stamp"]?.text', stamp)
+        self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
+
     def test_core_recovery_uses_typed_failure_redaction(self):
         core = source("Core/NativeCoreService.swift")
         perform = block(core, "nonisolated static func perform(", "nonisolated static func dispatch(")

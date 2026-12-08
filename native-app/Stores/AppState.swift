@@ -2526,7 +2526,10 @@ final class AppState: ObservableObject {
             }
             try Task.checkCancellation()
             guard root == runtimeRoot else { return }
-            credentialDisk = binding["disk"]?.text
+            // Avoid republishing the same display path on each poll. Its physical
+            // stamp can still change, so update the operation identity every time.
+            let observedDisk = binding["disk"]?.text
+            if credentialDisk != observedDisk { credentialDisk = observedDisk }
             rememberObservedActionDisk(binding, root: root)
             let running = binding["fx_running"]?.boolean == true
             if selectedFXRunning != running { selectedFXRunning = running }
