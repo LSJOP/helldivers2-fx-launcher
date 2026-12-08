@@ -22,11 +22,11 @@
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置独立。[下载 Beta.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4)。Beta 可检查自己的新版本；独立签名更新未启用前，请使用校验过的 DMG 安装。推荐 FX 版本以对应发布说明为准。
+Beta 与正式版可同时安装，设置和凭据独立。[Beta.7 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.7)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
-Beta.4 深色实拍：[总览](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-dashboard-zh.png) · [日志](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-logs-zh.png) · [软件更新](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.0-beta.4/beta4-updates-zh.png)。FX 1.10.1 已在隔离镜像验证停止和重启；舰桥证据来自 Beta.3。[查看实机范围及交付审计](docs/reports/v1.6.0-beta.4-AUDIT.md)。
+[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
 ### 软件总览
 

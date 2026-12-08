@@ -24,6 +24,10 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 - Presents structured runtime logs with six outlined severity labels, source-level classifications and a simpler local timestamp. Complete exports retain the original timestamp precision.
 - Reuses verified Proton-JE cache entries in the selected FX image when already available.
+- FX startup binds the selected physical image and reuses saved credentials for that same image and account across endpoint changes. Normal launch no longer asks for a second confirmation.
+- Configured images reuse the existing launch path and verified components. If an FX version change requires a DXMT layer transition, use Check Environment; the safety guard remains in place.
+- The Beta updater coalesces requests, reuses fresh results and respects GitHub cooldown responses without changing either channel’s signing policy.
+- Settings uses consistent primary and secondary controls, and FX management shows its progress and errors inline.
 
 ### v1.6.0-beta.6
 
