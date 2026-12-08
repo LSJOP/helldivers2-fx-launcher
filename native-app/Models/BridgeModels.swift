@@ -112,7 +112,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "SSH_CONNECTION_TIMEOUT" where ["ssh_listener_not_ready", "network_not_ready"].contains(details["reason"]?.text ?? ""):
             return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
         case "FX_SSH_PORT_MISMATCH": return NativeStrings.text("ui.credentials.sshPortMismatch", language: language)
-        case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY", "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.143", language: language)
+        case "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language)
+        case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY": return NativeStrings.text("ui.143", language: language)
         case "CONFIGURED_ENVIRONMENT_CHANGED", "FX_CONFIGURED_BOOT_UNVERIFIED": return NativeStrings.text("ui.fx.environment.changed", language: language)
         case "CREDENTIAL_SCOPE_CHANGED", "CREDENTIAL_SCOPE_CHANGED_DURING_REQUEST": return NativeStrings.text("ui.session.targetChanged", language: language)
         case "AUTH_REQUIRED":

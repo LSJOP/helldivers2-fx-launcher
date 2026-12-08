@@ -92,6 +92,16 @@ import Foundation
                   "failure without pre-dispatch authentication proof cannot replay")
         try check(invalidRecovery.next(method: "graphics_apply", failure: ErrorState("SSH_CONNECTION_TIMEOUT",
                          details: cachedRejected.details)) == nil, "timeout cannot replay the operation")
+        let hostKeyFailure = ErrorState("SSH_HOST_KEY_MISMATCH", details: cachedRejected.details)
+        try check(invalidRecovery.next(method: "graphics_apply", failure: hostKeyFailure) == nil &&
+                  !hostKeyFailure.offersCredentialSettings && !hostKeyFailure.resolvedByVerifiedSSHPassword,
+                  "host identity failure never refreshes, prompts for, or clears a password")
+        for language in ["en", "zh-CN"] {
+            try check(hostKeyFailure.message(language) == NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language) &&
+                      hostKeyFailure.message(language) != ErrorState("SSH_CONNECTION_REFUSED").message(language) &&
+                      hostKeyFailure.message(language) != cachedRejected.message(language),
+                      "host identity failure has distinct localized guidance: " + language)
+        }
         let prep = CredentialPreDispatchRecovery.preparationFailure(staleEndpoint)
         try check(prep.code == "CREDENTIAL_SCOPE_CHANGED" && prep.details["recovery"]?.text == "unchanged",
                   "failure while preparing a proven pre-dispatch retry preserves the unchanged environment")
