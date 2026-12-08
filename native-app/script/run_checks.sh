@@ -75,7 +75,7 @@ fi
 
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
   -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/NativeCoreIntegrationChecks.swift \
+  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift Services/LocalCredentialStore.swift Services/SessionCredentialManager.swift checks/NativeCoreIntegrationChecks.swift \
   -o build/NativeCoreIntegrationChecks >evidence/native-integration-compile.txt 2>&1
 ./build/NativeCoreIntegrationChecks >evidence/native-integration-checks.txt 2>&1
 

@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import Darwin
 
 // SwiftUI <-> Native Core contract and orchestration regression checks.
 // Exercises the real NativeCoreService surface; no FX/Guest/Steam/game is started.
@@ -18,15 +19,78 @@ func run(_ method: String, _ params: [String: JSONValue] = [:]) -> (result: [Str
     }
 }
 
+// Deliberately use the same GPT bytes on different real file objects.
+@MainActor
+func checkSameGPTCredentialIsolation(root: URL) async throws {
+    let fixture = root.appendingPathComponent("Credential FX.app")
+    let executable = fixture.appendingPathComponent("Contents/MacOS/steamac-vm")
+    try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    let info = ["CFBundleIdentifier": "es.fxgam.steamac", "CFBundleShortVersionString": "1.10.1"]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        .write(to: fixture.appendingPathComponent("Contents/Info.plist"))
+    let a = root.appendingPathComponent("first.img"), b = root.appendingPathComponent("second.img")
+    var header = Data(repeating: 0, count: 1024)
+    header.replaceSubrange(512..<520, with: Data("EFI PART".utf8))
+    header.replaceSubrange(568..<584, with: (1...16).map(UInt8.init))
+    try header.write(to: a)
+    let cloned = clonefile(a.path, b.path, 0) == 0
+    if !cloned { try FileManager.default.copyItem(at: a, to: b) }
+    print(cloned ? "INFO APFS physical clone fixture" : "INFO distinct regular-file copy fixture")
+    func target(_ disk: URL) throws -> [String: JSONValue] {
+        try NativeCoreService.credentialTarget(["fx_path": .string(fixture.path)],
+            context: CoreContext(timeout: 5), includeGuest: false, fxSettings: ["diskImage": disk.path])
+    }
+    let tA = try target(a), tB = try target(b)
+    guard let g = tA["disk_guid"]?.text, tB["disk_guid"]?.text == g,
+          let kA = tA["persistence_identity"]?.text, let kB = tB["persistence_identity"]?.text,
+          let liveA = tA["identity"]?.text, let liveB = tB["identity"]?.text else {
+        ok(false, "two offline files have one valid GPT and two real Core bindings")
+        return
+    }
+    ok(kA != kB && tA["disk_file_identity"] != tB["disk_file_identity"] &&
+       tA["ssh_image_identity"] != tB["ssh_image_identity"] && tA["official_account_key"] != tB["official_account_key"],
+       "same-GUID files have independent saved, trust, provider cache and live binding scopes")
+    let renamed = root.appendingPathComponent("first-renamed.img")
+    try FileManager.default.moveItem(at: a, to: renamed)
+    let moved = try target(renamed)
+    ok(moved["persistence_identity"]?.text == kA, "same physical image keeps its credential key after rename")
+    let store = LocalCredentialStore(root: root.appendingPathComponent("fixture-secrets"))
+    let manager = SessionCredentialManager(store: store)
+    let first = "test-A-not-a-real-secret"
+    let second = "test-B-not-a-real-secret"
+    await manager.prepare(for: liveA, savedTarget: kA)
+    await manager.acceptSharedPassword(first, target: liveA)
+    await manager.prepare(for: liveB, savedTarget: kB)
+    ok(manager.isEmpty && !manager.reusable(.ssh), "B cannot restore A's encrypted password or verification")
+    await manager.acceptSharedPassword(second, target: liveB)
+    await manager.prepare(for: liveA, savedTarget: kA)
+    ok(manager.password == first && !manager.reusable(.ssh), "A→B→A restores only A's saved password; it must authenticate again")
+    let bSaved = try store.load(scope: kB, kind: .ssh)
+    ok(bSaved == second, "returning to A does not remove or overwrite B's encrypted value")
+    try FileManager.default.copyItem(at: renamed, to: a)
+    let replacement = try target(a)
+    ok(replacement["disk_guid"]?.text == g && replacement["persistence_identity"]?.text != kA,
+       "same path and same GPT do not restore a replaced physical image")
+}
+
 @main
 struct NativeCoreIntegrationChecks {
-    static func main() {
+    @MainActor static func main() async {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-integration-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1)
         let cwd = FileManager.default.currentDirectoryPath
         setenv("HD2FX_LAUNCH_RESOURCES", cwd + "/Resources/launch", 1)
         defer { try? FileManager.default.removeItem(at: root) }
+
+        do { try await checkSameGPTCredentialIsolation(root: root) }
+        catch { ok(false, "same-GPT credential isolation fixture completed") }
+        if CommandLine.arguments.contains("--same-gpt-only") {
+            print("Same-GPT checks: \(passed) passed, \(failed) failed")
+            exit(failed == 0 ? 0 : 1)
+        }
 
         let observation = run("credential_target", [
             "observe_only": .bool(true), "observe_game": .bool(true),

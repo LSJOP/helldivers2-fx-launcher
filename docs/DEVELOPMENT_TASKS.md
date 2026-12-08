@@ -2039,3 +2039,5 @@ Beta 必须标记为 GitHub Pre-release。
 | B7-XVIII.2 | 缓存优先、官方回退、AES-GCM 成功后保存、按物理镜像及账号隔离 | SessionCredentialManager 复用现有加密存储，自动获取的秘密只在 SSH 已确认后保存；对明确的新鲜密码挑战拒绝允许当前绑定一次官方重读，不重复投递同一已拒密码，不把超时当失效。既有强制 POSIX 权限与通道分离不变；Core 自动模式只用绑定的官方账号和密码协议，手动设置保持原行为。 | 空库真机自动认证、App 重启后读取、A/B/A、多通道及升级全部待实证 |
 | B7-XVIII.3 | 原启动链继续、背景不发起认证、旧错误清除 | 被动 Host 及旧 SSH master 观察不获取密码、不新建认证。镜像更换取消旧观察并清除旧会话状态，保留库。仅只读认证路径、或 Core 明确尚未运行 Steam/部署时，允许在同镜像范围继续原操作；SSH/sudo 仍分别核实。 | 同镜像端点变化、复用冷热到舰桥、真实过期恢复及错误清除待实机 |
 | B7-XVIII.4 | 永久要求、现有 CI、审计 | PRODUCT_REQUIREMENTS.md、AGENTS.md 和原检查流程已更新；48 项会话、46 项加密凭据、4 项产品结构规则检查通过。 | 不推送、不发布，最终本地验收和实际签名产物门槛不变化 |
+
+| B7-XVIII.5 | GPT 相同不是同一镜像，也不自动禁止实机 | `steamos_test.img` 和日常盘同 GPT、不同 dev/inode、无硬链接/打开文件/hdiutil 挂载；未启动。比较历史 FX 1.9.15 成功与当前 SteamOS 拒绝；NativeCoreIntegration 的实际 APFS clonefile 夹具 6/6，验证 Core 和 AES-GCM 跨镜像隔离。 | 真实 Guest 文件绑定、SSH/sudo 认证及冷热舰桥仍待独立验收；不改 Guest 密码、不要求手动密码替代。 |
