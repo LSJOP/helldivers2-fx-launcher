@@ -178,7 +178,9 @@ struct DashboardView: View {
     }
 
     private var graphicsSwitchFeedback: some View {
-        Group {
+        ZStack(alignment: .topLeading) {
+            // Reserve the normal progress height without clipping a localized recovery row.
+            Color.clear.frame(height: 76).accessibilityHidden(true).allowsHitTesting(false)
             if state.graphicsSwitching, let target = state.graphicsTarget {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -206,14 +208,13 @@ struct DashboardView: View {
                     Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
                         .fontWeight(.semibold)
                     Text(error.message(state.languageCode)).foregroundStyle(c.muted)
-                        .lineLimit(2).help(error.message(state.languageCode))
-                    HStack {
+                        .fixedSize(horizontal: false, vertical: true)
+                    TacticalActionRow {
                         if let recovery = error.details["recovery"]?.text {
                             Text(state.t(recovery == "restored" ? "ui.graphics.session.restored" : "ui.graphics.session.unchanged"))
                         } else if state.graphicsRecoveryRequired {
                             Text(state.t("ui.graphics.session.unconfirmed")).foregroundStyle(c.warning)
                         }
-                        Spacer(minLength: 2)
                         CredentialRecoveryAction(state: state, error: error)
                         if state.canRetryGraphicsSwitch {
                             Button(state.t("ui.graphics.session.retry")) { state.retryGraphicsSwitch() }
@@ -226,7 +227,6 @@ struct DashboardView: View {
         }
         .font(TacticalTypography.caption)
         .transition(.opacity)
-        .frame(height: 76, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.graphicsSwitching)
     }
 

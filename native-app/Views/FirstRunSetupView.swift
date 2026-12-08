@@ -153,7 +153,8 @@ struct EnvironmentWorkflowProgressView: View {
                          ? "FX · " + state.t("ui.setup.artifactUnavailable")
                          : failure.message(state.languageCode))
                         .foregroundStyle(.orange)
-                    HStack {
+                        .fixedSize(horizontal: false, vertical: true)
+                    TacticalActionRow {
                         CredentialRecoveryAction(state: state, error: failure)
                         Button(state.t("ui.workflow.retry")) { state.startEnvironmentWorkflow(launchGame: workflow.launchesGame) }.disabled(tasks.busy)
                         if state.graphicsError != nil {
