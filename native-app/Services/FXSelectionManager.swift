@@ -79,8 +79,8 @@ struct FXSelectionManager {
             let idKey = Self.stableHistoryID(original)
             guard !consumed.contains(idKey), examined.insert(idKey).inserted else { continue }
             guard original.result == .configured, let stamp = original.diskStamp,
-                  let id = original.instanceIdentity, instanceIdentity(for: original.fxPath) == id,
-                  let preferred = preferredDisk(for: original.fxPath), diskMetadata[preferred] == stamp,
+                  let id = original.instanceIdentity, let currentFXPath = verifiedStableFXPath(original.fxPath, identity: id),
+                  let preferred = preferredDisk(for: currentFXPath), diskMetadata[preferred] == stamp,
                   preferred == original.diskPath || (inspectedDiskPaths.contains(original.diskPath) &&
                                                        diskMetadata[original.diskPath] != stamp),
                   let file = original.diskFileIdentity, let token = original.mutationGeneration,
@@ -88,6 +88,7 @@ struct FXSelectionManager {
             consumed.insert(idKey)
             if !environmentHistory.contains(where: { Self.stableHistoryID($0) == idKey }) {
                 var record = original
+                record.fxPath = currentFXPath
                 record.diskPath = preferred
                 let existingImage = imageAssociations[record.fxPath]?.imageIdentity
                 rememberEnvironment(record, updateAssociation: existingImage == nil || existingImage == record.imageIdentity)
@@ -98,6 +99,23 @@ struct FXSelectionManager {
         // disconnected disk. It remains eligible on a later scan.
         if consumed != initial { defaults?.set(consumed.sorted(), forKey: Self.stableHistoryImportKey) }
         return imported
+    }
+
+    private func verifiedStableFXPath(_ oldPath: String, identity: String) -> String? {
+        guard !identity.isEmpty else { return nil }
+        if instanceIdentity(for: oldPath) == identity { return oldPath }
+        // A same-volume rename preserves the verified FX file identity. Only
+        // a complete scan may infer a move, and never from an occupied path
+        // or an ambiguous identity. The caller separately proves the disk
+        // stamp and shared Guest write generation.
+        guard scanComplete,
+              !candidates.contains(where: { $0["path"]?.text == oldPath && $0["unavailable"]?.boolean != true })
+        else { return nil }
+        let matches = candidates.filter {
+            $0["file_identity"]?.text == identity && $0["unavailable"]?.boolean != true
+        }
+        guard matches.count == 1 else { return nil }
+        return matches[0]["path"]?.text
     }
 
     func instanceIdentity(for path: String) -> String? {
@@ -268,6 +286,7 @@ struct FXSelectionManager {
     private(set) var automatic: Bool
     private(set) var candidates: [[String: JSONValue]]
     private(set) var scanned = false
+    private var scanComplete = false
 
     var selected: [String: JSONValue]? {
         candidates.first { $0["path"]?.text == selectedPath && $0["unavailable"]?.boolean != true }
@@ -360,6 +379,7 @@ struct FXSelectionManager {
         if movedAssociations { saveAssociations() }
         if movedHistory { saveEnvironmentHistory() }
         scanned = true
+        scanComplete = !incomplete
         if let movedSelection { select(movedSelection, automatic: automatic) }
         else if selectedPath == nil, paths.count == 1 { select(paths[0], automatic: true) }
         return changed || oldPath != selectedPath || !oldScanned

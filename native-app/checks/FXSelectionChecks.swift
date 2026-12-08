@@ -186,6 +186,31 @@ import Foundation
         try check(imported.inheritVerifiedStableHistory(currentGeneration: generation) &&
                   imported.configuredEnvironment(for: path, currentGeneration: generation)?.checkedAt == newest.checkedAt,
                   "Stable import uses newest qualified receipt, regardless of source order")
+        let renamedDonor = identified(renamed, "fx-file-1").merging(
+            ["preferred_disk_path": .string(movedDisk)]) { _, new in new }
+        var importedAfterMove = FXSelectionManager(defaults: nil, stableHistoryData: stable)
+        importedAfterMove.reconcile([renamedDonor], incomplete: true)
+        importedAfterMove.observeDiskMetadata([first.diskPath: .null, movedDisk: .string(first.diskStamp!)])
+        try check(!importedAfterMove.inheritVerifiedStableHistory(currentGeneration: generation),
+                  "partial scan cannot prove missing original FX path for Stable import")
+        importedAfterMove.reconcile([renamedDonor], incomplete: false)
+        try check(!importedAfterMove.inheritVerifiedStableHistory(currentGeneration: { _ in "stale" }),
+                  "renaming the Stable donor cannot bypass the Guest generation proof")
+        try check(importedAfterMove.inheritVerifiedStableHistory(currentGeneration: generation) &&
+                  importedAfterMove.configuredEnvironment(for: renamed, currentGeneration: generation)?.fxPath == renamed &&
+                  importedAfterMove.configuredEnvironment(for: renamed, currentGeneration: generation)?.diskPath == movedDisk,
+                  "Stable import follows a uniquely identified same-volume FX and disk rename")
+        var ambiguousDonor = FXSelectionManager(defaults: nil, stableHistoryData: stable)
+        let secondDonor = identified("/fixture/Duplicate.app", "fx-file-1")
+        ambiguousDonor.reconcile([renamedDonor, secondDonor], incomplete: false)
+        ambiguousDonor.observeDiskMetadata([first.diskPath: .null, movedDisk: .string(first.diskStamp!)])
+        try check(!ambiguousDonor.inheritVerifiedStableHistory(currentGeneration: generation),
+                  "ambiguous destination app identity does not import Stable history")
+        var replacedDonor = FXSelectionManager(defaults: nil, stableHistoryData: stable)
+        replacedDonor.reconcile([renamedDonor, identified(path, "unrelated-replacement")], incomplete: false)
+        replacedDonor.observeDiskMetadata([first.diskPath: .null, movedDisk: .string(first.diskStamp!)])
+        try check(!replacedDonor.inheritVerifiedStableHistory(currentGeneration: generation),
+                  "replacement still present at the original FX path cannot authorize rename import")
         var existingBeta = FXSelectionManager(defaults: nil, stableHistoryData: stable)
         existingBeta.reconcile([preferredOriginal], incomplete: false)
         existingBeta.rememberEnvironment(second)
