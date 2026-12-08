@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import CryptoKit
 
 // Isolated native-core checks. Uses a temporary Application Support root and a
 // temporary resource directory; never reads or writes real FX preferences.
@@ -213,6 +214,8 @@ func runChecks() {
         _ = try NativeCoreService.perform("first_run_fex_repair", params: ["confirmed": .bool(true)],
                                           context: CoreContext(timeout: 1), onEvent: nil)
     }
+
+    try! verifySignedRFRecoveryChannels()
 
     let fexSnapshot = DeploymentSnapshot(target: "fixture", boot: UUID().uuidString, revision: "fixture", fxVersion: "fixture", osVersion: "fixture", architecture: "aarch64", steamRunning: false, gameRunning: false, freeBytes: 0,
         facts: ["fx_path": "/fixture/FX.app", "machine_id": String(repeating: "a", count: 32), "fx_executable_sha256": String(repeating: "b", count: 64), "ssh_connection": String(repeating: "c", count: 64)], values: [:])
@@ -746,5 +749,69 @@ struct NativeCoreChecksEntry {
             exit(failed == 0 ? 0 : 1)
         }
         runChecks()
+    }
+}
+
+
+func verifySignedRFRecoveryChannels() throws {
+    let key = Curve25519.Signing.PrivateKey()
+    let pinned = key.publicKey.rawRepresentation.base64EncodedString()
+    let beta = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+        version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: pinned)
+    let stable = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.bundleID,
+        version: "1.5.1", build: 7, configuredChannel: "stable", distributionReady: false, key: pinned)
+    check(beta.base.path.hasSuffix("/v1.6.0-beta.7") && beta.manifestName == "beta-update-manifest"
+          && beta.archiveRoot == NativeReleaseService.betaRoot, "RF FEX fallback selects its exact Beta assets and App root")
+    check(stable.base.path.hasSuffix("/v1.5.1") && stable.manifestName == "update-manifest-v3"
+          && stable.archiveRoot == ComponentUpdate.rootName, "RF FEX fallback preserves existing Stable asset and root contract")
+
+    let digest = String(repeating: "b", count: 64)
+    func manifest(_ channel: String, _ version: String, build: Int = 7) throws -> (Data, String) {
+        let beta = channel == "beta"
+        func artifact(_ name: String, tagVersion: String) -> [String: Any] {
+            ["url": "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + tagVersion + "/" + name,
+             "length": 10, "sha256": digest, "expandedBytes": 20]
+        }
+        let modules = ["rf-fex", "proton-je"].map { id -> [String: Any] in
+            ["id": id, "version": "fixture", "path": ComponentUpdate.destinations[id]!, "treeSHA256": digest,
+             "artifact": artifact((beta ? "beta-" : "") + id + "-" + digest + ".zip", tagVersion: beta ? "1.6.0-beta.6" : version)]
+        }
+        let data = try JSONSerialization.data(withJSONObject: [
+            "schema": 3, "bundleID": beta ? NativeReleaseService.betaBundleID : NativeReleaseService.bundleID,
+            "version": version, "build": build, "channel": channel, "platform": "macOS", "architecture": "arm64",
+            "minimumSystemVersion": "14.0", "archive": "unused-fixture.zip", "length": 100, "sha256": digest,
+            "components": ["protocolVersion": 1, "minimumBaseBuild": 1, "targetTreeSHA256": digest,
+                           "targetBytes": 60, "core": artifact((beta ? "HELLDIVERS2-FX-Launcher-v" : "HD2FXNative-v") + version + "-core-arm64.zip", tagVersion: version),
+                           "modules": modules]
+        ])
+        return (data, try key.signature(for: data).base64EncodedString())
+    }
+    let (b, bs) = try manifest("beta", "1.6.0-beta.7")
+    let (s, ss) = try manifest("stable", "1.5.1")
+    let betaModule = try beta.module(manifest: b, base64Signature: bs)
+    let stableModule = try stable.module(manifest: s, base64Signature: ss)
+    check(betaModule.id == "rf-fex" && betaModule.artifact.url.path.contains("/v1.6.0-beta.6/beta-rf-fex-"),
+          "RF FEX recovery uses verified immutable Beta module references")
+    check(stableModule.id == "rf-fex", "RF FEX recovery accepts the exact Stable module")
+    checkThrows("ARTIFACT_UNAVAILABLE", "signed Stable metadata never becomes Beta recovery input") {
+        _ = try beta.module(manifest: s, base64Signature: ss)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "signed Beta metadata never becomes Stable recovery input") {
+        _ = try stable.module(manifest: b, base64Signature: bs)
+    }
+    checkThrows("ARTIFACT_HASH", "RF FEX recovery rejects signature and metadata mismatch") {
+        _ = try beta.module(manifest: b, base64Signature: ss)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX recovery refuses mismatching signed Beta build") {
+        let (data, signature) = try manifest("beta", "1.6.0-beta.7", build: 8)
+        _ = try beta.module(manifest: data, base64Signature: signature)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "manual-only Beta cannot inherit a trust root for RF FEX downloads") {
+        _ = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+            version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: false, key: pinned)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "Beta RF FEX recovery rejects the Stable trust root") {
+        _ = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+            version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=")
     }
 }

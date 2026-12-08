@@ -875,6 +875,64 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
     private static let packagedManifestHash = "8354dbaf034e5c96d3b5cee84354e5a9650aea2c04245c979ff42be4d44636d8"
     private static let packagedGuestTree = "518185cf0713a01224d38c04897897547d8ec5e80f04426a45662b5bdd64e09f"
 
+    /// Recovery can use only the exact installed version, its own channel and
+    /// its own trust root; a crossed channel must not select a different RF FEX.
+    struct SignedRFFallback {
+        let base: URL
+        let manifestName: String
+        let archiveRoot: String
+        private let version: String
+        private let build: Int
+        private let bundleID: String
+        private let channel: String
+        private let publicKey: Curve25519.Signing.PublicKey
+
+        init(bundleID: String?, version: String?, build: Int?, configuredChannel: String?,
+             distributionReady: Bool, key: String?) throws {
+            guard let bundleID, let version, let build, build > 0, let key,
+                  let keyData = Data(base64Encoded: key),
+                  let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
+                  let parsed = try? NativeVersion(version) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            let channel: String
+            switch bundleID {
+            case NativeReleaseService.betaBundleID:
+                guard configuredChannel == "beta", distributionReady, NativeReleaseService.isBetaVersion(version),
+                      NativeReleaseService.validBetaPublicKey(key) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+                channel = "beta"
+            case NativeReleaseService.bundleID:
+                guard configuredChannel != "beta", parsed.prerelease.isEmpty else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+                channel = "stable"
+            default: throw CoreError("ARTIFACT_UNAVAILABLE")
+            }
+            guard let base = URL(string: "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + version + "/")
+                else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            self.base = base
+            self.manifestName = channel == "beta" ? "beta-update-manifest" : "update-manifest-v3"
+            self.archiveRoot = ComponentUpdate.archiveRoot(channel: channel)
+            self.version = version
+            self.build = build
+            self.bundleID = bundleID
+            self.channel = channel
+            self.publicKey = publicKey
+        }
+
+        func module(manifest: Data, base64Signature: String) throws -> ComponentUpdate.Module {
+            guard manifest.count <= 65_536, base64Signature.utf8.count <= 1024,
+                  let signature = Data(base64Encoded: base64Signature.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  publicKey.isValidSignature(signature, for: manifest) else { throw CoreError("ARTIFACT_HASH") }
+            let release = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifest)
+            guard release.schema == 3, release.bundleID == bundleID, release.version == version, release.build == build,
+                  release.platform == "macOS", release.architecture == "arm64", release.channel == channel,
+                  let components = release.components else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            try components.validate(version: version, build: build, channel: channel)
+            guard let module = components.modules.first(where: { $0.id == "rf-fex" }),
+                  module.artifact.length <= 48 * 1_048_576, module.artifact.expandedBytes <= 48 * 1_048_576 else {
+                throw CoreError("ARTIFACT_UNAVAILABLE")
+            }
+            return module
+        }
+    }
+
     private static func bundledPackage(context: CoreContext) throws -> (RFBundlePackage, String) {
         guard let resources = Bundle.main.resourceURL?.resolvingSymlinksInPath() else {
             throw CoreError("ARTIFACT_UNAVAILABLE")
@@ -891,13 +949,10 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
         try fm.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: workspace) }
 
-        guard let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-              let buildString = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, let build = Int(buildString),
-              let keyString = Bundle.main.infoDictionary?["SUPublicEDKey"] as? String,
-              let keyData = Data(base64Encoded: keyString),
-              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
-              (try? NativeVersion(version)) != nil else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        let release = "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + version + "/"
+        let info = Bundle.main.infoDictionary
+        let release = try SignedRFFallback(bundleID: Bundle.main.bundleIdentifier, version: LauncherDistribution.version,
+            build: (info?["CFBundleVersion"] as? String).flatMap(Int.init), configuredChannel: info?["HD2UpdateChannel"] as? String,
+            distributionReady: info?["HD2UpdateDistributionReady"] as? String == "YES", key: info?["SUPublicEDKey"] as? String)
         func download(_ url: URL, bytes: Int64, name: String) throws -> URL {
             guard NativeUpdateHTTP.trusted(url) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             let output = workspace.appendingPathComponent(name)
@@ -908,30 +963,16 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             guard result.status == 0 else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             return output
         }
-        guard let manifestAsset = URL(string: release + "update-manifest-v3.json"),
-              let signatureAsset = URL(string: release + "update-manifest-v3.sig") else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        let manifestURL = try download(manifestAsset, bytes: 65_536, name: "manifest")
-        let signatureURL = try download(signatureAsset, bytes: 1024, name: "signature")
-        let manifest = try Data(contentsOf: manifestURL)
-        guard let signature = Data(base64Encoded: try String(contentsOf: signatureURL, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines)),
-              publicKey.isValidSignature(signature, for: manifest) else { throw CoreError("ARTIFACT_HASH") }
-        let releaseManifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifest)
-        guard releaseManifest.schema == 3, releaseManifest.bundleID == NativeReleaseService.bundleID,
-              releaseManifest.version == version, releaseManifest.build == build,
-              releaseManifest.architecture == "arm64", releaseManifest.channel == "stable",
-              let components = releaseManifest.components else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        try components.validate(version: version, build: build)
-        guard let module = components.modules.first(where: { $0.id == "rf-fex" }),
-              module.artifact.length <= 48 * 1_048_576, module.artifact.expandedBytes <= 48 * 1_048_576 else {
-            throw CoreError("ARTIFACT_UNAVAILABLE")
-        }
+        let manifestURL = try download(release.base.appendingPathComponent(release.manifestName + ".json"), bytes: 65_536, name: "manifest")
+        let signatureURL = try download(release.base.appendingPathComponent(release.manifestName + ".sig"), bytes: 1024, name: "signature")
+        let module = try release.module(manifest: Data(contentsOf: manifestURL),
+            base64Signature: String(contentsOf: signatureURL, encoding: .utf8))
         let archive = try download(module.artifact.url, bytes: module.artifact.length, name: "rf.zip")
         guard try ComponentUpdate.fileDigest(archive, length: module.artifact.length) == module.artifact.sha256 else {
             throw CoreError("ARTIFACT_HASH")
         }
-        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes)
-        let root = workspace.appendingPathComponent(ComponentUpdate.rootName).appendingPathComponent(module.path)
+        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes, root: release.archiveRoot)
+        let root = workspace.appendingPathComponent(release.archiveRoot).appendingPathComponent(module.path)
         guard try ComponentUpdate.tree(root, limit: module.artifact.expandedBytes).hash == module.treeSHA256 else {
             throw CoreError("ARTIFACT_HASH")
         }
