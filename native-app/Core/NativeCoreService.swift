@@ -135,7 +135,7 @@ actor NativeCoreService {
 
     private func appendReplyLog(_ method: String, reply: CoreReply) {
         logRing.append(["at": .string(reply.observedAt), "source": .string("native_core"),
-                        "level": .string("INFO"), "message": .string(method + ": OK")])
+                        "level": .string(SessionLogSeverity.debug.rawValue), "message": .string(method + ": OK")])
         if logRing.count > 200 { logRing.removeFirst(logRing.count - 200) }
     }
 
@@ -148,8 +148,8 @@ actor NativeCoreService {
         var eventSequence = 0
         func emit(_ level: String, _ message: String, _ extra: [String: JSONValue] = [:]) {
             eventSequence += 1
-            var row: [String: JSONValue] = ["at": .string(CoreClock.stamp()), "source": .string("native_core"),
-                                            "level": .string(level), "message": .string(CoreRedaction.scrub(message, secrets: secrets))]
+            var row: [String: JSONValue] = ["at": .string(CoreClock.stamp(precise: true)), "source": .string("native_core"),
+                                            "level": .string(SessionLogSeverity(explicit: level).rawValue), "message": .string(CoreRedaction.scrub(message, secrets: secrets))]
             for (key, value) in extra { row[key] = value }
             row["sequence"] = .number(Double(eventSequence))
             row["request_id"] = .string(requestID)
@@ -158,7 +158,7 @@ actor NativeCoreService {
         defer {
             let measurements = context.measurements
             if measurements.count > 1 {
-                emit("INFO", "Measured operation", ["kind": .string("work_measurements"), "method": .string(method),
+                emit("DEBUG", "Measured operation", ["kind": .string("work_measurements"), "method": .string(method),
                       "measurements": .object(measurements)])
             }
         }
@@ -183,8 +183,11 @@ actor NativeCoreService {
                 context.verifiedSSHSettings = binding["effective_ssh"]?.object
             }
             let result = try dispatch(method, params: params, context: context, emit: emit)
-            return CoreReply(result: result, observedAt: CoreClock.stamp(), requestID: requestID)
+            return CoreReply(result: result, observedAt: CoreClock.stamp(precise: true), requestID: requestID)
         } catch let error as CoreError {
+            if ["SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(error.code) {
+                emit("ERROR", error.code, ["kind": .string("authentication_failed"), "method": .string(method)])
+            }
             throw ErrorState(error.code, method: method,
                              details: CoreRedaction.container(.object(error.details)).object)
         } catch {
@@ -899,7 +902,7 @@ actor NativeCoreService {
             try transport.connectWhileGuestStarts(context: context, endpointIdentity: {
                 try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
             }, onRetry: { code, attempt in
-                emit("INFO", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
+                emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
             })
             result["port_reachable"] = .bool(true)
             result["protocol"] = .string("negotiated")
@@ -919,7 +922,7 @@ actor NativeCoreService {
             result["guest_identity"] = .string("verified")
             result["ssh_password_verified"] = .bool(transport.passwordWasSent)
             if transport.passwordWasSent {
-                emit("INFO", "SSH authenticated", ["kind": .string("credential_status"),
+                emit("SUCCESS", "SSH authenticated", ["kind": .string("credential_status"),
                     "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
 
@@ -988,7 +991,7 @@ actor NativeCoreService {
                 }
             }
         if result["password_verified"]?.boolean == true {
-            emit("INFO", "Guest sudo authenticated", ["kind": .string("credential_status"),
+            emit("SUCCESS", "Guest sudo authenticated", ["kind": .string("credential_status"),
                 "credential_kind": .string("sudo"), "status": .string("authenticated")])
         }
         result["ssh_password_verified"] = .bool(transport.passwordWasSent)

@@ -14,50 +14,49 @@ private struct LogExportDocument: FileDocument {
     }
 }
 
+private extension SessionLogSeverity {
+    var titleKey: String {
+        switch self {
+        case .debug: return "ui.logs.level.debug"
+        case .info: return "ui.logs.level.info"
+        case .success: return "ui.logs.level.success"
+        case .warning: return "ui.logs.level.warning"
+        case .error: return "ui.logs.level.error"
+        case .unclassified: return "ui.logs.level.unclassified"
+        }
+    }
+}
+
 private struct SessionLogLine: Equatable {
     let time: String
     let source: String
     let message: String
-    let level: String
+    let level: SessionLogSeverity
 
-    var header: String { "\(time) [\(source)] [\(level)]" }
+    var header: String { "\(time) [\(source)] [\(level.rawValue)]" }
     var plainText: String { "\(header) \(message)" }
 
-    private static let utcClock = ISO8601DateFormatter()
-    private static let utcClockWithFraction: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
     func displayTime(in zone: TimeZone = .autoupdatingCurrent) -> String {
-        guard time.hasSuffix("Z") else { return time }
-        let split = time.dropLast().split(separator: ".", maxSplits: 1)
-        let hasFraction = split.count > 1
-        decoder: do {
-            let parser = hasFraction ? Self.utcClockWithFraction : Self.utcClock
-            guard let date = parser.date(from: time) else { break decoder }
-            var calendar = Calendar(identifier: .gregorian)
-            calendar.timeZone = zone
-            let dateParts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-            guard let year = dateParts.year, let month = dateParts.month, let day = dateParts.day,
-                  let hour = dateParts.hour, let minute = dateParts.minute, let second = dateParts.second else { break decoder }
-            let offset = zone.secondsFromGMT(for: date)
-            let suffix = hasFraction ? "." + String(split[1]) : ""
-            return String(format: "%04d-%02d-%02d %02d:%02d:%02d%@ %@%02d:%02d",
-                          year, month, day, hour, minute, second, suffix,
-                          offset < 0 ? "-" : "+", abs(offset) / 3600, (abs(offset) % 3600) / 60)
-        }
-        return time
+        LogTimestamp.display(time, timeZone: zone)
     }
 
-    // Display local time without changing UTC sources, sorting or export.
-    func displayHeader(unclassified: String) -> (time: String, source: String, severity: String) {
-        (displayTime() + "   ", "[" + source + "]   ", "[" + (level == "UNCLASSIFIED" ? unclassified : level) + "]")
+    // Keep the readable level in native text selection and accessibility,
+    // while drawing the level's outline and trailing alignment without text.
+    func displayHeader(titles: [SessionLogSeverity: String]) -> (time: String, source: String, severity: String) {
+        (displayTime() + "   ", "[" + source + "]", titles[level] ?? level.rawValue)
     }
-    func displayedText(unclassified: String) -> String {
-        let fields = displayHeader(unclassified: unclassified)
-        return fields.time + fields.source + fields.severity + "\n" + message + "\n\n"
+    func displayedText(titles: [SessionLogSeverity: String]) -> String {
+        let fields = displayHeader(titles: titles)
+        return fields.time + fields.source + "\t" + fields.severity + "\n" + message + "\n\n"
+    }
+
+    static func filtered(_ rows: [Self], level: SessionLogSeverity?, search: String,
+                         titles: [SessionLogSeverity: String]) -> [Self] {
+        rows.reversed().filter { row in
+            (level == nil || row.level == level)
+                && (search.isEmpty || row.plainText.localizedCaseInsensitiveContains(search)
+                    || titles[row.level]?.localizedCaseInsensitiveContains(search) == true)
+        }
     }
 
     // Producers use UTC ISO8601 with optional fractional seconds. A bare
@@ -82,7 +81,7 @@ struct LogsView: View {
     @ObservedObject var state: AppState
     @ObservedObject private var tasks: TaskManager
     @State private var search = ""
-    @State private var level = "ALL"
+    @State private var level: SessionLogSeverity?
     @State private var followLatest = true
     @State private var showExporter = false
     @State private var exportFailed = false
@@ -101,22 +100,17 @@ struct LogsView: View {
 
     private var chronologicalLines: [SessionLogLine] {
         let redactor = state.credentials.redactor
-        let swift = state.sessionLogs.map { text in
-            guard let separator = text.range(of: "  ") else {
-                return SessionLogLine(time: "—", source: "App", message: redactor.text(text), level: "UNCLASSIFIED")
-            }
-            return SessionLogLine(time: redactor.text(String(text[..<separator.lowerBound])),
-                                  source: "App", message: redactor.text(String(text[separator.upperBound...])),
-                                  level: "UNCLASSIFIED")
+        let swift = state.sessionLogs.map { row in
+            SessionLogLine(time: row.at, source: row.source, message: redactor.text(row.message), level: row.severity)
         }
         func line(_ row: [String: JSONValue], runtime: Bool) -> SessionLogLine {
-            let severity = row["level"]?.text?.uppercased() ?? "UNCLASSIFIED"
+            let severity = SessionLogSeverity(explicit: row["level"]?.text)
             let message = row["message"]?.text ?? ""
             let status = runtime ? row["status"]?.text ?? "" : ""
             return SessionLogLine(time: redactor.text(row["at"]?.text ?? "—"),
                                   source: redactor.text(runtime ? row["source"]?.text ?? "Core" : "Core"),
                                   message: redactor.text(status.isEmpty ? message : message + " " + status),
-                                  level: ["INFO", "SUCCESS", "WARNING", "ERROR", "DEBUG"].contains(severity) ? severity : "UNCLASSIFIED")
+                                  level: severity)
         }
         let bridge = state.rows("get_logs", "entries").map { line($0, runtime: false) }
         let runtime = state.runtimeLogs.map { line($0, runtime: true) }
@@ -126,10 +120,8 @@ struct LogsView: View {
     var body: some View {
         let c = TacticalColors(scheme: scheme)
         let all = chronologicalLines
-        let filtered = all.reversed().filter {
-            (level == "ALL" || $0.level == level)
-                && (search.isEmpty || $0.plainText.localizedCaseInsensitiveContains(search))
-        }
+        let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, state.t($0.titleKey)) })
+        let filtered = SessionLogLine.filtered(all, level: level, search: search, titles: titles)
         VStack(alignment: .leading, spacing: 8) {
             TacticalPageHeader(title: state.t("ui.306"))
             ViewThatFits(in: .horizontal) {
@@ -140,16 +132,20 @@ struct LogsView: View {
                 }
             }
             if exportFailed { TacticalWarningBanner(text: state.t("ui.logs.exportFailed"), isError: true) }
-            DisclosureGroup(state.t("ui.096")) { LegacyOperationsView(state: state, scope: "logs") }
+            DisclosureGroup(state.t("ui.096")) {
+                ScrollView { LegacyOperationsView(state: state, scope: "logs") }
+                    .frame(maxHeight: 150)
+            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { filters; searchField; followToggle }
                 VStack(alignment: .leading, spacing: 6) { searchField; HStack { filters; followToggle } }
             }
             SessionLogTextView(rows: filtered, followLatest: followLatest, scheme: scheme,
-                               target: textTarget, filterKey: level + "\0" + search, emptyText: state.t("ui.200"),
-                               unclassifiedTitle: state.t("ui.364"), copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
+                               target: textTarget, filterKey: (level?.rawValue ?? "ALL") + "\0" + search, emptyText: state.t("ui.200"),
+                               titles: titles, copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
                                onCopy: { value in copy(value, kind: .logs) })
-                .frame(height: 420)
+                .frame(minHeight: 96, maxHeight: .infinity)
+                .layoutPriority(1)
                 .background(c.secondary, in: RoundedRectangle(cornerRadius: 5))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line).allowsHitTesting(false))
                 .accessibilityIdentifier("logs.content")
@@ -192,9 +188,10 @@ struct LogsView: View {
     }
     private var filters: some View {
         Picker(state.t("ui.182"), selection: $level) {
-            Text(state.t("ui.010")).tag("ALL")
-            Text(state.t("ui.364")).tag("UNCLASSIFIED")
-            ForEach(["INFO", "SUCCESS", "WARNING", "ERROR", "DEBUG"], id: \.self) { Text($0).tag($0) }
+            Text(state.t("ui.010")).tag(SessionLogSeverity?.none)
+            ForEach(SessionLogSeverity.allCases, id: \.self) { severity in
+                Text(state.t(severity.titleKey)).tag(Optional(severity))
+            }
         }.frame(maxWidth: 175)
     }
     private var searchField: some View {
@@ -225,11 +222,37 @@ private final class SessionLogTextTarget {
 // It has no characters to leak into selection, copying or export.
 private final class SessionLogLayoutManager: NSLayoutManager {
     static let separator = NSAttributedString.Key("hd2.log.separator")
+    static let badge = NSAttributedString.Key("hd2.log.badge")
+    static let badgeWidth = NSAttributedString.Key("hd2.log.badgeWidth")
+
+    // Shape-only drawing preserves real NSTextView selection/copy/VoiceOver.
+    // Right-aligned tab stops position the text; extend the outline to the left
+    // so all six translated labels share one trailing edge and uniform width.
+    private func drawBadge(_ color: NSColor, width: CGFloat, glyphs: NSRange, origin: NSPoint) {
+        guard glyphs.length > 0, let container = textContainer(forGlyphAt: glyphs.location, effectiveRange: nil) else { return }
+        let label = boundingRect(forGlyphRange: glyphs, in: container)
+        let margin: CGFloat = 5
+        let height: CGFloat = 16
+        let bounds = NSRect(x: origin.x + label.maxX + margin - width,
+                            y: origin.y + label.midY - height / 2,
+                            width: width, height: height)
+        let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
+        color.withAlphaComponent(0.08).setFill()
+        border.fill()
+        color.setStroke()
+        border.lineWidth = 0.8
+        border.stroke()
+    }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
         guard let storage = textStorage, glyphsToShow.length > 0 else { return }
         let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(Self.badge, in: visible) { value, characters, _ in
+            guard let color = value as? NSColor,
+                  let width = storage.attribute(Self.badgeWidth, at: characters.location, effectiveRange: nil) as? CGFloat else { return }
+            drawBadge(color, width: width, glyphs: glyphRange(forCharacterRange: characters, actualCharacterRange: nil), origin: origin)
+        }
         storage.enumerateAttribute(Self.separator, in: visible) { value, characters, _ in
             guard let color = value as? NSColor else { return }
             for character in characters.location..<NSMaxRange(characters) {
@@ -307,7 +330,7 @@ private struct SessionLogTextView: NSViewRepresentable {
     let target: SessionLogTextTarget
     let filterKey: String
     let emptyText: String
-    let unclassifiedTitle: String
+    let titles: [SessionLogSeverity: String]
     let copyTitle: String
     let selectAllTitle: String
     let onCopy: (String) -> Void
@@ -351,10 +374,12 @@ private struct SessionLogTextView: NSViewRepresentable {
         private weak var scroll: NSScrollView?
         private weak var text: NativeSessionLogTextView?
         private var pending: SessionLogTextView?
+        private var lastView: SessionLogTextView?
         private var rendered: [SessionLogLine] = []
         private var lastScheme: ColorScheme?
         private var lastEmptyText: String?
-        private var lastUnclassifiedTitle: String?
+        private var lastTitles: [SessionLogSeverity: String]?
+        private var lastLayoutWidth: CGFloat = 0
         private var followEnabled = false
         private var followArmed = true
         private var lastObservedY: CGFloat?
@@ -391,16 +416,29 @@ private struct SessionLogTextView: NSViewRepresentable {
         private func scrollBoundsChanged(_ clip: NSClipView) {
             let y = clip.bounds.minY
             defer { lastObservedY = y }
-            guard !updating, let previousY = lastObservedY, abs(y - previousY) > 0.75 else { return }
-            trackManualScroll(fromTop: y - clip.documentRect.minY,
-                              fromBottom: clip.documentRect.maxY - clip.bounds.maxY)
+            guard !updating else { return }
+            if let previousY = lastObservedY, abs(y - previousY) > 0.75 {
+                trackManualScroll(fromTop: y - clip.documentRect.minY)
+            }
+            if abs(layoutWidth(clip) - lastLayoutWidth) > 0.75 {
+                // Defer work until AppKit has completed the bounds change.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let lastView = self.lastView else { return }
+                    if self.pending == nil { self.pending = lastView }
+                    self.applyPending()
+                }
+            }
         }
 
         // Keep newest-first order. Browsing the interior pauses follow.
-        // Reaching either edge re-arms the next arrival without a forced jump now.
-        func trackManualScroll(fromTop: CGFloat, fromBottom: CGFloat) {
+        // Only returning to the newest end resumes follow, not the oldest end.
+        func trackManualScroll(fromTop: CGFloat) {
             guard followEnabled else { return }
-            followArmed = fromTop <= 3 || fromBottom <= 3
+            followArmed = fromTop <= 3
+        }
+
+        private func layoutWidth(_ clip: NSClipView) -> CGFloat {
+            max(1, clip.bounds.width - 2 * (text?.textContainerInset.width ?? 10))
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -417,14 +455,17 @@ private struct SessionLogTextView: NSViewRepresentable {
             // typed or chosen by the user intentionally replaces the result set.
             guard !text.hasSelection || deliberateFilterChange else { return }
             pending = nil
+            lastView = view
             updating = true
             lastFilterKey = view.filterKey
             if deliberateFilterChange && text.hasSelection { text.setSelectedRange(NSRange(location: 0, length: 0)) }
             defer { updating = false }
 
+            let width = layoutWidth(scroll.contentView)
+            let layoutChanged = abs(width - lastLayoutWidth) > 0.75
             let rowsChanged = rendered != view.rows
             let changed = rowsChanged || lastScheme != view.scheme || lastEmptyText != view.emptyText
-                || lastUnclassifiedTitle != view.unclassifiedTitle
+                || lastTitles != view.titles || layoutChanged
             let justEnabled = view.followLatest && !followEnabled
             if justEnabled || deliberateFilterChange { followArmed = true }
             let followNow = lastScheme == nil || (view.followLatest && (justEnabled || deliberateFilterChange
@@ -446,31 +487,32 @@ private struct SessionLogTextView: NSViewRepresentable {
                     retainedCount += 1
                 }
             }
-            let canPatch = retainedCount > 0 && lastScheme == view.scheme && lastUnclassifiedTitle == view.unclassifiedTitle
+            let canPatch = retainedCount > 0 && lastScheme == view.scheme && lastTitles == view.titles && !layoutChanged
             // Anchor to the visible character rather than a raw pixel offset.
             // This keeps a wrapped/multiline row still while new rows prepend.
-            let anchor = canPatch && !followNow ? visibleAnchor(text, oldOrigin: oldOrigin) : nil
+            let anchor = (canPatch || !rowsChanged) && !followNow ? visibleAnchor(text, oldOrigin: oldOrigin) : nil
             var added = 0
             storage.beginEditing()
             if canPatch, let firstRetained {
                 let kept = previous.prefix(retainedCount).reduce(0) {
-                    $0 + ($1.displayedText(unclassified: view.unclassifiedTitle) as NSString).length
+                    $0 + ($1.displayedText(titles: view.titles) as NSString).length
                 }
-                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors, unclassified: view.unclassifiedTitle)
-                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors, unclassified: view.unclassifiedTitle)
+                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors, scheme: view.scheme, titles: view.titles, width: width)
+                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors, scheme: view.scheme, titles: view.titles, width: width)
                 storage.replaceCharacters(in: NSRange(location: kept, length: storage.length - kept), with: suffix)
                 storage.insert(prefix, at: 0)
                 added = prefix.length
             } else if view.rows.isEmpty {
                 storage.setAttributedString(NSAttributedString(string: view.emptyText, attributes: [.foregroundColor: NSColor(colors.muted)]))
             } else {
-                storage.setAttributedString(attributed(view.rows[...], colors: colors, unclassified: view.unclassifiedTitle))
+                storage.setAttributedString(attributed(view.rows[...], colors: colors, scheme: view.scheme, titles: view.titles, width: width))
             }
             storage.endEditing()
             rendered = view.rows
             lastScheme = view.scheme
             lastEmptyText = view.emptyText
-            lastUnclassifiedTitle = view.unclassifiedTitle
+            lastTitles = view.titles
+            lastLayoutWidth = width
             if followNow {
                 move(scroll, to: .zero)
             } else if let anchor, let y = lineY(text, character: anchor.character + added) {
@@ -480,35 +522,61 @@ private struct SessionLogTextView: NSViewRepresentable {
             }
         }
 
-        private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors, unclassified: String) -> NSAttributedString {
+        private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors, scheme: ColorScheme,
+                                titles: [SessionLogSeverity: String], width: CGFloat) -> NSAttributedString {
             let result = NSMutableAttributedString(string: "")
             let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+            let badgeFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+            let widest = SessionLogSeverity.allCases.map {
+                ((titles[$0] ?? $0.rawValue) as NSString).size(withAttributes: [.font: badgeFont]).width
+            }.max() ?? 0
+            let badgeWidth = max(82, ceil(widest) + 12)
+            let headerStyle = NSMutableParagraphStyle()
+            headerStyle.tabStops = [NSTextTab(textAlignment: .right, location: max(20, width - 13), options: [:])]
+            headerStyle.minimumLineHeight = 18
+            headerStyle.lineBreakMode = .byTruncatingTail
+            let bodyStyle = NSMutableParagraphStyle()
+            bodyStyle.lineSpacing = 2
             for row in rows {
-                let severity: Color
-                switch row.level {
-                case "ERROR": severity = colors.error
-                case "WARNING": severity = colors.warning
-                case "SUCCESS": severity = colors.success
-                default: severity = colors.muted
-                }
-                let header = row.displayHeader(unclassified: unclassified)
+                let color = Self.badgeColor(row.level, scheme: scheme)
+                let header = row.displayHeader(titles: titles)
                 result.append(NSAttributedString(string: header.time, attributes: [
-                    .font: font, .foregroundColor: NSColor(colors.muted)
+                    .font: font, .foregroundColor: NSColor(colors.muted), .paragraphStyle: headerStyle
                 ]))
-                result.append(NSAttributedString(string: header.source, attributes: [
-                    .font: font, .foregroundColor: NSColor(colors.accent)
+                result.append(NSAttributedString(string: header.source + "\t", attributes: [
+                    .font: font, .foregroundColor: NSColor(colors.accent), .paragraphStyle: headerStyle
                 ]))
-                result.append(NSAttributedString(string: header.severity + "\n", attributes: [
-                    .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor(severity)
+                result.append(NSAttributedString(string: header.severity, attributes: [
+                    .font: badgeFont, .foregroundColor: color, .paragraphStyle: headerStyle,
+                    SessionLogLayoutManager.badge: color, SessionLogLayoutManager.badgeWidth: badgeWidth
                 ]))
+                result.append(NSAttributedString(string: "\n", attributes: [.font: font, .paragraphStyle: headerStyle]))
                 result.append(NSAttributedString(string: row.message + "\n", attributes: [
-                    .font: font, .foregroundColor: NSColor(colors.text)
+                    .font: font, .foregroundColor: NSColor(colors.text), .paragraphStyle: bodyStyle
                 ]))
                 result.append(NSAttributedString(string: "\n", attributes: [
                     .font: font, SessionLogLayoutManager.separator: NSColor(colors.line).withAlphaComponent(0.56)
                 ]))
             }
             return result
+        }
+
+        private static func badgeColor(_ level: SessionLogSeverity, scheme: ColorScheme) -> NSColor {
+            let rgb: UInt32
+            switch (level, scheme == .dark) {
+            case (.debug, true), (.unclassified, true): rgb = 0x9299A3
+            case (.info, true): rgb = 0x5299DB
+            case (.success, true): rgb = 0x35B87F
+            case (.warning, true): rgb = 0xE5B93D
+            case (.error, true): rgb = 0xE15B5B
+            case (.debug, false), (.unclassified, false): rgb = 0x56606D
+            case (.info, false): rgb = 0x155F9B
+            case (.success, false): rgb = 0x127548
+            case (.warning, false): rgb = 0x805E00
+            case (.error, false): rgb = 0xAD3535
+            }
+            return NSColor(srgbRed: CGFloat((rgb >> 16) & 0xFF) / 255, green: CGFloat((rgb >> 8) & 0xFF) / 255,
+                           blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
         }
 
         private func visibleAnchor(_ text: NSTextView, oldOrigin: NSPoint) -> (character: Int, offset: CGFloat)? {

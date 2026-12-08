@@ -444,11 +444,10 @@ final class SSHEnvironmentBackend: DeploymentBackend {
             let ticket = UUID().uuidString
             let installing = target == ProtonJERelease.digest
             let prior = installing ? current.values["proton_package"] ?? "unknown" : target
-            let archive = installing ? try DeploymentArchive.verified("Proton-JE", context: context) : nil
-            let useProxy = SSHTransport.localHost(transport.settings.host) && LaunchService.checkProxyPort()
-            func run(_ mode: String, timeout: TimeInterval, context operationContext: CoreContext) throws -> CoreProcessResult {
+            func run(_ mode: String, timeout: TimeInterval, context operationContext: CoreContext,
+                     bundled: Bool = false, useProxy: Bool = false) throws -> CoreProcessResult {
                 let script = try ProtonJERelease.script(mode: mode, manifest: manifest, boot: current.boot,
-                    suffix: ticket, useHostProxy: useProxy, bundled: archive != nil, prior: prior)
+                    suffix: ticket, useHostProxy: useProxy, bundled: bundled, prior: prior)
                 let result = try transport.run(script, timeout: timeout, context: operationContext)
                 if result.status != 0 {
                     let reasons = ["ARTIFACT_HASH", "STEAM_ROOT_CONFLICT", "INSUFFICIENT_SPACE", "GAME_RUNNING",
@@ -458,13 +457,24 @@ final class SSHEnvironmentBackend: DeploymentBackend {
                 return result
             }
             _ = try hostIdentity()
-            defer {
-                if archive != nil {
-                    _ = try? run("cleanup", timeout: 15, context: CoreContext(timeout: 20))
-                }
+            guard installing else {
+                _ = try run("recover", timeout: 750, context: context)
+                return
             }
+            // This transaction tries the same immutable, digest-pinned payload
+            // already on the selected Guest before reading or uploading its Bundle copy.
+            let cached = try run("install_cached", timeout: 750, context: context)
+                .stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cached == "PROTON_JE_CACHE_INSTALLED" { return }
+            guard cached == "PROTON_JE_CACHE_MISS" else { throw CoreError("PROTOCOL_ERROR") }
+            let archive = try DeploymentArchive.verified("Proton-JE", context: context)
+            _ = try hostIdentity()
             if let archive {
-                let staged = try run("prepare", timeout: 30, context: context)
+                defer {
+                    _ = try? run("cleanup", timeout: 15, context: CoreContext(timeout: 20), bundled: true)
+                    archiveProgress("Proton-JE", "finished")
+                }
+                let staged = try run("prepare", timeout: 30, context: context, bundled: true)
                 let remote = staged.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard remote.hasSuffix("/.hd2-proton-incoming-" + ticket + "/payload.tar.xz") else {
                     throw CoreError("PROTOCOL_ERROR")
@@ -473,9 +483,11 @@ final class SSHEnvironmentBackend: DeploymentBackend {
                 try transport.upload(archive, to: remote, context: context)
                 archiveProgress("Proton-JE", "install")
                 _ = try hostIdentity()
+                _ = try run("install", timeout: 750, context: context, bundled: true)
+            } else {
+                let useProxy = SSHTransport.localHost(transport.settings.host) && LaunchService.checkProxyPort()
+                _ = try run("install", timeout: 750, context: context, useProxy: useProxy)
             }
-            defer { if archive != nil { archiveProgress("Proton-JE", "finished") } }
-            _ = try run(installing ? "install" : "recover", timeout: 750, context: context)
             return
         }
         if expected.steamRunning, let key = changes.keys.first(where: { ["launch", "tool"].contains($0) }) {
@@ -713,7 +725,7 @@ extension NativeCoreService {
                 guard initialEndpoint == nil || endpoint == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
                 return endpoint
             }, onRetry: { code, attempt in
-                emit("INFO", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
+                emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
             })
         }
         var keepMaster = reuseMaster
@@ -774,7 +786,7 @@ extension NativeCoreService {
         if method == "first_run_detect" {
             let snapshot = try backend.snapshot()
             if transport.passwordWasSent {
-                emit("INFO", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
+                emit("SUCCESS", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
             let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled(forFXVersion: snapshot.fxVersion))
             if !reuseMaster {
@@ -803,11 +815,11 @@ extension NativeCoreService {
                     try EnvironmentDeploymentService.idle(current, requiresStoppedSteam: false)
                 }
                 if verification["password_verified"]?.boolean == true {
-                    emit("INFO", "Sudo authenticated", ["kind": .string("credential_status"), "credential_kind": .string("sudo"), "status": .string("authenticated")])
+                    emit("SUCCESS", "Sudo authenticated", ["kind": .string("credential_status"), "credential_kind": .string("sudo"), "status": .string("authenticated")])
                 }
             }
             let onComponent: (String, String) -> Void = { component, status in
-                emit(status == "failed" ? "ERROR" : "INFO", "Deployment component",
+                emit(status == "failed" ? "ERROR" : status == "deferred" ? "WARNING" : status == "done" ? "SUCCESS" : "INFO", "Deployment component",
                      ["kind": .string("deployment_component"), "component": .string(component), "status": .string(status)])
             }
             try markMutation()

@@ -31,7 +31,13 @@ struct ContentView: View {
                 if let issue = state.credentialIssue, state.selection != .settings {
                     CredentialSettingsLink(state: state, error: issue)
                 }
-                pageScrollView
+                if page == .logs {
+                    LogsView(state: state)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                } else {
+                    pageScrollView
+                }
                 if tasks.busy && !(state.selection == .dashboard && state.environmentWorkflow.active) {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
@@ -97,7 +103,7 @@ struct ContentView: View {
         case .setup: FirstRunSetupView(state: state, tasks: tasks)
         case .dashboard: DashboardView(state: state, tasks: tasks)
         case .performance: GamePerformanceView(state: state)
-        case .logs: LogsView(state: state)
+        case .logs: EmptyView() // logs owns its scrolling text viewport
         case .settings: SettingsView(state: state)
         }
     }

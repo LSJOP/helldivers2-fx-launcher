@@ -289,6 +289,10 @@ struct UpdateReminderPreference: Codable {
         operation?.cancel()
     }
 
+    // Mirror meaningful updater transitions in the existing bounded session log.
+    // Never include asset URLs, paths, raw errors, or trust material.
+    var onSessionLog: ((SessionLogSeverity, String) -> Void)?
+
     func checkForUpdates() {
         check(automatic: false)
     }
@@ -296,6 +300,7 @@ struct UpdateReminderPreference: Codable {
     private func check(automatic: Bool) {
         guard !gameplayActive, canCheck, operation == nil else { return }
         let requestedChannel = channel == "beta" ? "beta" : automatic ? "stable" : channel
+        onSessionLog?(.info, "Update check started (" + requestedChannel + ")")
         if !automatic {
             errorCode = nil
             status = .checking
@@ -332,12 +337,14 @@ struct UpdateReminderPreference: Codable {
                                 self.betaRelease = nil
                                 self.reminderCandidate = found
                                 self.selectCandidate(found)
+                                self.onSessionLog?(.success, "Signed Beta update manifest verified")
                                 return
                             }
                         } catch {
                             // A manual link is not an in-app trust decision. A failed signature
                             // never exposes an install action or keeps an old candidate armed.
                             try Task.checkCancellation()
+                            self.onSessionLog?(.warning, "Signed Beta update unavailable; checking manual release metadata")
                             Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
                                 .notice("Signed Beta update is unavailable; checking manual release metadata")
                         }
@@ -386,9 +393,13 @@ struct UpdateReminderPreference: Codable {
                     }
                 }
             } catch {
-                if requestedChannel == "beta" && !automatic {
-                    self.status = error is CancellationError || (error as? URLError)?.code == .cancelled ? .cancelled : .network
+                if requestedChannel == "beta" {
+                    let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                    self.onSessionLog?(cancelled ? .info : automatic ? .warning : .error,
+                                       cancelled ? "Beta update check cancelled" : "Beta release discovery failed")
+                    if !automatic { self.status = cancelled ? .cancelled : .network }
                 } else if !automatic { self.record(error) }
+                else if !Task.isCancelled { self.onSessionLog?(.warning, "Background update check unavailable") }
             }
         }
     }
@@ -526,6 +537,7 @@ struct UpdateReminderPreference: Codable {
     func downloadVerifiedArchive(installAfterDownload: Bool = false) {
         guard canDownload, let candidate, operation == nil else { return }
         canCheck = false; status = .checking; errorCode = nil; downloadProgress = nil; remainingDownloadBytes = nil
+        onSessionLog?(.info, "Verified update preparation started")
         operation = Task { [weak self] in
             guard let self else { return }
             var readyToInstall = false
@@ -548,6 +560,7 @@ struct UpdateReminderPreference: Codable {
                 }
                 try Task.checkCancellation()
                 self.status = .downloaded
+                self.onSessionLog?(.success, "Update payload verified and staged")
                 readyToInstall = installAfterDownload
             } catch { self.record(error) }
             self.operation = nil; self.canCheck = true
@@ -573,6 +586,7 @@ struct UpdateReminderPreference: Codable {
         }
         canCheck = false
         status = .installing
+        onSessionLog?(.info, "Update installer handoff started")
         errorCode = nil
         do {
             let assembled = cachedArchive.hasDirectoryPath
@@ -602,6 +616,7 @@ struct UpdateReminderPreference: Codable {
                     Task { @MainActor [weak self] in
                         self?.status = .installFailed
                         self?.errorCode = "UPDATE_INSTALLER_FAILED"
+                        self?.onSessionLog?(.error, "Update installer failed")
                         self?.canCheck = true
                     }
                 }
@@ -612,9 +627,11 @@ struct UpdateReminderPreference: Codable {
                             guard !CoreWorkerStatus.isActive else {
                                 self?.status = .installFailed
                                 self?.errorCode = "UPDATE_WORKER_ACTIVE"
+                                self?.onSessionLog?(.warning, "Update blocked by an active Core operation")
                                 return
                             }
                             self?.status = .restarting
+                            self?.onSessionLog?(.info, "Update helper prepared; restarting requested")
                             NSApp.terminate(nil)
                             return
                         }
@@ -638,7 +655,11 @@ struct UpdateReminderPreference: Codable {
     }
     func cancel() { operation?.cancel() }
     private func record(_ error: Error) {
-        if error is CancellationError || (error as? URLError)?.code == .cancelled { status = .cancelled; return }
+        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+            status = .cancelled
+            onSessionLog?(.info, "Update operation cancelled")
+            return
+        }
         let underlying = error as NSError
         if error is UpdateArchivePathError {
             status = .integrity
@@ -660,6 +681,7 @@ struct UpdateReminderPreference: Codable {
             status = .download
             errorCode = "ERROR_\(underlying.domain)_\(underlying.code)"
         }
+        onSessionLog?(.error, "Update operation failed (" + status.rawValue + ")")
         Logger(subsystem: "com.lsjop.helldivers2fx.native.phase1", category: "updates")
             .error("Update failure: \(self.errorCode ?? "unknown", privacy: .public)")
     }

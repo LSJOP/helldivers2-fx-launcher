@@ -20,6 +20,12 @@ final class AppState: ObservableObject {
         }
     }
 
+    init() {
+        updates.onSessionLog = { [weak self] severity, message in
+            self?.appendLog(severity, message, source: "Updates")
+        }
+    }
+
     @Published private var gameRuntime: GameRuntime = .unobserved
     private var liveGameBinding: [String: JSONValue]?
     private var nextCompatibilityRead: ContinuousClock.Instant?
@@ -75,7 +81,7 @@ final class AppState: ObservableObject {
     private func consumeLaunchEvent(_ event: [String: JSONValue]) {
         if event["kind"]?.text == "game_dispatch", launchSession.running {
             if environmentWorkflow.active {
-                appendLog(String(format: "Launcher workflow to game dispatch: %.1f ms",
+                appendLog(.debug, String(format: "Launcher workflow to game dispatch: %.1f ms",
                     (ProcessInfo.processInfo.systemUptime - workflowStarted) * 1000))
             }
             gameRuntime = .dispatching(.now + .seconds(30))
@@ -109,7 +115,7 @@ final class AppState: ObservableObject {
             let after = self.hostMemory.refresh()
             self.memoryReclaimRunning = false
             self.memoryReclaimResult = releasedPlan ? "ui.memory.reclaimed" : "ui.memory.none"
-            self.appendLog("Reclaim (\(automatic ? "game exit" : "manual")): \(releasedPlan ? "released cached inspection" : "no eligible resources"); host before: \(before?.diagnostic ?? "unknown"); host after: \(after?.diagnostic ?? "unknown")")
+            self.appendLog(.info, "Reclaim (\(automatic ? "game exit" : "manual")): \(releasedPlan ? "released cached inspection" : "no eligible resources"); host before: \(before?.diagnostic ?? "unknown"); host after: \(after?.diagnostic ?? "unknown")")
         }
     }
     @Published var selection: Page? = {
@@ -673,7 +679,7 @@ final class AppState: ObservableObject {
                         if event["kind"]?.text == "deployment_component", let component = event["component"]?.text,
                            ["fex", "proton", "steam", "tool", "launch", "vulkan"].contains(component),
                            let status = event["status"]?.text, ["running", "done", "failed", "deferred"].contains(status) {
-                            self.workflowLog(generation, "\(component): \(status)", level: status == "failed" ? "ERROR" : "INFO")
+                            self.workflowLog(generation, "\(component): \(status)", level: status == "failed" ? .error : status == "deferred" ? .warning : status == "done" ? .success : .info)
                         }
                     }
                 }
@@ -721,11 +727,15 @@ final class AppState: ObservableObject {
                 let reportPlan = reply.result["plan"] != nil || reply.result["next_plan"] != nil ? self.firstRunPlan : nil
                 self.finishDiagnostic(generation, failure: self.firstRunFailure.map { ErrorState($0, method: method) },
                                       plan: reportPlan, evidence: reply.result)
-                self.workflowLog(generation, "\(method): completed (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)", level: "SUCCESS")
+                if self.firstRunFailure == nil {
+                    self.workflowLog(generation, "\(method): completed (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)",
+                                     level: self.firstRunState == .Completed ? .success : .info)
+                }
             } catch {
                 self.firstRunEventGeneration = nil
                 let code = (error as? ErrorState)?.code ?? (error as? CoreError)?.code ?? "DEPLOYMENT_FAILED"
-                self.workflowLog(generation, "\(method): \(code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)", level: "ERROR")
+                self.workflowLog(generation, "\(method): \(code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)",
+                                 level: code == "CANCELLED" ? .info : .error)
                 self.finishDiagnostic(generation, failure: error as? ErrorState ?? ErrorState(code, method: method))
                 self.firstRunFailure = code
                 if method.hasPrefix("first_run_fex_"), let failure = error as? ErrorState {
@@ -854,7 +864,7 @@ final class AppState: ObservableObject {
         startupFXDiscoveryStarted = true
         if let path = fxSelection.selectedPath { runtimeRoot = path }
         updates.setInstallationScopeUnverified(fxSelection.selectedPath != nil)
-        appendLog(String(format: "Host FX selection restored (+%.1f ms since state initialization)",
+        appendLog(.info, String(format: "Host FX selection restored (+%.1f ms since state initialization)",
                          (ProcessInfo.processInfo.systemUptime - fxInitialReadUptime) * 1000))
         scanFX()
     }
@@ -916,7 +926,7 @@ final class AppState: ObservableObject {
                 let result = await discovered.value
                 guard let self, !Task.isCancelled else { return }
                 self.applyFXScan(result)
-                self.appendLog(String(format: "Host FX metadata scan: %.1f ms (no Guest operations)",
+                self.appendLog(.debug, String(format: "Host FX metadata scan: %.1f ms (no Guest operations)",
                     (ProcessInfo.processInfo.systemUptime - scanStartedAt) * 1000))
                 if self.results["list_fx_versions"] != result { self.results["list_fx_versions"] = result }
                 self.scanningFX = false
@@ -1030,7 +1040,7 @@ final class AppState: ObservableObject {
     @Published private(set) var results: [String: [String: JSONValue]] = [:]
     @Published private(set) var observedAt: String?
     @Published private(set) var error: ErrorState?
-    @Published private(set) var sessionLogs: [String] = []
+    @Published private(set) var sessionLogs: [AppSessionLog] = []
     @Published private(set) var hasLoaded = false
     @Published private(set) var stale = false
     @Published private(set) var refreshing = false
@@ -1100,6 +1110,7 @@ final class AppState: ObservableObject {
                 case "performance_apply", "performance_restore": operationTimeout = 900
                 default: operationTimeout = 90
                 }
+                if method == "read_performance" { self.appendLog(.info, "read_performance: started") }
                 let reply = try await self.core.request(method, timeout: operationTimeout, params: input) { [weak self] event in
                     Task { @MainActor in
                         guard let self, self.operationGeneration == generation else { return }
@@ -1230,8 +1241,20 @@ final class AppState: ObservableObject {
         let details: [String: JSONValue] = ["task_id": .string(operationGeneration.uuidString), "operation": .string(method), "started_at": .string(ISO8601DateFormatter().string(from: record.startedAt)),
             "ended_at": .string(ISO8601DateFormatter().string(from: record.endedAt ?? Date())), "status": .string(record.status.rawValue),
             "error_code": .string(record.error?.code ?? "none")]
+        let severity: SessionLogSeverity
+        switch record.status {
+        case .failed, .timedOut: severity = .error
+        case .succeeded:
+            switch GUIAction(rawValue: method) {
+            case .connect, .startFX, .stopFX, .restartFX, .steam: severity = .success
+            default: severity = .info // A validated reply or observed process does not prove gameplay.
+            }
+        default: severity = .info
+        }
         if let data = try? JSONEncoder().encode(JSONValue.object(details)), let text = String(data: data, encoding: .utf8) {
-            runtimeLogs.append(["id": .string(UUID().uuidString), "at": .string(ISO8601DateFormatter().string(from: Date())), "source": .string("Native action"), "level": .string(record.error == nil ? "INFO" : "ERROR"), "message": .string(credentials.redactor.text(text))])
+            runtimeLogs.append(["id": .string(UUID().uuidString), "at": .string(CoreClock.stamp(precise: true)),
+                                "source": .string("Native action"), "level": .string(severity.rawValue),
+                                "message": .string(credentials.redactor.text(text))])
             if runtimeLogs.count > 500 { runtimeLogs.removeFirst(runtimeLogs.count - 500) }
         }
     }
@@ -1334,7 +1357,7 @@ final class AppState: ObservableObject {
         diagnosticTask = task
         let result = [task.result, safe?.code, safe?.details["reason"]?.text ?? safe?.details["diagnostic_reason"]?.text]
             .compactMap { $0 }.joined(separator: " · ")
-        workflowLog(id, result, level: safe == nil ? "SUCCESS" : "ERROR", at: at,
+        workflowLog(id, result, level: safe == nil ? .success : safe?.code == "CANCELLED" ? .info : .error, at: at,
                     operation: task.operation, stage: task.stage, status: "finished",
                     elapsedMS: task.taskElapsedMS)
     }
@@ -1353,16 +1376,16 @@ final class AppState: ObservableObject {
 
     private static let launchLogger = Logger(subsystem: "com.lsjop.helldivers2fx.native.phase1", category: "launch")
 
-    private func workflowLog(_ id: UUID, _ message: String, level: String = "INFO", at: String? = nil,
+    private func workflowLog(_ id: UUID, _ message: String, level: SessionLogSeverity = .info, at: String? = nil,
                              operation: String? = nil, stage: String? = nil, status: String? = nil,
                              elapsedMS: Int? = nil) {
         let safe = credentials.redactor.text(message)
         if environmentWorkflow.launchesGame {
-            Self.launchLogger.notice("task=\(id.uuidString, privacy: .public) level=\(level, privacy: .public) \(safe, privacy: .private)")
+            Self.launchLogger.notice("task=\(id.uuidString, privacy: .public) level=\(level.rawValue, privacy: .public) \(safe, privacy: .private)")
         }
         var row: [String: JSONValue] = ["id": .string(UUID().uuidString),
             "at": .string(at ?? Self.diagnosticClock.string(from: Date())), "source": .string("Workflow"),
-            "level": .string(level), "message": .string("[\(id.uuidString)] " + safe),
+            "level": .string(level.rawValue), "message": .string("[\(id.uuidString)] " + safe),
             "task_id": .string(id.uuidString)]
         if let operation { row["operation"] = .string(operation) }
         if let stage { row["stage"] = .string(stage) }
@@ -1408,7 +1431,7 @@ final class AppState: ObservableObject {
         if let stage = event["graphics_stage"]?.text {
             let reason = event["reason"]?.text ?? event["diagnostic_reason"]?.text
             let summary = [stage, reason].compactMap { $0 }.joined(separator: " · ")
-            let level = event["level"]?.text ?? "INFO"
+            let level = SessionLogSeverity(explicit: event["level"]?.text)
             workflowLog(taskID, summary, level: level, at: at, operation: method, stage: stage,
                         status: event["status"]?.text ?? "running")
         } else if let raw = event["stage"]?.text, let stage = LaunchStage(rawValue: raw),
@@ -1421,7 +1444,7 @@ final class AppState: ObservableObject {
             let elapsedMS = terminal ? started.map { Int(max(0, now - $0) * 1_000) } : nil
             let elapsed = elapsedMS.map { " (\($0 / 1_000)s)" } ?? ""
             if terminal { workflowStageStarted.removeValue(forKey: raw) }
-            workflowLog(taskID, "\(stage.title(languageCode)): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : "INFO",
+            workflowLog(taskID, "\(stage.title(languageCode)): \(logStatus(status))\(elapsed)", level: status == "failed" ? .error : status == "passed" ? .success : .info,
                         at: at, operation: method, stage: raw, status: status,
                         elapsedMS: elapsedMS)
         } else if event["kind"]?.text == "steam_runtime_stage", environmentWorkflow.phase == .deploying,
@@ -1444,19 +1467,19 @@ final class AppState: ObservableObject {
             if status == "running" { workflowStageStarted[key] = now }
             let elapsed = status != "running" && start != nil ? " (\(Int(max(0, now - start!)))s)" : ""
             if status != "running" { workflowStageStarted.removeValue(forKey: key) }
-            workflowLog(taskID, "\(component): \(logStatus(status))\(elapsed)", level: status == "failed" ? "ERROR" : status == "deferred" ? "WARNING" : "INFO",
+            workflowLog(taskID, "\(component): \(logStatus(status))\(elapsed)", level: status == "failed" ? .error : status == "deferred" ? .warning : status == "done" ? .success : .info,
                         at: at, operation: method, stage: component, status: status,
                         elapsedMS: status == "running" ? nil : start.map { Int(max(0, now - $0) * 1_000) })
         } else if let raw = event["deployment_state"]?.text, let stage = DeploymentState(rawValue: raw) {
             workflowLog(taskID, "FX runtime / Proton / Steam: \(stage.rawValue)", at: at)
         } else if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated" {
-            workflowLog(taskID, "SSH / sudo: authenticated", at: at, stage: event["credential_kind"]?.text ?? "SSH", status: "authenticated")
+            workflowLog(taskID, "SSH / sudo: authenticated", level: .success, at: at, stage: event["credential_kind"]?.text ?? "SSH", status: "authenticated")
         } else if event["kind"]?.text == "launch_request", let success = event["command_succeeded"]?.boolean {
-            workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), at: at,
+            workflowLog(taskID, t(success ? "ui.logs.commandSucceeded" : "ui.logs.alreadyRunning"), level: success ? .success : .info, at: at,
                         operation: method, stage: "GameLaunchCommand", status: success ? "passed" : nil)
-        } else if let level = event["level"]?.text, ["WARNING", "ERROR"].contains(level),
+        } else if [.warning, .error, .success].contains(SessionLogSeverity(explicit: event["level"]?.text)),
                   let message = event["message"]?.text, !message.isEmpty {
-            workflowLog(taskID, message, level: level, at: at, operation: method)
+            workflowLog(taskID, message, level: SessionLogSeverity(explicit: event["level"]?.text), at: at, operation: method)
         }
     }
     private func bindGraphicsReboot(_ result: [String: JSONValue], input: [String: JSONValue]) throws {
@@ -1896,11 +1919,11 @@ final class AppState: ObservableObject {
                 if requestedMode == .dx12, let tool = fresh.snapshot.values["tool"] {
                     self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx12)
                 }
-                self.workflowLog(taskID, "\(self.t(self.environmentWorkflow.phase.titleKey)): \(self.logStatus("completed")) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowPhaseStarted)))s)", level: "SUCCESS")
+                self.workflowLog(taskID, "\(self.t(self.environmentWorkflow.phase.titleKey)): \(self.logStatus("completed")) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowPhaseStarted)))s)", level: .success)
                 self.environmentWorkflow.phase = .completed
-                self.workflowLog(taskID, "\(self.t(launchGame ? "ui.176" : "ui.workflow.result")): \(self.logStatus("completed")) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: "SUCCESS")
+                self.workflowLog(taskID, "\(self.t(launchGame ? "ui.176" : "ui.workflow.result")): \(self.logStatus("completed")) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: .success)
                 if launchGame { self.workflowLog(taskID, self.t("ui.logs.processOnly")) }
-                self.appendLog("environment_workflow: COMPLETED")
+                self.appendLog(.success, "environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
                 if requestedMode == .dx11 || resumeGraphics || modeChange != nil || compatibilitySelection != nil || compatibleMaintenance != nil
@@ -1930,10 +1953,10 @@ final class AppState: ObservableObject {
                 if launchGame {
                     Self.launchLogger.error("task=\(taskID.uuidString, privacy: .public) failure=\(failure.code, privacy: .public) exit_code=\(exitCode ?? -1, privacy: .public)")
                 }
-                self.workflowLog(taskID, "\(self.t(self.environmentWorkflow.phase.titleKey)): \(failure.code)\(reason.map { " / " + $0 } ?? "")\(exitNote) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowPhaseStarted)))s)", level: "ERROR")
+                self.workflowLog(taskID, "\(self.t(self.environmentWorkflow.phase.titleKey)): \(failure.code)\(reason.map { " / " + $0 } ?? "")\(exitNote) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowPhaseStarted)))s)", level: .error)
                 self.environmentWorkflow.phase = failure.code == "CANCELLED" ? .cancelled : .failed
-                self.workflowLog(taskID, "\(self.environmentWorkflow.phase.rawValue): \(failure.code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: "ERROR")
-                self.appendLog("environment_workflow: " + failure.code)
+                self.workflowLog(taskID, "\(self.environmentWorkflow.phase.rawValue): \(failure.code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: .error)
+                self.appendLog(.error, "environment_workflow: " + failure.code)
                 self.firstRunState = .Failed
                 if self.launchSession.running { self.launchSession.fail(failure); self.recordLaunch() }
                 self.handleCredentialFailure(failure)
@@ -2100,7 +2123,7 @@ final class AppState: ObservableObject {
                 let reply = try await self.core.request("set_steamos_ipv6", timeout: 70, params: params)
                 guard self.guestConnectionKey == key else { return }
                 self.networkIPv6 = reply.result
-                self.appendLog("SteamOS IPv6 verified: " + (reply.result["status"]?.text ?? "unknown"))
+                self.appendLog(.success, "SteamOS IPv6 verified: " + (reply.result["status"]?.text ?? "unknown"))
             } catch {
                 guard self.guestConnectionKey == key else { return }
                 let failure = error as? ErrorState ?? ErrorState("IPV6_APPLY_FAILED")
@@ -2113,7 +2136,7 @@ final class AppState: ObservableObject {
                     self.credentials.reject(.sudo)
                     self.credentialSudoStatus = "failed"
                 }
-                self.appendLog("SteamOS IPv6: " + failure.code)
+                self.appendLog(.error, "SteamOS IPv6: " + failure.code)
             }
         }
     }
@@ -2496,7 +2519,7 @@ final class AppState: ObservableObject {
                 credentialConnectionError = failure
                 if lastLoggedConnectionFailure != failure.code {
                     lastLoggedConnectionFailure = failure.code
-                    appendLog("FX connection: " + failure.code)
+                    appendLog(["SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(failure.code) ? .error : .warning, "FX connection: " + failure.code)
                 }
             }
             let transient = ["SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY"]
@@ -2780,14 +2803,14 @@ final class AppState: ObservableObject {
                 try validate(method, result: reply.result)
                 snapshot[method] = reply.result
                 snapshotTime = reply.observedAt
-                appendLog("\(method): OK [\(reply.requestID)]")
+                appendLog(.debug, "\(method): OK [\(reply.requestID)]")
             } catch is CancellationError {
-                appendLog("load: CANCELLED")
+                appendLog(.info, "load: CANCELLED")
                 return
             } catch {
                 let failure = error as? ErrorState ?? ErrorState("PROTOCOL_ERROR", method: method)
                 failures[method] = failure.code
-                appendLog("\(method): \(failure.code)")
+                appendLog(.error, "\(method): \(failure.code)")
             }
         }
         if let scan = results["list_fx_versions"] { snapshot["list_fx_versions"] = scan }
@@ -2812,13 +2835,14 @@ final class AppState: ObservableObject {
         }
         if !valid { throw ErrorState("PROTOCOL_ERROR", method: method) }
     }
-    private func appendLog(_ line: String) {
-        sessionLogs.append("\(ISO8601DateFormatter().string(from: Date()))  \(credentials.redactor.text(line))")
+    private func appendLog(_ severity: SessionLogSeverity, _ line: String, source: String = "App") {
+        sessionLogs.append(AppSessionLog(at: CoreClock.stamp(precise: true), source: source,
+                                         message: credentials.redactor.text(line), severity: severity))
         if sessionLogs.count > 200 { sessionLogs.removeFirst(sessionLogs.count - 200) }
     }
     var logText: String {
         let bridgeLogs = rows("get_logs", "entries").map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
         let liveLogs = runtimeLogs.map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
-        return credentials.redactor.text((sessionLogs + bridgeLogs + liveLogs).sorted().joined(separator: "\n"))
+        return credentials.redactor.text((sessionLogs.map { $0.at + "  " + $0.message } + bridgeLogs + liveLogs).sorted().joined(separator: "\n"))
     }
 }

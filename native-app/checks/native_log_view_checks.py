@@ -8,6 +8,11 @@ app = Path(__file__).resolve().parents[1]
 source = (app / "Views/LogsView.swift").read_text()
 line = source[source.index("private struct SessionLogLine"):source.index("struct LogsView: View")]
 native = source[source.index("private final class SessionLogTextTarget"):]
+contract = (app / "Core/CoreSupport.swift").read_text()
+severity = contract[contract.index("enum SessionLogSeverity"):contract.index("enum CoreClock")]
+launch = (app / "Models/LaunchSession.swift").read_text()
+timestamp = launch[launch.index("enum LogTimestamp"):launch.index("/// An in-memory export snapshot")]
+
 fixture = r"""
 @main struct NativeLogChecks {
     @MainActor static func main() {
@@ -28,33 +33,34 @@ fixture = r"""
         var copied: String?
         text.onPlainCopy = { copied = $0 }
         func row(_ timestamp: String, _ message: String) -> SessionLogLine {
-            SessionLogLine(time: timestamp, source: "Fixture", message: message, level: "ERROR")
+            SessionLogLine(time: timestamp, source: "Fixture", message: message, level: .error)
         }
         let base = row("2026-12-06T21:00:00Z", "first\n{\"context\":\"" + String(repeating: "界", count: 4096) + "\"}")
         let newer = row("2026-12-06T21:00:00.01Z", "second")
         let tied = row("2026-12-06T21:00:00.01Z", "third")
         precondition(base.chronologicalKey < newer.chronologicalKey)
         precondition(newer.chronologicalKey == tied.chronologicalKey)
+        let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, $0.rawValue) })
         func show(_ rows: [SessionLogLine], key: String = "ALL", follow: Bool = true) {
             coordinator.update(SessionLogTextView(rows: rows, followLatest: follow, scheme: .dark,
-                target: target, filterKey: key, emptyText: "Empty", unclassifiedTitle: "Unclassified", copyTitle: "Copy", selectAllTitle: "Select All",
+                target: target, filterKey: key, emptyText: "Empty", titles: titles, copyTitle: "Copy", selectAllTitle: "Select All",
                 onCopy: { copied = $0 }), scroll: scroll, text: text)
         }
         let initial = Array(SessionLogLine.chronological([newer, base]).reversed())
         let refreshed = Array(SessionLogLine.chronological([newer, base, tied]).reversed())
         precondition(refreshed == [tied, newer, base])
         show(initial)
-        func displayed(_ row: SessionLogLine) -> String { row.displayedText(unclassified: "Unclassified") }
+        func displayed(_ row: SessionLogLine) -> String { row.displayedText(titles: titles) }
         let original = displayed(newer) + displayed(base)
         precondition(scroll.contentView.bounds.minY == 0)
         precondition(text.string == original)
         let east = TimeZone(secondsFromGMT: 8 * 3600)!
         let west = TimeZone(secondsFromGMT: -(5 * 3600 + 30 * 60))!
-        precondition(newer.displayTime(in: east) == "2026-12-07 05:00:00.01 +08:00")
-        precondition(newer.displayTime(in: west) == "2026-12-06 15:30:00.01 -05:30")
+        precondition(newer.displayTime(in: east) == "2026-12-07 05:00:00")
+        precondition(newer.displayTime(in: west) == "2026-12-06 15:30:00")
         precondition(newer.plainText.hasPrefix("2026-12-06T21:00:00.01Z"))
         precondition(row("invalidZ", "unknown").displayTime(in: east) == "invalidZ")
-        precondition(original.hasPrefix(newer.displayTime() + "   [Fixture]   [ERROR]\nsecond\n\n"))
+        precondition(original.hasPrefix(newer.displayTime() + "   [Fixture]\tERROR\nsecond\n\n"))
         precondition(text.layoutManager is SessionLogLayoutManager)
         let firstSeparator = (displayed(newer) as NSString).length - 1
         precondition(text.textStorage?.attribute(SessionLogLayoutManager.separator,
@@ -107,10 +113,12 @@ fixture = r"""
         moveViewport(to: bottom)
         let atBottom = clip.bounds.minY
         precondition(atBottom > 200)
-        show([newer, base], key: "first")
-        precondition(clip.bounds.minY == atBottom, "Reaching bottom must not jump until the next arrival")
         show([tied, newer, base], key: "first")
-        precondition(clip.bounds.minY == 0, "Reaching bottom re-arms newest-first follow")
+        precondition(clip.bounds.minY > 200, "Reaching the oldest end must not re-arm follow")
+        moveViewport(to: 0)
+        let afterReturn = row("2026-12-06T21:00:00.015Z", "new after return to top")
+        show([afterReturn, tied, newer, base], key: "first")
+        precondition(clip.bounds.minY == 0, "Returning to the newest end re-arms follow")
 
         moveViewport(to: 75)
         show([tied, newer, base], key: "first", follow: false)
@@ -122,6 +130,49 @@ fixture = r"""
         precondition(clip.bounds.minY == 0, "Explicitly re-enabling Follow Latest jumps back to newest")
         show([], key: "not found")
         precondition(text.string == "Empty")
+        let levels = SessionLogSeverity.allCases
+        precondition(levels.count == 6)
+        precondition(SessionLogSeverity(explicit: "warning") == .warning)
+        precondition(SessionLogSeverity(explicit: "OK") == .unclassified)
+        precondition(SessionLogSeverity(explicit: nil) == .unclassified)
+        let six = levels.enumerated().map { index, severity in
+            SessionLogLine(time: "2026-12-06T21:00:00.00\(index)Z", source: "Fixture",
+                           message: "Sample \(index)", level: severity)
+        }
+        for row in six {
+            precondition(SessionLogLine.filtered(six, level: row.level, search: "", titles: titles) == [row])
+            precondition(SessionLogLine.filtered(six, level: nil, search: row.message, titles: titles) == [row])
+        }
+        show(Array(six.reversed()), key: "all-levels")
+        guard let storage = text.textStorage else { fatalError("Missing text storage") }
+        var colors: [NSColor] = []
+        var ends: [CGFloat] = []
+        layout.ensureLayout(for: container)
+        storage.enumerateAttribute(SessionLogLayoutManager.badge, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let value = value as? NSColor else { return }
+            colors.append(value)
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            ends.append(layout.boundingRect(forGlyphRange: glyphs, in: container).maxX)
+        }
+        precondition(colors.count == 6 && Set(colors).count == 5, "Only DEBUG and UNCLASSIFIED intentionally share a color")
+        precondition(ends.max()! - ends.min()! < 1.0, "All six severity labels must share a trailing edge: \(ends)")
+        precondition(ends.min()! > 300, "Trailing badges must use the available width, not the next default tab stop")
+        let badgeRange = (storage.string as NSString).range(of: "UNCLASSIFIED")
+        let badgeGlyphs = layout.glyphRange(forCharacterRange: badgeRange, actualCharacterRange: nil)
+        let badgeRect = layout.boundingRect(forGlyphRange: badgeGlyphs, in: container)
+        let badgeBitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 420, pixelsHigh: 200,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: badgeBitmap)
+        NSColor.black.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: 420, height: 200)).fill()
+        layout.drawBackground(forGlyphRange: badgeGlyphs, at: NSPoint(x: 0, y: 25))
+        NSGraphicsContext.restoreGraphicsState()
+        let outlineX = Int(badgeRect.maxX + 3)
+        precondition((0..<200).contains { (badgeBitmap.colorAt(x: outlineX, y: $0)?.redComponent ?? 0) > 0.15 },
+                     "The actual TextKit badge must paint a colored outline")
+        print("PASS all six explicit levels, filtering, palette, TextKit trailing alignment and rendered badge border")
         print("PASS log timestamps, ordered prepend, cross-entry native plain copy, selection preservation, filter changes, and pause/resume through actual viewport bounds")
     }
 }
@@ -129,7 +180,7 @@ fixture = r"""
 with tempfile.TemporaryDirectory(prefix="hd2-native-logs-") as directory:
     tmp = Path(directory)
     checks = tmp / "NativeLogsChecks.swift"
-    checks.write_text("import SwiftUI\nimport AppKit\n" + line + native + fixture)
+    checks.write_text("import SwiftUI\nimport AppKit\n" + severity + timestamp + line + native + fixture)
     binary = tmp / "native-log-checks"
     subprocess.run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", str(checks),
                     str(app / "App/DesignSystem/TacticalColors.swift"), "-o", str(binary)], check=True)

@@ -20,6 +20,11 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.7
+
+- Presents structured runtime logs with six outlined severity labels, source-level classifications and a simpler local timestamp. Complete exports retain the original timestamp precision.
+- Reuses verified Proton-JE cache entries in the selected FX image when already available.
+
 ### v1.6.0-beta.6
 
 - Uses the same independent production Beta signing key and unchanged runtime components for the next signed modular update.

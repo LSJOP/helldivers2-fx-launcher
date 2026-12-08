@@ -20,9 +20,30 @@ enum CoreLimits {
     static let maxScanEntries = 2048
 }
 
+/// The canonical severity contract for the in-app session log and structured
+/// Core events. Legacy/external records map only a recognized explicit level.
+enum SessionLogSeverity: String, CaseIterable, Sendable {
+    case debug = "DEBUG", info = "INFO", success = "SUCCESS"
+    case warning = "WARNING", error = "ERROR", unclassified = "UNCLASSIFIED"
+
+    init(explicit raw: String?) {
+        self = raw.flatMap { Self(rawValue: $0.uppercased()) } ?? .unclassified
+    }
+
+}
+
+struct AppSessionLog: Sendable {
+    let at: String
+    let source: String
+    let message: String
+    let severity: SessionLogSeverity
+}
+
 enum CoreClock {
-    static func stamp(_ date: Date = Date()) -> String {
-        ISO8601DateFormatter().string(from: date)
+    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+        let formatter = ISO8601DateFormatter()
+        if precise { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
+        return formatter.string(from: date)
     }
     static var monotonic: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }

@@ -293,7 +293,7 @@ enum ProtonJERelease {
     }
     static func script(mode: String, manifest: Data, boot: String = "", suffix: String = UUID().uuidString,
                        useHostProxy: Bool = false, bundled: Bool = false, prior: String = "missing") throws -> String {
-        guard ["probe", "install", "recover", "prepare", "cleanup"].contains(mode), mode == "probe" || UUID(uuidString: boot) != nil,
+        guard ["probe", "install", "install_cached", "recover", "prepare", "cleanup"].contains(mode), mode == "probe" || UUID(uuidString: boot) != nil,
               UUID(uuidString: suffix) != nil else { throw CoreError("INVALID_ARGUMENT") }
         let prefix = "MANIFEST=" + CoreJSON.encode(.string(manifest.base64EncodedString())) + "\nMODE=" + CoreJSON.encode(.string(mode)) + "\nBOOT=" + CoreJSON.encode(.string(boot)) + "\nSUFFIX=" + CoreJSON.encode(.string(suffix)) + "\nPRIOR=" + CoreJSON.encode(.string(prior)) + "\n"
         return "python3 - <<'HD2_PROTON_PY'\n" + prefix + "USE_HOST_PROXY=" + (useHostProxy ? "1" : "0") + "\nBUNDLED=" + (bundled ? "1" : "0") + "\n" + python + "\nHD2_PROTON_PY\n"
@@ -423,13 +423,18 @@ def state(diagnostic=None):
 def archive_identity(metadata):
  return (metadata.st_dev,metadata.st_ino,metadata.st_uid,metadata.st_mode,metadata.st_nlink,
          metadata.st_size,metadata.st_mtime_ns,metadata.st_ctime_ns)
-def verified_archive(path):
+def verified_archive(path,immutable=False):
  safe_parents(path)
+ if immutable:
+  parent=path.parent.stat()
+  if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or stat.S_IMODE(parent.st_mode)!=0o700:
+   raise RuntimeError('ARTIFACT_HASH')
  descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
  with os.fdopen(descriptor,'rb') as stream:
   metadata=os.fstat(stream.fileno())
   if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid!=os.getuid()
-      or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes']):
+      or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes']
+      or (immutable and stat.S_IMODE(metadata.st_mode)!=0o400)):
    raise RuntimeError('ARTIFACT_HASH')
   sha256=hashlib.sha256();sha512=hashlib.sha512()
   for chunk in iter(lambda:stream.read(1048576),b''):
@@ -480,13 +485,24 @@ if mode=='cleanup':
   (incoming/'payload.tar.xz').unlink(missing_ok=True)
   incoming.rmdir()
  sys.exit(0)
-root.mkdir(parents=True,exist_ok=True)
+cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
 lock=pathlib.Path.home()/'.hd2-native-deployment-lock'
 lock.mkdir(mode=0o700)
+stream=None
 try:
  def interrupted(signum,frame):raise RuntimeError('CANCELLED')
  for sig in (signal.SIGHUP,signal.SIGINT,signal.SIGTERM):signal.signal(sig,interrupted)
  idle()
+ if mode=='install_cached':
+  # Use only a previously retained copy of the exact approved payload. The
+  # descriptor remains open from digest verification through extraction.
+  try:
+   stream,identity=verified_archive(cache,immutable=True)
+  except (OSError,RuntimeError) as error:
+   if isinstance(error,RuntimeError) and str(error) not in ('ARTIFACT_HASH','UNSAFE_PATH'):raise
+   print('PROTON_JE_CACHE_MISS')
+   sys.exit(0)
+ root.mkdir(parents=True,exist_ok=True)
  before=state()
  backup=None
  if re.fullmatch(r'damaged:[0-9a-f]{64}',PRIOR):
@@ -515,10 +531,8 @@ try:
  stage=pathlib.Path(tempfile.mkdtemp(prefix='.hd2-proton-stage-',dir=root))
  try:
   archive=(incoming if BUNDLED else stage)/'payload.tar.xz'
-  cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
-  stream=None
-  downloaded=False
-  if not BUNDLED:
+  transferred=False
+  if not BUNDLED and stream is None:
    safe_parents(cache)
    try:
     stream,identity=verified_archive(cache)
@@ -530,8 +544,8 @@ try:
    if stream is None:
     if not BUNDLED:
      subprocess.run(curl+['--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','600','--max-filesize',str(m['archiveBytes']),'--output',str(archive),m['url']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=610)
-     downloaded=True
     stream,identity=verified_archive(archive)
+    transferred=True
    unpack=stage/'unpack';unpack.mkdir()
    with tarfile.open(fileobj=stream,mode='r:xz') as t:
     members=t.getmembers();seen=set()
@@ -568,10 +582,12 @@ try:
    if activated:p.rename(candidate)
    if moved:backup.rename(p)
    raise
-  if downloaded:retain_verified_archive(archive,cache,identity)
+  if transferred:retain_verified_archive(archive,cache,identity)
+  if mode=='install_cached':print('PROTON_JE_CACHE_INSTALLED')
  finally:
   shutil.rmtree(stage)
 finally:
+ if stream is not None and not stream.closed:stream.close()
  lock.rmdir()
 """#
 }
