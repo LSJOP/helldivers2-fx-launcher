@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CryptoKit
 
 enum CredentialKind: String, CaseIterable, Sendable {
     case ssh, sudo
@@ -60,6 +61,8 @@ enum CredentialEndpointRebind {
     private var restored = false
     private var legacyTarget: String?
     private var officialAttempt: String?
+    private var officialRefreshAttempted = false
+    private var rejectedAutomaticSecret: SHA256.Digest?
     @Published private(set) var source: CredentialSource = .none
     @Published private(set) var mode: CredentialMode
     @Published private(set) var saved: Set<CredentialKind> = []
@@ -76,15 +79,37 @@ enum CredentialEndpointRebind {
     }
 
     func shouldFetchOfficial(for target: String) -> Bool {
-        guard mode == .automatic, !reusable(.ssh), officialAttempt != target else { return false }
+        loadManualIfNeeded()
+        guard mode == .automatic, scope == target, password.isEmpty, officialAttempt != target else { return false }
         officialAttempt = target
         return true
     }
 
-    func useOfficial(_ secret: String) {
-        guard !secret.isEmpty else { return }
+    /// Only call when the target's supplied password was explicitly rejected by SSH/sudo.
+    /// Refused connections, host/Guest identity changes, and generic failures do not qualify.
+    func beginOfficialRefresh(afterRejectionOf kind: CredentialKind, for target: String) -> Bool {
+        guard mode == .automatic, scope == target, savedTarget != nil, !officialRefreshAttempted,
+              source != .none, !password.isEmpty, saved.contains(.ssh) else { return false }
+        officialRefreshAttempted = true
+        officialAttempt = target
+        rejectedAutomaticSecret = SHA256.hash(data: Data(password.utf8))
+        reject(kind)
+        // A rejected sudo password may still be a valid SSH password; keep the encrypted
+        // SSH entry until the replacement succeeds, but don't resubmit it as sudo.
+        password = ""
+        rejected.insert(kind)
+        source = .none
+        restored = true
+        return true
+    }
+
+    @discardableResult
+    func useOfficial(_ secret: String, for target: String? = nil) -> Bool {
+        guard !secret.isEmpty, target == nil || (scope == target && mode == .automatic && officialAttempt == target),
+              rejectedAutomaticSecret != SHA256.hash(data: Data(secret.utf8)) else { return false }
         password = secret
         source = .official
+        return true
     }
 
     func invalidateLiveAuthorization() { verified = []; guestBoot = nil }
@@ -146,13 +171,15 @@ enum CredentialEndpointRebind {
     /// One fallback after official authentication fails. Reading a saved password
     /// never grants authorization or evicts the record on behalf of the FX provider.
     func useSavedPasswordAfterOfficialRejection() -> Bool {
-        guard mode == .automatic, source == .official else { return false }
+        guard mode == .automatic, source == .official, !officialRefreshAttempted else { return false }
         let rejectedPassword = password
         password = ""
         source = .none
         restored = false
         loadManualIfNeeded()
-        return source == .manual && password != rejectedPassword
+        if source == .manual, password != rejectedPassword { return true }
+        password = ""; source = .none
+        return false
     }
 
     func bindGuest(_ boot: String?) throws {
@@ -194,7 +221,8 @@ enum CredentialEndpointRebind {
     func authenticated(_ kind: CredentialKind, value: String, target: String) async {
         guard scope == target, !value.isEmpty, password == value else { return }
         verified.insert(kind); rejected.remove(kind)
-        if source != .official, !saved.contains(.ssh), let store, let savedTarget {
+        if (source != .official || kind == .ssh || verified.contains(.ssh)),
+           !saved.contains(.ssh), let store, let savedTarget {
             do { try store.save(value, scope: savedTarget, kind: .ssh); saved = [.ssh]; storageIssue = false }
             catch { storageIssue = true }
         }
@@ -213,9 +241,10 @@ enum CredentialEndpointRebind {
     func reject(_ kind: CredentialKind) {
         if kind == .ssh {
             let previousSource = source
-            restored = previousSource != .official
+            let wasCanonicalSavedValue = saved.contains(.ssh)
+            restored = previousSource != .official || wasCanonicalSavedValue
             password = ""; passphrase = ""; verified = []; source = .none
-            if previousSource != .official, let store {
+            if previousSource != .official || wasCanonicalSavedValue, let store {
                 do {
                     if let savedTarget { try store.remove(scope: savedTarget, kind: .ssh) }
                     if let legacyTarget { try store.remove(scope: legacyTarget, kind: .ssh) }
@@ -247,6 +276,7 @@ enum CredentialEndpointRebind {
         password = ""; passphrase = ""
         verified = []; rejected = []; scope = nil; guestBoot = nil; savedTarget = nil; restored = false; saved = []
         storageIssue = false; source = .none; legacyTarget = nil; officialAttempt = nil
+        officialRefreshAttempted = false; rejectedAutomaticSecret = nil
     }
 }
 

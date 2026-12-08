@@ -548,6 +548,8 @@ actor NativeCoreService {
             // FX's published host-side forward binds loopback. Its generated
             // credentials use the SteamOS account returned by --ssh-password.
             ssh["host"] = ConfigurationService.sshDefaults["host"]
+            ssh["auth"] = .string("password")
+            ssh["identity_file"] = .string("")
             if let username = officialAccounts.object(forKey: accountKey as NSString) {
                 ssh["username"] = .string(username as String)
             }
@@ -1124,8 +1126,17 @@ actor NativeCoreService {
                 }
                 configuredLease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
             }
-            let (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport,
-                configured: configuredImage != nil, allowDXMT: configuredDXMT)
+            let session: GuestSession
+            let state: [String: JSONValue]
+            let plan: [String: JSONValue]
+            do {
+                (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport,
+                    configured: configuredImage != nil, allowDXMT: configuredDXMT)
+            } catch let failure as CoreError where failure.code == "SSH_AUTH_FAILED" && transport.passwordWasSent {
+                // No Steam command, mapping or deployment has run yet. Only
+                // this explicit challenge rejection qualifies for a safe retry.
+                throw CoreError(failure.code, failure.details.merging(["reason": .string("password_rejected_before_operation")]) { _, new in new })
+            }
             if let expected = params["credential_guest_boot"]?.text, expected != session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             if ["start_steam", "launch_game"].contains(method), let gvproxy = LaunchResources.gvproxyBinary {
                 _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: context,
@@ -1147,6 +1158,7 @@ actor NativeCoreService {
                 value["guest_ready"] = .bool(true)
                 value["guest_service"] = plan["service"] ?? .string("unknown")
                 value["guest_boot"] = .string(session.boot)
+                value["ssh_password_verified"] = .bool(transport.passwordWasSent)
                 return value
             }()
             switch method {

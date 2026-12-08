@@ -571,7 +571,7 @@ final class AppState: ObservableObject {
 
     private func handleCredentialFailure(_ failure: ErrorState) {
         guard Self.credentialErrorCodes.contains(failure.code) else { return }
-        if failure.code == "SSH_AUTH_FAILED" { credentials.reject(.ssh) }
+        if failure.code == "SSH_AUTH_FAILED", failure.details["password_challenged"]?.boolean == true { credentials.reject(.ssh) }
         if failure.code == "SUDO_AUTH_FAILED" { credentials.reject(.sudo) }
         let kind = failure.details["credential_kind"]
         let code = failure.code == "AUTH_REQUIRED" && kind?.text == "sudo_password" && credentials.rejected.contains(.sudo)
@@ -898,7 +898,15 @@ final class AppState: ObservableObject {
     }
     func selectFX(_ path: String) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
-        if fxSelection.selectedPath != path { clearSessionCredentials(); clearNetworkState(); guiSnapshots = [:]; performanceConfigurationState = PerformanceConfigurationState() }
+        if fxSelection.selectedPath != path {
+            // Cancel the old instance's passive observer; it must not own the
+            // new instance's state or stop the new observer from starting.
+            stopFXConnectionObservation()
+            clearSessionCredentials()
+            credentialIssue = nil
+            guiSnapshots = [:]
+            performanceConfigurationState = PerformanceConfigurationState()
+        }
         fxSelection.select(path)
         runtimeRoot = fxSelection.selectedPath ?? ""
         inspectedTarget = nil
@@ -1757,10 +1765,12 @@ final class AppState: ObservableObject {
                             detected = try await self.core.request("first_run_detect", timeout: 240, params: input,
                                                                   onEvent: self.workflowMeasurements(taskID))
                         }
-                    } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && self.credentials.source == .official {
-                        guard self.credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
-                        connection = try await self.credentialInput(launch, knownBinding: connection.binding)
-                        input.merge(connection.parameters) { _, value in value }
+                    } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" &&
+                            error.details["password_challenged"]?.boolean == true {
+                        (connection, input) = try await self.refreshAutomaticCredential(.ssh, failure: error,
+                            launch: credentialQuery, previous: connection, params: input)
+                        target = connection.scope
+                        identity = connection.identity
                         detected = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
                     }
                     guard let report = detected.result["plan"] else { throw ErrorState("PROTOCOL_ERROR") }
@@ -2007,8 +2017,13 @@ final class AppState: ObservableObject {
                 self.workflowEvent(event, taskID: taskID)
             }
         }
-        let (reply, _, _) = try await requestLaunchRebindingBeforeDispatch("launch_game", timeout: 600, params: input,
+        let (reply, used, refreshed) = try await requestLaunchRebindingBeforeDispatch("launch_game", timeout: 600, params: input,
             launch: launch, previous: connection, onEvent: onEvent)
+        if reply.result["ssh_password_verified"]?.boolean == true, let password = used["password"]?.text {
+            await credentials.authenticated(.ssh, value: password, target: refreshed?.scope ?? connection.scope)
+        }
+        credentialIssue = nil
+        credentialConnectionError = nil
         launchSession.complete(reply.result, at: reply.observedAt)
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
         recordLaunch()
@@ -2028,6 +2043,11 @@ final class AppState: ObservableObject {
             // replay an operation that might already have mutated or launched.
             let (binding, rebound) = try await rebindCredentialEndpoint(params, launch: launch, previous: previous)
             return (try await core.request(method, timeout: timeout, params: rebound, onEvent: onEvent), rebound, binding)
+        } catch let failure as ErrorState where method == "launch_game" && failure.code == "SSH_AUTH_FAILED" &&
+                failure.details["reason"]?.text == "password_rejected_before_operation" {
+            let (binding, refreshed) = try await refreshAutomaticCredential(.ssh, failure: failure, launch: launch,
+                                                                            previous: previous, params: params)
+            return (try await core.request(method, timeout: timeout, params: refreshed, onEvent: onEvent), refreshed, binding)
         }
     }
 
@@ -2215,7 +2235,7 @@ final class AppState: ObservableObject {
 
     private func credentialInput(_ launch: [String: JSONValue], knownBinding: [String: JSONValue]? = nil,
                                  background: Bool = false, resolvePassword: Bool = true,
-                                 permitLaunchEndpointRebind: Bool = true) async throws -> CredentialInput {
+                                 permitLaunchEndpointRebind: Bool = true, forceOfficialRefresh: Bool = false) async throws -> CredentialInput {
         var binding: [String: JSONValue]
         if let knownBinding { binding = knownBinding }
         else { binding = try await core.request("credential_target", timeout: 45, params: launch, background: background).result }
@@ -2244,7 +2264,9 @@ final class AppState: ObservableObject {
         await credentials.prepare(for: scope, savedTarget: binding["persistence_identity"]?.text,
                                   legacyTarget: binding["legacy_persistence_identity"]?.text, restoreManual: false)
         if let boot = binding["guest_boot"]?.text { try credentials.observeGuest(boot) }
-        if resolvePassword, binding["disk_guid"]?.text != nil, credentials.shouldFetchOfficial(for: scope) {
+        if resolvePassword { credentials.loadManualIfNeeded() }
+        if resolvePassword, binding["disk_guid"]?.text != nil,
+           forceOfficialRefresh || credentials.shouldFetchOfficial(for: scope) {
             var query = launch
             query["credential_host_identity"] = .string(identity)
             let result: [String: JSONValue]
@@ -2257,7 +2279,7 @@ final class AppState: ObservableObject {
                 guard runtimeRoot == root, credentials.scope == scope,
                       CredentialEndpointRebind.permits(binding, fresh, expectedBoot: binding["guest_boot"]?.text) else { throw failure }
                 return try await credentialInput(launch, knownBinding: fresh, background: background,
-                                                 permitLaunchEndpointRebind: false)
+                                                 permitLaunchEndpointRebind: false, forceOfficialRefresh: forceOfficialRefresh)
             } catch let failure as ErrorState where !["BUSY", "CANCELLED", "CREDENTIAL_SCOPE_CHANGED"].contains(failure.code) {
                 result = [:]
             }
@@ -2266,6 +2288,7 @@ final class AppState: ObservableObject {
             fxCredentialState = result["state"]?.text ?? "unavailable"
             if let password = result["password"]?.text, let username = result["username"]?.text {
                 if username != binding["ssh_user"]?.text {
+                    guard !forceOfficialRefresh else { throw ErrorState("CREDENTIAL_SCOPE_CHANGED") }
                     let updated = try await core.request("credential_target", timeout: 45, params: launch, background: background).result
                     try Task.checkCancellation()
                     guard runtimeRoot == root, credentials.scope == scope, updated["revision"]?.text == revision,
@@ -2278,8 +2301,9 @@ final class AppState: ObservableObject {
                     await credentials.prepare(for: scope, savedTarget: binding["persistence_identity"]?.text,
                                               legacyTarget: nil, restoreManual: false)
                     if let boot = binding["guest_boot"]?.text { try credentials.observeGuest(boot) }
+                    _ = credentials.shouldFetchOfficial(for: scope) // Register only this verified account scope.
                 }
-                credentials.useOfficial(password)
+                if credentials.password.isEmpty { _ = credentials.useOfficial(password, for: scope) }
             }
         }
         if resolvePassword {
@@ -2291,6 +2315,21 @@ final class AppState: ObservableObject {
         params["credential_revision"] = .string(revision)
         params["credential_host_identity"] = .string(identity)
         return CredentialInput(parameters: params, binding: binding, scope: scope, revision: revision, identity: identity)
+    }
+
+    // Only after an explicit authentication rejection, never a timeout, a
+    // different image, or an operation that may already have dispatched.
+    private func refreshAutomaticCredential(_ kind: CredentialKind, failure: ErrorState,
+                                            launch: [String: JSONValue], previous: CredentialInput,
+                                            params: [String: JSONValue]) async throws -> (CredentialInput, [String: JSONValue]) {
+        guard credentials.beginOfficialRefresh(afterRejectionOf: kind, for: previous.scope) else { throw failure }
+        let replacement = try await credentialInput(launch, knownBinding: previous.binding, forceOfficialRefresh: true)
+        guard previous.binding["persistence_identity"] == replacement.binding["persistence_identity"],
+              credentials.source == .official, replacement.parameters["password"]?.text?.isEmpty == false else { throw failure }
+        var input = params.filter { !["password", "sudo_password", "passphrase"].contains($0.key) }
+        input.merge(replacement.parameters) { _, value in value }
+        input["fresh_ssh"] = .bool(true)
+        return (replacement, input)
     }
 
     /// Reissue the same parameters only when the detached Core worker declined
@@ -2429,6 +2468,7 @@ final class AppState: ObservableObject {
                 }
                 if currentGame == false { refreshGuestNetwork(launch: launch, binding: binding) }
             }
+            guard explicit else { return } // Never resolve credentials or authenticate from a passive Host refresh.
             let master = binding["ssh_master"]?.integer
             key = binding["identity"]?.text
             if !explicit && key == lastConnectionKey && master != nil && master == connectedMaster,
@@ -2449,9 +2489,6 @@ final class AppState: ObservableObject {
                 connectedMaster = nil; lastConnectionKey = nil
                 credentialConnectionStatus = "waiting"
                 credentialConnectionError = nil
-                // Read the selected disk and stage its credentials while FX is stopped.
-                _ = try await credentialInput(launch, knownBinding: binding, background: background,
-                                              resolvePassword: candidate.isEmpty)
                 return
             }
             if binding["ssh_configured"]?.boolean == false {
@@ -2490,11 +2527,12 @@ final class AppState: ObservableObject {
                 (connection, input) = try await rebindCredentialEndpoint(input, launch: launch, previous: connection, background: background)
                 key = connection.identity
                 ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
-            } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && candidate.isEmpty && credentials.source == .official {
-                guard credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
-                checkedManualPassword = true
-                connection = try await credentialInput(launch, knownBinding: binding, background: background)
-                input.merge(connection.parameters) { _, value in value }
+            } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && candidate.isEmpty &&
+                    error.details["password_challenged"]?.boolean == true {
+                (connection, input) = try await refreshAutomaticCredential(.ssh, failure: error, launch: launch,
+                                                                          previous: connection, params: input)
+                key = connection.identity
+                checkedManualPassword = false
                 ssh = try await core.request("test_ssh", timeout: 45, params: input, background: background)
             }
             try Task.checkCancellation()
@@ -2526,10 +2564,17 @@ final class AppState: ObservableObject {
             let sudo: CoreReply
             do {
                 sudo = try await core.request("test_guest_sudo", timeout: 45, params: input, background: background)
-            } catch let error as ErrorState where error.code == "SUDO_AUTH_FAILED" && candidate.isEmpty && credentials.source == .official {
-                guard credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
-                input["sudo_password"] = .string(credentials.password)
+            } catch let error as ErrorState where error.code == "SUDO_AUTH_FAILED" && candidate.isEmpty {
+                (connection, input) = try await refreshAutomaticCredential(.sudo, failure: error, launch: launch,
+                                                                          previous: connection, params: input)
+                let reauth = try await core.request("test_ssh", timeout: 45, params: input, background: background)
+                guard reauth.result["guest_boot"]?.text == boot,
+                      reauth.result["ssh_password_verified"]?.boolean == true else { throw error }
+                input.removeValue(forKey: "fresh_ssh")
                 sudo = try await core.request("test_guest_sudo", timeout: 45, params: input, background: background)
+                if sudo.result["sudo_password_verified"]?.boolean == true, let secret = input["password"]?.text {
+                    await credentials.authenticated(.ssh, value: secret, target: connection.scope)
+                }
             }
             try Task.checkCancellation()
             if sudo.result["sudo_password_verified"]?.boolean == true, let secret = input["sudo_password"]?.text {
@@ -2555,7 +2600,8 @@ final class AppState: ObservableObject {
                 if explicit { credentialConnectionError = failure }
                 return
             }
-            if !sshConnected && failure.code == "SSH_AUTH_FAILED" && checkedManualPassword {
+            if !sshConnected && failure.code == "SSH_AUTH_FAILED" && checkedManualPassword &&
+                failure.details["password_challenged"]?.boolean == true {
                 credentials.reject(.ssh)
             }
             if sshConnected {

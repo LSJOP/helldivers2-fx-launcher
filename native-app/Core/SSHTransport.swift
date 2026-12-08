@@ -363,7 +363,7 @@ final class SSHTransport {
         guard process.terminationStatus == 0 else {
             let code = Self.failureCode(text)
             if code == "SSH_AUTH_FAILED" { password = nil; passphrase = nil }
-            throw CoreError(code, ["before_credentials": .bool(!sent)])
+            throw CoreError(code, ["before_credentials": .bool(!sent), "password_challenged": .bool(passwordWasSent)])
         }
         guard masterPID(context: context) != nil else { throw CoreError("SSH_PROTOCOL_ERROR") }
         context?.record("ssh_authentications_succeeded")

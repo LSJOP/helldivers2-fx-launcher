@@ -36,6 +36,20 @@ class ProductRequirements(unittest.TestCase):
         content = source("Views/ContentView.swift")
         self.assertIsNone(re.search(r"\.(?:confirmationDialog|alert)\s*\(", content))
 
+    def test_automatic_credentials_stay_in_the_explicit_and_bound_path(self):
+        store = source("Stores/AppState.swift")
+        observer = block(store, "private func updateFXConnection(", "func setCredentialMode(") if "func setCredentialMode(" in store else store[store.index("private func updateFXConnection("):]
+        self.assertLess(observer.index("guard explicit else { return }"),
+                        observer.index("var connection = try await credentialInput"))
+        provider = block(store, "private func credentialInput(", "private func refreshAutomaticCredential")
+        self.assertLess(provider.index("loadManualIfNeeded()"), provider.index('core.request("fx_credential_secret"'))
+        self.assertIn("credentials.useOfficial(password, for: scope)", provider)
+        self.assertIn("beginOfficialRefresh(afterRejectionOf:", store)
+        core = source("Core/NativeCoreService.swift")
+        self.assertIn("password_rejected_before_operation", core)
+        self.assertIn("fx_publisher_signature", block(core, "private static func officialCredential(", "static func launchRequest"))
+        self.assertIn("AES.GCM.seal", source("Services/LocalCredentialStore.swift"))
+
     def test_direct_click_does_not_remove_native_protections(self):
         core = source("Core/NativeCoreService.swift")
         for method in ("start_fx", "stop_fx", "restart_fx", "launch_game", "graphics_apply"):
