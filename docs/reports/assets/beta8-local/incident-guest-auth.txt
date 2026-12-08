@@ -1,0 +1,13 @@
+2026-12-08T19:36:40+00:00 boot_alias=1 type=SERVICE_LISTENING account=not-stated
+2026-12-08T19:36:40+00:00 boot_alias=1 type=SERVICE_LISTENING account=not-stated
+2026-12-08T19:36:59+00:00 boot_alias=1 type=PAM_AUTH_FAILURE account=steamos
+2026-12-08T19:37:00+00:00 boot_alias=1 type=PASSWORD_FAILED account=steamos
+2026-12-08T19:37:02+00:00 boot_alias=1 type=PREAUTH_CLOSED account=steamos
+2026-12-08T19:37:52+00:00 boot_alias=1 type=OTHER_SSH account=not-stated
+2026-12-08T19:54:51+00:00 boot_alias=2 type=SERVICE_LISTENING account=not-stated
+2026-12-08T19:54:51+00:00 boot_alias=2 type=SERVICE_LISTENING account=not-stated
+2026-12-08T19:54:51+00:00 boot_alias=2 type=PREAUTH_CLOSED account=steamos
+2026-12-08T19:54:51+00:00 boot_alias=2 type=OTHER_SSH account=not-stated
+journal_files=5; overlapping_files=2; window_records=2988; ssh_categories={'SERVICE_LISTENING': 4, 'PAM_AUTH_FAILURE': 1, 'PASSWORD_FAILED': 1, 'PREAUTH_CLOSED': 2, 'OTHER_SSH': 2}
+pair_same_boot=True; pair_same_sshd_pid=True; pair_same_peer=True; pair_markers=pam_unix_sshd_auth,ordinary_password_rejection_form
+IMAGE_IDENTITY_SIZE_MTIME_UNCHANGED
