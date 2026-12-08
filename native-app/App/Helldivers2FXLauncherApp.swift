@@ -257,25 +257,31 @@ struct NavigationCommands: Commands {
                 .frame(maxWidth: .infinity)
                 .padding(8)
                 .background(.yellow)
-            HStack(spacing: 0) {
-                SidebarView(selection: state.selection ?? .dashboard, language: state.languageCode, compact: false) { _ in }
-                    .frame(width: 240)
-                ScrollView {
-                    Group {
-                        if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
-                            EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
-                        } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
-                            FirstRunSetupView(state: state, tasks: state.tasks)
-                        } else {
-                            DashboardView(state: state, tasks: state.tasks)
+            if option("--artwork-fixture-preview", fallback: "") == "switch-auth-failure" {
+                // Render the normal page shell too: a dashboard-only preview
+                // cannot reveal whether page chrome duplicates the inline error.
+                ContentView(state: state, tasks: state.tasks).disabled(true)
+            } else {
+                HStack(spacing: 0) {
+                    SidebarView(selection: state.selection ?? .dashboard, language: state.languageCode, compact: false) { _ in }
+                        .frame(width: 240)
+                    ScrollView {
+                        Group {
+                            if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
+                                EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
+                            } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
+                                FirstRunSetupView(state: state, tasks: state.tasks)
+                            } else {
+                                DashboardView(state: state, tasks: state.tasks)
+                            }
                         }
+                        .padding(TacticalSpacing.page)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-                    .padding(TacticalSpacing.page)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .background(TacticalColors(scheme: state.appearance.scheme ?? .dark).background)
                 }
-                .background(TacticalColors(scheme: state.appearance.scheme ?? .dark).background)
+                .disabled(true)
             }
-            .disabled(true)
         }
         .task {
             guard !configured else { return }

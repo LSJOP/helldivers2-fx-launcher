@@ -484,7 +484,18 @@ final class AppState: ObservableObject {
         guard NativeLocalization.artworkPreviewAllowed else { return }
         languageCode = language == "zh-CN" ? "zh-CN" : "en"
         self.appearance = appearance
-        if scenario == "switch-login" || scenario == "switch-download" {
+        if scenario == "switch-auth-failure" {
+            let failure = ErrorState("SSH_AUTH_FAILED", method: "graphics_apply",
+                                     details: ["recovery": .string("unchanged")])
+            graphicsTarget = "DirectX 11"
+            graphicsSwitching = false
+            graphicsError = failure
+            retryGraphicsMode = .dx11
+            // Exercise both former owners of the same error without running an action.
+            credentialIssue = failure
+            environmentWorkflow = EnvironmentWorkflow(phase: .failed, failure: failure)
+            selection = .dashboard
+        } else if scenario == "switch-login" || scenario == "switch-download" {
             graphicsTarget = CompatibilityTool.protonFX.rawValue
             graphicsSwitching = true
             graphicsStage = scenario == "switch-login" ? "WaitingForSteamOSLogin" : "DownloadingProtonFX"
