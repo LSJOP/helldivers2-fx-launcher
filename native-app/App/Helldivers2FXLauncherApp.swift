@@ -257,9 +257,9 @@ struct NavigationCommands: Commands {
                 .frame(maxWidth: .infinity)
                 .padding(8)
                 .background(.yellow)
-            if option("--artwork-fixture-preview", fallback: "") == "switch-auth-failure" {
-                // Render the normal page shell too: a dashboard-only preview
-                // cannot reveal whether page chrome duplicates the inline error.
+            if ["switch-login", "switch-download", "switch-auth-failure"].contains(option("--artwork-fixture-preview", fallback: "")) {
+                // The full shell supplies live layout and sidebar appearance. A
+                // dashboard-only preview cannot establish routing or narrow-window evidence.
                 ContentView(state: state, tasks: state.tasks).disabled(true)
             } else {
                 HStack(spacing: 0) {
