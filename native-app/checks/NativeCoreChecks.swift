@@ -18,7 +18,54 @@ func checkThrows(_ code: String, _ name: String, _ body: () throws -> Void) {
     catch { failed += 1; print("FAIL \(name) (unexpected)") }
 }
 
+func checkStablePreferenceMigration() {
+    let suite = "hd2-beta-migration-check-" + UUID().uuidString
+    guard let destination = UserDefaults(suiteName: suite) else {
+        check(false, "create isolated Beta preferences suite")
+        return
+    }
+    defer { destination.removePersistentDomain(forName: suite) }
+    func migrate(_ source: [String: Any]) {
+        LauncherDistribution.importStablePreferences(source: source, destination: destination, destinationDomain: suite)
+    }
+    let updateChoice = "NativeAutomaticUpdateChecks"
+    let data = Data("remembered FX".utf8)
+    destination.register(defaults: [updateChoice: true])
+    migrate([:])
+    check(destination.persistentDomain(forName: suite)?.isEmpty != false,
+          "no installed Stable does not consume the migration")
+    destination.set("existing Beta language", forKey: "NativeLanguage")
+    migrate([updateChoice: false, "NativeLanguage": "stable language", "NativeAppearance": "dark",
+             "NativeDefaultFXPath": "/fixture/FX.app", "NativeDefaultFXAutomatic": false,
+             "NativeRememberedFXCandidatesV1": data, "DXMTRequested": 1,
+             "AutoReclaimMemoryOnGameExit": true, "UnexpectedCredential": "test-only secret"])
+    check(destination.persistentDomain(forName: suite)?[updateChoice] as? Bool == false,
+          "explicit Stable update opt-out overrides the registered Beta default")
+    check(destination.string(forKey: "NativeLanguage") == "existing Beta language" &&
+          destination.string(forKey: "NativeAppearance") == "dark" &&
+          destination.string(forKey: "NativeDefaultFXPath") == "/fixture/FX.app" &&
+          destination.data(forKey: "NativeRememberedFXCandidatesV1") == data &&
+          destination.object(forKey: "NativeDefaultFXAutomatic") as? Bool == false &&
+          destination.object(forKey: "AutoReclaimMemoryOnGameExit") as? Bool == true,
+          "import compatible preferences without overriding existing Beta values")
+    check(destination.object(forKey: "DXMTRequested") == nil &&
+          destination.object(forKey: "UnexpectedCredential") == nil,
+          "reject invalid preference types and never import unlisted private data")
+    destination.set(true, forKey: updateChoice)
+    migrate([updateChoice: false, "NativeRememberedRuntimeRoot": "/fixture/late"])
+    check(destination.bool(forKey: updateChoice) &&
+          destination.object(forKey: "NativeRememberedRuntimeRoot") == nil,
+          "completed one-time migration preserves later Beta choices")
+
+    destination.setPersistentDomain([updateChoice: true], forName: suite)
+    migrate([updateChoice: false, "NativeRememberedFXCandidatesV1": Data(count: 512 * 1024 + 1)])
+    check(destination.bool(forKey: updateChoice) &&
+          destination.object(forKey: "NativeRememberedFXCandidatesV1") == nil,
+          "persisted Beta update choice wins and oversized remembered candidates are rejected")
+}
+
 func runChecks() {
+    checkStablePreferenceMigration()
     checkFXLifecycle()
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

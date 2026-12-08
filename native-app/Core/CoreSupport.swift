@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import CryptoKit
 import Darwin
 
@@ -181,26 +182,46 @@ enum LauncherDistribution {
     /// records and AES-GCM credentials are not portable proof across installations.
     static func importStablePreferencesOnce(defaults: UserDefaults = .standard) {
         guard isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil else { return }
-        let source = defaults.persistentDomain(forName: stableID) ?? [:]
-        // Existing Beta.1 users have already imported presentation preferences.
-        // Import only an explicit Stable choice, never the old compiled disabled state.
+        importStablePreferences(source: defaults.persistentDomain(forName: stableID) ?? [:],
+                                destination: defaults, destinationDomain: betaID)
+    }
+
+    /// Kept separate from App/channel detection so a private temporary defaults
+    /// suite can verify migration without reading or touching installed Apps.
+    static func importStablePreferences(source: [String: Any], destination: UserDefaults,
+                                        destinationDomain: String) {
+        // A first launch without Stable does not consume the single import.
+        guard !source.isEmpty else { return }
+        func boolean(_ value: Any?) -> Bool? {
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+            return number.boolValue
+        }
+        // Existing Beta.1 users already imported presentation preferences.
+        // Import only an explicit Stable choice, never a registered default.
         let updateChoice = "NativeAutomaticUpdateChecks"
         let updateImport = "HD2BetaImportedStableUpdateChoiceV1"
-        if !defaults.bool(forKey: updateImport) {
-            if defaults.persistentDomain(forName: betaID)?[updateChoice] == nil,
-               let explicitlyEnabled = source[updateChoice] as? Bool {
-                defaults.set(explicitlyEnabled, forKey: updateChoice)
+        if !destination.bool(forKey: updateImport) {
+            if destination.persistentDomain(forName: destinationDomain)?[updateChoice] == nil,
+               let explicitlyEnabled = boolean(source[updateChoice]) {
+                destination.set(explicitlyEnabled, forKey: updateChoice)
             }
-            defaults.set(true, forKey: updateImport)
+            destination.set(true, forKey: updateImport)
         }
-        guard !defaults.bool(forKey: "HD2BetaImportedStablePreferencesV1") else { return }
-        defer { defaults.set(true, forKey: "HD2BetaImportedStablePreferencesV1") }
-        for key in ["NativeLanguage", "NativeAppearance", "NativeDefaultFXPath", "NativeDefaultFXAutomatic",
-                    "NativeRememberedRuntimeRoot", "NativeRememberedFXCandidatesV1", "DXMTRequested",
-                    "AutoReclaimMemoryOnGameExit"] {
-            guard defaults.object(forKey: key) == nil, let value = source[key] else { continue }
-            if let data = value as? Data, data.count > 512 * 1024 { continue }
-            defaults.set(value, forKey: key)
+        let preferenceImport = "HD2BetaImportedStablePreferencesV1"
+        guard !destination.bool(forKey: preferenceImport) else { return }
+        defer { destination.set(true, forKey: preferenceImport) }
+        let stringKeys = ["NativeLanguage", "NativeAppearance", "NativeDefaultFXPath", "NativeRememberedRuntimeRoot"]
+        let booleanKeys = ["NativeDefaultFXAutomatic", "DXMTRequested", "AutoReclaimMemoryOnGameExit"]
+        for key in stringKeys where destination.object(forKey: key) == nil {
+            if let value = source[key] as? String { destination.set(value, forKey: key) }
+        }
+        for key in booleanKeys where destination.object(forKey: key) == nil {
+            if let value = boolean(source[key]) { destination.set(value, forKey: key) }
+        }
+        let candidates = "NativeRememberedFXCandidatesV1"
+        if destination.object(forKey: candidates) == nil,
+           let data = source[candidates] as? Data, data.count <= 512 * 1024 {
+            destination.set(data, forKey: candidates)
         }
     }
 }
