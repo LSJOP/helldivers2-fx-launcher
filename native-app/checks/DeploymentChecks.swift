@@ -170,9 +170,9 @@ final class FileDeploymentBackend: DeploymentBackend {
         let setupOnly = DeploymentPlanBuilder.build(beforeGameInstall, profile: profile)
         try check(setupOnly.detectionState == .Ready && setupOnly.firstUnverifiedSetupOperation == nil,
                   "verified runtime can be ready before the game is installed")
-        try check(setupOnly.operations.first { $0.component == "game" }?.blocked == "USER_ACTION_REQUIRED"
+        try check(setupOnly.observedMissingGameBlocker?.blocked == "GAME_INSTALL_REQUIRED"
                   && !setupOnly.operations.contains { ["launch", "tool"].contains($0.component) },
-                  "missing game remains a launch blocker and defers per-game Steam changes")
+                  "missing executable is a precise launch blocker without rejecting independent setup")
         beforeGameInstall.facts["fex_runtime"] = "unverified"
         try check(DeploymentPlanBuilder.build(beforeGameInstall, profile: profile).firstUnverifiedSetupOperation?.component == "fex",
                   "pre-game setup still requires a successful FEX runtime probe")

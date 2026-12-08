@@ -262,6 +262,13 @@ struct DeploymentPlan: Codable {
     private var setupOperations: [DeploymentOperation] {
         operations.filter { !$0.advisory && $0.component != "game" }
     }
+    /// Setup is useful before Steam installs the game, but a launch action
+    /// must not start provisioning in place of a known missing executable.
+    var observedMissingGameBlocker: DeploymentOperation? {
+        guard snapshot.facts["game"] == "missing" else { return nil }
+        return operations.first { $0.component == "game" && $0.blocked == "GAME_INSTALL_REQUIRED" }
+    }
+
     var firstUnverifiedSetupOperation: DeploymentOperation? {
         setupOperations.first { !setupObservationVerified($0) }
     }
@@ -311,7 +318,8 @@ enum DeploymentPlanBuilder {
         }
         for component in ["steam", "game", "vulkan", "kosmickrisp", "network", "gvproxy", "ipv4", "ipv6"] {
             let fact = snapshot.facts[component] ?? "UNKNOWN"
-            add(component, target: component == "vulkan" ? profile.vulkan : "detect", block: component == "ipv6" || fact == "UNKNOWN" || ["present", "configured", "available"].contains(fact) ? nil : "USER_ACTION_REQUIRED")
+            add(component, target: component == "vulkan" ? profile.vulkan : "detect", block: component == "game" && fact == "missing" ? "GAME_INSTALL_REQUIRED" :
+                (component == "ipv6" || fact == "UNKNOWN" || ["present", "configured", "available"].contains(fact) ? nil : "USER_ACTION_REQUIRED"))
         }
         // The runtime can be prepared before a Steam account installs the game.
         // Apply per-game settings when Steam can observe the installed game.

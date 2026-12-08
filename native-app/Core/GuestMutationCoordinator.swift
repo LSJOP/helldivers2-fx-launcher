@@ -35,8 +35,27 @@ enum GuestMutationCoordinator {
         let base = locations.lock.deletingLastPathComponent()
         try CoreFS.ensurePrivateDirectory(base)
         guard isPrivateDirectory(base) else { throw CoreError("UNSAFE_PATH") }
-        let lock = try CoreFileLock.acquire(locations.lock, createDirectory: false)
-        return Lease(generationURL: locations.marker, lock: lock)
+        let fd = open(locations.lock.path, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CoreError("UNSAFE_PATH") }
+        do {
+            guard privateLockIsNamed(fd, at: locations.lock) else { throw CoreError("UNSAFE_PATH") }
+            guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw CoreError("BUSY") }
+            guard privateLockIsNamed(fd, at: locations.lock) else { throw CoreError("UNSAFE_PATH") }
+        } catch {
+            close(fd)
+            throw error
+        }
+        return Lease(generationURL: locations.marker, lockURL: locations.lock, descriptor: fd)
+    }
+
+    /// Both paths reject an externally writable or multiply-linked inode.
+    /// Nonblocking opens let us reject a FIFO without ever waiting for a peer.
+    private static func privateLockIsNamed(_ fd: Int32, at url: URL) -> Bool {
+        var opened = stat()
+        var named = stat()
+        return fstat(fd, &opened) == 0 && opened.st_mode & S_IFMT == S_IFREG &&
+            opened.st_uid == getuid() && opened.st_nlink == 1 && opened.st_mode & 0o077 == 0 &&
+            lstat(url.path, &named) == 0 && named.st_dev == opened.st_dev && named.st_ino == opened.st_ino
     }
 
     /// Cheap, host-only display read. Never creates a directory, lock file or
@@ -44,19 +63,18 @@ enum GuestMutationCoordinator {
     static func currentGeneration(forDiskFileIdentity identity: String) -> String? {
         guard let locations = try? paths(for: identity),
               isPrivateDirectory(locations.lock.deletingLastPathComponent()) else { return nil }
-        let fd = open(locations.lock.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        let fd = open(locations.lock.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_uid == getuid(), info.st_nlink == 1, info.st_mode & 0o077 == 0,
-              flock(fd, LOCK_SH | LOCK_NB) == 0 else { return nil }
+        guard privateLockIsNamed(fd, at: locations.lock),
+              flock(fd, LOCK_SH | LOCK_NB) == 0,
+              privateLockIsNamed(fd, at: locations.lock) else { return nil }
         defer { flock(fd, LOCK_UN) }
         return try? readGeneration(at: locations.marker)
     }
 
     private static func readGeneration(at url: URL) throws -> String? {
-        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         if fd < 0, errno == ENOENT { return nil }
         guard fd >= 0 else { throw CoreError("UNSAFE_PATH") }
         defer { close(fd) }
@@ -73,23 +91,35 @@ enum GuestMutationCoordinator {
 
     final class Lease {
         private let url: URL
-        private var lock: CoreFileLock?
+        private let lockURL: URL
+        private var descriptor: Int32
         private var marked: String?
 
-        fileprivate init(generationURL: URL, lock: CoreFileLock) {
+        fileprivate init(generationURL: URL, lockURL: URL, descriptor: Int32) {
             self.url = generationURL
-            self.lock = lock
+            self.lockURL = lockURL
+            self.descriptor = descriptor
         }
 
         func release() {
-            lock?.release()
-            lock = nil
+            guard descriptor >= 0 else { return }
+            let fd = descriptor
+            descriptor = -1
+            flock(fd, LOCK_UN)
+            close(fd)
+        }
+
+        private func requireCurrentLock() throws {
+            guard descriptor >= 0 else { throw CoreError("BUSY") }
+            guard GuestMutationCoordinator.privateLockIsNamed(descriptor, at: lockURL) else {
+                throw CoreError("UNSAFE_PATH")
+            }
         }
 
         deinit { release() }
 
         func generation() throws -> String {
-            guard lock != nil else { throw CoreError("BUSY") }
+            try requireCurrentLock()
             // Missing state starts a fresh generation; deletion or loss must
             // never revive an old history entry that predates a mutation.
             if let token = try GuestMutationCoordinator.readGeneration(at: url) { return token }
@@ -101,7 +131,7 @@ enum GuestMutationCoordinator {
         /// A single logical operation may call this repeatedly without churn.
         @discardableResult
         func markMutation() throws -> String {
-            guard lock != nil else { throw CoreError("BUSY") }
+            try requireCurrentLock()
             if let marked { return marked }
             _ = try GuestMutationCoordinator.readGeneration(at: url) // Never overwrite corrupt/unsafe coordination data.
             let token = try writeNewGeneration()

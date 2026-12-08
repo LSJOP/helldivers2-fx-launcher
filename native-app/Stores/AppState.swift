@@ -1819,6 +1819,10 @@ final class AppState: ObservableObject {
                         await self.credentials.authenticated(.ssh, value: password, target: target)
                     }
                 }
+                if launchGame, let blocker = plan.observedMissingGameBlocker {
+                    self.firstRunPlan = plan
+                    throw ErrorState(blocker.blocked ?? "GAME_INSTALL_REQUIRED", details: ["component": .string("game")])
+                }
                 self.graphicsStage = "PreparingEnvironment"
                 if plan.snapshot.values["tool"] == GuestService.protonFX {
                     steamCompatibility["tool"] = .string(GuestService.protonFX)

@@ -138,6 +138,32 @@ func runChecks() {
         readOnly.release()
         let name = CoreHash.sha256(Data(("local-guest-file-v1|" + disk).utf8))
         let marker = directory.appendingPathComponent(name + ".generation")
+        let lockFile = directory.appendingPathComponent(name + ".lock")
+        let lockAlias = directory.appendingPathComponent("coordinator-alias")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lockFile.path)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "nonprivate coordinator inode cannot make history current")
+        checkThrows("UNSAFE_PATH", "writer refuses a nonprivate coordinator inode") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lockFile.path)
+        try FileManager.default.linkItem(at: lockFile, to: lockAlias)
+        checkThrows("UNSAFE_PATH", "writer refuses a multiply linked coordinator inode") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        try FileManager.default.removeItem(at: lockAlias)
+        let displaced = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        try FileManager.default.moveItem(at: lockFile, to: lockAlias)
+        check(mkfifo(lockFile.path, 0o600) == 0, "fixture substitutes a FIFO for the coordinator file")
+        checkThrows("UNSAFE_PATH", "writer promptly refuses a FIFO coordinator path") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        checkThrows("UNSAFE_PATH", "a held lease cannot mark a mutation after the lock name was displaced") {
+            _ = try displaced.markMutation()
+        }
+        try FileManager.default.removeItem(at: lockFile)
+        try FileManager.default.moveItem(at: lockAlias, to: lockFile)
+        displaced.release()
         try FileManager.default.removeItem(at: marker)
         check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
               "missing generation marker is not current and is not written by the display")
@@ -216,6 +242,7 @@ func runChecks() {
     }
 
     try! verifySignedRFRecoveryChannels()
+    try! verifyRFRecoveryCache()
 
     let fexSnapshot = DeploymentSnapshot(target: "fixture", boot: UUID().uuidString, revision: "fixture", fxVersion: "fixture", osVersion: "fixture", architecture: "aarch64", steamRunning: false, gameRunning: false, freeBytes: 0,
         facts: ["fx_path": "/fixture/FX.app", "machine_id": String(repeating: "a", count: 32), "fx_executable_sha256": String(repeating: "b", count: 64), "ssh_connection": String(repeating: "c", count: 64)], values: [:])
@@ -813,5 +840,51 @@ func verifySignedRFRecoveryChannels() throws {
     checkThrows("ARTIFACT_UNAVAILABLE", "Beta RF FEX recovery rejects the Stable trust root") {
         _ = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
             version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=")
+    }
+}
+
+
+func verifyRFRecoveryCache() throws {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: "/private/var/tmp", isDirectory: true)
+        .appendingPathComponent("rf-cache-check-" + UUID().uuidString, isDirectory: true)
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("verified-source", isDirectory: true)
+    try fm.createDirectory(at: source, withIntermediateDirectories: false)
+    let bytes = Data([1, 2, 3])
+    try bytes.write(to: source.appendingPathComponent("fixture"))
+    let cache = FEXWorkflow.RFRecoveryCache(base: root.appendingPathComponent("shared-cache", isDirectory: true))
+    func verify(_ deployment: URL) throws -> Data {
+        let location = deployment.appendingPathComponent("RF-FEX/fixture")
+        guard CoreFS.noSymlink(location), let saved = try? Data(contentsOf: location), saved == bytes else { throw CoreError("ARTIFACT_HASH") }
+        return saved
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "cold RF FEX cache does not claim local availability") {
+        _ = try cache.load(verify)
+    }
+    checkThrows("ARTIFACT_HASH", "RF FEX cache never publishes a rejected stage") {
+        try cache.retain(root: source) { _ in throw CoreError("ARTIFACT_HASH") }
+    }
+    let empty = try fm.contentsOfDirectory(atPath: cache.base.path)
+    check(empty.isEmpty, "RF FEX rejected stage cleans up only its own temporary directory")
+    try cache.retain(root: source) { _ = try verify($0) }
+    try fm.removeItem(at: source)
+    let loaded = try cache.load(verify)
+    check(loaded == bytes, "validated RF FEX cache reads offline after original payload disappears")
+    var overwrote = false
+    try cache.retain(root: root) { _ in overwrote = true }
+    check(!overwrote, "a second RF FEX cache publication leaves the existing entry alone")
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cache.entry.path)
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX cache does not trust a non-private entry") { _ = try cache.load(verify) }
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cache.entry.path)
+    try Data([9]).write(to: cache.entry.appendingPathComponent("RF-FEX/fixture"))
+    checkThrows("ARTIFACT_HASH", "RF FEX cache fully revalidates previously published bytes") { _ = try cache.load(verify) }
+    let linked = root.appendingPathComponent("linked-cache")
+    try fm.createSymbolicLink(at: linked, withDestinationURL: cache.base)
+    let linkedCache = FEXWorkflow.RFRecoveryCache(base: linked)
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX cache refuses a symlink directory for reads") { _ = try linkedCache.load(verify) }
+    checkThrows("UNSAFE_PATH", "RF FEX cache refuses a symlink directory for publication") {
+        try linkedCache.retain(root: root) { _ in }
     }
 }

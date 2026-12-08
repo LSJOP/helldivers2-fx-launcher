@@ -74,6 +74,7 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
             default: "ui.graphics.failure"
             }
             return NativeStrings.text(key, language: language)
+        case "GAME_INSTALL_REQUIRED": return NativeStrings.text("ui.game.installRequired", language: language)
         case "TIMEOUT": return NativeStrings.text("ui.344", language: language)
         case "CANCELLED": return NativeStrings.text("ui.345", language: language)
         case "PYTHON_UNAVAILABLE": return NativeStrings.text("ui.240", language: language)

@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Darwin
 
 /// Strict POSIX tar importer: no shell extraction, links, devices, PAX extensions,
 /// absolute paths, traversal, duplicate entries or unlisted files. Published package
@@ -933,6 +934,68 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
         }
     }
 
+    /// The cache contains only the identical, catalogue-pinned Host payload.
+    /// It holds no channel metadata, Guest state, credentials or executable worktree.
+    struct RFRecoveryCache {
+        let base: URL
+        var entry: URL { base.appendingPathComponent(packagedManifestHash, isDirectory: true) }
+
+        private func isCanonicalPath(_ url: URL) -> Bool {
+            guard let resolved = realpath(url.path, nil) else { return false }
+            defer { free(resolved) }
+            return url.path == String(cString: resolved)
+        }
+
+        private func isPrivateDirectory(_ url: URL) -> Bool {
+            guard isCanonicalPath(url), let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return false }
+            return attributes[.type] as? FileAttributeType == .typeDirectory &&
+                (attributes[.ownerAccountID] as? NSNumber)?.intValue == Int(getuid()) &&
+                (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700
+        }
+
+        func load<Payload>(_ verify: (URL) throws -> Payload) throws -> Payload {
+            guard isPrivateDirectory(base), isPrivateDirectory(entry) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            return try verify(entry)
+        }
+
+        /// No replacement: a concurrent publisher wins; an invalid existing
+        /// entry is ignored by readers and never deleted by repair.
+        func retain(root: URL, verify: (URL) throws -> Void) throws {
+            let fm = FileManager.default
+            var ancestor = base
+            while !fm.fileExists(atPath: ancestor.path) {
+                guard !fm.isSymbolicLink(atPath: ancestor.path), ancestor.path != "/" else { throw CoreError("UNSAFE_PATH") }
+                ancestor.deleteLastPathComponent()
+            }
+            guard isCanonicalPath(ancestor) else { throw CoreError("UNSAFE_PATH") }
+            try CoreFS.ensurePrivateDirectory(base)
+            guard isPrivateDirectory(base) else { throw CoreError("UNSAFE_PATH") }
+            guard !fm.fileExists(atPath: entry.path), !fm.isSymbolicLink(atPath: entry.path) else { return }
+            let stage = base.appendingPathComponent(".rf-\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? fm.removeItem(at: stage) }
+            try fm.copyItem(at: root, to: stage.appendingPathComponent("RF-FEX", isDirectory: true))
+            try verify(stage)
+            guard isPrivateDirectory(base), isPrivateDirectory(stage) else { throw CoreError("UNSAFE_PATH") }
+            // macOS exclusive rename publishes the complete stage in one operation.
+            if renamex_np(stage.path, entry.path, UInt32(RENAME_EXCL)) != 0 && errno != EEXIST {
+                throw CoreError("WRITE_FAILED")
+            }
+        }
+    }
+
+    private static func recoveryCache() -> RFRecoveryCache? {
+        let fm = FileManager.default
+        let base: URL?
+        if ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] != nil {
+            base = CoreFS.nativeData()
+        } else {
+            base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first
+        }
+        guard let base, CoreFS.noSymlink(base) else { return nil }
+        return RFRecoveryCache(base: base.appendingPathComponent("Helldivers2FXLauncherShared-RF-FEX", isDirectory: true))
+    }
+
     private static func bundledPackage(context: CoreContext) throws -> (RFBundlePackage, String) {
         guard let resources = Bundle.main.resourceURL?.resolvingSymlinksInPath() else {
             throw CoreError("ARTIFACT_UNAVAILABLE")
@@ -943,16 +1006,24 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
         } catch {
             try context.check()
         }
+        let info = Bundle.main.infoDictionary
+        let release = try SignedRFFallback(bundleID: Bundle.main.bundleIdentifier, version: LauncherDistribution.version,
+            build: (info?["CFBundleVersion"] as? String).flatMap(Int.init), configuredChannel: info?["HD2UpdateChannel"] as? String,
+            distributionReady: info?["HD2UpdateDistributionReady"] as? String == "YES", key: info?["SUPublicEDKey"] as? String)
+        let cache = recoveryCache()
+        if let cache {
+            do {
+                return (try cache.load { try verifiedPackage(deployment: $0, manifestDirectory: resources) }, "verified-cache")
+            } catch {
+                try context.check()
+            }
+        }
         let fm = FileManager.default
         let workspace = fm.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: workspace) }
 
-        let info = Bundle.main.infoDictionary
-        let release = try SignedRFFallback(bundleID: Bundle.main.bundleIdentifier, version: LauncherDistribution.version,
-            build: (info?["CFBundleVersion"] as? String).flatMap(Int.init), configuredChannel: info?["HD2UpdateChannel"] as? String,
-            distributionReady: info?["HD2UpdateDistributionReady"] as? String == "YES", key: info?["SUPublicEDKey"] as? String)
         func download(_ url: URL, bytes: Int64, name: String) throws -> URL {
             guard NativeUpdateHTTP.trusted(url) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             let output = workspace.appendingPathComponent(name)
@@ -977,11 +1048,16 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             throw CoreError("ARTIFACT_HASH")
         }
         let package = try verifiedPackage(deployment: root.deletingLastPathComponent(), manifestDirectory: resources)
+        try context.check()
+        try? cache?.retain(root: root) {
+            _ = try verifiedPackage(deployment: $0, manifestDirectory: resources, includePayload: false)
+        }
         return (package, "verified-download")
     }
 
     /// Pinned manifest bytes and the complete file inventory are checked for both sources.
-    private static func verifiedPackage(deployment: URL, manifestDirectory: URL) throws -> RFBundlePackage {
+    private static func verifiedPackage(deployment: URL, manifestDirectory: URL,
+                                        includePayload: Bool = true) throws -> RFBundlePackage {
         let root = deployment.appendingPathComponent("RF-FEX", isDirectory: true)
         let manifestURL = manifestDirectory.appendingPathComponent("rf-fex-package-v1.json")
         let manifestValues = try? manifestURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -1027,8 +1103,10 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             fingerprint.append(Data(entry.path.utf8)); fingerprint.append(0)
             fingerprint.append(Data(entry.sha256.utf8)); fingerprint.append(0)
             fingerprint.append(Data(String(entry.mode).utf8)); fingerprint.append(10)
-            payload.append(.object(["path": .string(entry.path), "sha256": .string(entry.sha256),
-                                    "mode": .number(Double(entry.mode)), "data": .string(contents.base64EncodedString())]))
+            if includePayload {
+                payload.append(.object(["path": .string(entry.path), "sha256": .string(entry.sha256),
+                                        "mode": .number(Double(entry.mode)), "data": .string(contents.base64EncodedString())]))
+            }
         }
         guard replayHash(fingerprint) == manifest.payloadFingerprint,
               let iterator = FileManager.default.enumerator(atPath: root.path) else {
@@ -1242,8 +1320,7 @@ extension FEXWorkflow {
         }
 
         emit("INFO", "FX runtime repair preflight", ["deployment_state": .string("Checking"),
-             "component": .string("fex"), "status": .string("running"),
-             "source": .string("app-bundle")])
+             "component": .string("fex"), "status": .string("running")])
         func runtimeProgress(_ phase: String) {
             emit("INFO", "Steam Runtime setup", ["kind": .string("steam_runtime_stage"), "runtime_phase": .string(phase)])
         }
