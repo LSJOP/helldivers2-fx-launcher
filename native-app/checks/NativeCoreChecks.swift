@@ -109,8 +109,17 @@ func runChecks() {
         check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil &&
               !FileManager.default.fileExists(atPath: directory.path),
               "host-only display does not create a coordination store")
+        func probeFromSeparateProcess(_ identity: String) throws -> String {
+            let executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
+            let result = try CoreProcess.run(executable, ["--isolated-guest-lease-probe", identity],
+                timeout: 5, environment: ["HD2FX_NATIVE_TEST_ROOT": root.path])
+            guard result.status == 0, !result.timedOut else { throw CheckFailure.failed("isolated guest lease child") }
+            return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
         let initial = try lease.generation()
+        check((try probeFromSeparateProcess(disk)) == "BUSY",
+              "a separate process cannot read a generation or acquire the same held image lease")
         check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
               "a verified read never returns stale history while the same image is locked")
         checkThrows("BUSY", "separate owners cannot mutate the same raw image") {
@@ -130,7 +139,11 @@ func runChecks() {
         check(copyID != disk && copyGeneration != changed &&
               GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: copyID) == copyGeneration,
               "another raw image can be checked independently even if its contents match")
+        check((try probeFromSeparateProcess(copyID)) == "AVAILABLE " + copyGeneration,
+              "a separate process can read and acquire a different image while the first is held")
         lease.release()
+        check((try probeFromSeparateProcess(movedID)) == "AVAILABLE " + changed,
+              "after release a separate process acquires the renamed image and observes its new generation")
         check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: movedID) == changed,
               "generation persists after the lease and through raw-image rename")
         let readOnly = try GuestMutationCoordinator.acquire(forDiskFileIdentity: movedID)
@@ -771,6 +784,24 @@ func runChecks() {
 @main
 struct NativeCoreChecksEntry {
     static func main() {
+        if CommandLine.arguments.dropFirst().first == "--isolated-guest-lease-probe" {
+            // Never run the helper against a default (real App Support) store.
+            guard CommandLine.arguments.count == 3,
+                  let root = ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"],
+                  URL(fileURLWithPath: root).lastPathComponent.hasPrefix("hd2-native-checks-") else { exit(2) }
+            let identity = CommandLine.arguments[2]
+            let observed = GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: identity)
+            do {
+                let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: identity)
+                defer { lease.release() }
+                let token = try lease.generation()
+                guard token == observed else { exit(3) }
+                print("AVAILABLE " + token)
+            } catch let error as CoreError where error.code == "BUSY" && observed == nil {
+                print(error.code)
+            } catch { exit(4) }
+            return
+        }
         if CommandLine.arguments.contains("--boot-disk-only") {
             checkBoundFXBootDisk()
             exit(failed == 0 ? 0 : 1)
