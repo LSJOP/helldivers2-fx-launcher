@@ -83,6 +83,37 @@ class ProductRequirements(unittest.TestCase):
         perform = block(core, "nonisolated static func perform(", "nonisolated static func dispatch(")
         self.assertIn("CoreRedaction.operationFailureDetails(error.details)", perform)
 
+    def test_legacy_stable_launch_and_graphics_keep_shared_host_lock(self):
+        # Interop contract audited against immutable v1.5.1 (20f795116b52).
+        # Keep this runnable in Native CI's shallow checkout; the released
+        # source is not a runtime dependency of the check.
+        launch = source("Core/LaunchService.swift")
+        lock_url = block(launch, "static var lockURL: URL", "static func selectedFX")
+        self.assertIn(r'"/tmp/hd2fx-targets-\(getuid())"', lock_url)
+        self.assertIn('appendingPathComponent("fx-launch.lock")', lock_url)
+        lock = block(source("Core/CoreSupport.swift"), "final class CoreFileLock", "struct CoreProcessResult")
+        self.assertRegex(lock, r'flock\(fd,\s*LOCK_EX\s*\|\s*LOCK_NB\)')
+        start = block(launch, "static func startFX(", "let current = try fxState(")
+        self.assertIn("CoreFileLock.acquire(lockURL)", start)
+        self.assertIn("defer { lock.release() }", start)
+        graphics = source("Core/GraphicsModeService.swift").split("static func run(mode:", 1)[1]
+        self.assertIn("defer { fxLock.release() }", graphics)
+        self.assertLess(graphics.index("CoreFileLock.acquire(LaunchService.lockURL)"),
+                        graphics.index("GuestMutationCoordinator.acquire("))
+
+    def test_legacy_stable_deployments_keep_shared_guest_lock(self):
+        # v1.5.1's covered deployment scripts use a shared directory mkdir,
+        # not the newer and broader Host per-disk mutation lease.
+        for name, count in (("ComponentDeploymentAdapters", 2), ("EnvironmentAdapters", 3)):
+            with self.subTest(source=name):
+                adapter = source(f"Core/{name}.swift")
+                shell_lock = (r'(?m)^\s*lock="\$HOME/\.hd2-native-deployment-lock"\n'
+                              r'\s*mkdir "\$lock" \|\| exit \d+\s*$')
+                self.assertGreaterEqual(len(re.findall(shell_lock, adapter)), count)
+        components = source("Core/ComponentDeploymentAdapters.swift")
+        self.assertRegex(components, r"(?m)^lock=pathlib\.Path\.home\(\)/'\.hd2-native-deployment-lock'\n"
+                                     r"lock\.mkdir\(mode=0o700\)$")
+
     def test_direct_click_does_not_remove_native_protections(self):
         core = source("Core/NativeCoreService.swift")
         for method in ("start_fx", "stop_fx", "restart_fx", "launch_game", "graphics_apply"):
