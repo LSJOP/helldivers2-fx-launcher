@@ -51,6 +51,38 @@ enum CredentialEndpointRebind {
     }
 }
 
+/// At most one retry per independently verified pre-dispatch failure, in either
+/// order. No failure after an operation may have run can enter this budget.
+struct CredentialPreDispatchRecovery {
+    enum Action: Equatable { case rebindEndpoint, refreshRejectedPassword }
+    private var reboundEndpoint = false
+    private var refreshedPassword = false
+
+    /// Preparation happens only after a worker has proved it did not dispatch.
+    /// Keep that proof if resolving the new connection/credential itself fails.
+    static func preparationFailure(_ failure: ErrorState) -> ErrorState {
+        var details = failure.details
+        details["recovery"] = .string("unchanged")
+        return ErrorState(failure.code, method: failure.method, details: details)
+    }
+
+    mutating func next(method: String, failure: ErrorState) -> Action? {
+        let reason = failure.details["reason"]?.text
+        if !reboundEndpoint, failure.code == "CREDENTIAL_SCOPE_CHANGED",
+           reason == CredentialEndpointRebind.preDispatchReason {
+            reboundEndpoint = true
+            return .rebindEndpoint
+        }
+        if !refreshedPassword, ["launch_game", "graphics_apply", "compatible_apply"].contains(method),
+           failure.code == "SSH_AUTH_FAILED", failure.details["password_challenged"]?.boolean == true,
+           reason == "password_rejected_before_operation" {
+            refreshedPassword = true
+            return .refreshRejectedPassword
+        }
+        return nil
+    }
+}
+
 /// One owner for live credentials; optional installation-local encrypted persistence.
 /// Clearing releases references; Swift String cannot promise physical-memory erasure.
 @MainActor final class SessionCredentialManager: ObservableObject {
@@ -142,7 +174,11 @@ enum CredentialEndpointRebind {
                 // A new process gets new authorization. The disk-bound secret can be reused.
                 invalidateLiveAuthorization()
                 rejected = []
-                if source == .official && !password.isEmpty { officialAttempt = target }
+                if (source == .official && !password.isEmpty) || (officialRefreshAttempted && officialAttempt == scope) {
+                    // Continue an in-flight refresh across an attested binding change;
+                    // do not create a new reservation or discard its rejected digest.
+                    officialAttempt = target
+                }
             } else {
                 clear()
             }

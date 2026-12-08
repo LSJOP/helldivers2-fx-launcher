@@ -1539,12 +1539,14 @@ final class AppState: ObservableObject {
 
     private func recordGraphicsCredentialSuccess(_ reply: CoreReply, parameters: [String: JSONValue],
                                                  connection: CredentialInput) async {
-        guard credentials.scope == connection.scope else { return }
-        if reply.result["ssh_password_verified"]?.boolean == true, let password = parameters["password"]?.text {
-            await credentials.authenticated(.ssh, value: password, target: connection.scope)
-        }
-        credentialIssue = nil
-        credentialConnectionError = nil
+        guard credentials.scope == connection.scope,
+              reply.result["ssh_password_verified"]?.boolean == true,
+              let password = parameters["password"]?.text else { return }
+        await credentials.authenticated(.ssh, value: password, target: connection.scope)
+        guard credentials.scope == connection.scope, credentials.reusable(.ssh) else { return }
+        credentialConnectionStatus = "connected"
+        if credentialIssue?.resolvedByVerifiedSSHPassword == true { credentialIssue = nil }
+        if credentialConnectionError?.resolvedByVerifiedSSHPassword == true { credentialConnectionError = nil }
     }
 
     private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID,
@@ -2091,20 +2093,30 @@ final class AppState: ObservableObject {
     private func requestLaunchRebindingBeforeDispatch(_ method: String, timeout: TimeInterval,
         params: [String: JSONValue], launch: [String: JSONValue], previous: CredentialInput,
         onEvent: (@Sendable ([String: JSONValue]) -> Void)? = nil) async throws -> (CoreReply, [String: JSONValue], CredentialInput?) {
-        do {
-            return (try await core.request(method, timeout: timeout, params: params, onEvent: onEvent), params, nil)
-        } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
-                failure.details["reason"]?.text == CredentialEndpointRebind.preDispatchReason {
-            // No command left Core on the failed call. Other failures must not
-            // replay an operation that might already have mutated or launched.
-            let (binding, rebound) = try await rebindCredentialEndpoint(params, launch: launch, previous: previous)
-            return (try await core.request(method, timeout: timeout, params: rebound, onEvent: onEvent), rebound, binding)
-        } catch let failure as ErrorState where ["launch_game", "graphics_apply", "compatible_apply"].contains(method) &&
-                failure.code == "SSH_AUTH_FAILED" && failure.details["password_challenged"]?.boolean == true &&
-                failure.details["reason"]?.text == "password_rejected_before_operation" {
-            let (binding, refreshed) = try await refreshAutomaticCredential(.ssh, failure: failure, launch: launch,
-                                                                            previous: previous, params: params)
-            return (try await core.request(method, timeout: timeout, params: refreshed, onEvent: onEvent), refreshed, binding)
+        var recovery = CredentialPreDispatchRecovery()
+        var used = params
+        var binding = previous
+        var changed = false
+        while true {
+            try Task.checkCancellation()
+            do {
+                let reply = try await core.request(method, timeout: timeout, params: used, onEvent: onEvent)
+                return (reply, used, changed ? binding : nil)
+            } catch let failure as ErrorState {
+                guard let action = recovery.next(method: method, failure: failure) else { throw failure }
+                do {
+                    switch action {
+                    case .rebindEndpoint:
+                        (binding, used) = try await rebindCredentialEndpoint(used, launch: launch, previous: binding)
+                    case .refreshRejectedPassword:
+                        (binding, used) = try await refreshAutomaticCredential(.ssh, failure: failure, launch: launch,
+                                                                              previous: binding, params: used)
+                    }
+                } catch let preparation as ErrorState {
+                    throw CredentialPreDispatchRecovery.preparationFailure(preparation)
+                }
+                changed = true
+            }
         }
     }
 
@@ -2339,7 +2351,9 @@ final class AppState: ObservableObject {
             do {
                 result = try await core.request("fx_credential_secret", timeout: 20, params: query, background: background).result
             } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
-                    launch["await_launch_ssh"]?.boolean == true && permitLaunchEndpointRebind {
+                    permitLaunchEndpointRebind &&
+                    (forceOfficialRefresh ? failure.details["reason"]?.text == "credential_provider_binding_changed_before_read"
+                                          : launch["await_launch_ssh"]?.boolean == true) {
                 let fresh = try await core.request("credential_target", timeout: 45, params: launch, background: background).result
                 try Task.checkCancellation()
                 guard runtimeRoot == root, credentials.scope == scope,

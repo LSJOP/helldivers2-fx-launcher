@@ -72,6 +72,34 @@ import Foundation
             try rebootManager.acceptExpectedReboot(from: observed, to: UUID().uuidString, target: "other-target")
             try check(false, "foreign target rejected")
         } catch { try check(rebootManager.isEmpty, "foreign reboot target clears credentials") }
+        let staleEndpoint = ErrorState("CREDENTIAL_SCOPE_CHANGED", details: ["reason": .string(CredentialEndpointRebind.preDispatchReason)])
+        let cachedRejected = ErrorState("SSH_AUTH_FAILED", details: [
+            "reason": .string("password_rejected_before_operation"), "password_challenged": .bool(true)])
+        typealias Retry = CredentialPreDispatchRecovery.Action
+        let orders: [(ErrorState, Retry, ErrorState, Retry)] = [
+            (staleEndpoint, .rebindEndpoint, cachedRejected, .refreshRejectedPassword),
+            (cachedRejected, .refreshRejectedPassword, staleEndpoint, .rebindEndpoint)
+        ]
+        for (firstFailure, firstAction, nextFailure, nextAction) in orders {
+            var budget = CredentialPreDispatchRecovery()
+            try check(budget.next(method: "graphics_apply", failure: firstFailure) == firstAction, "first independently safe recovery runs")
+            try check(budget.next(method: "graphics_apply", failure: firstFailure) == nil, "same cause cannot repeat")
+            try check(budget.next(method: "graphics_apply", failure: nextFailure) == nextAction, "second safe cause works in either order")
+            try check(budget.next(method: "graphics_apply", failure: nextFailure) == nil, "second cause cannot repeat")
+        }
+        var invalidRecovery = CredentialPreDispatchRecovery()
+        try check(invalidRecovery.next(method: "graphics_apply", failure: ErrorState("SSH_AUTH_FAILED")) == nil,
+                  "failure without pre-dispatch authentication proof cannot replay")
+        try check(invalidRecovery.next(method: "graphics_apply", failure: ErrorState("SSH_CONNECTION_TIMEOUT",
+                         details: cachedRejected.details)) == nil, "timeout cannot replay the operation")
+        let prep = CredentialPreDispatchRecovery.preparationFailure(staleEndpoint)
+        try check(prep.code == "CREDENTIAL_SCOPE_CHANGED" && prep.details["recovery"]?.text == "unchanged",
+                  "failure while preparing a proven pre-dispatch retry preserves the unchanged environment")
+        try check(cachedRejected.resolvedByVerifiedSSHPassword, "verified SSH password resolves its own failure")
+        try check(!ErrorState("SUDO_AUTH_FAILED").resolvedByVerifiedSSHPassword &&
+                  !ErrorState("AUTH_REQUIRED", details: ["credential_kind": .string("sudo_password")]).resolvedByVerifiedSSHPassword,
+                  "verified SSH password never clears a prior sudo failure")
+        try check(!staleEndpoint.resolvedByVerifiedSSHPassword, "password success does not clear unclassified target errors")
         let image = UUID().uuidString, fixtureBoot = UUID().uuidString
         let mappedSSH: [String: JSONValue] = ["host": .string("127.0.0.1"), "username": .string("deck"),
                                                "port": .number(2222), "auth": .string("password")]

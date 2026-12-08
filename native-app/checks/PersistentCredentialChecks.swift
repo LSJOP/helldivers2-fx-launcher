@@ -154,6 +154,24 @@ private final class RetryStore: SavedCredentialStore {
         p.arguments = [mode, childFolder.path]; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         try p.run(); p.waitUntilExit(); try check(p.terminationStatus == 0, "separate OS process " + mode)
     }
+    try store.save(fixture, scope: "rebind-refresh-a", kind: .ssh)
+    let refreshing = SessionCredentialManager(store: store)
+    await refreshing.prepare(for: "old-endpoint", savedTarget: "rebind-refresh-a")
+    try check(refreshing.beginOfficialRefresh(afterRejectionOf: .ssh, for: "old-endpoint"),
+              "known rejection reserves one official refresh")
+    await refreshing.prepare(for: "new-endpoint", savedTarget: "rebind-refresh-a", restoreManual: false)
+    try check(!refreshing.useOfficial(fixture, for: "new-endpoint"),
+              "attested endpoint rebind does not let the rejected password through")
+    try check(!refreshing.useOfficial(fixture + "-updated", for: "old-endpoint"),
+              "an official response bound to the old endpoint is ignored")
+    try check(refreshing.useOfficial(fixture + "-updated", for: "new-endpoint"),
+              "rebound same-image refresh accepts a different official password")
+    await refreshing.authenticated(.ssh, value: fixture + "-updated", target: "new-endpoint")
+    try check(try store.load(scope: "rebind-refresh-a", kind: .ssh) == fixture + "-updated",
+              "only authenticated rebound replacement is saved")
+    await refreshing.prepare(for: "other-image-endpoint", savedTarget: "rebind-refresh-b", restoreManual: false)
+    try check(!refreshing.useOfficial(fixture + "-updated", for: "other-image-endpoint"),
+              "changing physical image/account cannot carry its refresh reservation")
     let swapRoot = root.appendingPathComponent("scope-swap")
     let swapStore = LocalCredentialStore(root:swapRoot)
     try swapStore.save(fixture, scope:"scope-one", kind:.ssh)

@@ -885,8 +885,12 @@ actor NativeCoreService {
 
     private static func officialCredential(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
         let target = try credentialTarget(params, context: context, includeGuest: false)
-        guard let path = params["fx_path"]?.text, let expected = params["credential_host_identity"]?.text,
-              target["identity"]?.text == expected, let disk = target["disk"]?.text,
+        guard let expected = params["credential_host_identity"]?.text else { return [:] }
+        guard target["identity"]?.text == expected else {
+            // Mark this separately: the official interface has not been called.
+            throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_provider_binding_changed_before_read")])
+        }
+        guard let path = params["fx_path"]?.text, let disk = target["disk"]?.text,
               let guid = target["disk_guid"]?.text, let accountKey = target["official_account_key"]?.text,
               UserDefaults.standard.string(forKey: "SteamOSCredentialMode") != "manual" else { return [:] }
         if target["ssh_configured"]?.boolean == false && target["fx_running"]?.boolean != true {

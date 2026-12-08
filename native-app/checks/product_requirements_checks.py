@@ -71,8 +71,10 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn('requestLaunchRebindingBeforeDispatch("graphics_apply"', apply)
         self.assertIn("recordGraphicsCredentialSuccess", apply)
         retry = block(store, "private func requestLaunchRebindingBeforeDispatch", "@Published private(set) var credentialConnectionStatus")
-        self.assertIn('"password_rejected_before_operation"', retry)
-        self.assertIn('failure.details["password_challenged"]?.boolean == true', retry)
+        policy = block(source("Services/SessionCredentialManager.swift"), "struct CredentialPreDispatchRecovery", "/// One owner")
+        self.assertIn("recovery.next(method: method, failure: failure)", retry)
+        self.assertIn('"password_rejected_before_operation"', policy)
+        self.assertIn('failure.details["password_challenged"]?.boolean == true', policy)
         self.assertEqual(retry.count("refreshAutomaticCredential("), 1)
         self.assertIn("(input, connection) = (probe.input, probe.connection)", store)
 

@@ -44,6 +44,9 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
     var id: String { code + method }
     var errorDescription: String? { code }
     init(_ code: String, method: String = "bridge", details: [String: JSONValue] = [:]) { self.code = code; self.method = method; self.details = details }
+    var resolvedByVerifiedSSHPassword: Bool {
+        code == "SSH_AUTH_FAILED" || (code == "AUTH_REQUIRED" && details["credential_kind"]?.text == "password")
+    }
     var offersCredentialSettings: Bool {
         ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(code)
     }
