@@ -172,6 +172,54 @@ fixture = r"""
         let outlineX = Int(badgeRect.maxX + 3)
         precondition((0..<200).contains { (badgeBitmap.colorAt(x: outlineX, y: $0)?.redComponent ?? 0) > 0.15 },
                      "The actual TextKit badge must paint a colored outline")
+        // Model the representable's real lifecycle: start without a frame,
+        // install mixed Chinese labels and real-width sources, then tile.
+        let delayed = SessionLogScrollView(frame: .zero)
+        delayed.hasVerticalScroller = true
+        delayed.autohidesScrollers = true
+        let lateText = NativeSessionLogTextView.structured(frame: .zero)
+        lateText.isSelectable = true
+        lateText.isVerticallyResizable = true
+        lateText.isHorizontallyResizable = false
+        lateText.autoresizingMask = [.width]
+        lateText.minSize = .zero
+        lateText.maxSize = NSSize(width: 1200, height: 12000)
+        lateText.textContainerInset = NSSize(width: 10, height: 10)
+        delayed.documentView = lateText
+        let lateTarget = SessionLogTextTarget()
+        lateTarget.view = lateText
+        let late = SessionLogTextView.Coordinator()
+        lateText.delegate = late
+        let chinese: [SessionLogSeverity: String] = [.debug: "调试", .info: "信息", .success: "成功",
+                .warning: "警告", .error: "错误", .unclassified: "未分类"]
+        let mixed = zip(six, ["App", "Workflow", "Native action", "SSH", "Updates", "External"]).map {
+            SessionLogLine(time: $0.time, source: $1, message: $0.message, level: $0.level)
+        }
+        late.update(SessionLogTextView(rows: mixed, followLatest: true, scheme: .dark,
+            target: lateTarget, filterKey: "ALL", emptyText: "无记录", titles: chinese, copyTitle: "复制", selectAllTitle: "全选",
+            onCopy: { _ in }), scroll: delayed, text: lateText)
+        precondition(lateText.string.isEmpty, "The zero-size native view must wait to assign tab stops")
+        func checkLateWidth(_ width: CGFloat) {
+            delayed.setFrameSize(NSSize(width: width, height: 380))
+            delayed.tile()
+            delayed.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            let storage = lateText.textStorage!
+            let layout = lateText.layoutManager!
+            let container = lateText.textContainer!
+            layout.ensureLayout(for: container)
+            var trailing: [CGFloat] = []
+            storage.enumerateAttribute(SessionLogLayoutManager.badge, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard value != nil else { return }
+                trailing.append(layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range,
+                    actualCharacterRange: nil), in: container).maxX)
+            }
+            precondition(trailing.count == 6 && trailing.max()! - trailing.min()! < 1, "Late layout lost right alignment at \(width): \(trailing)")
+            precondition(trailing.min()! > width - 60, "Late layout retained a stale width: \(trailing)")
+        }
+        checkLateWidth(910)
+        checkLateWidth(468)
+        print("PASS late zero-to-wide AppKit tile and subsequent narrow resize with mixed Chinese labels and source widths")
         print("PASS all six explicit levels, filtering, palette, TextKit trailing alignment and rendered badge border")
         print("PASS log timestamps, ordered prepend, cross-entry native plain copy, selection preservation, filter changes, and pause/resume through actual viewport bounds")
     }

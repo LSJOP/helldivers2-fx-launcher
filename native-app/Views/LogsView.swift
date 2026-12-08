@@ -323,6 +323,32 @@ private final class NativeSessionLogTextView: NSTextView {
     }
 }
 
+// SwiftUI creates the representable at zero size, then AppKit can tile the
+// scroller and resize its document in later layout passes. A clip notification
+// alone does not prove that TextKit has received the corresponding line width.
+private final class SessionLogScrollView: NSScrollView {
+    var didLayoutDocument: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        synchronizeDocumentWidth()
+    }
+
+    override func tile() {
+        super.tile()
+        synchronizeDocumentWidth()
+    }
+
+    func synchronizeDocumentWidth() {
+        let width = contentView.bounds.width
+        guard width > 1, let document = documentView as? NativeSessionLogTextView else { return }
+        if abs(document.frame.width - width) > 0.5 {
+            document.setFrameSize(NSSize(width: width, height: document.frame.height))
+        }
+        didLayoutDocument?()
+    }
+}
+
 private struct SessionLogTextView: NSViewRepresentable {
     let rows: [SessionLogLine]
     let followLatest: Bool
@@ -338,7 +364,7 @@ private struct SessionLogTextView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSScrollView()
+        let scroll = SessionLogScrollView()
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
@@ -385,10 +411,13 @@ private struct SessionLogTextView: NSViewRepresentable {
         private var lastObservedY: CGFloat?
         private var scrollObserver: NSObjectProtocol?
         private var lastFilterKey: String?
+        private var reflowQueued = false
         private var updating = false
 
         func update(_ view: SessionLogTextView, scroll: NSScrollView, text: NativeSessionLogTextView) {
             if self.scroll !== scroll {
+                (self.scroll as? SessionLogScrollView)?.didLayoutDocument = nil
+                (scroll as? SessionLogScrollView)?.didLayoutDocument = { [weak self] in self?.queueViewportReflow() }
                 if let scrollObserver { NotificationCenter.default.removeObserver(scrollObserver) }
                 let clip = scroll.contentView
                 clip.postsBoundsChangedNotifications = true
@@ -406,6 +435,7 @@ private struct SessionLogTextView: NSViewRepresentable {
             }
             self.text = text
             pending = view
+            (scroll as? SessionLogScrollView)?.synchronizeDocumentWidth()
             applyPending()
         }
 
@@ -420,13 +450,20 @@ private struct SessionLogTextView: NSViewRepresentable {
             if let previousY = lastObservedY, abs(y - previousY) > 0.75 {
                 trackManualScroll(fromTop: y - clip.documentRect.minY)
             }
-            if abs(layoutWidth(clip) - lastLayoutWidth) > 0.75 {
-                // Defer work until AppKit has completed the bounds change.
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, let lastView = self.lastView else { return }
-                    if self.pending == nil { self.pending = lastView }
-                    self.applyPending()
-                }
+            queueViewportReflow()
+        }
+
+        private func queueViewportReflow() {
+            guard !updating, !reflowQueued, let scroll,
+                  abs(layoutWidth(scroll.contentView) - lastLayoutWidth) > 0.5 else { return }
+            reflowQueued = true
+            // Leave the AppKit reflow transaction before changing TextKit
+            // attributes or adjusting the scroll position.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.reflowQueued = false
+                if self.pending == nil { self.pending = self.lastView }
+                self.applyPending()
             }
         }
 
@@ -438,7 +475,9 @@ private struct SessionLogTextView: NSViewRepresentable {
         }
 
         private func layoutWidth(_ clip: NSClipView) -> CGFloat {
-            max(1, clip.bounds.width - 2 * (text?.textContainerInset.width ?? 10))
+            let viewportWidth = clip.bounds.width - 2 * (text?.textContainerInset.width ?? 10)
+            let textKitWidth = text?.textContainer?.containerSize.width ?? 0
+            return max(0, min(viewportWidth, textKitWidth))
         }
 
         func textViewDidChangeSelection(_ notification: Notification) {
@@ -450,6 +489,8 @@ private struct SessionLogTextView: NSViewRepresentable {
         func applyPending() {
             guard !updating, let view = pending, let scroll, let text,
                   !text.selectingWithMouse, let storage = text.textStorage else { return }
+            let width = layoutWidth(scroll.contentView)
+            guard width > 1 || view.rows.isEmpty else { return }
             let deliberateFilterChange = lastFilterKey.map { $0 != view.filterKey } ?? false
             // Background refreshes must never replace a selected range. A filter
             // typed or chosen by the user intentionally replaces the result set.
@@ -461,8 +502,7 @@ private struct SessionLogTextView: NSViewRepresentable {
             if deliberateFilterChange && text.hasSelection { text.setSelectedRange(NSRange(location: 0, length: 0)) }
             defer { updating = false }
 
-            let width = layoutWidth(scroll.contentView)
-            let layoutChanged = abs(width - lastLayoutWidth) > 0.75
+            let layoutChanged = abs(width - lastLayoutWidth) > 0.5
             let rowsChanged = rendered != view.rows
             let changed = rowsChanged || lastScheme != view.scheme || lastEmptyText != view.emptyText
                 || lastTitles != view.titles || layoutChanged
@@ -532,7 +572,7 @@ private struct SessionLogTextView: NSViewRepresentable {
             }.max() ?? 0
             let badgeWidth = max(82, ceil(widest) + 12)
             let headerStyle = NSMutableParagraphStyle()
-            headerStyle.tabStops = [NSTextTab(textAlignment: .right, location: max(20, width - 13), options: [:])]
+            headerStyle.tabStops = [NSTextTab(textAlignment: .right, location: max(20, width - 20), options: [:])]
             headerStyle.minimumLineHeight = 18
             headerStyle.lineBreakMode = .byTruncatingTail
             let bodyStyle = NSMutableParagraphStyle()
