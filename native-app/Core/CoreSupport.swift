@@ -54,6 +54,7 @@ final class CoreContext: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private var counters: [String: Int] = [:]
+    private var milestones: [String: Double] = [:]
     private let started = CoreClock.monotonic
     let deadline: TimeInterval
     var actionExpectedFXFile: String?
@@ -72,9 +73,15 @@ final class CoreContext: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         counters[event, default: 0] += count
     }
+    /// Record the first observed milestone relative to this Core request, not the UI click.
+    func markElapsed(_ event: String) {
+        lock.lock(); defer { lock.unlock() }
+        if milestones[event] == nil { milestones[event] = (CoreClock.monotonic - started) * 1_000 }
+    }
     var measurements: [String: JSONValue] {
         lock.lock(); defer { lock.unlock() }
         var values = counters.mapValues { JSONValue.number(Double($0)) }
+        for (event, elapsed) in milestones { values[event] = .number(elapsed) }
         values["elapsed_ms"] = .number((CoreClock.monotonic - started) * 1_000)
         return values
     }
@@ -350,7 +357,8 @@ enum CoreProcess {
     /// Runs a fixed absolute binary with an explicit argument vector; never a shell string.
     static func run(_ executable: String, _ arguments: [String], input: String? = nil,
                     timeout: TimeInterval = 10, environment: [String: String]? = nil,
-                    context: CoreContext? = nil, onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
+                    context: CoreContext? = nil, startedCounter: String? = nil,
+                    onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
         try context?.check()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -363,6 +371,7 @@ enum CoreProcess {
         process.standardError = errors
         process.standardInput = input == nil ? FileHandle.nullDevice : stdin
         do { try process.run() } catch { throw CoreError("PROCESS_UNAVAILABLE", ["binary": .string(URL(fileURLWithPath: executable).lastPathComponent)]) }
+        if let startedCounter { context?.record(startedCounter) }
         // Large reviewed package manifests must not block cancellation while the peer
         // stops reading. Pump stdin together with stdout/stderr under the same deadline.
         let inputData = input?.data(using: .utf8) ?? Data()

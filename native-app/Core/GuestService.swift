@@ -608,6 +608,7 @@ enum GuestService {
             }
             throw CoreError("GAME_START_FAILED", details)
         }
+        if value["started"]?.boolean == true { context?.markElapsed("steam_launch_acknowledged_ms") }
         return value
     }
 

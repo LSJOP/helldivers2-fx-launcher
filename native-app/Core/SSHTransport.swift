@@ -381,7 +381,8 @@ final class SSHTransport {
         let arguments = ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
                          "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
             + imageHostKeyOptions + [settings.host, "sh", "-s"]
-        let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context, onStderrLine: onStderrLine)
+        let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context,
+                                         startedCounter: "ssh_guest_command_processes", onStderrLine: onStderrLine)
         if result.timedOut { throw CoreError("TIMEOUT") }
         if result.status == 255 { throw CoreError(Self.failureCode(result.stderr)) }
         return result
@@ -398,7 +399,7 @@ final class SSHTransport {
                          "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes"]
             + imageHostKeyOptions + [settings.username + "@" + settings.host]
         let result = try CoreProcess.run("/usr/bin/sftp", arguments, input: "put \"\(escaped)\" \"\(remote)\"\n",
-                                         timeout: 180, context: context)
+                                         timeout: 180, context: context, startedCounter: "sftp_upload_processes")
         guard result.status == 0 else { throw CoreError(result.timedOut ? "TIMEOUT" : "COMPONENT_INSTALL_FAILED") }
     }
 

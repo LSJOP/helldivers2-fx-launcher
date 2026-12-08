@@ -25,6 +25,20 @@ import Darwin
             if value { passes += 1; print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
         }
+        let measured = CoreContext(timeout: 5)
+        _ = try CoreProcess.run("/usr/bin/true", [], context: measured, startedCounter: "fixture_processes")
+        _ = try CoreProcess.run("/usr/bin/true", [], context: measured)
+        do { _ = try CoreProcess.run("/nonexistent-fixture-binary", [], context: measured, startedCounter: "fixture_processes") }
+        catch let error as CoreError { check(error.code == "PROCESS_UNAVAILABLE", "failed process start is distinguished") }
+        measured.markElapsed("fixture_first_milestone_ms")
+        let firstMilestone = measured.measurements["fixture_first_milestone_ms"]
+        measured.cancel()
+        measured.markElapsed("fixture_first_milestone_ms")
+        do { _ = try CoreProcess.run("/usr/bin/true", [], context: measured, startedCounter: "fixture_processes") }
+        catch let error as CoreError { check(error.code == "CANCELLED", "cancelled process is not started") }
+        check(measured.measurements["fixture_processes"]?.integer == 1, "counts only requested subprocesses actually started")
+        check(firstMilestone != nil && measured.measurements["fixture_first_milestone_ms"] == firstMilestone,
+              "retains the first milestone in the request")
         check(LaunchService.openSSHExpectation(fxRunning: true, livePort: nil, enabledForNextBoot: false) == nil &&
               LaunchService.openSSHExpectation(fxRunning: true, livePort: 2222, enabledForNextBoot: false) == true &&
               LaunchService.openSSHExpectation(fxRunning: true, livePort: -1, enabledForNextBoot: true) == false &&
