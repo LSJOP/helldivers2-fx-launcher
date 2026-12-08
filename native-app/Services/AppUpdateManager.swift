@@ -213,11 +213,11 @@ struct UpdateReminderPreference: Codable {
             return NativeReleaseService(transport: LoopbackUpdateFixture(port: port), publicKey: key)
         }
         #endif
-        return NativeReleaseService(publicKey: key)
+        return NativeReleaseService(transport: NativeUpdateHTTP(beta: channel == "beta"), publicKey: key)
     }
     override convenience init() { self.init(preferences: .standard) }
     init(preferences: UserDefaults, info: [String: Any] = Bundle.main.infoDictionary ?? [:],
-         lookupBeta: @escaping () async throws -> LauncherManualRelease? = { try await LauncherManualRelease.latest(beta: true) }) {
+         lookupBeta: @escaping () async throws -> LauncherManualRelease? = { try await LauncherManualRelease.latest(beta: true, transport: NativeUpdateHTTP(beta: true)) }) {
         self.preferences = preferences
         self.configuration = UpdateConfiguration(info: info)
         self.lookupBeta = lookupBeta
@@ -344,6 +344,16 @@ struct UpdateReminderPreference: Codable {
                             // A manual link is not an in-app trust decision. A failed signature
                             // never exposes an install action or keeps an old candidate armed.
                             try Task.checkCancellation()
+                            self.candidate = nil
+                            self.cachedArchive = nil
+                            self.reminderCandidate = nil
+                            self.betaRelease = nil
+                            // An index failure cannot be repaired by requesting the
+                            // same index again (especially after rate limiting).
+                            if let response = error as? BetaUpdateHTTPFailure, response.endpoint == .releaseIndex {
+                                throw error
+                            }
+                            if error is URLError || (error as? NativeUpdateFailure) == .network { throw error }
                             self.onSessionLog?(.warning, "Signed Beta update unavailable; checking manual release metadata")
                             Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
                                 .notice("Signed Beta update is unavailable; checking manual release metadata")
@@ -397,6 +407,15 @@ struct UpdateReminderPreference: Codable {
                     let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
                     self.onSessionLog?(cancelled ? .info : automatic ? .warning : .error,
                                        cancelled ? "Beta update check cancelled" : "Beta release discovery failed")
+                    if let response = error as? BetaUpdateHTTPFailure {
+                        self.onSessionLog?(.warning, "Beta update transport: " + response.diagnostics)
+                        if !automatic {
+                            self.errorCode = "BETA_HTTP_\(response.status)_\(response.reason.uppercased())"
+                        }
+                    } else if let transport = error as? URLError, !cancelled {
+                        self.onSessionLog?(.warning, "Beta update transport URL error code=\(transport.errorCode)")
+                        if !automatic { self.errorCode = "BETA_URL_\(transport.errorCode)" }
+                    }
                     if !automatic { self.status = cancelled ? .cancelled : .network }
                 } else if !automatic { self.record(error) }
                 else if !Task.isCancelled { self.onSessionLog?(.warning, "Background update check unavailable") }

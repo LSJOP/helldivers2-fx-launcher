@@ -115,16 +115,133 @@ extension NativeUpdateTransport {
     }
 }
 
+enum BetaUpdateEndpoint: String, Sendable {
+    case releaseIndex = "api.github.com/release-index"
+    case releaseAsset = "github.com/release-asset"
+    case assetCDN = "release-assets.githubusercontent.com/asset"
+    case unknown
+
+    init(_ url: URL?) {
+        switch url?.host {
+        case "api.github.com": self = .releaseIndex
+        case "github.com": self = .releaseAsset
+        case "release-assets.githubusercontent.com": self = .assetCDN
+        default: self = .unknown
+        }
+    }
+}
+
+struct BetaUpdateHTTPFailure: Error, Sendable {
+    let endpoint: BetaUpdateEndpoint
+    let status: Int
+    let reason: String
+    let notBefore: Date?
+    let diagnostics: String
+
+    init(response: HTTPURLResponse, errorBody: Data = Data(), now: Date = Date()) {
+        endpoint = BetaUpdateEndpoint(response.url)
+        status = response.statusCode
+        func numeric(_ key: String) -> Int? {
+            guard let value = response.value(forHTTPHeaderField: key), value.count <= 12,
+                  !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+            return Int(value)
+        }
+        let remaining = numeric("X-RateLimit-Remaining")
+        let quota = numeric("X-RateLimit-Limit")
+        let reset = numeric("X-RateLimit-Reset")
+        let retryHeader = response.value(forHTTPHeaderField: "Retry-After")
+        let retrySeconds = numeric("Retry-After")
+        let retryDate: Date? = {
+            if let retrySeconds { return now.addingTimeInterval(Double(retrySeconds)) }
+            guard let retryHeader, retryHeader.utf8.count <= 40 else { return nil }
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.timeZone = TimeZone(secondsFromGMT: 0)
+            format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+            return format.date(from: retryHeader)
+        }()
+        let throttledHTTP = status == 403 || status == 429
+        let object = errorBody.count <= 4096 ? ((try? JSONSerialization.jsonObject(with: errorBody)) as? [String: Any]) : nil
+        let message = (object?["message"] as? String ?? "").lowercased()
+        let primary = throttledHTTP && endpoint == .releaseIndex && remaining == 0
+        let secondary = throttledHTTP && endpoint == .releaseIndex && !primary && message.contains("secondary rate limit")
+        if primary { reason = "primary_rate_limit" }
+        else if secondary { reason = "secondary_rate_limit" }
+        else if status == 429 { reason = "http_throttled" }
+        else if status == 403 && retryDate != nil { reason = "http_refused_retry_after" }
+        else if status == 403 { reason = "http_refused_unclassified" }
+        else { reason = "http_error" }
+        // A bare 403 is not evidence of throttling; suppress immediate retries anyway.
+        if throttledHTTP || retryDate != nil {
+            let primaryReset = primary ? reset.map { Date(timeIntervalSince1970: Double($0)) } : nil
+            let fallback = now.addingTimeInterval(primaryReset == nil && retryDate == nil ? 60 : 1)
+            notBefore = max(fallback, primaryReset ?? fallback, retryDate ?? fallback)
+        } else {
+            notBefore = nil
+        }
+        var fields = ["endpoint=\(endpoint.rawValue)", "status=\(status)", "reason=\(reason)"]
+        if let quota { fields.append("limit=\(quota)") }
+        if let remaining { fields.append("remaining=\(remaining)") }
+        if let reset { fields.append("reset_utc_epoch=\(reset)") }
+        if let retryDate { fields.append("retry_after_utc_epoch=\(Int(retryDate.timeIntervalSince1970))") }
+        diagnostics = fields.joined(separator: " ")
+    }
+}
+
+// Process-local, narrowly keyed public metadata cache. Asset bytes, credentials,
+// unsigned install decisions and failures are never cached as successful results.
+actor BetaReleaseIndexCache {
+    static let shared = BetaReleaseIndexCache()
+    private let ttl: TimeInterval
+    private var cached: [URL: (Data, Date)] = [:]
+    private var fetching: [URL: Task<Data, Error>] = [:]
+    private var cooldown: BetaUpdateHTTPFailure?
+
+    init(ttl: TimeInterval = 90) { self.ttl = ttl }
+
+    func data(from url: URL, limit: Int,
+              fetch: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        try Task.checkCancellation()
+        if let cooldown, let notBefore = cooldown.notBefore, notBefore > Date() { throw cooldown }
+        if let cached = cached[url], cached.1 > Date() {
+            guard cached.0.count <= limit else { throw NativeUpdateFailure.malformed }
+            return cached.0
+        }
+        if let task = fetching[url] {
+            let result = try await task.value
+            try Task.checkCancellation()
+            guard result.count <= limit else { throw NativeUpdateFailure.malformed }
+            return result
+        }
+        let task = Task { try await fetch() }
+        fetching[url] = task
+        defer { fetching[url] = nil }
+        do {
+            let bytes = try await task.value
+            guard bytes.count <= limit else { throw NativeUpdateFailure.malformed }
+            cached[url] = (bytes, Date().addingTimeInterval(ttl))
+            try Task.checkCancellation()
+            return bytes
+        } catch let failure as BetaUpdateHTTPFailure {
+            if let backoff = failure.notBefore, backoff > (cooldown?.notBefore ?? .distantPast) {
+                cooldown = failure
+            }
+            throw failure
+        }
+    }
+}
+
 /// Only public GitHub API/release endpoints; credentials and cookies are never used.
 final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDelegate, URLSessionDownloadDelegate {
     static let repository = "LSJOP/helldivers2-fx-launcher"
     static let protonFXRepository = "LSJOP/Proton-FX"
     private let limit: Int64
     private let protonFX: Bool
+    private let beta: Bool
     private let progress: @Sendable (Int64, Int64) -> Void
-    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, protonFX: Bool = false,
+    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, protonFX: Bool = false, beta: Bool = false,
          progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) {
-        self.limit = limit; self.protonFX = protonFX; self.progress = progress
+        self.limit = limit; self.protonFX = protonFX; self.beta = beta; self.progress = progress
     }
     static func trusted(_ url: URL, redirect: Bool = false, protonFX: Bool = false) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, url.fragment == nil else { return false }
@@ -176,8 +293,30 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         return final
     }
     func data(from url: URL, limit: Int) async throws -> Data {
+        if beta, url.host == "api.github.com", Self.trusted(url), !protonFX {
+            // All valid index calls use the existing fixed service cap.
+            let maximum = 2_097_152
+            return try await BetaReleaseIndexCache.shared.data(from: url, limit: limit) { [self] in
+                try await fetchData(from: url, limit: maximum)
+            }
+        }
+        return try await fetchData(from: url, limit: limit)
+    }
+
+    private func fetchData(from url: URL, limit: Int) async throws -> Data {
         let session = session(); defer { session.invalidateAndCancel() }
         let (bytes,response) = try await session.bytes(for: request(url))
+        if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            var body = Data()
+            if [403, 429].contains(http.statusCode),
+               (0...4096).contains(response.expectedContentLength) {
+                for try await byte in bytes {
+                    if body.count == 4096 { break }
+                    body.append(byte)
+                }
+            }
+            throw betaFailure(http, errorBody: body)
+        }
         try validate(response, limit: Int64(limit))
         var result = Data()
         for try await byte in bytes {
@@ -192,9 +331,13 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
     }
     func download(from url: URL, limit: Int64, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         // Per-download delegate enforces the signed size during transfer, not just afterwards.
-        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), protonFX: protonFX, progress: progress)
+        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), protonFX: protonFX, beta: beta, progress: progress)
         let session = delegate.session(); defer { session.invalidateAndCancel() }
         let (temporary,response) = try await session.download(for: request(url))
+        if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            try? FileManager.default.removeItem(at: temporary)
+            throw betaFailure(http)
+        }
         try validate(response, limit: min(limit,self.limit))
         let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0 && Int64(size) <= min(limit,self.limit) else { try? FileManager.default.removeItem(at: temporary); throw NativeUpdateFailure.integrity }
@@ -209,7 +352,28 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         guard totalBytesWritten >= 0, totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else { downloadTask.cancel(); return }
         progress(totalBytesWritten, limit)
     }
+    private func betaFailure(_ response: HTTPURLResponse, errorBody: Data = Data()) -> BetaUpdateHTTPFailure {
+        let failure = BetaUpdateHTTPFailure(response: response, errorBody: errorBody)
+        Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
+            .notice("Beta transport \(failure.diagnostics, privacy: .public)")
+        return failure
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        if beta {
+            let log = Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
+            for transaction in metrics.transactionMetrics {
+                let endpoint = BetaUpdateEndpoint(transaction.request.url).rawValue
+                let status = (transaction.response as? HTTPURLResponse)?.statusCode ?? 0
+                let proxy = transaction.isProxyConnection
+                let fetch = transaction.resourceFetchType.rawValue
+                let protocolName = transaction.networkProtocolName ?? ""
+                let protocolLabel = ["h2", "h3", "http/1.1"].contains(protocolName) ? protocolName : "other"
+                log.notice("Beta transaction endpoint=\(endpoint, privacy: .public) status=\(status) proxy=\(proxy) protocol=\(protocolLabel, privacy: .public) fetch=\(fetch)")
+            }
+            log.debug("Beta redirect_count=\(metrics.redirectCount)")
+            return
+        }
         guard task is URLSessionDownloadTask, Bundle.main.bundleIdentifier == NativeReleaseService.testBundleID else { return }
         let log = Logger(subsystem: NativeReleaseService.testBundleID, category: "updates")
         for transaction in metrics.transactionMetrics {

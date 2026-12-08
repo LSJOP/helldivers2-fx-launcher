@@ -33,7 +33,70 @@ final class ProgressRecorder: @unchecked Sendable {
 }
 
 @main struct UpdateChecks {
+    actor FixtureCount {
+        private(set) var requests = 0
+        func increment() { requests += 1 }
+    }
+
+    static func betaDiscoveryChecks() async throws {
+        let api = NativeReleaseService.api
+        let cdn = URL(string: "https://release-assets.githubusercontent.com/opaque?hidden=secret")!
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func response(_ code: Int, url: URL = NativeReleaseService.api, _ headers: [String: String] = [:]) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: code, httpVersion: "HTTP/2", headerFields: headers)!
+        }
+        let primary = BetaUpdateHTTPFailure(response: response(403, [
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "2000000070"
+        ]), now: now)
+        precondition(primary.reason == "primary_rate_limit" && primary.notBefore == now.addingTimeInterval(70))
+        let secondary = BetaUpdateHTTPFailure(response: response(403, [
+            "Retry-After": "90", "X-RateLimit-Remaining": "12"
+        ]), errorBody: Data(#"{"message":"You have exceeded a secondary rate limit. private_value"}"#.utf8), now: now)
+        precondition(secondary.reason == "secondary_rate_limit" && secondary.notBefore == now.addingTimeInterval(90))
+        let refused = BetaUpdateHTTPFailure(response: response(403), now: now)
+        precondition(refused.reason == "http_refused_unclassified" && refused.notBefore == now.addingTimeInterval(60))
+        let cdnFailure = BetaUpdateHTTPFailure(response: response(403, url: cdn, ["X-RateLimit-Remaining": "0"]), now: now)
+        precondition(cdnFailure.endpoint == .assetCDN && cdnFailure.reason == "http_refused_unclassified")
+        precondition(!secondary.diagnostics.contains("private_value") && !cdnFailure.diagnostics.contains("secret"))
+        let dateRetry = BetaUpdateHTTPFailure(response: response(429, ["Retry-After": "Wed, 01 Jan 2025 00:02:00 GMT"]),
+                                              now: Date(timeIntervalSince1970: 1_735_689_600))
+        precondition(dateRetry.notBefore?.timeIntervalSince1970 == 1_735_689_720)
+
+        let cache = BetaReleaseIndexCache()
+        let count = FixtureCount()
+        let load: @Sendable () async throws -> Data = {
+            await count.increment()
+            try await Task.sleep(for: .milliseconds(80))
+            return Data("safe fixture".utf8)
+        }
+        async let first = cache.data(from: api, limit: 128, fetch: load)
+        async let second = cache.data(from: api, limit: 128, fetch: load)
+        let results = try await (first, second)
+        precondition(results.0 == results.1)
+        _ = try await cache.data(from: api, limit: 128, fetch: load)
+        let hits = await count.requests
+        precondition(hits == 1)
+        let throttled = BetaReleaseIndexCache()
+        let failure = BetaUpdateHTTPFailure(response: response(429, ["Retry-After": "5"]))
+        do {
+            _ = try await throttled.data(from: api, limit: 128) { throw failure }
+            preconditionFailure("expected initial server failure")
+        } catch is BetaUpdateHTTPFailure {}
+        do {
+            _ = try await throttled.data(from: api, limit: 128, fetch: load)
+            preconditionFailure("no fetch during backoff")
+        } catch is BetaUpdateHTTPFailure {}
+        let finish = await count.requests
+        precondition(finish == 1)
+        print("PASS Beta HTTP classification, response-header redaction, identical-request coalescing, short cache, and backoff")
+    }
+
     static func main() async throws {
+        if CommandLine.arguments.contains("--beta-discovery-only") {
+            try await betaDiscoveryChecks()
+            return
+        }
+        try await betaDiscoveryChecks()
         if CommandLine.arguments.contains("--live-public-check") {
             let result = try await NativeReleaseService().check(version: "0.1.0", build: 1, channel: "stable", osVersion: "26.1", architecture: "arm64")
             switch result {
