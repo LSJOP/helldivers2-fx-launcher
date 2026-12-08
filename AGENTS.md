@@ -1,14 +1,20 @@
 # HELLDIVERS 2 FX Launcher development rules
 
-Updated **2026-12-07**
+Updated **2026-12-08**
 
 ## Source and delivery
 
 - Before development or release, check GitHub Latest, fetch main and the responsible fixed branch, and check the existing worktree, pending changes and relevant PR. Reuse fixed branches and worktrees. Keep historical tags and releases immutable. Use main only for Stable, dev/core for Codex integration and Mac acceptance, and dev/dot for Dot research, implementation, cloud validation and Beta publication. Dot handles Beta reports, opens a PR from dev/dot into dev/core, and may publish immutable Beta pre-releases independently. It does not push dev/core or main, publish Stable, or change the Stable update manifest. The only long-term branches are main, dev/core, dev/dot and legacy-script (archived launcher scripts). Before deleting other remote branches, verify they have no open PR and no unpreserved useful commits against main and dev/core. Retain unresolved branches temporarily; preserve historical tags, releases and CoreSnapshot.
-- Preserve uncommitted and unmerged work. Use the existing worktree and fixed branches. Review the diff, whitespace and secrets. Commit task files, push the verified branch and use existing Actions before integrating under the repository's branch rules. Verify the remote result. Never force-push or bypass required checks.
+- Preserve uncommitted and unmerged work. Use the existing worktree and fixed branches. Review the diff, whitespace and secrets. Create local checkpoint commits as needed; do not repeatedly push incomplete development or trigger full CI for independent changes. Verify the remote result. Never force-push or bypass required checks.
 - Start with the current section of [Development Status](docs/DEVELOPMENT_STATUS.md). Use the [Handoff](docs/NATIVE_APP_DEVELOPMENT_HANDOFF.md) for open items and the Feature Registry when a change crosses features. At version close, update the current entry in these existing records as applicable.
 - Follow the latest user instruction when it supersedes a historical plan. Omit explicitly cancelled tests and allow authorized releases with documented open, nonessential checks. Keep required builds, artifact integrity, update signature and safety checks. Reuse matching evidence, source and build inputs.
 - Use the [Native guide](docs/NATIVE_DEVELOPMENT.md#fast-development-mode) for scoped validation and the [release policy](docs/NATIVE_UPDATES.md#current-release-policy--发布规则) for independent Beta and authorized Stable publication.
+
+## Parallel development and release gates
+
+- Run independent tasks in parallel when they do not share mutable files, the same live Mac or Guest, or another constrained resource. When API rate limits, network trouble, a locked Mac, or another temporary issue blocks one task, retain the retry and move on with other work; do not stop the whole release effort.
+- Beta order: finish all feasible development → compile and test locally → complete required Mac acceptance → fix findings and run targeted regression → freeze the candidate source → push `dev/dot` once → build, sign and package in the existing Actions lane → verify the exact final artifacts → publish the Beta. Do not trigger the final candidate build while required real-device acceptance remains open.
+- Cloud-only specialist checks may run earlier on existing CI when required, but must not publish or promote an artifact. Final artifact acceptance must cover integrity, signature, installation and the accepted frozen SHA. A passing build or signing job is not approval to publish. Use the same validated artifacts for release; if a gate fails, fix the actual cause and repeat only affected steps. Do not touch Stable or another branch to release a Beta.
 
 ## Persisted task scope and audit
 
