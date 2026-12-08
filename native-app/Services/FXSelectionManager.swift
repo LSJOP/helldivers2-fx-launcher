@@ -315,8 +315,18 @@ struct FXSelectionManager {
         var movedAssociations = false
         let merged = candidates.compactMap { row -> [String: JSONValue]? in
             guard let path = row["path"]?.text else { return nil }
-            if let updated = fresh.removeValue(forKey: path) { return updated }
+            if let updated = fresh.removeValue(forKey: path) {
+                // A positive replacement (or loss of file identity) invalidates
+                // a previous live observation even on a partial scan.
+                if updated["file_identity"]?.text != row["file_identity"]?.text {
+                    observedImages.removeValue(forKey: path)
+                }
+                return updated
+            }
             if incomplete { return row }
+            // A complete scan no longer sees this installation at the observed
+            // path. Keep its historical image/receipt, not live process proof.
+            observedImages.removeValue(forKey: path)
             if let id = row["file_identity"]?.text, !id.isEmpty, remembered[id]?.count == 1,
                let matches = observed[id], matches.count == 1,
                let moved = matches[0]["path"]?.text, !candidates.contains(where: { $0["path"]?.text == moved }),
@@ -325,7 +335,6 @@ struct FXSelectionManager {
                 if let association = imageAssociations[path], association.instanceIdentity == id {
                     imageAssociations[path] = nil
                     imageAssociations[moved] = association
-                    observedImages[moved] = observedImages.removeValue(forKey: path)
                     movedAssociations = true
                 }
                 for index in environmentHistory.indices where environmentHistory[index].fxPath == path &&

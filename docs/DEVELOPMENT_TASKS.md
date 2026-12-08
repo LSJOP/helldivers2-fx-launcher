@@ -2041,3 +2041,6 @@ Beta 必须标记为 GitHub Pre-release。
 | B7-XVIII.4 | 永久要求、现有 CI、审计 | PRODUCT_REQUIREMENTS.md、AGENTS.md 和原检查流程已更新；48 项会话、46 项加密凭据、4 项产品结构规则检查通过。 | 不推送、不发布，最终本地验收和实际签名产物门槛不变化 |
 
 | B7-XVIII.5 | GPT 相同不是同一镜像，也不自动禁止实机 | `steamos_test.img` 和日常盘同 GPT、不同 dev/inode、无硬链接/打开文件/hdiutil 挂载；未启动。比较历史 FX 1.9.15 成功与当前 SteamOS 拒绝；NativeCoreIntegration 的实际 APFS clonefile 夹具 6/6，验证 Core 和 AES-GCM 跨镜像隔离。 | 真实 Guest 文件绑定、SSH/sudo 认证及冷热舰桥仍待独立验收；不改 Guest 密码、不要求手动密码替代。 |
+
+| B7-XIX.1 | 同 FX、同物理盘、同启动、同空库条件的 Stable/Beta 真实界面 A/B | 1.5.1 副本 2026120505 与 Beta.7 Debug 2026120804，分别使用独立数据目录/偏好，FX 1.10.1 同一 VM，正确盘及 SSH 回环 2222；两端 SSH 同样拒绝，均无加密记录、sudo 未执行；正式 Stable 包体未变。| 未证实 Beta 独有回归；Guest 拒绝根因及可成功镜像仍待证据，不手输或重置。 |
+| B7-XIX.2 | 处置 FX 发现中的陈旧实时镜像证明 | 完整扫描缺失、替换及改名撤销旧实时观察，保留历史；部分扫描漏报不撤销。4 类新回归、定向共 45 项通过。| 实机跨卷、空镜像离线首配不能由夹具推定。 |

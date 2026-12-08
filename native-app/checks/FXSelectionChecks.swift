@@ -137,6 +137,39 @@ import Foundation
                   moveOnly.configuredEnvironment(for: path, currentGeneration: generation)?.diskPath == movedDisk,
                   "read-only metadata scan proves a same-volume image move without Guest")
 
+        func differingPreference(_ location: String, _ identity: String = "fx-file-1") -> [String: JSONValue] {
+            identified(location, identity).merging(["preferred_disk_path": .string(second.diskPath)]) { _, new in new }
+        }
+        func watchedOriginal() -> FXSelectionManager {
+            var watched = FXSelectionManager(defaults: nil)
+            watched.reconcile([differingPreference(path)], incomplete: false)
+            watched.rememberEnvironment(first)
+            watched.observeEnvironmentImage(for: path, binding: [
+                "disk": .string(first.diskPath), "disk_stamp": .string(first.diskStamp!),
+                "ssh_image_identity": .string(first.imageIdentity), "fx_running": .bool(true)
+            ])
+            return watched
+        }
+        var detached = watchedOriginal()
+        detached.reconcile([], incomplete: true)
+        try check(detached.associatedImage(for: path) == first.imageIdentity,
+                  "partial scan cannot revoke a live association by omission")
+        detached.reconcile([], incomplete: false)
+        detached.reconcile([differingPreference(path)], incomplete: false)
+        try check(detached.associatedImage(for: path) == nil &&
+                  detached.lastEnvironment(for: path, imageIdentity: first.imageIdentity) == first,
+                  "returning installation preserves history without reviving prior live image proof")
+        var swapped = watchedOriginal()
+        swapped.reconcile([differingPreference(path, "replacement-file")], incomplete: true)
+        swapped.reconcile([differingPreference(path)], incomplete: false)
+        try check(swapped.associatedImage(for: path) == nil,
+                  "positive replacement revokes live proof even in a partial scan")
+        var relocatedFX = watchedOriginal()
+        relocatedFX.reconcile([differingPreference(renamed)], incomplete: false)
+        try check(relocatedFX.selectedPath == renamed && relocatedFX.associatedImage(for: renamed) == nil &&
+                  relocatedFX.lastEnvironment(for: renamed, imageIdentity: first.imageIdentity)?.fxPath == renamed,
+                  "same-instance rename follows history but does not move live process proof")
+
         var newest = completed("image-A")
         newest = .init(fxPath: newest.fxPath, fxVersion: newest.fxVersion, diskPath: newest.diskPath,
                        imageIdentity: newest.imageIdentity, tool: newest.tool, mode: newest.mode,
