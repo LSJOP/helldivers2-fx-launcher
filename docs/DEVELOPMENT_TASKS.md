@@ -1990,3 +1990,7 @@ Beta 必须标记为 GitHub Pre-release。
 不虚构未实际测量的数据。
 
 直接执行开发、本地必要实机验证、规则更新及 Beta 发布。
+
+### Beta.5 GUI 实机补验（12 月 8 日）
+
+生产签名客户端在隔离 Mac 副本中检测到 Beta.6；GitHub 匿名 API 初次 403，额度恢复后复查通过。安装仍被隔离沙箱中的 FX 宿主进程观察限制阻断，未执行替换或重启；Stable 摘要及文件身份未变。原 §42 保留「部分实现」。实际中文日志、中英文更新截图及阻塞证据见[交付审计](reports/v1.6.0-beta.5-AUDIT.md#published-beta5-gui-follow-up-m4-pro-8-december-2026)。
