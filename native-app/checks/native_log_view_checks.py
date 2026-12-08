@@ -146,32 +146,62 @@ fixture = r"""
         show(Array(six.reversed()), key: "all-levels")
         guard let storage = text.textStorage else { fatalError("Missing text storage") }
         var colors: [NSColor] = []
-        var ends: [CGFloat] = []
+        var bounds: [NSRect] = []
+        let badgeLayout = layout as! SessionLogLayoutManager
         layout.ensureLayout(for: container)
         storage.enumerateAttribute(SessionLogLayoutManager.badge, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
             guard let value = value as? NSColor else { return }
             colors.append(value)
             let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
-            ends.append(layout.boundingRect(forGlyphRange: glyphs, in: container).maxX)
+            let box = badgeLayout.badgeBounds(glyphs: glyphs)!
+            let label = layout.boundingRect(forGlyphRange: glyphs, in: container)
+            precondition(abs(label.midX - box.midX) < 1.5, "Selectable title is not horizontally centered in \(box): \(label)")
+            bounds.append(box)
         }
         precondition(colors.count == 6 && Set(colors).count == 5, "Only DEBUG and UNCLASSIFIED intentionally share a color")
-        precondition(ends.max()! - ends.min()! < 1.0, "All six severity labels must share a trailing edge: \(ends)")
-        precondition(ends.min()! > 300, "Trailing badges must use the available width, not the next default tab stop")
+        precondition(Set(bounds.map(\.maxX)).count == 1 && Set(bounds.map(\.width)).count == 1,
+                     "All six badge outlines must share a trailing edge and width: \(bounds)")
+        precondition(bounds.allSatisfy { $0.maxX > 300 && $0.height == 16 },
+                     "Badges must keep a uniform height and use the trailing viewport")
         let badgeRange = (storage.string as NSString).range(of: "UNCLASSIFIED")
         let badgeGlyphs = layout.glyphRange(forCharacterRange: badgeRange, actualCharacterRange: nil)
-        let badgeRect = layout.boundingRect(forGlyphRange: badgeGlyphs, in: container)
+        let badgeRect = badgeLayout.badgeBounds(glyphs: badgeGlyphs)!
         let badgeBitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 420, pixelsHigh: 200,
                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: badgeBitmap)
+        let badgeBitmapContext = NSGraphicsContext(bitmapImageRep: badgeBitmap)!.cgContext
+        badgeBitmapContext.translateBy(x: 0, y: 200)
+        badgeBitmapContext.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: badgeBitmapContext, flipped: true)
         NSColor.black.setFill()
         NSBezierPath(rect: NSRect(x: 0, y: 0, width: 420, height: 200)).fill()
         layout.drawBackground(forGlyphRange: badgeGlyphs, at: NSPoint(x: 0, y: 25))
         NSGraphicsContext.restoreGraphicsState()
-        let outlineX = Int(badgeRect.maxX + 3)
-        precondition((0..<200).contains { (badgeBitmap.colorAt(x: outlineX, y: $0)?.redComponent ?? 0) > 0.15 },
-                     "The actual TextKit badge must paint a colored outline")
+        let outlineX = Int(badgeRect.maxX - 1)
+        let borderYs = (0..<200).filter { (badgeBitmap.colorAt(x: outlineX, y: $0)?.redComponent ?? 0) > 0.15 }
+        precondition(!borderYs.isEmpty, "The actual TextKit badge must paint a colored outline")
+        let inkBitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 420, pixelsHigh: 200,
+                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                    colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        let inkBitmapContext = NSGraphicsContext(bitmapImageRep: inkBitmap)!.cgContext
+        inkBitmapContext.translateBy(x: 0, y: 200)
+        inkBitmapContext.scaleBy(x: 1, y: -1)
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: inkBitmapContext, flipped: true)
+        NSColor.black.setFill()
+        NSBezierPath(rect: NSRect(x: 0, y: 0, width: 420, height: 200)).fill()
+        layout.drawGlyphs(forGlyphRange: badgeGlyphs, at: NSPoint(x: 0, y: 25))
+        NSGraphicsContext.restoreGraphicsState()
+        let inkXs = Int(badgeRect.minX + 2)..<Int(badgeRect.maxX - 2)
+        let inkYs = (0..<200).filter { y in
+            inkXs.contains { (inkBitmap.colorAt(x: $0, y: y)?.redComponent ?? 0) > 0.3 }
+        }
+        precondition(!inkYs.isEmpty, "The actual selectable badge text must paint, not a separate label")
+        let borderCenter = Double(borderYs.first! + borderYs.last!) / 2
+        let inkCenter = Double(inkYs.first! + inkYs.last!) / 2
+        precondition(abs(borderCenter - inkCenter) <= 2,
+                     "Badge glyph ink must be vertically centered: border \(borderYs), ink \(inkYs)")
         // Model the representable's real lifecycle: start without a frame,
         // install mixed Chinese labels and real-width sources, then tile.
         let delayed = SessionLogScrollView(frame: .zero)
@@ -211,8 +241,11 @@ fixture = r"""
             var trailing: [CGFloat] = []
             storage.enumerateAttribute(SessionLogLayoutManager.badge, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
                 guard value != nil else { return }
-                trailing.append(layout.boundingRect(forGlyphRange: layout.glyphRange(forCharacterRange: range,
-                    actualCharacterRange: nil), in: container).maxX)
+                let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+                let box = (layout as! SessionLogLayoutManager).badgeBounds(glyphs: glyphs)!
+                precondition(abs(layout.boundingRect(forGlyphRange: glyphs, in: container).midX - box.midX) < 1.5,
+                             "Late layout no longer centers the localized text")
+                trailing.append(box.maxX)
             }
             precondition(trailing.count == 6 && trailing.max()! - trailing.min()! < 1, "Late layout lost right alignment at \(width): \(trailing)")
             precondition(trailing.min()! > width - 60, "Late layout retained a stale width: \(trailing)")
@@ -220,7 +253,7 @@ fixture = r"""
         checkLateWidth(910)
         checkLateWidth(468)
         print("PASS late zero-to-wide AppKit tile and subsequent narrow resize with mixed Chinese labels and source widths")
-        print("PASS all six explicit levels, filtering, palette, TextKit trailing alignment and rendered badge border")
+        print("PASS all six explicit levels, filtering, palette and actual glyph/outline centering")
         print("PASS log timestamps, ordered prepend, cross-entry native plain copy, selection preservation, filter changes, and pause/resume through actual viewport bounds")
     }
 }
@@ -228,7 +261,7 @@ fixture = r"""
 with tempfile.TemporaryDirectory(prefix="hd2-native-logs-") as directory:
     tmp = Path(directory)
     checks = tmp / "NativeLogsChecks.swift"
-    checks.write_text("import SwiftUI\nimport AppKit\n" + severity + timestamp + line + native + fixture)
+    checks.write_text("import SwiftUI\nimport AppKit\nimport CoreText\n" + severity + timestamp + line + native + fixture)
     binary = tmp / "native-log-checks"
     subprocess.run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", str(checks),
                     str(app / "App/DesignSystem/TacticalColors.swift"), "-o", str(binary)], check=True)
