@@ -120,8 +120,12 @@ struct CredentialPreDispatchRecovery {
     /// Only call when the target's supplied password was explicitly rejected by SSH/sudo.
     /// Refused connections, host/Guest identity changes, and generic failures do not qualify.
     func beginOfficialRefresh(afterRejectionOf kind: CredentialKind, for target: String) -> Bool {
+        // First-use official credentials are intentionally not saved before SSH
+        // succeeds. A rejection on that exact provider reservation can still
+        // refresh once, just as a rejection of a previously saved record can.
+        let scopedOfficialSecret = source == .official && officialAttempt == target
         guard mode == .automatic, scope == target, savedTarget != nil, !officialRefreshAttempted,
-              source != .none, !password.isEmpty, saved.contains(.ssh) else { return false }
+              source != .none, !password.isEmpty, saved.contains(.ssh) || scopedOfficialSecret else { return false }
         officialRefreshAttempted = true
         officialAttempt = target
         rejectedAutomaticSecret = SHA256.hash(data: Data(password.utf8))

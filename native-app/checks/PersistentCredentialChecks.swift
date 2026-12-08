@@ -83,6 +83,19 @@ private final class RetryStore: SavedCredentialStore {
     try check(coldAutomatic.useOfficial(fixture, for: "empty-store-fx"), "scoped provider result is accepted")
     try check(try modeStore.load(scope: "empty-store-image", kind: .ssh) == nil, "unverified provider result is not saved")
     await coldAutomatic.authenticated(.ssh, value: fixture, target: "empty-store-fx")
+    let firstRejection = SessionCredentialManager(store: modeStore)
+    await firstRejection.prepare(for: "first-provider-scope", savedTarget: "first-provider-image")
+    try check(firstRejection.shouldFetchOfficial(for: "first-provider-scope") &&
+              firstRejection.useOfficial(fixture, for: "first-provider-scope"), "first provider result is bound to the verified scope")
+    try check(firstRejection.beginOfficialRefresh(afterRejectionOf: .ssh, for: "first-provider-scope"),
+              "a challenged first official password can refresh once even without a saved credential")
+    try check(!firstRejection.useOfficial(fixture, for: "first-provider-scope"),
+              "an unchanged first official password cannot be submitted a second time")
+    try check(firstRejection.useOfficial(fixture + "-new", for: "first-provider-scope") &&
+              !firstRejection.beginOfficialRefresh(afterRejectionOf: .ssh, for: "first-provider-scope"),
+              "a distinct scoped replacement is accepted but cannot start another refresh")
+    try check(try modeStore.load(scope: "first-provider-image", kind: .ssh) == nil,
+              "the first official replacement is not persisted before successful SSH")
     let providerRestored = SessionCredentialManager(store: modeStore)
     await providerRestored.prepare(for: "new-process-for-image", savedTarget: "empty-store-image", restoreManual: false)
     try check(!providerRestored.shouldFetchOfficial(for: "new-process-for-image") && providerRestored.password == fixture &&
