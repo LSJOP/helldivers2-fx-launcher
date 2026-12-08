@@ -61,7 +61,13 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "STEAMOS_LOGIN_TIMEOUT": return NativeStrings.text("ui.graphics.session.timeout", language: language)
         case "STEAMOS_START_FAILED": return NativeStrings.text("ui.graphics.session.bootFailed", language: language)
         case "STEAMOS_SESSION_UNVERIFIED": return NativeStrings.text("ui.graphics.session.unverified", language: language)
-        case "GRAPHICS_RECOVERY_REQUIRED": return NativeStrings.text("ui.graphics.session.unconfirmed", language: language)
+        case "GRAPHICS_RECOVERY_REQUIRED":
+            // The observed cross-layer transition requires an explicit environment
+            // check. Other recovery failures still report uncertainty and do not retry.
+            let needsLayerCheck = details["reason"]?.text == "dxmt_restore_before_layer_switch"
+                && details["recovery"]?.text != "failed"
+            return NativeStrings.text(needsLayerCheck ? "ui.fx.environment.changed" : "ui.graphics.session.unconfirmed",
+                                      language: language)
         case "GRAPHICS_TRANSACTION_FAILED":
             let key = switch details["reason"]?.text {
             case "fx_thin_dxmt_je_unavailable", "fx_thin_dxmt_requires_compatible_tool": "ui.graphics.fxThinDXMT"

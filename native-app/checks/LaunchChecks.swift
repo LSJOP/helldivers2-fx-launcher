@@ -132,6 +132,13 @@ import Foundation
         try check(TaskDiagnosticRecord.failureStage(ErrorState("STEAMOS_START_FAILED")) == "SteamOSBoot" &&
                   TaskDiagnosticRecord.failureStage(ErrorState("STEAMOS_SESSION_UNVERIFIED")) == "SteamOSUserSession",
                   "explicit boot failure and inconclusive user-session probe have separate diagnostic boundaries")
+        let layerSwitch: [String: JSONValue] = ["reason": .string("dxmt_restore_before_layer_switch")]
+        let failedRollback = layerSwitch.merging(["recovery": .string("failed")]) { _, new in new }
+        try check(ErrorState("GRAPHICS_RECOVERY_REQUIRED", details: layerSwitch).message("en") ==
+                    NativeStrings.text("ui.fx.environment.changed", language: "en") &&
+                  ErrorState("GRAPHICS_RECOVERY_REQUIRED", details: failedRollback).message("en") ==
+                    NativeStrings.text("ui.graphics.session.unconfirmed", language: "en"),
+                  "only the observed layer switch directs players to Check Environment, not an unverified rollback")
         let checkOnly = TaskDiagnosticRecord(id: UUID(), intent: "check_environment", launchedGame: false,
                                              startUptime: 0, startAt: "fixture", metadata: [:])
         try check(checkOnly.evidence(launchCommand: nil)["Game launch command"] == .notApplicable
