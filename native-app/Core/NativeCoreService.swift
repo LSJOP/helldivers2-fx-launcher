@@ -83,7 +83,7 @@ actor NativeCoreService {
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "await_launch_ssh",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
@@ -208,7 +208,10 @@ actor NativeCoreService {
                 throw CoreError("CREDENTIAL_SCOPE_CHANGED")
             }
             return try deployment(method, params: params, context: context, emit: emit)
-        case "credential_target": return try credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
+        case "credential_target":
+            return try params["await_launch_ssh"]?.boolean == true
+                ? launchCredentialTarget(params, context: context)
+                : credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
         case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),
@@ -363,7 +366,7 @@ actor NativeCoreService {
             let fx = try LaunchService.selectedFX(request)
             if let expected = params["credential_host_identity"]?.text {
                 guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else {
-                    throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
                 }
             }
             var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
@@ -517,9 +520,8 @@ actor NativeCoreService {
         let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
         let rows = try LaunchService.processTable(context: context)
         let executable = LaunchService.normalizedExecutable(fx)
-        let processes = rows.values.filter { LaunchService.normalizedCommand($0.command) == executable }
-            .sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.ppid):\($0.start)" }.joined(separator: "|")
-        let running = !processes.isEmpty
+        let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == executable }
+        let supervisor = running ? try LaunchService.credentialSupervisor(rows: rows, executable: executable) : ""
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
         let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
@@ -556,14 +558,14 @@ actor NativeCoreService {
         }
         configuration["ssh"] = .object(ssh)
         let endpoint = CoreJSON.encode(.object(ssh))
-        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + diskIdentity + "|" + endpoint + "|" + String(livePort ?? 0)).utf8))
+        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + supervisor + "|" + diskIdentity + "|" + endpoint).utf8))
         let legacyBinding: [String: JSONValue] = [
             "fx": .string(executable), "executable_sha256": .string(digest),
             "host": savedSSH["host"] ?? .null, "port": savedSSH["port"] ?? .null,
             "username": savedSSH["username"] ?? .null, "auth": savedSSH["auth"] ?? .null,
             "identity_file": savedSSH["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
         var value: [String: JSONValue] = ["identity": .string(key), "revision": .string(revision),
-                                         "fx_running": .bool(running),
+                                         "fx_running": .bool(running), "fx_supervisor": .string(supervisor),
                                          "effective_ssh": .object(ssh),
                                          "official_account_key": .string(accountKey)]
         if let disk, let fileIdentity {
@@ -621,6 +623,60 @@ actor NativeCoreService {
                 allowDXMT: hasJEProfile || hasCompatibleProfile || verifiedNativeDXMT)["boot"]
         }
         return value
+    }
+
+    /// Read-only warm-up for a launch. Do not resolve or transmit a password
+    /// until the selected supervisor, physical disk and owned listener agree.
+    /// A temporary absence is not a changed identity; a conflicting identity
+    /// or untrusted listener is never retried here.
+    private static func launchCredentialTarget(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
+        guard let fx = selectedFXURL(params), let gvproxy = LaunchResources.gvproxyBinary else {
+            throw CoreError("GVPROXY_UNAVAILABLE")
+        }
+        let deadline = CoreClock.monotonic + 30
+        var supervisor: String?
+        var observedDisk: String?
+        var pending = "ssh_listener_not_ready"
+        while true {
+            try context.check()
+            let binding = try credentialTarget(params, context: context, includeGuest: false)
+            guard binding["fx_running"]?.boolean == true, let current = binding["fx_supervisor"]?.text,
+                  !current.isEmpty else { throw CoreError("FX_NOT_RUNNING") }
+            if let supervisor, supervisor != current { throw CoreError("TARGET_CHANGED") }
+            supervisor = current
+            if binding["ssh_configured"]?.boolean == false {
+                throw CoreError("FX_SSH_DISABLED", ["reason": .string("ssh_forward_disabled")])
+            }
+            if let disk = binding["disk_file_identity"]?.text {
+                if let observedDisk, observedDisk != disk { throw CoreError("TARGET_CHANGED") }
+                observedDisk = disk
+            }
+            if let disk = binding["disk_file_identity"]?.text, let image = binding["ssh_image_identity"]?.text,
+               let ssh = binding["effective_ssh"]?.object {
+                let original = context.verifiedSSHDiskFile
+                context.verifiedSSHDiskFile = disk
+                defer { context.verifiedSSHDiskFile = original }
+                let transport = SSHTransport.make(["ssh": .object(ssh)], image: image)
+                do {
+                    let owned = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                    guard owned.hasPrefix(current + "|") else { throw CoreError("TARGET_CHANGED") }
+                    return binding
+                } catch let failure as CoreError where
+                    ["ssh_listener_not_ready", "network_not_ready"].contains(failure.details["reason"]?.text ?? "") {
+                    pending = failure.details["reason"]?.text ?? pending
+                }
+            } else {
+                pending = "fx_open_disk_not_ready"
+            }
+            if CoreClock.monotonic >= deadline {
+                throw CoreError("SSH_CONNECTION_TIMEOUT", ["reason": .string(pending)])
+            }
+            let next = min(deadline, CoreClock.monotonic + 1)
+            while CoreClock.monotonic < next {
+                try context.check()
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
     }
 
     /// The selected VM and SSH master were already authenticated. Recheck the
@@ -1039,7 +1095,9 @@ actor NativeCoreService {
             defer { configuredLease?.release() }
             if let expected = params["credential_host_identity"]?.text {
                 let binding = try Self.credentialTarget(params, context: context, includeGuest: false)
-                guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                guard binding["identity"]?.text == expected else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
+                }
                 if method == "launch_game" {
                     guard let disk = binding["disk_file_identity"]?.text,
                           binding["ssh_image_identity"]?.text != nil else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
@@ -1176,7 +1234,11 @@ actor NativeCoreService {
         } catch let error as CoreError {
             var details = error.details
             details["stage"] = details["stage"] ?? .string(stage)
-            emit("ERROR", error.code, ["stage": .string(stage), "status": .string("failed")])
+            if details["reason"]?.text != "credential_host_binding_changed_before_dispatch" {
+                emit("ERROR", error.code, ["stage": .string(stage), "status": .string("failed")])
+            }
+            // The caller can safely rebind this one pre-dispatch case. Only a
+            // failed request after that bounded retry is rendered as a failure.
             throw CoreError(error.code, details)
         } catch {
             emit("ERROR", "launch step failed", ["stage": .string(stage), "status": .string("failed")])

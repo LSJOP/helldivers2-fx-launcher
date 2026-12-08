@@ -97,6 +97,14 @@ enum LaunchService {
         }
     }
 
+    /// The supervisor owns the launch. A legitimate same-executable VM
+    /// child becoming visible does not replace that supervisor or its authorization.
+    static func credentialSupervisor(rows: [Int: ProcessRow], executable: String) throws -> String {
+        let pid = try fxSupervisorPID(rows: rows, executable: executable)
+        guard let start = rows[pid]?.start, !start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        return "\(pid)|\(start)"
+    }
+
     /// steamac-vm processes whose canonical executable path differs from the selected FX.
     static func foreignProcesses(rows: [Int: ProcessRow], executable: String) -> [ProcessRow] {
         rows.values.filter {

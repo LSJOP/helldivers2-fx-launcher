@@ -34,6 +34,18 @@ struct FXIdentityChecks {
         let pair = [10: row(10, 1, fxExe), 11: row(11, 10, fxExe)]
         ok((try? LaunchService.fxSupervisorPID(rows: pair, executable: fxExe)) == 10, "supervisor: 2-process topology")
 
+        let starting = [10: row(10, 1, fxExe)]
+        let startupProof = try? LaunchService.credentialSupervisor(rows: starting, executable: fxExe)
+        ok(startupProof != nil && startupProof == (try? LaunchService.credentialSupervisor(rows: pair, executable: fxExe)),
+           "FX cold-start child appears without changing supervisor credential identity")
+        let restarted = [10: LaunchService.ProcessRow(pid: 10, ppid: 1, start: "Wed Nov 4 22:27:41 2026", command: fxExe),
+                         11: row(11, 10, fxExe)]
+        ok(startupProof != (try? LaunchService.credentialSupervisor(rows: restarted, executable: fxExe)),
+           "FX supervisor PID reuse never matches the old credential identity")
+        let foreignSupervisor = [12: row(12, 1, fxExe)]
+        ok(startupProof != (try? LaunchService.credentialSupervisor(rows: foreignSupervisor, executable: fxExe)),
+           "FX restart requires fresh authorization while retaining disk-scoped password")
+
         // 4. fxSupervisorPID: zero processes.
         do { _ = try LaunchService.fxSupervisorPID(rows: [:], executable: fxExe); ok(false, "supervisor: none fails") }
         catch let e as CoreError { ok(e.code == "FX_IDENTITY_UNVERIFIED", "supervisor: none fails closed") }

@@ -1496,12 +1496,13 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID) async throws -> Bool {
+    private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID,
+                                 launchContext: (request: [String: JSONValue], binding: CredentialInput)? = nil) async throws -> Bool {
         var params = input
         params["compatible_action"] = .string(action)
         params["graphics_launch"] = .bool(launch)
         if launch { launchSession.begin(root: runtimeRoot, taskID: taskID) }
-        let reply = try await core.request("compatible_apply", timeout: 1_050, params: params) { [weak self] event in
+        let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.consumeGraphicsProgress(event)
@@ -1510,7 +1511,16 @@ final class AppState: ObservableObject {
                 if launch { self.consumeLaunchEvent(event) }
             }
         }
-        try bindGraphicsReboot(reply.result, input: input)
+        let reply: CoreReply
+        let usedParams: [String: JSONValue]
+        if let launchContext {
+            (reply, usedParams, _) = try await requestLaunchRebindingBeforeDispatch("compatible_apply", timeout: 1_050,
+                params: params, launch: launchContext.request, previous: launchContext.binding, onEvent: onEvent)
+        } else {
+            usedParams = params
+            reply = try await core.request("compatible_apply", timeout: 1_050, params: params, onEvent: onEvent)
+        }
+        try bindGraphicsReboot(reply.result, input: usedParams)
         if reply.result["state"]?.text == "other_tool" { return false }
         guard reply.result["state"]?.text == "configured", let tool = reply.result["tool"]?.text else {
             throw ErrorState("GRAPHICS_TRANSACTION_FAILED")
@@ -1593,6 +1603,10 @@ final class AppState: ObservableObject {
             defer {
                 if self.environmentWorkflow.phase == .completed {
                     self.finishDiagnostic(taskID, plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
+                    if launchGame, self.launchSession.processDetected {
+                        self.credentialIssue = nil
+                        self.credentialConnectionError = nil
+                    }
                 }
                 self.checkingFXEnvironment = false
                 if explicitCheck { self.finishFXEnvironmentFeedback(taskID: taskID) }
@@ -1632,10 +1646,12 @@ final class AppState: ObservableObject {
                 self.graphicsStage = "ConnectingSteamOS"
                 var credentialQuery = launch
                 if resumeGraphics { credentialQuery["observe_only"] = .bool(true) }
+                else if launchGame { credentialQuery["await_launch_ssh"] = .bool(true) }
                 var connection = try await self.credentialInput(credentialQuery)
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 input.merge(connection.parameters) { _, value in value }
-                let revision = connection.revision, identity = connection.identity, target = connection.scope
+                let revision = connection.revision
+                var identity = connection.identity, target = connection.scope
                 // Never let launch-time metadata fall into the ordinary repair route.
                 for key in ["configured_image", "configured_tool", "configured_mutation_generation", "graphics_mode"] {
                     input.removeValue(forKey: key)
@@ -1653,7 +1669,7 @@ final class AppState: ObservableObject {
                     input["graphics_mode"] = .string(remembered.mode)
                     self.recordCheckReuse("configured_image_history_no_maintenance")
                     do {
-                        try await self.dispatchAlreadyConfigured(input, launch: launch, connection: connection, root: root, taskID: taskID)
+                        try await self.dispatchAlreadyConfigured(input, launch: credentialQuery, connection: connection, root: root, taskID: taskID)
                     } catch let failure as ErrorState where ["CONFIGURED_ENVIRONMENT_CHANGED", "COMPATIBILITY_CHECK_FAILED"].contains(failure.code) {
                         self.rememberEnvironment(connection.binding, root: root, tool: remembered.tool,
                             mode: GraphicsMode(rawValue: remembered.mode) ?? requestedMode, result: .incomplete)
@@ -1688,9 +1704,19 @@ final class AppState: ObservableObject {
                 }
                 if launchGame {
                     mutationMayHaveStarted = self.compatibilityTool == .protonFX
-                    if try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID) {
+                    if try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID,
+                                                        launchContext: resumeGraphics ? nil : (credentialQuery, connection)) {
                         self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
                         return
+                    }
+                    // The probe can only have rebound after the old worker declined
+                    // before dispatch. Refresh the binding before the next route.
+                    if !resumeGraphics, self.credentials.scope != connection.scope {
+                        connection = try await self.credentialInput(credentialQuery)
+                        input = input.filter { !["password", "sudo_password", "passphrase", "credential_guest_boot"].contains($0.key) }
+                        input.merge(connection.parameters) { _, latest in latest }
+                        identity = connection.identity
+                        target = connection.scope
                     }
                     mutationMayHaveStarted = false
                 }
@@ -1724,7 +1750,21 @@ final class AppState: ObservableObject {
                 } else {
                     let detected: CoreReply
                     do {
-                        detected = try await self.core.request("first_run_detect", timeout: 240, params: input, onEvent: self.workflowMeasurements(taskID))
+                        if launchGame && !resumeGraphics {
+                            let (reply, used, rebound) = try await self.requestLaunchRebindingBeforeDispatch("first_run_detect",
+                                timeout: 240, params: input, launch: credentialQuery, previous: connection,
+                                onEvent: self.workflowMeasurements(taskID))
+                            detected = reply
+                            input = used
+                            if let rebound {
+                                connection = rebound
+                                target = connection.scope
+                                identity = connection.identity
+                            }
+                        } else {
+                            detected = try await self.core.request("first_run_detect", timeout: 240, params: input,
+                                                                  onEvent: self.workflowMeasurements(taskID))
+                        }
                     } catch let error as ErrorState where error.code == "SSH_AUTH_FAILED" && self.credentials.source == .official {
                         guard self.credentials.useSavedPasswordAfterOfficialRejection() else { throw error }
                         connection = try await self.credentialInput(launch, knownBinding: connection.binding)
@@ -1975,20 +2015,28 @@ final class AppState: ObservableObject {
                 self.workflowEvent(event, taskID: taskID)
             }
         }
-        let reply: CoreReply
-        do {
-            reply = try await core.request("launch_game", timeout: 600, params: input, onEvent: onEvent)
-        } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
-                failure.details["reason"]?.text == CredentialEndpointRebind.preDispatchReason {
-            let (_, reboundInput) = try await rebindCredentialEndpoint(input, launch: launch, previous: connection)
-            reply = try await core.request("launch_game", timeout: 600, params: reboundInput, onEvent: onEvent)
-        }
+        let (reply, _, _) = try await requestLaunchRebindingBeforeDispatch("launch_game", timeout: 600, params: input,
+            launch: launch, previous: connection, onEvent: onEvent)
         launchSession.complete(reply.result, at: reply.observedAt)
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
         recordLaunch()
         guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
         environmentWorkflow.completedSteps = 6
         environmentWorkflow.phase = .completed
+    }
+
+    private func requestLaunchRebindingBeforeDispatch(_ method: String, timeout: TimeInterval,
+        params: [String: JSONValue], launch: [String: JSONValue], previous: CredentialInput,
+        onEvent: (@Sendable ([String: JSONValue]) -> Void)? = nil) async throws -> (CoreReply, [String: JSONValue], CredentialInput?) {
+        do {
+            return (try await core.request(method, timeout: timeout, params: params, onEvent: onEvent), params, nil)
+        } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
+                failure.details["reason"]?.text == CredentialEndpointRebind.preDispatchReason {
+            // No command left Core on the failed call. Other failures must not
+            // replay an operation that might already have mutated or launched.
+            let (binding, rebound) = try await rebindCredentialEndpoint(params, launch: launch, previous: previous)
+            return (try await core.request(method, timeout: timeout, params: rebound, onEvent: onEvent), rebound, binding)
+        }
     }
 
     @Published private(set) var credentialConnectionStatus = "idle"
@@ -2174,7 +2222,8 @@ final class AppState: ObservableObject {
     }
 
     private func credentialInput(_ launch: [String: JSONValue], knownBinding: [String: JSONValue]? = nil,
-                                 background: Bool = false, resolvePassword: Bool = true) async throws -> CredentialInput {
+                                 background: Bool = false, resolvePassword: Bool = true,
+                                 permitLaunchEndpointRebind: Bool = true) async throws -> CredentialInput {
         var binding: [String: JSONValue]
         if let knownBinding { binding = knownBinding }
         else { binding = try await core.request("credential_target", timeout: 45, params: launch, background: background).result }
@@ -2209,6 +2258,14 @@ final class AppState: ObservableObject {
             let result: [String: JSONValue]
             do {
                 result = try await core.request("fx_credential_secret", timeout: 20, params: query, background: background).result
+            } catch let failure as ErrorState where failure.code == "CREDENTIAL_SCOPE_CHANGED" &&
+                    launch["await_launch_ssh"]?.boolean == true && permitLaunchEndpointRebind {
+                let fresh = try await core.request("credential_target", timeout: 45, params: launch, background: background).result
+                try Task.checkCancellation()
+                guard runtimeRoot == root, credentials.scope == scope,
+                      CredentialEndpointRebind.permits(binding, fresh, expectedBoot: binding["guest_boot"]?.text) else { throw failure }
+                return try await credentialInput(launch, knownBinding: fresh, background: background,
+                                                 permitLaunchEndpointRebind: false)
             } catch let failure as ErrorState where !["BUSY", "CANCELLED", "CREDENTIAL_SCOPE_CHANGED"].contains(failure.code) {
                 result = [:]
             }
@@ -2253,7 +2310,8 @@ final class AppState: ObservableObject {
         var query = launch
         let boot = input["credential_guest_boot"]?.text
         if boot == nil { query["observe_only"] = .bool(true) }
-        let fresh = try await core.request("credential_target", timeout: 30, params: query, background: background).result
+        else { query.removeValue(forKey: "await_launch_ssh") } // A bound boot needs a fresh Guest proof.
+        let fresh = try await core.request("credential_target", timeout: 45, params: query, background: background).result
         try Task.checkCancellation()
         guard launch["runtime_root"]?.text == runtimeRoot, launch["fx_path"]?.text == fxSelection.selectedPath,
               credentials.scope == previous.scope,
