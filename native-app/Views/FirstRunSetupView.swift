@@ -149,13 +149,12 @@ struct EnvironmentWorkflowProgressView: View {
                     }
                 }
                 if let failure = workflow.failure {
-                    if !AppState.credentialErrorCodes.contains(failure.code) {
-                        Text(["ARTIFACT_UNAVAILABLE", "ARTIFACT_UNAPPROVED"].contains(failure.code) && failure.details["component"]?.text == "fex"
-                             ? "FX · " + state.t("ui.setup.artifactUnavailable")
-                             : failure.message(state.languageCode))
-                            .foregroundStyle(.orange)
-                    }
+                    Text(["ARTIFACT_UNAVAILABLE", "ARTIFACT_UNAPPROVED"].contains(failure.code) && failure.details["component"]?.text == "fex"
+                         ? "FX · " + state.t("ui.setup.artifactUnavailable")
+                         : failure.message(state.languageCode))
+                        .foregroundStyle(.orange)
                     HStack {
+                        CredentialRecoveryAction(state: state, error: failure)
                         Button(state.t("ui.workflow.retry")) { state.startEnvironmentWorkflow(launchGame: workflow.launchesGame) }.disabled(tasks.busy)
                         if state.graphicsError != nil {
                             Button(state.t("ui.graphics.restore")) { state.recoverDX12() }.disabled(tasks.busy)

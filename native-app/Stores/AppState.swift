@@ -422,7 +422,8 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(choice == .dx11, forKey: "DXMTRequested")
     }
 
-    private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID, restoreTool: Bool) async throws {
+    private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID, restoreTool: Bool,
+                               connectionRequest: [String: JSONValue], connection: CredentialInput) async throws {
         var params = input
         params["graphics_mode"] = .string(mode.rawValue)
         params["graphics_launch"] = .bool(launch)
@@ -430,7 +431,7 @@ final class AppState: ObservableObject {
         graphicsError = nil
         workflowPhase(.deploying)
         if launch { launchSession.begin(root: runtimeRoot, taskID: taskID) }
-        let reply = try await core.request("graphics_apply", timeout: 1_050, params: params) { [weak self] event in
+        let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.recordMeasurements(event, taskID: taskID)
@@ -439,9 +440,12 @@ final class AppState: ObservableObject {
                 self.workflowEvent(event, taskID: taskID, operation: "graphics_apply")
             }
         }
+        let (reply, used, rebound) = try await requestLaunchRebindingBeforeDispatch("graphics_apply", timeout: 1_050,
+            params: params, launch: connectionRequest, previous: connection, onEvent: onEvent)
+        await recordGraphicsCredentialSuccess(reply, parameters: used, connection: rebound ?? connection)
         let configured = mode == .dx11 ? "configured" : "restored"
         guard reply.result["state"]?.text == configured else { throw ErrorState("GRAPHICS_TRANSACTION_FAILED") }
-        try bindGraphicsReboot(reply.result, input: input)
+        try bindGraphicsReboot(reply.result, input: used)
         graphicsConfigured = mode
         if diagnosticTask?.id == taskID {
             diagnosticTask?.metadata["graphics_applied"] = .string(mode.rawValue)
@@ -1533,8 +1537,19 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func recordGraphicsCredentialSuccess(_ reply: CoreReply, parameters: [String: JSONValue],
+                                                 connection: CredentialInput) async {
+        guard credentials.scope == connection.scope else { return }
+        if reply.result["ssh_password_verified"]?.boolean == true, let password = parameters["password"]?.text {
+            await credentials.authenticated(.ssh, value: password, target: connection.scope)
+        }
+        credentialIssue = nil
+        credentialConnectionError = nil
+    }
+
     private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID,
-                                 launchContext: (request: [String: JSONValue], binding: CredentialInput)? = nil) async throws -> Bool {
+                                 connectionRequest: [String: JSONValue], connection: CredentialInput) async throws
+        -> (applied: Bool, input: [String: JSONValue], connection: CredentialInput) {
         var params = input
         params["compatible_action"] = .string(action)
         params["graphics_launch"] = .bool(launch)
@@ -1548,17 +1563,13 @@ final class AppState: ObservableObject {
                 if launch { self.consumeLaunchEvent(event) }
             }
         }
-        let reply: CoreReply
-        let usedParams: [String: JSONValue]
-        if let launchContext {
-            (reply, usedParams, _) = try await requestLaunchRebindingBeforeDispatch("compatible_apply", timeout: 1_050,
-                params: params, launch: launchContext.request, previous: launchContext.binding, onEvent: onEvent)
-        } else {
-            usedParams = params
-            reply = try await core.request("compatible_apply", timeout: 1_050, params: params, onEvent: onEvent)
-        }
+        let (reply, usedParams, rebound) = try await requestLaunchRebindingBeforeDispatch("compatible_apply", timeout: 1_050,
+            params: params, launch: connectionRequest, previous: connection, onEvent: onEvent)
+        await recordGraphicsCredentialSuccess(reply, parameters: usedParams, connection: rebound ?? connection)
         try bindGraphicsReboot(reply.result, input: usedParams)
-        if reply.result["state"]?.text == "other_tool" { return false }
+        if reply.result["state"]?.text == "other_tool" {
+            return (false, usedParams.filter { $0.key != "compatible_action" && $0.key != "graphics_launch" }, rebound ?? connection)
+        }
         guard reply.result["state"]?.text == "configured", let tool = reply.result["tool"]?.text else {
             throw ErrorState("GRAPHICS_TRANSACTION_FAILED")
         }
@@ -1584,7 +1595,7 @@ final class AppState: ObservableObject {
         environmentWorkflow.completedSteps = launch ? 6 : 5
         environmentWorkflow.phase = .completed
         firstRunState = .Completed
-        return true
+        return (true, usedParams, rebound ?? connection)
     }
 
     func startEnvironmentWorkflow(launchGame: Bool, restoreTool: Bool = false,
@@ -1688,7 +1699,7 @@ final class AppState: ObservableObject {
                 var connection = try await self.credentialInput(credentialQuery)
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 input.merge(connection.parameters) { _, value in value }
-                let revision = connection.revision
+                var revision = connection.revision
                 var identity = connection.identity, target = connection.scope
                 // Never let launch-time metadata fall into the ordinary repair route.
                 for key in ["configured_image", "configured_tool", "configured_mutation_generation", "graphics_mode"] {
@@ -1718,49 +1729,51 @@ final class AppState: ObservableObject {
                 if remembered != nil { throw ErrorState("CONFIGURED_ENVIRONMENT_CHANGED") }
                 if explicitCheck {
                     // Auto uses the live Steam mapping. A stale receipt never selects a tool.
-                    if try await self.applyCompatible("fx_auto", launch: false, input: input, taskID: taskID) {
-                        self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
+                    let probe = try await self.applyCompatible("fx_auto", launch: false, input: input, taskID: taskID,
+                                                              connectionRequest: credentialQuery, connection: connection)
+                    if probe.applied {
+                        self.rememberEnvironment(probe.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
                         return
                     }
+                    (input, connection) = (probe.input, probe.connection)
+                    (revision, identity, target) = (connection.revision, connection.identity, connection.scope)
                 }
                 if let compatibleMaintenance {
                     mutationMayHaveStarted = true
-                    _ = try await self.applyCompatible(compatibleMaintenance, launch: false, input: input, taskID: taskID)
+                    _ = try await self.applyCompatible(compatibleMaintenance, launch: false, input: input, taskID: taskID,
+                                                       connectionRequest: credentialQuery, connection: connection)
                     return
                 }
                 if let selection = compatibilitySelection {
                     mutationMayHaveStarted = true
-                    let applied = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
-                                                       launch: false, input: input, taskID: taskID)
-                    if applied && selection == .protonFX {
-                        self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
-                    } else if applied, let tool = self.environmentWorkflow.evidence["tool"]?.text {
-                        self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx12)
+                    let result = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
+                                                       launch: false, input: input, taskID: taskID,
+                                                       connectionRequest: credentialQuery, connection: connection)
+                    if result.applied && selection == .protonFX {
+                        self.rememberEnvironment(result.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
+                    } else if result.applied, let tool = self.environmentWorkflow.evidence["tool"]?.text {
+                        self.rememberEnvironment(result.connection.binding, root: root, tool: tool, mode: .dx12)
                         self.saveGraphicsChoice(.dx12)
                     }
                     return
                 }
                 if launchGame {
                     mutationMayHaveStarted = self.compatibilityTool == .protonFX
-                    if try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID,
-                                                        launchContext: resumeGraphics ? nil : (credentialQuery, connection)) {
-                        self.rememberEnvironment(connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
+                    let probe = try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID,
+                                                              connectionRequest: credentialQuery, connection: connection)
+                    if probe.applied {
+                        self.rememberEnvironment(probe.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
                         return
                     }
-                    // The probe can only have rebound after the old worker declined
-                    // before dispatch. Refresh the binding before the next route.
-                    if !resumeGraphics, self.credentials.scope != connection.scope {
-                        connection = try await self.credentialInput(credentialQuery)
-                        input = input.filter { !["password", "sudo_password", "passphrase", "credential_guest_boot"].contains($0.key) }
-                        input.merge(connection.parameters) { _, latest in latest }
-                        identity = connection.identity
-                        target = connection.scope
-                    }
+                    // A refresh can replace credentials even when the verified endpoint did not change.
+                    (input, connection) = (probe.input, probe.connection)
+                    (revision, identity, target) = (connection.revision, connection.identity, connection.scope)
                     mutationMayHaveStarted = false
                 }
                 if resumeGraphics || modeChange == .dx12 {
                     mutationMayHaveStarted = true
-                    try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
+                    try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool,
+                                                 connectionRequest: credentialQuery, connection: connection)
                     if let modeChange { self.saveGraphicsChoice(modeChange) }
                     if requestedMode == .dx11, !self.graphicsPreservedTool,
                        let tool = self.environmentWorkflow.evidence["tool"]?.text,
@@ -1976,7 +1989,8 @@ final class AppState: ObservableObject {
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
                     mutationMayHaveStarted = true
-                    try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool)
+                    try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool,
+                                                 connectionRequest: credentialQuery, connection: connection)
                     if let modeChange { self.saveGraphicsChoice(modeChange) }
                     if !self.graphicsPreservedTool, let tool = self.environmentWorkflow.evidence["tool"]?.text,
                        [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
@@ -2085,7 +2099,8 @@ final class AppState: ObservableObject {
             // replay an operation that might already have mutated or launched.
             let (binding, rebound) = try await rebindCredentialEndpoint(params, launch: launch, previous: previous)
             return (try await core.request(method, timeout: timeout, params: rebound, onEvent: onEvent), rebound, binding)
-        } catch let failure as ErrorState where method == "launch_game" && failure.code == "SSH_AUTH_FAILED" &&
+        } catch let failure as ErrorState where ["launch_game", "graphics_apply", "compatible_apply"].contains(method) &&
+                failure.code == "SSH_AUTH_FAILED" && failure.details["password_challenged"]?.boolean == true &&
                 failure.details["reason"]?.text == "password_rejected_before_operation" {
             let (binding, refreshed) = try await refreshAutomaticCredential(.ssh, failure: failure, launch: launch,
                                                                             previous: previous, params: params)

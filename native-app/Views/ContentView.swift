@@ -28,9 +28,6 @@ struct ContentView: View {
                     Label(state.t("ui.309"), systemImage: "clock.badge.exclamationmark")
                         .font(.callout).foregroundStyle(.orange)
                 }
-                if let issue = state.credentialIssue, state.selection != .settings {
-                    CredentialSettingsLink(state: state, error: issue)
-                }
                 if page == .logs {
                     LogsView(state: state)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -108,9 +105,21 @@ struct CredentialSettingsLink: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
-            TacticalButton(title: state.t("ui.credentials.openSettings"), symbol: "gearshape") {
-                state.openCredentialSettings()
-            }
+            CredentialRecoveryAction(state: state, error: error)
+        }
+    }
+}
+
+/// Put this action next to the one error for the active operation, never above the page.
+struct CredentialRecoveryAction: View {
+    @ObservedObject var state: AppState
+    let error: ErrorState
+
+    var body: some View {
+        if error.offersCredentialSettings {
+            Button(state.t("ui.credentials.openSettings")) { state.openCredentialSettings() }
+                .buttonStyle(.borderless).controlSize(.small)
+                .accessibilityIdentifier("credentials.recovery.settings")
         }
     }
 }

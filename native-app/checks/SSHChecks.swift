@@ -79,6 +79,19 @@ import Darwin
         check(isolatedA.settings.host == transport.settings.host && isolatedA.settings.port == transport.settings.port, "setup retains effective local endpoint")
         check(isolatedA.settings.cdpLocalPort >= 1024 && isolatedA.settings.cdpLocalPort <= 65_535,
               "setup uses a kernel-selected nonprivileged tunnel port")
+        let passwordRejected = CoreError("SSH_AUTH_FAILED", ["password_challenged": .bool(true)])
+        let liveGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: true)
+        check(liveGraphics.details["reason"]?.text == "password_rejected_before_operation" &&
+              liveGraphics.details["recovery"]?.text == "unchanged", "only the initial live graphics SSH challenge is eligible for bounded recovery")
+        let coldGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: false)
+        check(coldGraphics.details["reason"] == nil, "graphics authentication after starting FX cannot replay the operation")
+        let graphicTimeout = GraphicsModeService.initialConnectionFailure(
+            CoreError("SSH_CONNECTION_TIMEOUT", ["password_challenged": .bool(true)]), fxWasRunning: true)
+        check(graphicTimeout.details["reason"] == nil, "transport timeout does not retry credentials even after a challenge")
+        let graphicsNoChallenge = GraphicsModeService.initialConnectionFailure(CoreError("SSH_AUTH_FAILED"), fxWasRunning: true)
+        check(graphicsNoChallenge.details["reason"] == nil, "SSH error with no password challenge does not authorize retry")
+        let graphicWrongImage = GraphicsModeService.initialConnectionFailure(CoreError("TARGET_CHANGED"), fxWasRunning: true)
+        check(graphicWrongImage.details["reason"] == nil, "different graphics target does not authorize retry")
         let binding = try SSHEnvironmentBackend.deploymentBinding("100|[200]|300|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")
         check(binding == (try SSHEnvironmentBackend.deploymentBinding("100|[200]|301|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")), "new authenticated master preserves deployment target")
         check(binding != (try SSHEnvironmentBackend.deploymentBinding("101|[200]|301|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")), "changed FX process invalidates deployment target")

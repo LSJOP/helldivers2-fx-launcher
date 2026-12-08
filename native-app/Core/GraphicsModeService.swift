@@ -483,6 +483,17 @@ enum GraphicsModeService {
         ])
     }
 
+    /// Only an explicit initial password rejection on the already open FX can
+    /// authorize replay. Later failures and a cold FX start are outside this boundary.
+    static func initialConnectionFailure(_ error: CoreError, fxWasRunning: Bool) -> CoreError {
+        var details = error.details
+        details["recovery"] = .string("unchanged")
+        if fxWasRunning, error.code == "SSH_AUTH_FAILED", details["password_challenged"]?.boolean == true {
+            details["reason"] = .string("password_rejected_before_operation")
+        }
+        return CoreError(error.code, details)
+    }
+
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false, compatibleAction: String? = nil,
                     compatibleBoot: String? = nil,
                     beforeDispatch: (inout [String: JSONValue]) -> Void = { _ in }) throws -> [String: JSONValue] {
@@ -614,8 +625,9 @@ enum GraphicsModeService {
         do {
             initialConnection = try connect(expectedBoot: compatibleBoot)
         } catch let error as CoreError {
-            throw CoreError(error.code, error.details.merging(["recovery": .string("unchanged")]) { _, value in value })
+            throw initialConnectionFailure(error, fxWasRunning: vmRunning)
         }
+        let initialSSHPasswordVerified = transport.passwordWasSent
         var (session, machine, runningMode) = initialConnection
         func proveMutationTarget() throws {
             guard try id(ofDisk: observedDisk(fx, context: request.context)) == mutationDisk else {
@@ -629,7 +641,8 @@ enum GraphicsModeService {
         func scopedResult(_ result: [String: JSONValue]) throws -> [String: JSONValue] {
             try proveMutationTarget()
             return result.merging(["guest_mutation_generation": .string(try mutation.generation()),
-                                   "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
+                                   "guest_mutation_disk": .string(mutationDisk),
+                                   "ssh_password_verified": .bool(initialSSHPasswordVerified)]) { _, evidence in evidence }
         }
         try proveMutationTarget()
         let initialGraphicsBoot = session.boot
@@ -726,7 +739,7 @@ enum GraphicsModeService {
             let previousCompatibility = try GuestService.compatibilityReport(transport, context: request.context)
             let wasProtonFX = previousCompatibility["tool"]?.text == GuestService.protonFX
             if compatibleAction == "fx_auto", !wasProtonFX {
-                return ["state": .string("other_tool")]
+                return ["state": .string("other_tool"), "ssh_password_verified": .bool(initialSSHPasswordVerified)]
             }
             if compatibleAction != "je_select" { try capability(fx, context: request.context) }
             let path = try observedDisk(fx, context: request.context)

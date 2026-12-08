@@ -50,6 +50,32 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("fx_publisher_signature", block(core, "private static func officialCredential(", "static func launchRequest"))
         self.assertIn("AES.GCM.seal", source("Services/LocalCredentialStore.swift"))
 
+    def test_credential_errors_are_owned_by_the_active_card_not_page_chrome(self):
+        content = source("Views/ContentView.swift")
+        self.assertNotIn("credentialIssue", block(content, "var body: some View", "struct CredentialSettingsLink"))
+        dashboard = source("Views/DashboardView.swift")
+        graphics = block(dashboard, "private var graphicsSwitchFeedback", "private var hero")
+        self.assertIn("graphics.switch-error", graphics)
+        self.assertIn("CredentialRecoveryAction", graphics)
+        self.assertIn("retryGraphicsSwitch()", graphics)
+        self.assertIn('!state.environmentWorkflow.launchesGame', graphics)
+        self.assertIn('.frame(height:', graphics)
+        self.assertIn("CredentialRecoveryAction", block(dashboard, "private var launchControls", "private var launchButton"))
+        self.assertIn("CredentialRecoveryAction", source("Views/FirstRunSetupView.swift"))
+        policy = block(source("Models/BridgeModels.swift"), "var offersCredentialSettings", "func message")
+        self.assertNotIn("CREDENTIAL_SCOPE_CHANGED", policy)
+
+    def test_graphics_retry_requires_a_confirmed_preoperation_password_rejection(self):
+        store = source("Stores/AppState.swift")
+        apply = block(store, "private func applyGraphics", "#if DEBUG")
+        self.assertIn('requestLaunchRebindingBeforeDispatch("graphics_apply"', apply)
+        self.assertIn("recordGraphicsCredentialSuccess", apply)
+        retry = block(store, "private func requestLaunchRebindingBeforeDispatch", "@Published private(set) var credentialConnectionStatus")
+        self.assertIn('"password_rejected_before_operation"', retry)
+        self.assertIn('failure.details["password_challenged"]?.boolean == true', retry)
+        self.assertEqual(retry.count("refreshAutomaticCredential("), 1)
+        self.assertIn("(input, connection) = (probe.input, probe.connection)", store)
+
     def test_direct_click_does_not_remove_native_protections(self):
         core = source("Core/NativeCoreService.swift")
         for method in ("start_fx", "stop_fx", "restart_fx", "launch_game", "graphics_apply"):

@@ -438,7 +438,7 @@ private struct ConnectionSettingsView: View {
             if credentials.storageIssue {
                 TacticalWarningBanner(text: state.t("ui.credentials.storageIssue"), isError: true)
             }
-            if let error = state.credentialConnectionError {
+            if let error = state.credentialConnectionError ?? state.credentialIssue {
                 TacticalWarningBanner(text: error.code == "FX_SSH_DISABLED" ? state.t("ui.credentials.fxDisabled") : error.message(state.languageCode),
                                       isError: state.credentialConnectionStatus == "failed" || state.credentialSudoStatus == "failed")
             }

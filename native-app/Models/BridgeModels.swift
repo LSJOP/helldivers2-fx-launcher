@@ -44,6 +44,9 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
     var id: String { code + method }
     var errorDescription: String? { code }
     init(_ code: String, method: String = "bridge", details: [String: JSONValue] = [:]) { self.code = code; self.method = method; self.details = details }
+    var offersCredentialSettings: Bool {
+        ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(code)
+    }
     func message(_ zh: Bool) -> String { message(zh ? "zh-CN" : "en") }
     func message(_ language: String) -> String {
         switch code {

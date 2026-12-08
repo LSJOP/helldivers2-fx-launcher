@@ -200,12 +200,13 @@ struct DashboardView: View {
                     if let stage = state.graphicsProgressKey { Text(state.t(stage)).foregroundStyle(c.muted) }
                 }
                 .accessibilityIdentifier("graphics.switch-progress")
-            } else if let error = state.graphicsError, state.graphicsTarget != nil {
+            } else if let error = state.graphicsError, state.graphicsTarget != nil,
+                      !state.environmentWorkflow.launchesGame {
                 VStack(alignment: .leading, spacing: 2) {
                     Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
                         .fontWeight(.semibold)
                     Text(error.message(state.languageCode)).foregroundStyle(c.muted)
-                        .lineLimit(1).help(error.message(state.languageCode))
+                        .lineLimit(2).help(error.message(state.languageCode))
                     HStack {
                         if let recovery = error.details["recovery"]?.text {
                             Text(state.t(recovery == "restored" ? "ui.graphics.session.restored" : "ui.graphics.session.unchanged"))
@@ -213,7 +214,8 @@ struct DashboardView: View {
                             Text(state.t("ui.graphics.session.unconfirmed")).foregroundStyle(c.warning)
                         }
                         Spacer(minLength: 2)
-                        if state.graphicsTarget != nil && state.canRetryGraphicsSwitch {
+                        CredentialRecoveryAction(state: state, error: error)
+                        if state.canRetryGraphicsSwitch {
                             Button(state.t("ui.graphics.session.retry")) { state.retryGraphicsSwitch() }
                                 .controlSize(.small)
                         }
@@ -224,7 +226,7 @@ struct DashboardView: View {
         }
         .font(TacticalTypography.caption)
         .transition(.opacity)
-        .frame(height: 62, alignment: .topLeading)
+        .frame(height: 76, alignment: .topLeading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.graphicsSwitching)
     }
 
@@ -306,6 +308,7 @@ struct DashboardView: View {
             } else if let error = checkEnvironmentFailure {
                 TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.fx-check-environment.error")
+                CredentialRecoveryAction(state: state, error: error)
             }
             GUIActionFeedback(state: state, methods: [GUIAction.startFX.rawValue, GUIAction.stopFX.rawValue, GUIAction.restartFX.rawValue])
         }
@@ -473,6 +476,7 @@ struct DashboardView: View {
             if workflow.launchesGame, let failure = workflow.failure {
                 TacticalWarningBanner(text: failure.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.launch.error")
+                CredentialRecoveryAction(state: state, error: failure)
             }
         }
     }
