@@ -89,7 +89,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -416,7 +416,8 @@ actor NativeCoreService {
             let fx = try LaunchService.selectedFX(request)
             let mode = params["graphics_mode"]?.text.flatMap(GraphicsMode.init(rawValue:))
             let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: mode,
-                configuredTool: params["configured_tool"]?.text, configuredImage: params["configured_image"]?.text)
+                configuredTool: params["configured_tool"]?.text, configuredImage: params["configured_image"]?.text,
+                resumeArmedGraphics: params["resume_armed_graphics"]?.boolean == true)
             var current = try LaunchService.fxState(request: request, fx: fx)
             current["already_running"] = .bool(!started)
             return current

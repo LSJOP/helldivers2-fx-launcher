@@ -1,0 +1,30 @@
+Beta.8 | M4 Pro arm64 Debug | FX 1.10.1 | approved independent test disk
+All clock times UTC+8 (December 9, 2026). Transcribed from Launcher AX logs and test-session observations.
+Game menu showed release/01.008.000/19645; not the Steam manifest build ID.
+
+12:58:11 Original cold attempt: selected approved disk, physically opened by FX.
+            Launcher reached configuration, then CREDENTIAL_SCOPE_CHANGED; no game dispatch.
+            Isolated App produced one owner-only credential ciphertext record.
+
+13:00:41 Fixed cold attempt: Launcher Dashboard clicked once with FX stopped.
+13:00:45 Preparing FX: completed (3s).
+13:00:52 Connecting to FX: completed (7s).
+13:01:00 LaunchingGame stage.
+13:01:26 Passed; launch command succeeded; game process detected.
+            DX11 configuration revision 3 reused. Mapping writes 0, deployments 0, repairs 0.
+            App reported DirectX 11 · DXMT. Same saved credential ciphertext; no input.
+13:03:43 Bridge movement confirmed by onscreen position before and after W.
+            Esc menu and Quit Game confirmation responded.
+13:05:37 Launcher returned to Game not running; launch button enabled; same FX still running.
+
+13:05:46 Hot attempt: same FX supervisor and disk worker still running; Dashboard clicked once.
+13:05:47 Preparing FX and Connecting to FX completed (each reported 0s).
+13:05:54 Game launch requested.
+13:06:15 Passed; game process detected.
+13:07:26 Bridge HUD and player movement verified; opened the in-game menu.
+13:07:51 Game's native Quit Game confirmation accepted by keyboard. No force quit.
+13:08    FX visibly returned to Steam, which reported HELLDIVERS 2 closed.
+13:08:16 Launcher reported Game not running; launch button and idle FX controls enabled.
+            Temporary image selection restored; shared FX preferences matched the original snapshot.
+13:08:46 Rechecked after normal FX shutdown: test disk and loopback released; original image preference still present.
+            Shared FX emitted its own update timestamps and license marker when closing. These were not overwritten.

@@ -364,14 +364,14 @@ final class AppState: ObservableObject {
         if graphicsFraction != fraction { graphicsFraction = fraction }
     }
 
-    private func readGraphicsTransaction() async throws -> Bool {
+    private func readGraphicsTransaction() async throws -> (present: Bool, armed: Bool) {
         let root = runtimeRoot
         let params = fxSelection.launchParameters(runtimeRoot: root)
         let reply = try await core.request("graphics_status", timeout: 45, params: params)
         guard root == runtimeRoot else { throw ErrorState("TARGET_CHANGED") }
         let present = reply.result["transaction"]?.boolean == true
         graphicsHasTransaction = present
-        return present
+        return (present, present && reply.result["phase"]?.text == GraphicsModeService.Stage.armed.rawValue)
     }
     private var dx11DashboardStatus: DashboardStatus {
         if compatibilityTool == .protonFX || compatibilityStatusKey != nil {
@@ -1687,12 +1687,17 @@ final class AppState: ObservableObject {
             var mutationMayHaveStarted = false
             do {
                 let launch = try await self.bindFXAction(captured)
-                if rememberedBeforeBoot == nil { resumeGraphics = try await self.readGraphicsTransaction() }
+                var startArmedFX = false
+                if rememberedBeforeBoot == nil {
+                    let transaction = try await self.readGraphicsTransaction()
+                    resumeGraphics = transaction.present
+                    startArmedFX = launchGame && transaction.armed
+                }
                 try Task.checkCancellation()
                 var input = launch
                 input["runtime_root"] = .string(root)
                 input["confirmed"] = .bool(true)
-                if !resumeGraphics {
+                if !resumeGraphics || startArmedFX {
                     // Cold start first. Resolve credentials against the actual worker,
                     // open disk and forward rather than the stopped instance.
                     if let remembered = rememberedBeforeBoot, [GuestService.protonJE, GuestService.protonJEThin, GuestService.protonFX].contains(remembered.tool),
@@ -1703,7 +1708,13 @@ final class AppState: ObservableObject {
                         input["configured_image"] = .string(remembered.imageIdentity)
                         input["configured_mutation_generation"] = .string(generation)
                     }
-                    let fx = try await self.core.request("start_fx", timeout: 180, params: input)
+                    var bootInput = input
+                    if startArmedFX {
+                        // The JE probe can otherwise boot FX and return other_tool
+                        // without rebinding the stopped host's credential scope.
+                        bootInput["resume_armed_graphics"] = .bool(true)
+                    }
+                    let fx = try await self.core.request("start_fx", timeout: 180, params: bootInput)
                     self.environmentWorkflow.evidence = fx.result
                 }
                 try Task.checkCancellation()
@@ -1711,7 +1722,7 @@ final class AppState: ObservableObject {
                 self.workflowPhase(.connecting)
                 self.graphicsStage = "ConnectingSteamOS"
                 var credentialQuery = launch
-                if resumeGraphics { credentialQuery["observe_only"] = .bool(true) }
+                if resumeGraphics && !startArmedFX { credentialQuery["observe_only"] = .bool(true) }
                 else if launchGame { credentialQuery["await_launch_ssh"] = .bool(true) }
                 var connection = try await self.credentialInput(credentialQuery)
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)

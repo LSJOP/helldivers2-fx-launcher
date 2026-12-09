@@ -440,7 +440,8 @@ enum LaunchService {
 
     @discardableResult
     static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil,
-                        configuredTool: String? = nil, configuredImage: String? = nil) throws -> Bool {
+                        configuredTool: String? = nil, configuredImage: String? = nil,
+                        resumeArmedGraphics: Bool = false) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
@@ -469,6 +470,13 @@ enum LaunchService {
         try enforceFXBootDisk(selected: disk, explicitSelection: (preferences["diskImage"] as? String)?.isEmpty == false,
                               requiredIdentity: expectedBootDisk)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
+        if resumeArmedGraphics {
+            guard expectedBootDisk != nil, let disk,
+                  let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
+                  graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            return true
+        }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
             guard let configuredImage, let disk else {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")

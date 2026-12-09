@@ -91,6 +91,17 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn('binding["disk_stamp"]?.text', stamp)
         self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
 
+    def test_armed_graphics_launch_binds_credentials_after_fx_boot(self):
+        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered, let generation")
+        self.assertIn('bootInput["resume_armed_graphics"] = .bool(true)', workflow)
+        self.assertLess(workflow.index('core.request("start_fx"'), workflow.index("self.credentialInput(credentialQuery)"))
+        self.assertIn('if resumeGraphics && !startArmedFX', workflow)
+        core = block(source("Core/LaunchService.swift"), "static func startFX(", "// MARK: - Stages")
+        resume = block(core, "if resumeArmedGraphics", "if graphicsMode")
+        self.assertIn("graphics.stage == .armed", resume)
+        self.assertIn('throw CoreError("GRAPHICS_RECOVERY_REQUIRED")', resume)
+        self.assertIn("GraphicsModeService.start(.dx11", resume)
+
     def test_core_recovery_uses_typed_failure_redaction(self):
         core = source("Core/NativeCoreService.swift")
         perform = block(core, "nonisolated static func perform(", "nonisolated static func dispatch(")
