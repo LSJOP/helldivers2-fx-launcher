@@ -230,6 +230,14 @@ private final class SessionLogLayoutManager: NSLayoutManager {
     static let badge = NSAttributedString.Key("hd2.log.badge")
     static let badgeWidth = NSAttributedString.Key("hd2.log.badgeWidth")
     static let badgeInkCenter = NSAttributedString.Key("hd2.log.badgeInkCenter")
+    static let badgeSeverity = NSAttributedString.Key("hd2.log.badgeSeverity")
+    static let badgeTitleWidth = NSAttributedString.Key("hd2.log.badgeTitleWidth")
+    static let iconSize: CGFloat = 13
+    static let iconGap: CGFloat = 5
+    static let titleShift = (iconSize + iconGap) / 2
+    static let badgeHeight: CGFloat = 26
+    static let trailingInset: CGFloat = 15
+    static let bodyGap: CGFloat = 14
 
     static func labelInkCenter(_ label: String, font: NSFont) -> CGFloat {
         let title = NSAttributedString(string: label, attributes: [.font: font])
@@ -252,9 +260,9 @@ private final class SessionLogLayoutManager: NSLayoutManager {
         let line = lineFragmentRect(forGlyphAt: glyphs.location, effectiveRange: nil)
         let baseline = line.minY + location(forGlyphAt: glyphs.location).y
         let centerY = baseline - inkCenter
-        let centerX = container.lineFragmentPadding + tab.location
-        let height: CGFloat = 16
-        return NSRect(x: centerX - width / 2, y: centerY - height / 2, width: width, height: height)
+        let centerX = container.lineFragmentPadding + tab.location - Self.titleShift
+        return NSRect(x: centerX - width / 2, y: centerY - Self.badgeHeight / 2,
+                      width: width, height: Self.badgeHeight)
     }
 
     private func drawBadge(_ color: NSColor, glyphs: NSRange, origin: NSPoint) {
@@ -266,6 +274,50 @@ private final class SessionLogLayoutManager: NSLayoutManager {
         color.setStroke()
         border.lineWidth = 0.8
         border.stroke()
+    }
+
+    // Decorative artwork only: the localized severity title remains the sole
+    // selectable and accessible content. Never insert icon glyphs into storage.
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, glyphsToShow.length > 0 else { return }
+        let visible = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(Self.badge, in: visible) { value, characters, _ in
+            guard let color = value as? NSColor else { return }
+            var complete = NSRange()
+            _ = storage.attribute(Self.badge, at: characters.location, effectiveRange: &complete)
+            let glyphs = glyphRange(forCharacterRange: complete, actualCharacterRange: nil)
+            guard NSLocationInRange(glyphs.location, glyphsToShow),
+                  let bounds = badgeBounds(glyphs: glyphs),
+                  let severity = storage.attribute(Self.badgeSeverity, at: complete.location, effectiveRange: nil) as? SessionLogSeverity,
+                  let titleWidth = storage.attribute(Self.badgeTitleWidth, at: complete.location, effectiveRange: nil) as? CGFloat
+                  else { return }
+            let size = Self.iconSize
+            let x = bounds.midX - (titleWidth + size + Self.iconGap) / 2
+            guard let icon = badgeIcon(for: severity, color: color) else { return }
+            icon.draw(in: NSRect(x: origin.x + x, y: origin.y + bounds.midY - size / 2, width: size, height: size),
+                      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+
+    private var badgeIcons: [SessionLogSeverity: (color: NSColor, image: NSImage)] = [:]
+
+    private func badgeIcon(for severity: SessionLogSeverity, color: NSColor) -> NSImage? {
+        if let cached = badgeIcons[severity], cached.color == color { return cached.image }
+        let name: String
+        switch severity {
+        case .debug: name = "ant"
+        case .info: name = "info.circle"
+        case .success: name = "checkmark.circle"
+        case .warning: name = "exclamationmark.triangle"
+        case .error: name = "xmark.octagon"
+        case .unclassified: name = "questionmark.circle"
+        }
+        let config = NSImage.SymbolConfiguration(pointSize: Self.iconSize, weight: .semibold)
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config.applying(.init(paletteColors: [color]))) else { return nil }
+        badgeIcons[severity] = (color, image)
+        return image
     }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
@@ -591,20 +643,25 @@ private struct SessionLogTextView: NSViewRepresentable {
                                 titles: [SessionLogSeverity: String], width: CGFloat) -> NSAttributedString {
             let result = NSMutableAttributedString(string: "")
             let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
-            let badgeFont = NSFont.systemFont(ofSize: 10, weight: .semibold)
+            let badgeFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
             let labelMetrics = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { level in
                 let title = titles[level] ?? level.rawValue
                 return (level, (width: (title as NSString).size(withAttributes: [.font: badgeFont]).width,
                                 inkCenter: SessionLogLayoutManager.labelInkCenter(title, font: badgeFont)))
             })
             let widest = labelMetrics.values.map(\.width).max() ?? 0
-            let badgeWidth = max(82, ceil(widest) + 12)
+            let metrics = SessionLogLayoutManager.self
+            let badgeWidth = max(102, ceil(widest + metrics.iconSize + metrics.iconGap) + 18)
             let headerStyle = NSMutableParagraphStyle()
-            headerStyle.tabStops = [NSTextTab(textAlignment: .center, location: max(20, width - 15 - badgeWidth / 2), options: [:])]
-            headerStyle.minimumLineHeight = 18
-            headerStyle.lineBreakMode = .byTruncatingTail
+            headerStyle.tabStops = [NSTextTab(textAlignment: .center,
+                location: max(badgeWidth / 2 + metrics.titleShift,
+                              width - metrics.trailingInset - badgeWidth / 2 + metrics.titleShift), options: [:])]
+            headerStyle.minimumLineHeight = metrics.badgeHeight + 4
+            headerStyle.lineBreakMode = .byCharWrapping
             let bodyStyle = NSMutableParagraphStyle()
             bodyStyle.lineSpacing = 2
+            bodyStyle.lineBreakMode = .byWordWrapping
+            bodyStyle.tailIndent = -min(metrics.trailingInset + badgeWidth + metrics.bodyGap, width / 2)
             for row in rows {
                 let color = Self.badgeColor(row.level, scheme: scheme)
                 let header = row.displayHeader(titles: titles)
@@ -617,7 +674,9 @@ private struct SessionLogTextView: NSViewRepresentable {
                 result.append(NSAttributedString(string: header.severity, attributes: [
                     .font: badgeFont, .foregroundColor: color, .paragraphStyle: headerStyle,
                     SessionLogLayoutManager.badge: color, SessionLogLayoutManager.badgeWidth: badgeWidth,
-                    SessionLogLayoutManager.badgeInkCenter: labelMetrics[row.level]?.inkCenter ?? badgeFont.capHeight / 2
+                    SessionLogLayoutManager.badgeInkCenter: labelMetrics[row.level]?.inkCenter ?? badgeFont.capHeight / 2,
+                    SessionLogLayoutManager.badgeSeverity: row.level,
+                    SessionLogLayoutManager.badgeTitleWidth: labelMetrics[row.level]?.width ?? 0
                 ]))
                 result.append(NSAttributedString(string: "\n", attributes: [.font: font, .paragraphStyle: headerStyle]))
                 result.append(NSAttributedString(string: row.message + "\n", attributes: [

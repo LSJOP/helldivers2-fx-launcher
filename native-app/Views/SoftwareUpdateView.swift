@@ -8,6 +8,11 @@ struct SoftwareUpdateView: View {
     let protonFXStatus: String?
     let checkProtonFX: () -> Void
     private func text(_ key: UpdateString) -> String { key.text(language) }
+    private var checkDisabledReason: String? {
+        guard !manager.canRequestUpdateCheck else { return nil }
+        guard manager.checkCooldownUntil != nil else { return text(.checking) }
+        return text(manager.status == .rateLimited ? .rateLimited : .network)
+    }
     private var installTitle: String {
         switch manager.status {
         case .downloading:
@@ -96,7 +101,7 @@ struct SoftwareUpdateView: View {
             }
             TacticalButton(title: text(.checkNow), symbol: "arrow.clockwise",
                            primary: manager.reminder == nil && manager.candidate == nil && manager.betaRelease == nil,
-                           disabledReason: manager.canCheck ? nil : text(.checking)) {
+                           disabledReason: checkDisabledReason) {
                 manager.checkForUpdates()
                 checkProtonFX()
             }.accessibilityIdentifier("updates.check")
@@ -110,6 +115,12 @@ struct SoftwareUpdateView: View {
         }
         if manager.status != .ready && manager.status != .available {
             Text(text(manager.status)).accessibilityIdentifier("updates.status")
+        }
+        if manager.status == .rateLimited, let retry = manager.estimatedCheckRetryAt {
+            let date = retry.formatted(.dateTime.month(.abbreviated).day().hour().minute()
+                .locale(Locale(identifier: language)))
+            TacticalInfoRow(title: NativeStrings.text("ui.update.rateLimitRetryTime", language: language), value: date)
+                .accessibilityIdentifier("updates.rate-limit-retry-time")
         }
         if manager.status == .downloading {
             ProgressView(value: manager.downloadProgress)

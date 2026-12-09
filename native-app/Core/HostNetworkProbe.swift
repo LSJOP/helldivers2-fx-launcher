@@ -45,6 +45,10 @@ struct STUNNode: Decodable, Equatable, Sendable {
     let available: Bool
     var minimumIntervalSeconds: Int? = nil
     var catalogStatus: String? = nil
+    var admission: String? = nil
+
+    var runtimeAdmission: Bool { admission == "runtime" }
+    var manualSelection: String? { runtimeAdmission ? id : region }
 
     var interval: Duration { .seconds(max(5, minimumIntervalSeconds ?? 5)) }
     static let globalSelection = "global"
@@ -77,7 +81,13 @@ struct STUNNode: Decodable, Equatable, Sendable {
     }
 
     static func bundled() -> [Self] {
-        bundledCatalog("stun-nodes-v1").filter { $0.available && $0.ipv4 && $0.stun && $0.port > 0 && $0.permission != nil }
+        usableCatalog(bundledCatalog("stun-nodes-v1"))
+    }
+
+    static func usableCatalog(_ catalog: [Self]) -> [Self] {
+        catalog.filter {
+            $0.ipv4 && $0.stun && $0.port > 0 && ($0.runtimeAdmission || ($0.available && $0.permission != nil))
+        }
     }
 
     static func bundledCatalog(_ name: String) -> [Self] {
@@ -87,21 +97,38 @@ struct STUNNode: Decodable, Equatable, Sendable {
         return catalog
     }
 
+    static func menuNodes(_ catalog: [Self]) -> [Self] {
+        var seen: Set<String> = []
+        return catalog.sorted { ($0.role == "backup" ? 1 : 0, $0.id) < ($1.role == "backup" ? 1 : 0, $1.id) }
+            .filter { node in node.manualSelection.map { seen.insert($0).inserted } ?? false }
+    }
+
     static func order(_ nodes: [Self], region: String?, location: UDPExitLocation?,
                       countryCenters: [String: [Double]] = [:]) -> [Self] {
         func priority(_ node: Self) -> Int { node.role == "backup" ? 1 : 0 }
         let global = nodes.filter { $0.region == nil }.sorted { (priority($0), $0.id) < (priority($1), $1.id) }
         if let region {
             if region == globalSelection { return global }
-            return nodes.filter { $0.region == region }.sorted { (priority($0), $0.id) < (priority($1), $1.id) }
+            let selected = nodes.first { $0.runtimeAdmission && $0.id == region }
+            let selectedRegion = selected?.region ?? region
+            return nodes.filter { $0.region == selectedRegion }.sorted {
+                ($0.id == selected?.id ? 0 : 1, priority($0), $0.id) <
+                ($1.id == selected?.id ? 0 : 1, priority($1), $1.id)
+            }
         }
         guard let location else { return global }
         let regions = Dictionary(grouping: nodes.filter { $0.region != nil && $0.region != customSelection }, by: \.region)
         let regional = regions.values.map { $0.sorted { (priority($0), $0.id) < (priority($1), $1.id) } }
             .sorted { lhs, rhs in
                 let left = lhs[0], right = rhs[0]
-                let leftMatch = left.country == location.country ? 0 : 1
-                let rightMatch = right.country == location.country ? 0 : 1
+                func affinity(_ node: Self) -> Int {
+                    if node.country == location.country { return 0 }
+                    if (location.country == "CN" && node.region == "derp-hkg") ||
+                        (location.country == "HK" && node.region == "cn-mainland") { return 1 }
+                    return 2
+                }
+                let leftMatch = affinity(left)
+                let rightMatch = affinity(right)
                 return (leftMatch, location.distance(to: left, countryCenter: left.country.flatMap { countryCenters[$0] }), left.id) < (rightMatch, location.distance(to: right, countryCenter: right.country.flatMap { countryCenters[$0] }), right.id)
             }.flatMap { $0 }
         return regional + global

@@ -8,9 +8,9 @@ Keep the dark HELLDIVERS 2 tactical identity, the selected theme’s emphasis fo
 
 ## Theme, motion and audio
 
-Super Earth is the black-and-gold default. Annihilation changes the brand accent, palette and dedicated art without changing page order, geometry or runtime logic. Keep system/light/dark independent of theme. Put the only theme card between Dashboard FX Controls and the bottom artwork; present real App screenshots in its preview cards. Reuse one view tree and keep business status colors independent of the brand palette. Protect the original dark Super Earth hero, styling and sidebar fades. Static grids and a low-opacity mark belong behind cards only. Use short, Reduce Motion-aware transitions without background loops.
+Super Earth is the black-and-gold default. Annihilation changes the brand accent, palette and dedicated art without changing page order, geometry or runtime logic. Keep system/light/dark independent of theme. Put the only theme card between Dashboard FX Controls and the bottom artwork; use a full, proportional preview inside each identical card (no crop or stretch). Use requested cleared artwork if available, otherwise use cleared App captures. Reuse one view tree and keep business status colors independent of the brand palette. Protect the original dark Super Earth hero, styling and sidebar fades. Static grids and a low-opacity mark belong behind cards only. Use short, Reduce Motion-aware transitions without background loops.
 
-Settings owns the two persistent interface audio controls. Prefer one native player and one immediate cue per explicit action; background tasks are silent and task result cues require terminal results. Keep audio muted while the game is running or the existing game lock is held. Do not change game/FX sound, microphone or system output device. See [theme/audio asset rules](development/THEME_AND_SOUND.md).
+Keep only the selected, cleared original cue set in the App. Local contrast clips and game audio research are not App resources. Settings owns the two persistent interface audio controls. Prefer one native player and one immediate cue per explicit action; background tasks are silent and task result cues require terminal results. Keep audio muted while the game is running or the existing game lock is held. Do not change game/FX sound, microphone or system output device. See [theme/audio asset rules](development/THEME_AND_SOUND.md).
 
 ## Navigation and workflow composition
 
@@ -80,3 +80,9 @@ Use shared SwiftUI surfaces, status capsules, data typography, chart rendering a
 ### FX controls and launch feedback
 
 Keep the FX title clear. Give each instance one configuration status and the existing theme-accent selection indicator. Put scoped management below the instances and discovery at the trailing edge, wrapping without narrowing labels below the window minimum. Show launch progress in the same full-width action using actual stage data and Reduce Motion. The sidebar art may fade; do not change the default Super Earth hero through theme or layout work. Capture only dark Chinese and English actual app windows for this Beta.
+
+## Logs and update feedback
+
+Keep the six right-aligned severity labels outlined in their semantic colors with a dedicated icon, approximately 26 pt high with a 12 pt label and a 14 pt gutter. Wrap long content within its own lane, including URLs and JSON. Display-only wrapping never changes searchable, selectable or exportable log bytes.
+
+Confirmed Beta update throttling belongs in the existing Software Update card, not an alert. Retain the generic message for a plain 403, display a future retry estimate only when supported by response evidence, and restore the action after the bounded cooldown without a live countdown. Preserve the automatic schedule and all signature and channel checks.

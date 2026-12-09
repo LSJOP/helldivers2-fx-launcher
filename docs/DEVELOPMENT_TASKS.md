@@ -10,6 +10,17 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.10 · 本地音效、节点、日志、更新及美术专项
+
+| ID | 用户范围 | 验收边界 |
+|---|---|---|
+| B10-01 | §II、IV 游戏原声、原声事件对应和试听 | [已执行公开索引及宿主核验](reports/beta10-game-ui-audio-research.md)。未获得独立资产提取许可、未取波形；不可报告原声听感、映射或据原声制作的 V4。 |
+| B10-02 | §III、IV V3 本地接入、可切换比较、保持播放策略 | 候选中只装八条原创 V3 WAV；独立试听文件不进入 App 或仓库。 |
+| B10-03 | §V–VII 19 个节点、中文命名及地区回退 | 11 个既有节点加 8 个运行时准入；可达性与许可分别记录，无新增公网逐项验收。 |
+| B10-04 | §VIII–X 美术、主题预览及日志 | 保留已清权美术；候选图及徽章衍生权限仍待确认。预览完整 fit；六级日志、回绕与原文导出回归见审计。 |
+| B10-05 | §XI、XII 更新提示及底层保护 | 仅 Beta 限流行为，不改 Stable；无可用的受信 Beta 静态发现清单，不探测已知 404。 |
+| B10-06 | §XIII–XV 规范、必要本机验收和 Git | [验收报告](reports/v1.6.0-beta.10-AUDIT.md)；只本地提交，明确不发布，等待用户选定音效。 |
+
 ## Beta.9 · 双主题及界面音效专项
 
 | ID | 范围 | 状态和证据 |

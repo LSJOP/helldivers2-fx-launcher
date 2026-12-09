@@ -490,8 +490,11 @@ struct TacticalPageHeader: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Color(red: 0.035, green: 0.043, blue: 0.055)
-                Image("SuperEarthSpaceHeader")
+                let red = interfaceTheme == .annihilation
+                let colors = TacticalColors(scheme: .dark, theme: interfaceTheme)
+                if red { colors.sidebarShadow }
+                else { Color(red: 0.035, green: 0.043, blue: 0.055) }
+                Image(red ? interfaceTheme.hero : "SuperEarthSpaceHeader")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
                     // Fit the entire vertical composition, including all stars and wings.
@@ -504,6 +507,14 @@ struct TacticalPageHeader: View {
                     ], startPoint: .leading, endPoint: .trailing))
                     .frame(width: geometry.size.width - 8, height: height, alignment: .trailing)
                     .accessibilityHidden(true).allowsHitTesting(false)
+                if red {
+                    RedCommandInsignia()
+                        .fill(.white.opacity(0.8))
+                        .frame(width: 46, height: 46)
+                        .padding(.trailing, 22)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityHidden(true).allowsHitTesting(false)
+                }
                 VStack(alignment: .leading, spacing: 12) {
                     Rectangle().fill(TacticalColors(scheme: .dark, theme: interfaceTheme).yellow).frame(width: 28, height: 2)
                     HStack(alignment: .center, spacing: 12) {

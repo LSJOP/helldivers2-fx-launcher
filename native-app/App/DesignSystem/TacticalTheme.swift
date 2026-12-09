@@ -217,9 +217,9 @@ struct InterfaceThemeCard: View {
                 GeometryReader { size in
                     ZStack(alignment: .topTrailing) {
                         if let preview = choice.previewImage {
-                            Image(nsImage: preview).resizable().scaledToFill()
+                            Image(nsImage: preview).resizable().scaledToFit()
                                 .frame(width: size.size.width, height: size.size.height)
-                                .clipped()
+                                .background(sample.sidebar)
                         } else {
                             LinearGradient(colors: [sample.sidebar, sample.panel, sample.hud.opacity(0.66)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)

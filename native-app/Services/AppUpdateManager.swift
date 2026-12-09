@@ -8,7 +8,7 @@ enum UpdateString: String {
     case available, finished, failed, scope, languageRestart, automaticOff, automaticOn
     case build, channel, stable, preview, lastCheck, never, noReleases, upToDate, releaseNotes
     case downloadOnly, downloadInstall, downloading, downloaded, verifying, installing, restarting, retryUpdate, cancelled, cancel
-    case trustBlocked, previewBlocked, network, malformed, missingAsset, incompatible, signature, integrity, diskSpace, permission, download, installFailed, remindLater, details
+    case trustBlocked, previewBlocked, network, rateLimited, malformed, missingAsset, incompatible, signature, integrity, diskSpace, permission, download, installFailed, remindLater, details
     var key: String {
         switch self {
         case .section: return "ui.312"
@@ -47,6 +47,7 @@ enum UpdateString: String {
         case .trustBlocked: return "ui.integrated.058"
         case .previewBlocked: return "ui.integrated.059"
         case .network: return "ui.integrated.060"
+        case .rateLimited: return "ui.update.rateLimited"
         case .malformed: return "ui.integrated.061"
         case .missingAsset: return "ui.integrated.062"
         case .incompatible: return "ui.integrated.063"
@@ -159,6 +160,10 @@ struct UpdateReminderPreference: Codable {
     @Published private(set) var status: UpdateString = .unconfigured
     @Published private(set) var errorCode: String?
     @Published private(set) var lastCheck: Date?
+    @Published private(set) var checkCooldownUntil: Date?
+    @Published private(set) var estimatedCheckRetryAt: Date?
+    var canRequestUpdateCheck: Bool { canCheck && checkCooldownUntil == nil }
+    private var checkCooldownTask: Task<Void, Never>?
     @Published private(set) var candidate: NativeUpdateCandidate?
     @Published private(set) var betaRelease: LauncherManualRelease?
     @Published private(set) var cachedArchive: URL?
@@ -267,6 +272,7 @@ struct UpdateReminderPreference: Codable {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification,
             object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
+                self?.refreshCheckCooldown()
                 self?.scheduleCheck()
                 self?.refreshReminder()
             }
@@ -298,7 +304,8 @@ struct UpdateReminderPreference: Codable {
     }
 
     private func check(automatic: Bool) {
-        guard !gameplayActive, canCheck, operation == nil else { return }
+        if let cooldown = checkCooldownUntil, cooldown <= Date() { refreshCheckCooldown() }
+        guard !gameplayActive, canRequestUpdateCheck, operation == nil else { return }
         let requestedChannel = channel == "beta" ? "beta" : automatic ? "stable" : channel
         onSessionLog?(.info, "Update check started (" + requestedChannel + ")")
         if !automatic {
@@ -407,7 +414,11 @@ struct UpdateReminderPreference: Codable {
                     let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
                     self.onSessionLog?(cancelled ? .info : automatic ? .warning : .error,
                                        cancelled ? "Beta update check cancelled" : "Beta release discovery failed")
-                    if let response = error as? BetaUpdateHTTPFailure {
+                    let httpFailure = error as? BetaUpdateHTTPFailure
+                    if let response = httpFailure {
+                        self.checkCooldownUntil = response.notBefore
+                        self.estimatedCheckRetryAt = response.estimatedRetryAt
+                        self.refreshCheckCooldown()
                         self.onSessionLog?(.warning, "Beta update transport: " + response.diagnostics)
                         if !automatic {
                             self.errorCode = "BETA_HTTP_\(response.status)_\(response.reason.uppercased())"
@@ -416,7 +427,11 @@ struct UpdateReminderPreference: Codable {
                         self.onSessionLog?(.warning, "Beta update transport URL error code=\(transport.errorCode)")
                         if !automatic { self.errorCode = "BETA_URL_\(transport.errorCode)" }
                     }
-                    if !automatic { self.status = cancelled ? .cancelled : .network }
+                    if httpFailure?.isRateLimited == true {
+                        self.status = .rateLimited
+                    } else if !automatic {
+                        self.status = cancelled ? .cancelled : .network
+                    }
                 } else if !automatic { self.record(error) }
                 else if !Task.isCancelled { self.onSessionLog?(.warning, "Background update check unavailable") }
             }
@@ -463,12 +478,31 @@ struct UpdateReminderPreference: Codable {
         return min(interval.seconds, max(0, last.addingTimeInterval(interval.seconds).timeIntervalSince(now)))
     }
 
+    private func refreshCheckCooldown() {
+        checkCooldownTask?.cancel()
+        checkCooldownTask = nil
+        guard let deadline = checkCooldownUntil else { return }
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else {
+            checkCooldownUntil = nil
+            estimatedCheckRetryAt = nil
+            if status == .rateLimited { status = .ready }
+            return
+        }
+        // One wake at the retry deadline; no in-card polling or timer ticks.
+        checkCooldownTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            self?.refreshCheckCooldown()
+        }
+    }
+
     private func scheduleCheck(firstLaunchDelay: TimeInterval = 0) {
         automaticTask?.cancel()
         automaticTask = nil
         guard running, automaticChecks, !gameplayActive else { return }
         let lastScheduled = [channel == "beta" ? lastCheck : lastStableCheck, maintenanceResumedAt].compactMap { $0 }.max()
-        let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastScheduled, interval: interval, now: Date()))
+        let delay = max(firstLaunchDelay, Self.delay(untilNextCheck: lastScheduled, interval: interval, now: Date()),
+                        checkCooldownUntil?.timeIntervalSinceNow ?? 0)
         automaticTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard let self, self.running, self.automaticChecks else { return }

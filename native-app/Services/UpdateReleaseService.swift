@@ -136,6 +136,8 @@ struct BetaUpdateHTTPFailure: Error, Sendable {
     let status: Int
     let reason: String
     let notBefore: Date?
+    let estimatedRetryAt: Date?
+    let isRateLimited: Bool
     let diagnostics: String
 
     init(response: HTTPURLResponse, errorBody: Data = Data(), now: Date = Date()) {
@@ -171,14 +173,14 @@ struct BetaUpdateHTTPFailure: Error, Sendable {
         else if status == 403 && retryDate != nil { reason = "http_refused_retry_after" }
         else if status == 403 { reason = "http_refused_unclassified" }
         else { reason = "http_error" }
-        // A bare 403 is not evidence of throttling; suppress immediate retries anyway.
-        if throttledHTTP || retryDate != nil {
-            let primaryReset = primary ? reset.map { Date(timeIntervalSince1970: Double($0)) } : nil
-            let fallback = now.addingTimeInterval(primaryReset == nil && retryDate == nil ? 60 : 1)
-            notBefore = max(fallback, primaryReset ?? fallback, retryDate ?? fallback)
-        } else {
-            notBefore = nil
-        }
+        isRateLimited = primary || secondary || status == 429
+        let primaryReset = primary ? reset.map { Date(timeIntervalSince1970: Double($0)) } : nil
+        let futureHints = [primaryReset, retryDate].compactMap { $0 }.filter { $0 > now }
+        let retryAt = futureHints.max()
+        // A fallback delay protects the index without presenting it as a server reset.
+        // A bare 403 is still a refusal, not proof of throttling.
+        estimatedRetryAt = isRateLimited ? retryAt : nil
+        notBefore = throttledHTTP || retryDate != nil ? (retryAt ?? now.addingTimeInterval(60)) : nil
         var fields = ["endpoint=\(endpoint.rawValue)", "status=\(status)", "reason=\(reason)"]
         if let quota { fields.append("limit=\(quota)") }
         if let remaining { fields.append("remaining=\(remaining)") }
@@ -308,11 +310,16 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         let (bytes,response) = try await session.bytes(for: request(url))
         if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
             var body = Data()
-            if [403, 429].contains(http.statusCode),
-               (0...4096).contains(response.expectedContentLength) {
-                for try await byte in bytes {
-                    if body.count == 4096 { break }
-                    body.append(byte)
+            if [403, 429].contains(http.statusCode), response.expectedContentLength <= 4096 {
+                do {
+                    for try await byte in bytes {
+                        if body.count == 4096 { break }
+                        body.append(byte)
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    // The response headers can still prove a limit if the body fails.
+                    body.removeAll()
                 }
             }
             throw betaFailure(http, errorBody: body)

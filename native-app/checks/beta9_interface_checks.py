@@ -47,6 +47,24 @@ class Beta9Interface(unittest.TestCase):
         self.assertIn("interfaceTheme == .annihilation, primary, enabled", control)
         self.assertIn("AnyShapeStyle(LinearGradient", control)
 
+    def test_theme_preview_fits_without_cropping(self):
+        view = self.read("App/DesignSystem/TacticalTheme.swift")
+        card = view.split("struct InterfaceThemeCard:", 1)[1].split("struct RedCommandInsignia:", 1)[0]
+        self.assertIn("Image(nsImage: preview).resizable().scaledToFit()", card)
+        self.assertNotIn(".scaledToFill()", card)
+        self.assertIn(".frame(height: 64)", card)
+        self.assertIn('state.t(choice.titleKey)', card)
+        self.assertIn('checkmark.circle.fill', card)
+
+    def test_secondary_header_and_trend_use_selected_theme(self):
+        components = self.read("App/DesignSystem/TacticalComponents.swift")
+        header = components.split("struct TacticalPageHeader:", 1)[1].split("// Workflow illustrations", 1)[0]
+        self.assertIn('Image(red ? interfaceTheme.hero : "SuperEarthSpaceHeader")', header)
+        self.assertIn('RedCommandInsignia()', header)
+        trend = self.read("Views/DashboardTrend.swift")
+        self.assertIn("theme: interfaceTheme", trend)
+        self.assertIn("TacticalColors(scheme: dark ? .dark : .light, theme: theme)", trend)
+
     def test_game_mute_uses_runtime_lock_and_not_progress(self):
         store = self.read("Stores/AppState.swift")
         self.assertIn("gameRuntime.locked || (selectedFXRunning == true", store)

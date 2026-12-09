@@ -72,14 +72,14 @@ struct InterfaceSoundChecks {
     }
     private static func checkResources(_ directory: URL) throws {
         let expected: [InterfaceSound.Cue: (milliseconds: Int, sha256: String)] = [
-            .startup: (680, "352d3a0caf7c20080054981cb8a152139dee8a2d52fcdb48aa319555ab751411"),
-            .click: (105, "51d478de28d38c884a24a39e839c52a74f5a553958a2cc79c659b0a39afc0baf"),
-            .navigation: (150, "4b88b96fee33a8371833343206677446d8c5c28a4ff90b8754ac5ff2ccf82ac1"),
-            .select: (190, "b0cd31223648dedc38a0f43f4abd00b65eedfbaea99b39d632b899aa820f162f"),
-            .themeSwitch: (360, "3722b77789820ca0763481e34e0f951212c733d7fdc16a4a2f8ee3715b14ef65"),
-            .gameLaunch: (740, "6c78b1936945b227c6986c924163939a127f4f53a3450353d73f68962df7e5af"),
-            .success: (370, "d85f39d1087959897607d3da69fd3ede62453a552d120d7657c315523a4c5ada"),
-            .failure: (430, "b79e6f18bb96c329b26d223c780f13cefc2030504cec73b91acd2455d194c6bf"),
+            .startup: (680, "f35ea8dab0e7d788293379a2540393407e1dc807967557256a24870d2366107b"),
+            .click: (105, "6e44d59563caa34886d33450ca3d176f645d6fa93b704bdd20919935e15628f4"),
+            .navigation: (170, "c48c775931e1192d2c521914c4035a452d485b3c0c0ef9d8e098825ecfc78ee7"),
+            .select: (215, "12aa4190cab9a06df04b90de74bc30ceb04eaa3622894c19ab09880c28cf43f4"),
+            .themeSwitch: (370, "dd41565dd5b97150f86787d1eca67327296bc3cbaee4d425835494fb9bd45620"),
+            .gameLaunch: (760, "f6b9e529b559eabedfb574f8d8f18a236dfec843d4c5240d665d32781c21ad29"),
+            .success: (340, "24188a16e4b92d13687e81f0073f7ad79a0233a6641f4a23c05a4e700dad7b7b"),
+            .failure: (380, "f2fe27b24925ab783d664577706df0ff4df95aba61a902ee6c3ff8f070687c15"),
         ]
         let names = Set(InterfaceSound.Cue.allCases.map { $0.rawValue + ".wav" })
         let contents = try FileManager.default.contentsOfDirectory(atPath: directory.path)

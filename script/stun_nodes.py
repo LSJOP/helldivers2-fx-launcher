@@ -23,6 +23,18 @@ DERP_COUNTRIES = dict(nyc="US", sea="US", sao="BR", ord="US", den="US", ams="NL"
 HEADER = struct.Struct("!HHI12s")
 COOKIE = 0x2112A442
 MAX_SOURCE = 8 * 1024 * 1024
+# These configured Beta.10 endpoints are admitted on request for runtime checks.
+# Admission is neither successful probing nor evidence of provider permission.
+RUNTIME_ADMISSION = {
+    "miwifi": ("stun.miwifi.com", 3478, "cn-mainland", "CN"),
+    "qq": ("stun.qq.com", 3478, "cn-mainland", "CN"),
+    "bilibili": ("stun.chat.bilibili.com", 3478, "cn-mainland", "CN"),
+    "douyu": ("stun.douyucdn.cn", 18000, "cn-mainland", "CN"),
+    "hitv": ("stun.hitv.com", 3478, "cn-mainland", "CN"),
+    "tailscale-20b": ("derp20b.tailscale.com", 3478, "derp-hkg", "HK"),
+    "tailscale-20c": ("derp20c.tailscale.com", 3478, "derp-hkg", "HK"),
+    "tailscale-20d": ("derp20d.tailscale.com", 3478, "derp-hkg", "HK"),
+}
 
 
 def fetch(url):
@@ -66,15 +78,28 @@ def check_catalog(approved, stable):
     for node in stable:
         approval = by_id.get(node["id"])
         fields = ("id", "provider", "region", "country", "city", "latitude", "longitude", "host", "port",
-                  "ipv4", "stun", "role", "source", "permission", "minimumIntervalSeconds")
-        if (not approval or not node["available"] or
+                  "ipv4", "stun", "role", "source", "permission", "minimumIntervalSeconds",
+                  "admission", "permissionStatus")
+        if (not approval or
                 any(node.get(field, 5 if field == "minimumIntervalSeconds" else None) != approval.get(field) for field in fields) or
                 not node["ipv4"] or not node["stun"] or not 0 < node["port"] < 65536 or
-                not isinstance(node.get("minimumIntervalSeconds", 5), int) or node.get("minimumIntervalSeconds", 5) < 5 or
-                not node["permission"].startswith("https://") or
-                not node.get("validation", "").startswith("https://github.com/") or
+                type(node.get("minimumIntervalSeconds", 5)) is not int or node.get("minimumIntervalSeconds", 5) < 5 or
                 (node["region"] and not node["country"])):
+            raise ValueError(f"STUN node {node['id']} has no matching catalog record")
+        if node.get("admission") == "runtime":
+            key = (*endpoint(node), node["region"], node["country"])
+            if (key != RUNTIME_ADMISSION.get(node["id"]) or node["permission"] is not None or
+                    node.get("permissionStatus") != "unconfirmed" or
+                    any(record["available"] is not False or record.get("validation") or "ipv4Address" in record
+                        for record in (node, approval))):
+                raise ValueError(f"Unapproved or falsely attested runtime admission: {node['id']}")
+        elif (node.get("admission") or not node["available"] or
+                not (node["permission"] or "").startswith("https://") or
+                not node.get("validation", "").startswith("https://github.com/")):
             raise ValueError(f"STUN node {node['id']} has no matching operational approval")
+    if {node["id"] for node in stable if node.get("admission") == "runtime"} != RUNTIME_ADMISSION.keys():
+        raise ValueError("Configured Beta.10 runtime STUN nodes missing")
+
 
 
 def check_candidates(candidates, approved, stable):
@@ -87,6 +112,14 @@ def check_candidates(candidates, approved, stable):
     enabled = {node["id"] for node in candidates if node["catalogStatus"] == "enabled"}
     if enabled != expected:
         raise ValueError("Candidate approval status differs from the runtime catalog")
+    runtime = {n["id"]: n for n in stable if n.get("admission") == "runtime"}
+    for record in candidates:
+        if record["id"] in runtime:
+            entry = runtime[record["id"]]
+            if (endpoint(record) != endpoint(entry) or record.get("admission") != "runtime" or
+                    record.get("permission") is not None or record.get("permissionStatus") != "unconfirmed" or
+                    record.get("available") is not False or record.get("validation") or "ipv4Address" in record):
+                raise ValueError(f"Candidate {entry['id']} does not preserve runtime admission metadata")
 
 
 def derp_candidates(data):
@@ -166,7 +199,7 @@ def main():
     check_catalog(approved, stable)
     if CANDIDATES.exists():
         check_candidates(json.loads(CANDIDATES.read_text()), approved, stable)
-    print(f"Validated {len(stable)} formal STUN nodes")
+    print(f"Validated {len(stable)} configured STUN nodes; {len(RUNTIME_ADMISSION)} require runtime response")
     if args.maintenance_output:
         output = args.maintenance_output
         output.mkdir(parents=True, exist_ok=True)
@@ -182,14 +215,16 @@ def main():
             raw_count = None
             source_available = False
             print(f"Retained last DERP snapshot after {type(error).__name__}")
-        # One Binding per explicitly reviewed endpoint, only on the maintenance lane.
-        results = {} if args.metadata_only else {node["id"]: probe(node) for node in approved}
+        # Maintenance probes the historical operational set only, never the runtime admissions.
+        results = {} if args.metadata_only else {
+            node["id"]: probe(node) for node in approved if node.get("admission") != "runtime"
+        }
         candidates = build_candidates(approved, stable, derp, results)
         check_candidates(candidates, approved, stable)
         for path, value in ((CATALOG, stable), (CANDIDATES, candidates)):
             (output / path.name).write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
         report = dict(sourceAvailable=source_available, rawDERPNodeCount=raw_count, eligibleDERPNodeCount=len(derp),
-                      candidates=len(candidates), enabled=len(stable),
+                      candidates=len(candidates), enabled=len(stable), runtimeAdmissions=sorted(RUNTIME_ADMISSION),
                       countryCoverage=sorted({n["country"] for n in stable if n["country"]}),
                       regionCoverage=collections.Counter(n["region"] or "global" for n in candidates),
                       enabledCoverage=collections.Counter(n["region"] or "global" for n in stable),

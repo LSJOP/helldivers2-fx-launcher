@@ -1,5 +1,7 @@
 {
   "en": {
+    "ui.update.rateLimited": "Too many update requests. Please try again later.",
+    "ui.update.rateLimitRetryTime": "Estimated retry time",
     "ui.theme.annihilationTerminal": "BATTLEFIELD COMMAND",
     "ui.theme.title": "Interface Theme",
     "ui.theme.superEarth": "Super Earth",
@@ -644,6 +646,8 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.update.rateLimited": "更新检查过于频繁，请稍后重试。",
+    "ui.update.rateLimitRetryTime": "预计恢复时间",
     "ui.theme.annihilationTerminal": "战场指挥终端",
     "ui.theme.title": "界面主题",
     "ui.theme.superEarth": "超级地球",
@@ -1288,6 +1292,8 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.update.rateLimited": "更新の確認が多すぎます。しばらくしてからお試しください。",
+    "ui.update.rateLimitRetryTime": "再試行できる見込み時刻",
     "ui.theme.annihilationTerminal": "戦場司令部",
     "ui.theme.title": "インターフェーステーマ",
     "ui.theme.superEarth": "スーパーアース",
@@ -1932,6 +1938,8 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.update.rateLimited": "업데이트 확인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
+    "ui.update.rateLimitRetryTime": "예상 재시도 시간",
     "ui.theme.annihilationTerminal": "전장 지휘 본부",
     "ui.theme.title": "인터페이스 테마",
     "ui.theme.superEarth": "슈퍼 지구",
@@ -2576,6 +2584,8 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.update.rateLimited": "Слишком много запросов на проверку обновлений. Повторите попытку позже.",
+    "ui.update.rateLimitRetryTime": "Ожидаемое время повторной попытки",
     "ui.theme.annihilationTerminal": "БОЕВОЙ КОМАНДНЫЙ ЦЕНТР",
     "ui.theme.title": "Тема интерфейса",
     "ui.theme.superEarth": "Супер-Земля",
@@ -3220,6 +3230,8 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.update.rateLimited": "Demasiadas solicitudes de actualización. Vuelve a intentarlo más tarde.",
+    "ui.update.rateLimitRetryTime": "Hora estimada para volver a intentarlo",
     "ui.theme.annihilationTerminal": "MANDO DE CAMPO",
     "ui.theme.title": "Tema de la interfaz",
     "ui.theme.superEarth": "Supertierra",
@@ -3864,6 +3876,8 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.update.rateLimited": "Zu viele Updateanfragen. Versuche es später erneut.",
+    "ui.update.rateLimitRetryTime": "Voraussichtlicher Zeitpunkt für einen neuen Versuch",
     "ui.theme.annihilationTerminal": "GEFECHTSZENTRALE",
     "ui.theme.title": "Oberflächendesign",
     "ui.theme.superEarth": "Super-Erde",
@@ -4508,6 +4522,8 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.update.rateLimited": "Trop de demandes de mise à jour. Réessayez plus tard.",
+    "ui.update.rateLimitRetryTime": "Heure estimée pour réessayer",
     "ui.theme.annihilationTerminal": "COMMANDEMENT DE TERRAIN",
     "ui.theme.title": "Thème de l’interface",
     "ui.theme.superEarth": "Super-Terre",
@@ -5152,6 +5168,8 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.update.rateLimited": "Muitas solicitações de atualização. Tente novamente mais tarde.",
+    "ui.update.rateLimitRetryTime": "Horário estimado para tentar novamente",
     "ui.theme.annihilationTerminal": "COMANDO DE CAMPO",
     "ui.theme.title": "Tema da interface",
     "ui.theme.superEarth": "Superterra",
@@ -5796,6 +5814,8 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.update.rateLimited": "更新檢查過於頻繁，請稍後再試。",
+    "ui.update.rateLimitRetryTime": "預計可重試時間",
     "ui.theme.annihilationTerminal": "戰場指揮終端",
     "ui.theme.title": "介面主題",
     "ui.theme.superEarth": "超級地球",

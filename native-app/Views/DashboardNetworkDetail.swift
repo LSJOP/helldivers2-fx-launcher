@@ -141,7 +141,8 @@ struct DashboardNetworkDetail: View {
     private func region(_ snapshot: HostNetworkSnapshot) -> some View {
         let active = monitor.nodes.first { $0.id == snapshot.probeNode }
         let choice = monitor.selectedRegion
-        let selected = monitor.regions.first { $0.region == choice }
+        let selected = monitor.regions.first { $0.manualSelection == choice }
+            ?? monitor.regions.first { $0.region == choice }
         let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) }
             ?? (choice == STUNNode.customSelection ? monitor.custom?.host : nil)
             ?? state.t("ui.dashboard.notMeasured")
@@ -156,7 +157,7 @@ struct DashboardNetworkDetail: View {
                     nodeChoice(state.t("ui.network.stun.auto"), region: nil)
                     if !choices.isEmpty { Divider() }
                     ForEach(choices, id: \.id) { node in
-                        nodeChoice(monitor.regionTitle(node, locale: locale), region: node.region)
+                        nodeChoice(monitor.regionTitle(node, locale: locale), region: node.manualSelection)
                     }
                     if !monitor.globalNodes.isEmpty {
                         Divider()

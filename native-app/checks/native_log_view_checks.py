@@ -155,13 +155,13 @@ fixture = r"""
             let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let box = badgeLayout.badgeBounds(glyphs: glyphs)!
             let label = layout.boundingRect(forGlyphRange: glyphs, in: container)
-            precondition(abs(label.midX - box.midX) < 1.5, "Selectable title is not horizontally centered in \(box): \(label)")
+            precondition(abs(label.midX - box.midX - SessionLogLayoutManager.titleShift) < 1.5, "Selectable title is not horizontally centered in \(box): \(label)")
             bounds.append(box)
         }
         precondition(colors.count == 6 && Set(colors).count == 5, "Only DEBUG and UNCLASSIFIED intentionally share a color")
         precondition(Set(bounds.map(\.maxX)).count == 1 && Set(bounds.map(\.width)).count == 1,
                      "All six badge outlines must share a trailing edge and width: \(bounds)")
-        precondition(bounds.allSatisfy { $0.maxX > 300 && $0.height == 16 },
+        precondition(bounds.allSatisfy { $0.maxX > 300 && $0.height == 26 },
                      "Badges must keep a uniform height and use the trailing viewport")
         let badgeRange = (storage.string as NSString).range(of: "UNCLASSIFIED")
         let badgeGlyphs = layout.glyphRange(forCharacterRange: badgeRange, actualCharacterRange: nil)
@@ -193,7 +193,7 @@ fixture = r"""
         NSBezierPath(rect: NSRect(x: 0, y: 0, width: 420, height: 200)).fill()
         layout.drawGlyphs(forGlyphRange: badgeGlyphs, at: NSPoint(x: 0, y: 25))
         NSGraphicsContext.restoreGraphicsState()
-        let inkXs = Int(badgeRect.minX + 2)..<Int(badgeRect.maxX - 2)
+        let inkXs = Int(badgeRect.midX - 15)..<Int(badgeRect.maxX - 2)
         let inkYs = (0..<200).filter { y in
             inkXs.contains { (inkBitmap.colorAt(x: $0, y: y)?.redComponent ?? 0) > 0.3 }
         }
@@ -202,6 +202,39 @@ fixture = r"""
         let inkCenter = Double(inkYs.first! + inkYs.last!) / 2
         precondition(abs(borderCenter - inkCenter) <= 2,
                      "Badge glyph ink must be vertically centered: border \(borderYs), ink \(inkYs)")
+        let badgeTitleWidth = storage.attribute(SessionLogLayoutManager.badgeTitleWidth,
+            at: badgeRange.location, effectiveRange: nil) as! CGFloat
+        let iconX = badgeRect.midX - (badgeTitleWidth + SessionLogLayoutManager.iconSize
+            + SessionLogLayoutManager.iconGap) / 2
+        precondition((Int(ceil(iconX))..<Int(iconX + SessionLogLayoutManager.iconSize)).contains { x in
+            (0..<200).contains { y in (inkBitmap.colorAt(x: x, y: y)?.redComponent ?? 0) > 0.2 }
+        }, "Decorative icon must paint separately from the selectable title")
+
+        let token = String(repeating: "abcdefgh0123456789", count: 45)
+        let longMessages = ["https://example.invalid/" + token, "{\"value\":\"" + token + "\"}",
+                            "/tmp/testing/" + token, token]
+        let wraps = longMessages.map { row("2026-12-06T21:00:00Z", $0) }
+        show(wraps, key: "wrap")
+        layout.ensureLayout(for: container)
+        let plain = wraps.map(displayed).joined()
+        precondition(storage.string == plain && wraps.map(\.message) == longMessages,
+                     "Display wraps must not insert text, shorten URLs or change raw messages")
+        let maxBodyX = badgeRect.minX - 12
+        for message in longMessages {
+            let characters = (storage.string as NSString).range(of: message)
+            let glyphs = layout.glyphRange(forCharacterRange: characters, actualCharacterRange: nil)
+            var lines = 0
+            layout.enumerateLineFragments(forGlyphRange: glyphs) { _, used, _, _, _ in
+                lines += 1
+                precondition(used.maxX <= maxBodyX,
+                             "Message ran into the badge column: \(used.maxX) > \(maxBodyX)")
+            }
+            precondition(lines > 3, "Long unbroken text must wrap into several native fragments")
+        }
+        text.selectAll(nil)
+        text.copy(nil)
+        precondition(copied == plain)
+        print("PASS unbroken URL, JSON, paths and identifiers wrap with a gap without altering native copy")
         // Model the representable's real lifecycle: start without a frame,
         // install mixed Chinese labels and real-width sources, then tile.
         let delayed = SessionLogScrollView(frame: .zero)
@@ -243,7 +276,7 @@ fixture = r"""
                 guard value != nil else { return }
                 let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
                 let box = (layout as! SessionLogLayoutManager).badgeBounds(glyphs: glyphs)!
-                precondition(abs(layout.boundingRect(forGlyphRange: glyphs, in: container).midX - box.midX) < 1.5,
+                precondition(abs(layout.boundingRect(forGlyphRange: glyphs, in: container).midX - box.midX - SessionLogLayoutManager.titleShift) < 1.5,
                              "Late layout no longer centers the localized text")
                 trailing.append(box.maxX)
             }

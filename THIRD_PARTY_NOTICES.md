@@ -41,6 +41,10 @@ Beta.9 leaves the previously shipped artwork bytes unchanged. The three new red 
 
 The owner-directed V2 WAV set contains only original procedural synthesis, with no game recordings or external samples. No original game audio is bundled; the separate V3 research report links to public research only.
 
+## Beta.10 local candidate audio
+
+The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2b4106d3c75e4566bdce6013e0`) describes eight procedural WAVs with no game samples or external recordings. The local candidate uses only those WAVs, validated byte-for-byte. No research audio, archive, generator or preview mix is bundled. No pending art pack or adapted third-party logo is added. Beta.9 is unchanged.
+
 ## UDP egress geolocation
 
 The bundled IPv4 country ranges are adapted from [DB-IP Country Lite, December 2026](https://db-ip.com/db/download/ip-to-country-lite) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input SHA-256 is `903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d`. The build filters to IPv4 and encodes ranges in a memory-mapped binary. Country representative points derive from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:10m country data. The input SHA-256 is `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`. Regenerate with `script/geoip_country.py`.

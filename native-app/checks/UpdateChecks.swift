@@ -48,19 +48,30 @@ final class ProgressRecorder: @unchecked Sendable {
         let primary = BetaUpdateHTTPFailure(response: response(403, [
             "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "2000000070"
         ]), now: now)
-        precondition(primary.reason == "primary_rate_limit" && primary.notBefore == now.addingTimeInterval(70))
+        precondition(primary.isRateLimited && primary.reason == "primary_rate_limit" &&
+                     primary.notBefore == now.addingTimeInterval(70) && primary.estimatedRetryAt == primary.notBefore)
         let secondary = BetaUpdateHTTPFailure(response: response(403, [
             "Retry-After": "90", "X-RateLimit-Remaining": "12"
         ]), errorBody: Data(#"{"message":"You have exceeded a secondary rate limit. private_value"}"#.utf8), now: now)
         precondition(secondary.reason == "secondary_rate_limit" && secondary.notBefore == now.addingTimeInterval(90))
         let refused = BetaUpdateHTTPFailure(response: response(403), now: now)
-        precondition(refused.reason == "http_refused_unclassified" && refused.notBefore == now.addingTimeInterval(60))
+        precondition(!refused.isRateLimited && refused.reason == "http_refused_unclassified" &&
+                     refused.notBefore == now.addingTimeInterval(60) && refused.estimatedRetryAt == nil)
+        let refusedWithHint = BetaUpdateHTTPFailure(response: response(403, ["Retry-After": "10"]), now: now)
+        precondition(!refusedWithHint.isRateLimited && refusedWithHint.notBefore == now.addingTimeInterval(10) &&
+                     refusedWithHint.estimatedRetryAt == nil)
+        let expiredHint = BetaUpdateHTTPFailure(response: response(403, [
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1999999999"
+        ]), now: now)
+        precondition(expiredHint.isRateLimited && expiredHint.estimatedRetryAt == nil &&
+                     expiredHint.notBefore == now.addingTimeInterval(60))
         let cdnFailure = BetaUpdateHTTPFailure(response: response(403, url: cdn, ["X-RateLimit-Remaining": "0"]), now: now)
         precondition(cdnFailure.endpoint == .assetCDN && cdnFailure.reason == "http_refused_unclassified")
         precondition(!secondary.diagnostics.contains("private_value") && !cdnFailure.diagnostics.contains("secret"))
         let dateRetry = BetaUpdateHTTPFailure(response: response(429, ["Retry-After": "Wed, 01 Jan 2025 00:02:00 GMT"]),
                                               now: Date(timeIntervalSince1970: 1_735_689_600))
-        precondition(dateRetry.notBefore?.timeIntervalSince1970 == 1_735_689_720)
+        precondition(dateRetry.isRateLimited && dateRetry.estimatedRetryAt == dateRetry.notBefore &&
+                     dateRetry.notBefore?.timeIntervalSince1970 == 1_735_689_720)
 
         let cache = BetaReleaseIndexCache()
         let count = FixtureCount()

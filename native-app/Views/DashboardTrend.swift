@@ -40,7 +40,8 @@ struct DashboardTrend: View {
                         Spacer(minLength: 0)
                         Text(verbatim: "0")
                     }
-                    DashboardTrendPlot(points: points, window: window, upperBound: upperBound, dark: scheme == .dark)
+                    DashboardTrendPlot(points: points, window: window, upperBound: upperBound, dark: scheme == .dark,
+                                       theme: interfaceTheme)
                         .equatable()
                         .overlay {
                             GeometryReader { geometry in
@@ -96,9 +97,10 @@ private struct DashboardTrendPlot: View, Equatable {
     let window: DateInterval
     let upperBound: Double
     let dark: Bool
+    let theme: InterfaceTheme
 
     var body: some View {
-        let colors = TacticalColors(scheme: dark ? .dark : .light)
+        let colors = TacticalColors(scheme: dark ? .dark : .light, theme: theme)
         Canvas { context, size in
             var grid = Path()
             for fraction in [0.0, 0.5, 1.0] {

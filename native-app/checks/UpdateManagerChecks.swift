@@ -60,6 +60,39 @@ import Foundation
         beta.setAutomaticChecks(false)
         let reopened = AppUpdateManager(preferences: preferences, info: betaInfo)
         try check(!reopened.automaticChecks, "an explicit Beta opt-out survives restart")
+        var deferredAttempts = 0
+        let throttled = AppUpdateManager(preferences: preferences, info: betaInfo, lookupBeta: {
+            deferredAttempts += 1
+            if deferredAttempts == 1 {
+                let response = HTTPURLResponse(url: NativeReleaseService.api, statusCode: 429,
+                                               httpVersion: "HTTP/2", headerFields: ["Retry-After": "1"])!
+                throw BetaUpdateHTTPFailure(response: response)
+            }
+            return nil
+        })
+        throttled.checkForUpdates()
+        for _ in 0..<100 where throttled.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        try check(throttled.status == .rateLimited && !throttled.canRequestUpdateCheck &&
+                  throttled.estimatedCheckRetryAt == throttled.checkCooldownUntil &&
+                  throttled.checkCooldownUntil != nil, "confirmed throttling shows a reliable retry date and disables repeat checks")
+        throttled.checkForUpdates()
+        try check(deferredAttempts == 1 && !throttled.canCancelOperation, "manual entry makes no request during cooldown")
+        for _ in 0..<150 where !throttled.canRequestUpdateCheck { try await Task.sleep(for: .milliseconds(12)) }
+        try check(throttled.canRequestUpdateCheck && throttled.status == .ready &&
+                  throttled.estimatedCheckRetryAt == nil, "single deadline wake clears throttling and restores Check")
+        throttled.checkForUpdates()
+        for _ in 0..<100 where throttled.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        try check(deferredAttempts == 2 && throttled.status == .noReleases &&
+                  throttled.errorCode == nil, "retry after cooldown reaches the original Beta discovery path")
+        let refused = AppUpdateManager(preferences: preferences, info: betaInfo, lookupBeta: {
+            let response = HTTPURLResponse(url: NativeReleaseService.api, statusCode: 403,
+                                           httpVersion: "HTTP/2", headerFields: nil)!
+            throw BetaUpdateHTTPFailure(response: response)
+        })
+        refused.checkForUpdates()
+        for _ in 0..<100 where refused.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        try check(refused.status == .network && refused.estimatedCheckRetryAt == nil && !refused.canRequestUpdateCheck,
+                  "ordinary HTTP 403 keeps generic copy, suppressing repeated requests without inventing a reset")
         let signedBetaInfo = betaInfo.merging([
             "HD2UpdateServiceEnabled": "YES", "HD2UpdateDistributionReady": "YES",
             "HD2PreviewServiceReady": "NO", "SUPublicEDKey": Data(repeating: 2, count: 32).base64EncodedString()
