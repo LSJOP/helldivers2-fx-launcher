@@ -4,6 +4,8 @@
 
 “已修源码/夹具”不自动关闭实机项。发布状态以[当前状态](../DEVELOPMENT_STATUS.md)和[台账](../DEVELOPMENT_TASKS.md)为准；历史和现行环境分别查[兼容档案](../COMPATIBILITY.md)和[性能档案](../GAME_PERFORMANCE.md)。优先扩展既有 Native 测试框架。
 
+**2026-12-10 原盘复验补记。** 旧 JE 注册别名 DX12 过场停滞不计入新基础 JE 路径，后者已在 `2026121002` 完成正常舰桥及退出。Thin JE/DX11 新轮实际渲染舰桥后冻结，定向结束恢复控件、未取得有效 60 s。重开未知状态仍受保护；严格已有密钥的原目标在该 Release 已证实恢复空闲和双主题动画，合成优化另验。Proton-FX 层不匹配维持拦截。
+
 | 回归项 / 适用范围 | 实际现象及已确认成因 | 防回归、当前状态或关闭条件 |
 |---|---|---|
 | FX 进程拓扑、实例与镜像证明（Beta.2/3） | UI “进程拓扑不明确”实为 selected_image_unavailable；未证实真实拓扑异常。按路径/固定 Worker 数量不能唯一证明持盘。 | Beta.3 1f089f4 / a45865d 保留实际原因、核对 FX 签名、祖先/持盘 FD 与监听。FXIdentityChecks、FXSelectionChecks 加原镜像验证；不换盘重试。 |
