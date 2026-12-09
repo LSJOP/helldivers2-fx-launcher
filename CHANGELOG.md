@@ -20,6 +20,13 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.1-beta.4
+
+<!-- highlights-en:start -->
+- Reuse local FX game statistics without adding an in-game overlay.
+- Reduce redundant host-memory samples while preserving pressure alerts.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.3
 
 <!-- highlights-en:start -->

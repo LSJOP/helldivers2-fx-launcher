@@ -10,6 +10,16 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.4（1.6.1） · 本地性能与内存审核
+
+| ID | 验收范围 |
+|---|---|
+| B164-01 | 本地 FX 会话统计、独立 WMTR 舰桥 60 秒；无 FIFO、上传、额外 SSH 或 FPS 页面。 |
+| B164-02 | 官方回收与宿主、Guest 指标分开；记录正常退出和 15/30/60/120/180 秒。 |
+| B164-03 | 合并宿主采样，保留即时压力与游戏保护；不调用调试回收。 |
+| B164-04 | Release 四种动效与实际游戏期间资源对照；不重复兼容矩阵或联机。 |
+| B164-05 | 提供本地构建、提交、证据和审核结果，不对外发布。 |
+
 ## Beta.3（1.6.1） · 原地兼容与视觉回归
 
 **范围修订优先于下文旧门槛。** B163-04 复用基础 JE/DX12 并重新验 Thin JE/DX11；新增官方 FX x86-64 对照，必须记录结果，但官方工具失败不阻塞。B163-07 重采 Thin JE/DX11 的帧率及资源作为官方对照和 12 GiB 内存基线；旧 1001/1002 不覆盖。B163-09 Proton-FX 暂停、保留 Issue #2 和实际签名/ABI 门槛，不部署、不测试、不移交，不再阻塞发布。B163-03/10 保留视觉与生命周期、分四种开关状态做同口径实测；1003 未获收益不重复。B163-11 完成仅一次 12→10→8 GiB RAM 设置研究（或记录安全阻塞与现有数据），记录自动 GPU 预算与恢复原 FX 设置。B163-05 仅在新门槛满足后发布；不把单组低内存不稳定记为发布阻塞。

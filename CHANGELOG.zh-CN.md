@@ -20,6 +20,13 @@ v1.0.4（2026111601）于 2026-11-16 正式发布；真实跨版本应用内升�
 
 ## Beta 测试版
 
+### v1.6.1-beta.4
+
+<!-- highlights-zh-CN:start -->
+- 复用 FX 本地游戏统计，不增加游戏内覆盖层。
+- 减少重复宿主内存采样，保留即时内存压力提醒。
+<!-- highlights-zh-CN:end -->
+
 ### v1.6.1-beta.3
 
 <!-- highlights-zh-CN:start -->

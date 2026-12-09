@@ -93,12 +93,15 @@ final class AppState: ObservableObject {
     }
 
     func playInterfaceStartup() {
-        refreshInterfaceSoundMute()
+        refreshGameplaySideEffects()
         InterfaceSound.shared.play(.startup)
     }
 
-    private func refreshInterfaceSoundMute() {
-        InterfaceSound.shared.setGameMuted(gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved))
+    private func refreshGameplaySideEffects() {
+        let activeOrUnverified = gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved)
+        InterfaceSound.shared.setGameMuted(activeOrUnverified)
+        // Shares the existing game observer, never starts another timer or SSH probe.
+        hostMemory.setGameplayActive(activeOrUnverified)
     }
 
     init() {
@@ -109,7 +112,7 @@ final class AppState: ObservableObject {
     }
 
     @Published private var gameRuntime: GameRuntime = .unobserved {
-        didSet { refreshInterfaceSoundMute() }
+        didSet { refreshGameplaySideEffects() }
     }
     private var terminalDispatchFailed = false
     private var liveGameBinding: [String: JSONValue]?
@@ -151,7 +154,6 @@ final class AppState: ObservableObject {
         if didPlay {
             nextCompatibilityRead = .now + .seconds(30)
             if autoReclaimMemory { reclaimMemory(automatic: true) }
-            else { hostMemory.refresh() }
         }
     }
 
@@ -192,7 +194,6 @@ final class AppState: ObservableObject {
         guard canReclaimMemory else { return }
         memoryReclaimRunning = true
         memoryReclaimResult = nil
-        let before = hostMemory.refresh()
         // The ready plan is an App-owned, reconstructible inspection cache. Leave
         // the active connection and all Guest resources with their verified owner.
         let releasedPlan = recentReadyPlan != nil
@@ -200,10 +201,13 @@ final class AppState: ObservableObject {
         Task { @MainActor [weak self] in
             await Task.yield()
             guard let self else { return }
-            let after = self.hostMemory.refresh()
+            // The lifecycle monitor already refreshes once on confirmed exit.
+            // A manual inspection still requests one fresh snapshot, not a
+            // made-up before/after delta. FX independently owns Guest reclaim.
+            if !automatic { self.hostMemory.refresh() }
             self.memoryReclaimRunning = false
             self.memoryReclaimResult = releasedPlan ? "ui.memory.reclaimed" : "ui.memory.none"
-            self.appendLog(.info, "Reclaim (\(automatic ? "game exit" : "manual")): \(releasedPlan ? "released cached inspection" : "no eligible resources"); host before: \(before?.diagnostic ?? "unknown"); host after: \(after?.diagnostic ?? "unknown")")
+            self.appendLog(.info, "App cache (\(automatic ? "game exit" : "manual")): \(releasedPlan ? "released cached inspection" : "no eligible app cache"); no FX or SteamOS memory operation")
         }
     }
     @Published var selection: Page? = {
@@ -2593,7 +2597,7 @@ final class AppState: ObservableObject {
         observedActionDisk = (root, disk, stamp)
     }
     @Published private(set) var selectedFXRunning: Bool? {
-        didSet { refreshInterfaceSoundMute() }
+        didSet { refreshGameplaySideEffects() }
     }
     var gameRunningForUpdate: Bool? {
         switch gameRuntime {

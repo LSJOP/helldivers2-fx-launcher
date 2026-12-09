@@ -44,6 +44,14 @@ M4 Pro 24 GiB，原 FX、镜像与 Steam，自动 8 vCPU / 12 GiB，FX 实报 GP
 
 **本机建议：保留自动 12 GiB。** 12 GiB 的有效样本更快、Guest 余量更充足且正常退出；10 GiB 可作为特定条件的备用，不值得常驻改动；8 GiB 未通过退出，不推荐。仅针对上述 24 GiB M4 Pro、同一镜像、此游戏 Build 和短时单人舰桥。不强清 Swap、不改 CPU/GPU 或其他画质设置。
 
+### Beta.4 · FX 1.10.1 官方统计和宿主内存
+
+官方在游戏结束后原子写入本地 game-stats.json，每游戏最近 20 次。会话 FPS 可能回退到 scanout，JSON 无来源标志；GameStats 的 1% Low 是帧时间 P99 的倒数（按 0.25 ms 桶中点、至少 100 个有效间隔，排除 >1 s 间隔），不是最慢 1% 平均。独立 WMTR 舰桥 30 s 窗口不合成中位数或全段 1% Low；F2 仅作辅助。官方 Proton 是 Guest Prefix 版本，分辨率是聚焦 Guest surface。游戏内存是 Steam scope 匿名峰值，不是游戏进程 RSS；Guest 用量为 MemTotal 减 MemAvailable；宿主峰值是 FX worker 的 phys_footprint。[固定 GameStats 源码](https://github.com/fxgl/steamac/blob/62e3371f3ae2aaa0af12dec304e5cc14e105c345/host/launcher/Sources/steamac-vm/GameStats.swift#L163-L301)
+
+复用 Services/FXGamePerformance.swift，由 checks/FXGamePerformanceCLI.swift 编译开发侧读取工具。先确认单一真实 FX、镜像和活动游戏；只匹配 AppID 553850、实际渲染器与唯一退出时间，拒绝模糊记录和私有字段。FX 日志只在受控舰桥前后读取：固定文件身份及偏移、拒绝轮换和非普通文件、舍弃可能跨界首窗。无 FIFO、上传、常驻观察或额外 SSH。
+
+[官方 MemoryReclaim](https://github.com/fxgl/steamac/blob/62e3371f3ae2aaa0af12dec304e5cc14e105c345/host/launcher/Sources/steamac-vm/MemoryReclaim.swift#L53-L155) 需要压力 warning/critical、Guest agent 就绪及游戏为空；退出后 15 s 复查，成功派发后冷却 120 s。Guest 再确认无 Steam 游戏，释放干净文件缓存并整理内存；FX free-page reporting 可归还空闲大页。DebugControl 不属于生产接口。区分 Guest MemFree、MemAvailable、Cached、FX footprint、整机压缩及 Swap 存量和 I/O；任何一项都不是实测物理回收字节。启动器仅释放自身就绪缓存，不触发 FX 的自动回收。
+
 ### 历史帧率样本（不混入当前对比）
 
 | 日期、组合与证据 | 值和口径 | 条件与边界 |

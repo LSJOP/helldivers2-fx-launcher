@@ -63,7 +63,66 @@ struct HostMemoryChecks {
         let poll = HostMemoryProbe.read(readPressure: readPressure)
         precondition(poll?.pressure == .warning && pressureReads == 1,
                      "a poll must query the kernel pressure exactly once")
+        automaticSamplingChecks()
+        precondition(HostMemorySampling.interval(foreground: true, dashboard: true, gameplay: false) == 5)
+        precondition(HostMemorySampling.interval(foreground: true, dashboard: false, gameplay: false) == 30)
+        precondition(HostMemorySampling.interval(foreground: true, dashboard: true, gameplay: true) == 30)
+        precondition(HostMemorySampling.interval(foreground: true, dashboard: false, gameplay: true) == 30)
+        precondition(HostMemorySampling.interval(foreground: false, dashboard: true, gameplay: true) == 60)
+        precondition(HostMemorySampling.interval(foreground: false, dashboard: true, gameplay: false) == 60)
         print("Host memory counter, reset, pressure and activity checks PASS")
         print("Pressure fallback calls: notification=0, timer/poll=1")
+    }
+
+    private static func automaticSamplingChecks() {
+        var sampler = HostMemorySampling()
+        var time = 20.0
+        var fullReads = 0
+        var pollPressureReads = 0
+        var available = true
+        func probe(_ pressureEvent: HostMemoryLevel?) -> HostMemoryReading? {
+            fullReads += 1
+            if pressureEvent == nil { pollPressureReads += 1 }
+            guard available else { return nil }
+            return HostMemoryReading(physical: 4096, used: 2048, compressed: 256,
+                                     swapUsed: 128, pressure: pressureEvent ?? .normal,
+                                     activity: .init(time: time, swapIn: UInt64(fullReads),
+                                                     swapOut: 2, compressions: 3, decompressions: 4))
+        }
+        let first = sampler.sample(automatic: true, now: time, read: probe)
+        precondition(first?.pressure == .normal && fullReads == 1)
+        time = 20.12
+        let critical = sampler.sample(automatic: true, now: time, pressureEvent: .critical, read: probe)
+        precondition(critical?.pressure == .critical && critical?.activity.time == first?.activity.time)
+        precondition(critical?.activity.swapIn == first?.activity.swapIn && fullReads == 1)
+        time = 20.3
+        let visibilityChange = sampler.sample(automatic: true, now: time, read: probe)
+        precondition(visibilityChange?.pressure == .critical && fullReads == 1 && pollPressureReads == 1,
+                     "clustered timer, visibility and pressure events should share one VM and swap probe")
+        time = 20.49
+        let explicit = sampler.sample(automatic: false, now: time, read: probe)
+        precondition(explicit?.pressure == .normal && explicit?.activity.time == time && fullReads == 2,
+                     "an explicit before/after sample must never reuse counters")
+        time = 21.04
+        let nextTimer = sampler.sample(automatic: true, now: time, read: probe)
+        precondition(nextTimer?.activity.time == time && fullReads == 3,
+                     "a later timer must query fresh counters and pressure")
+
+        sampler.invalidate()
+        time = 21.1
+        let afterWake = sampler.sample(automatic: true, now: time, pressureEvent: .warning, read: probe)
+        precondition(afterWake?.activity.time == time && afterWake?.pressure == .warning && fullReads == 4)
+        precondition(pollPressureReads == 3, "a fresh pressure event still avoids the pressure syscall")
+
+        available = false
+        precondition(sampler.sample(automatic: false, now: time, read: probe) == nil && fullReads == 5)
+        available = true
+        time = 21.2
+        precondition(sampler.sample(automatic: true, now: time, read: probe)?.activity.time == time && fullReads == 6,
+                     "a failed explicit sample shall evict prior readings")
+        time = 20.9
+        precondition(sampler.sample(automatic: true, now: time, read: probe)?.activity.time == time && fullReads == 7,
+                     "a backwards clock cannot reuse stale readings")
+        print("Clustered automatic VM/swap probes: 3 triggers → 1 fresh sample; explicit refresh remains uncached")
     }
 }
