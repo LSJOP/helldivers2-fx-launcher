@@ -32,7 +32,7 @@ struct SidebarView: View, Equatable {
                 .frame(maxHeight: .infinity, alignment: .top)
                 if compact {
                     Group {
-                        if theme == .annihilation { RedCommandInsignia().fill(.white.opacity(0.85)) }
+                        if theme == .annihilation { redEmblem }
                         else { Image("SidebarSuperEarthEmblem").resizable().scaledToFit() }
                     }
                         .frame(width: 28, height: 28)
@@ -98,7 +98,20 @@ struct SidebarView: View, Equatable {
                         Text(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
                             .font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.76)
                             .foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .background(Color(red: 0.69, green: 0.16, blue: 0.13), in: RedBadgeOutline())
+                            .background {
+                                let red = Color(red: 0.69, green: 0.16, blue: 0.13)
+                                if let badge = LocalThemeArtwork.image("fx_badge.png") {
+                                    ZStack {
+                                        Image(nsImage: badge).renderingMode(.template).resizable().scaledToFit()
+                                            .foregroundStyle(red)
+                                        GeometryReader { size in
+                                            Rectangle().fill(red)
+                                                .frame(width: size.size.width * 0.71, height: size.size.height * 0.64)
+                                                .position(x: size.size.width * 0.50, y: size.size.height * 0.50)
+                                        }
+                                    }.accessibilityHidden(true)
+                                } else { RedBadgeOutline().fill(red) }
+                            }
                             .aspectRatio(4.06, contentMode: .fit)
                     } else {
                         Image("SidebarFXBadge").resizable().scaledToFit()
@@ -131,7 +144,11 @@ struct SidebarView: View, Equatable {
             let width = geometry.size.width
             let height = geometry.size.height
             ZStack(alignment: .bottom) {
-                Image(theme.sidebarArtwork).resizable().scaledToFill()
+                let local = theme == .annihilation ? LocalThemeArtwork.image("sidebar_battle.png") : nil
+                Group {
+                    if let local { Image(nsImage: local).resizable().scaledToFill() }
+                    else { Image(theme.sidebarArtwork).resizable().scaledToFill() }
+                }
                     .frame(width: width, height: height, alignment: theme == .annihilation ? .bottom : .center)
                     .clipped()
                     .offset(y: theme == .annihilation ? 0 : -height * 0.065)
@@ -143,8 +160,8 @@ struct SidebarView: View, Equatable {
                             .init(color: .white.opacity(0.32), location: 0.13),
                             .init(color: .white, location: 0.30),
                             .init(color: .white, location: 0.50),
-                            .init(color: .white.opacity(0.62), location: 0.68),
-                            .init(color: .white.opacity(0.14), location: 0.86),
+                            .init(color: .white.opacity(local == nil ? 0.62 : 0.90), location: 0.68),
+                            .init(color: .white.opacity(local == nil ? 0.14 : 0.36), location: 0.86),
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     }
@@ -159,9 +176,17 @@ struct SidebarView: View, Equatable {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+    private var redEmblem: some View {
+        Group {
+            if let emblem = LocalThemeArtwork.image("super_earth_emblem.png") {
+                Image(nsImage: emblem).renderingMode(.template).resizable().scaledToFit()
+                    .foregroundStyle(.white.opacity(0.87))
+            } else { RedCommandInsignia().fill(.white.opacity(0.87)) }
+        }
+    }
     private var nativeRedWordmark: some View {
         VStack(spacing: 3) {
-            RedCommandInsignia().fill(.white.opacity(0.87)).frame(width: 53, height: 53)
+            redEmblem.frame(width: 53, height: 53)
             if language.hasPrefix("zh") {
                 Text(language == "zh-TW" ? "超級地球" : "超级地球").font(.system(size: 11, weight: .semibold))
             }

@@ -36,7 +36,7 @@ class Beta9Interface(unittest.TestCase):
 
     def test_final_brand_and_images_only_change_red_theme(self):
         sidebar = self.read("Views/SidebarView.swift")
-        self.assertIn('in: RedBadgeOutline()', sidebar)
+        self.assertIn('else { RedBadgeOutline().fill(red) }', sidebar)
         self.assertIn('nativeRedWordmark', sidebar)
         self.assertIn('alignment: theme == .annihilation ? .bottom : .center', sidebar)
         native = self.read("App/DesignSystem/TacticalTheme.swift")
@@ -55,6 +55,16 @@ class Beta9Interface(unittest.TestCase):
         self.assertIn(".frame(height: 64)", card)
         self.assertIn('state.t(choice.titleKey)', card)
         self.assertIn('checkmark.circle.fill', card)
+
+    def test_review_art_is_debug_only_with_matching_preview_geometry(self):
+        theme = self.read("App/DesignSystem/TacticalColors.swift")
+        self.assertIn("com.lsjop.helldivers2fx.native.readme.", theme)
+        self.assertIn('object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"', theme)
+        self.assertIn('#else\n        return nil', theme)
+        self.assertIn('"super_earth.png" : "annihilation.png"', theme)
+        overlay = self.read("App/DesignSystem/TacticalTheme.swift")
+        self.assertIn('content.aspectRatio(3, contentMode: .fit)', overlay)
+        self.assertIn('LocalThemeArtwork.image("hud_grid.svg")', overlay)
 
     def test_secondary_header_and_trend_use_selected_theme(self):
         components = self.read("App/DesignSystem/TacticalComponents.swift")

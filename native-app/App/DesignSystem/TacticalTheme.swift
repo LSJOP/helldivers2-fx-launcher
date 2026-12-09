@@ -118,12 +118,17 @@ struct SoldierBackdrop: View {
         GeometryReader { geometry in
             // Preserve the complete vertical composition: fist, helmet and flag.
             // Only surplus scenery on the left may leave the header's bounds.
-            Image(interfaceTheme.hero)
-                .resizable()
+            Group {
+                if interfaceTheme == .annihilation, let art = LocalThemeArtwork.image("hero_battle.png") {
+                    Image(nsImage: art).resizable().scaledToFit()
+                        .frame(width: min(geometry.size.width, geometry.size.height * 3), height: geometry.size.height)
+                } else {
+                    Image(interfaceTheme.hero).resizable().aspectRatio(contentMode: .fit)
+                        .frame(width: geometry.size.height * (interfaceTheme == .superEarth ? 1672 / 941 : 2172 / 724), height: geometry.size.height)
+                }
+            }
                 .id(interfaceTheme)
                 .transition(.opacity)
-                .aspectRatio(contentMode: .fit)
-                .frame(width: geometry.size.height * (interfaceTheme == .superEarth ? 1672 / 941 : 2172 / 724), height: geometry.size.height)
                 .mask(LinearGradient(stops: [
                     .init(color: .clear, location: 0),
                     .init(color: .white, location: 0.48),
@@ -150,6 +155,32 @@ struct SoldierBackdrop: View {
 struct TacticalHUDBackdrop: View {
     let colors: TacticalColors
     var body: some View {
+        Group {
+            if colors.theme == .annihilation, let hud = LocalThemeArtwork.image("hud_grid.svg") {
+                GeometryReader { size in
+                    Image(nsImage: hud).resizable().scaledToFill()
+                        .frame(width: size.size.width, height: size.size.height).clipped()
+                }
+            } else { nativeGrid }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            Group {
+                if colors.theme == .annihilation {
+                    if let emblem = LocalThemeArtwork.image("super_earth_emblem.png") {
+                        Image(nsImage: emblem).renderingMode(.template).resizable().scaledToFit()
+                            .foregroundStyle(colors.hud)
+                    } else { RedCommandInsignia().fill(colors.hud).aspectRatio(1, contentMode: .fit) }
+                } else {
+                    Image("SidebarSuperEarthEmblem").renderingMode(.template).resizable().scaledToFit()
+                        .foregroundStyle(colors.hud)
+                }
+            }
+            .opacity(0.06).frame(width: 210, height: 195).padding(28)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private var nativeGrid: some View {
         Canvas { context, size in
             let step: CGFloat = 36
             var grid = Path()
@@ -169,17 +200,6 @@ struct TacticalHUDBackdrop: View {
             }
             context.stroke(marks, with: .color(colors.hud.opacity(0.13)), lineWidth: 0.8)
         }
-        .overlay(alignment: .bottomTrailing) {
-            Group {
-                if colors.theme == .annihilation { RedCommandInsignia().fill(colors.hud).aspectRatio(1, contentMode: .fit) }
-                else {
-                    Image("SidebarSuperEarthEmblem").renderingMode(.template).resizable().scaledToFit()
-                        .foregroundStyle(colors.hud)
-                }
-            }
-            .opacity(0.06).frame(width: 210, height: 195).padding(28)
-        }
-        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -231,7 +251,8 @@ struct InterfaceThemeCard: View {
                         }
                     }
                 }
-                .frame(height: 64).clipShape(RoundedRectangle(cornerRadius: 5))
+                .modifier(ThemePreviewGeometry(usesFullArt: LocalThemeArtwork.active))
+                .clipShape(RoundedRectangle(cornerRadius: 5))
                 Text(state.t(choice.titleKey)).font(TacticalTypography.body.weight(.semibold))
                     .foregroundStyle(colors.text)
             }
@@ -246,6 +267,14 @@ struct InterfaceThemeCard: View {
         .accessibilityLabel(state.t(choice.titleKey))
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("dashboard.theme.\(choice.rawValue)")
+    }
+}
+
+private struct ThemePreviewGeometry: ViewModifier {
+    let usesFullArt: Bool
+    func body(content: Content) -> some View {
+        if usesFullArt { content.aspectRatio(3, contentMode: .fit) }
+        else { content.frame(height: 64) }
     }
 }
 

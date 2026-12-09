@@ -11,12 +11,44 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
     var footer: String { self == .superEarth ? "SuperEarthCityCinematic" : "Beta9RedFooter" }
 
     @MainActor var previewImage: NSImage? {
-        NSImage(named: NSImage.Name(self == .superEarth ? "Beta9ThemePreviewGold" : "Beta9ThemePreviewRed"))
+        LocalThemeArtwork.image(self == .superEarth ? "super_earth.png" : "annihilation.png")
+            ?? NSImage(named: NSImage.Name(self == .superEarth ? "Beta9ThemePreviewGold" : "Beta9ThemePreviewRed"))
     }
 
     @MainActor var artworkAvailable: Bool {
         self == .superEarth || [hero, sidebarArtwork, footer].allSatisfy { NSImage(named: NSImage.Name($0)) != nil }
     }
+}
+
+/// The owner can stage an unpublished visual pack only in an isolated Debug review copy.
+@MainActor
+enum LocalThemeArtwork {
+    #if DEBUG
+    private static let images: [String: NSImage] = {
+        guard Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+              let directory = Bundle.main.resourceURL?.appendingPathComponent("HD2LocalThemeArtworkV2", isDirectory: true)
+        else { return [:] }
+        let names = ["hero_battle.png", "sidebar_battle.png", "footer_battle.png", "hud_grid.svg",
+                     "super_earth.png", "annihilation.png", "super_earth_emblem.png", "fx_badge.png"]
+        var decoded: [String: NSImage] = [:]
+        for name in names {
+            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
+            decoded[name] = image
+        }
+        return decoded
+    }()
+    #endif
+
+    static func image(_ filename: String) -> NSImage? {
+        #if DEBUG
+        return images[filename]
+        #else
+        return nil
+        #endif
+    }
+
+    static var active: Bool { image("hero_battle.png") != nil }
 }
 
 private struct InterfaceThemeKey: EnvironmentKey {

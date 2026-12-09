@@ -25,3 +25,11 @@ Use one `InterfaceSound` and native playback channel. An accepted action gets on
 For focused local testing use the existing native build and `InterfaceSoundChecks.swift`, `beta9_interface_checks.py`, and the guarded real-window capture path. Decoding and policy tests do not establish what the user heard.
 
 Beta.10 used archived V2 versus exact V3 WAV measurements and the App audio path, not game audio or a listening judgment. See the [original audio research boundary](../reports/beta10-game-ui-audio-research.md) and the [candidate audit](../reports/v1.6.0-beta.10-AUDIT.md).
+
+## Local Beta.10 visual review
+
+The owner-supplied V2 archive may be staged strictly for the owner's private review on the Mac. First build an isolated `com.lsjop.helldivers2fx.native.readme.*` arm64 Debug app under a temporary directory with updates disabled. Run `python3 native-app/script/stage_local_theme_artwork.py <V2 ZIP> <review App>` and ad-hoc sign the review copy. The stager pins the eight files and native image dimensions, and never copies the ZIP, manifest, README or reference UI render into the App. Reference art is not a UI background. All standalone bitmaps preserve their proportions. Use `capture_readme.py --interface-theme-shot` to inspect each theme at the existing window size.
+
+Use both 2172 × 724 independent preview images in a 3:1 tile only with the verified local review overlay. The Black/Gold hero, sidebar, native insignia and city footer remain the prior assets; only its **preview** changes. Keep the red battlefield, silver crest conversion and red FX badge render in the review lane. Never add private PNG/SVG bytes, screenshots or ZIPs to Git, README images, CI, App distributions or release assets. Existing original red artwork is the default without the overlay. Public replacement needs positive rights evidence, or redistribute the cleared fallback instead, and reaccept the corresponding visuals.
+
+Use V3 in the App. The separate original V4 audition is a comparison draft, not a game asset and not a renamed V3 pack. Leave research recordings, all audition media and synthesis source outside the App.

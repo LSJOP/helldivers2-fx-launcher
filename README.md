@@ -63,6 +63,8 @@ These screenshots show v1.3.1.
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
+Beta.10 remains a local review build. V2 artwork and screenshots are not public downloads; see the [private review workflow](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review).
+
 #### Beta.9 highlights
 
 Choose **Super Earth** or **Annihilation** under FX controls on the Dashboard. The theme changes immediately and is remembered. Both themes use the same layout, grid and watermark. Annihilation adds high-resolution scenes and matching accents. The eight original V2 sounds can be adjusted or turned off in Settings.
@@ -153,6 +155,8 @@ Beta 与正式版可同时安装，设置和凭据独立。[Beta.9 下载与校�
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+
+Beta.10 仍处于本机审阅阶段，不提供 V2 美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
 
 #### Beta.9 新功能
 

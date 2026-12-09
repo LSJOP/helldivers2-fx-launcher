@@ -20,6 +20,11 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### Beta.10 local review (unreleased)
+
+- Reviews the standalone V2 battlefield and brand assets privately in an isolated Debug app, with full 3:1 theme previews. The public artwork fallback and installed Beta.9 remain untouched.
+- Retains the original V3 app cues. An independently synthesized V4 audition is for private comparison only and is not bundled.
+
 ### v1.6.0-beta.9
 
 - Adds immediately switchable Super Earth and Annihilation themes with remembered selection, a static tactical grid and a subtle watermark. Annihilation uses high-resolution scenes, red accents and an original silver command insignia. The existing Super Earth hero and overview layout stay unchanged.

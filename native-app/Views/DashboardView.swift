@@ -238,7 +238,9 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: compactOverview ? 10 : 14) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("HELLDIVERS 2").font(TacticalTypography.brand).foregroundStyle(c.accent).lineLimit(1).minimumScaleFactor(0.75)
+                    Text("HELLDIVERS 2").font(TacticalTypography.brand)
+                        .foregroundStyle(interfaceTheme == .annihilation && LocalThemeArtwork.active ? Color.white : c.accent)
+                        .lineLimit(1).minimumScaleFactor(0.75)
                         .accessibilityIdentifier("page.title").accessibilityAddTraits(.isHeader)
                     Text(state.t("ui.brand.name")).font(.system(size: 18, weight: .semibold)).foregroundStyle(c.text)
                         .lineLimit(2).minimumScaleFactor(0.75)
@@ -438,27 +440,37 @@ struct DashboardView: View {
         return state.t(issues.contains("DIRECTORY_UNAVAILABLE") ? "ui.227" : "ui.228")
     }
     private var cityBanner: some View {
-        GeometryReader { geometry in
-            Group {
-                if interfaceTheme == .annihilation {
-                    battlefieldFooter(size: geometry.size)
-                } else {
-                    Image(interfaceTheme.footer)
-                        .resizable()
-                        .scaledToFill()
+        Group {
+            if interfaceTheme == .annihilation, let art = LocalThemeArtwork.image("footer_battle.png") {
+                GeometryReader { geometry in
+                    Image(nsImage: art).resizable().scaledToFit()
                         .frame(width: geometry.size.width, height: geometry.size.height)
-                        .offset(y: geometry.size.width * 0.026)
                 }
+                .aspectRatio(3, contentMode: .fit)
+            } else {
+                GeometryReader { geometry in
+                    Group {
+                        if interfaceTheme == .annihilation {
+                            battlefieldFooter(size: geometry.size)
+                        } else {
+                            Image(interfaceTheme.footer)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .offset(y: geometry.size.width * 0.026)
+                        }
+                    }
+                    .clipped()
+                }
+                .frame(height: 160)
             }
-                .id(interfaceTheme)
-                .transition(.opacity)
-                .clipped()
-                .mask {
-                    LinearGradient(stops: [.init(color: .white, location: 0.88), .init(color: .white.opacity(0.7), location: 1)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
         }
-        .frame(height: 160)
+        .id(interfaceTheme)
+        .transition(.opacity)
+        .mask {
+            LinearGradient(stops: [.init(color: .white, location: 0.88), .init(color: .white.opacity(0.7), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
         .clipShape(RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius))
         .accessibilityHidden(true)
         .allowsHitTesting(false)
