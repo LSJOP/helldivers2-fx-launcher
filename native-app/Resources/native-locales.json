@@ -1,5 +1,10 @@
 {
   "en": {
+    "ui.theme.effects.title": "Animated Visual Effects",
+    "ui.theme.effects.border": "Animated Border Flow",
+    "ui.theme.effects.particles": "Vortex Particles",
+    "ui.update.highlights.beta161.1": "Immersive title bar, coordinated bridge headers and translucent tactical panels.",
+    "ui.update.highlights.beta161.2": "Independent border and particle controls respect Reduce Motion and pause during gameplay.",
     "ui.update.highlights.beta10.1": "Two switchable themes with full, proportional previews.",
     "ui.update.highlights.beta10.2": "Eight original V3 mechanical interface sounds, automatically muted during gameplay.",
     "ui.update.rateLimited": "Too many update requests. Please try again later.",
@@ -648,6 +653,11 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.theme.effects.title": "动态视觉效果",
+    "ui.theme.effects.border": "动态边框流光",
+    "ui.theme.effects.particles": "Vortex 粒子动画",
+    "ui.update.highlights.beta161.1": "沉浸式透明标题栏、双主题舰桥页头和半透明战术面板。",
+    "ui.update.highlights.beta161.2": "边框流光和粒子可独立关闭，遵循减少动态效果设置并在游戏期间暂停。",
     "ui.update.highlights.beta10.1": "两套主题即时切换，预览完整等比例显示。",
     "ui.update.highlights.beta10.2": "八条原创 V3 机械界面音效，游戏期间自动静音。",
     "ui.update.rateLimited": "更新检查过于频繁，请稍后重试。",
@@ -1296,6 +1306,11 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.theme.effects.title": "視覚エフェクト",
+    "ui.theme.effects.border": "枠線の流光",
+    "ui.theme.effects.particles": "Vortex パーティクル",
+    "ui.update.highlights.beta161.1": "没入感を高めるタイトルバー、艦橋ヘッダーと半透明の戦術パネル。",
+    "ui.update.highlights.beta161.2": "枠線とパーティクルを個別に設定できます。視差効果を減らす設定に従い、プレイ中は停止します。",
     "ui.update.highlights.beta10.1": "2 つのテーマを切り替え、プレビューを元の縦横比で表示できます。",
     "ui.update.highlights.beta10.2": "オリジナルのメカニカル UI 効果音 V3 を 8 種類搭載。ゲーム中は自動で消音します。",
     "ui.update.rateLimited": "更新の確認が多すぎます。しばらくしてからお試しください。",
@@ -1944,6 +1959,11 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.theme.effects.title": "동적 시각 효과",
+    "ui.theme.effects.border": "테두리 빛 흐름",
+    "ui.theme.effects.particles": "Vortex 입자",
+    "ui.update.highlights.beta161.1": "몰입형 제목 막대, 함교 헤더와 반투명 전술 패널.",
+    "ui.update.highlights.beta161.2": "테두리와 입자를 따로 설정할 수 있으며, 동작 줄이기를 따르고 게임 중에는 멈춥니다.",
     "ui.update.highlights.beta10.1": "두 테마를 즉시 전환하고 미리보기를 원래 비율로 볼 수 있습니다.",
     "ui.update.highlights.beta10.2": "기계식 UI 오리지널 V3 사운드 8개가 추가되며, 게임 중에는 자동으로 음소거됩니다.",
     "ui.update.rateLimited": "업데이트 확인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
@@ -2592,6 +2612,11 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.theme.effects.title": "Визуальные эффекты",
+    "ui.theme.effects.border": "Анимированная подсветка рамки",
+    "ui.theme.effects.particles": "Частицы Vortex",
+    "ui.update.highlights.beta161.1": "Прозрачный заголовок окна, оформление рубки и полупрозрачные панели.",
+    "ui.update.highlights.beta161.2": "Подсветка и частицы настраиваются отдельно, учитывают сокращение движения и отключаются во время игры.",
     "ui.update.highlights.beta10.1": "Две переключаемые темы с полноразмерным предпросмотром без обрезки.",
     "ui.update.highlights.beta10.2": "Восемь оригинальных механических звуков интерфейса V3 автоматически отключаются во время игры.",
     "ui.update.rateLimited": "Слишком много запросов на проверку обновлений. Повторите попытку позже.",
@@ -3240,6 +3265,11 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.theme.effects.title": "Efectos visuales animados",
+    "ui.theme.effects.border": "Borde luminoso animado",
+    "ui.theme.effects.particles": "Partículas Vortex",
+    "ui.update.highlights.beta161.1": "Barra de título inmersiva, cabeceras de puente y paneles tácticos translúcidos.",
+    "ui.update.highlights.beta161.2": "El borde y las partículas se ajustan por separado, respetan Reducir movimiento y se detienen durante el juego.",
     "ui.update.highlights.beta10.1": "Dos temas intercambiables con vistas previas completas y en su proporción original.",
     "ui.update.highlights.beta10.2": "Ocho sonidos mecánicos originales V3 para la interfaz, silenciados automáticamente durante el juego.",
     "ui.update.rateLimited": "Demasiadas solicitudes de actualización. Vuelve a intentarlo más tarde.",
@@ -3888,6 +3918,11 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.theme.effects.title": "Animierte visuelle Effekte",
+    "ui.theme.effects.border": "Animierter Leuchtrahmen",
+    "ui.theme.effects.particles": "Vortex-Partikel",
+    "ui.update.highlights.beta161.1": "Immersive Titelleiste, Brückenmotive und durchscheinende taktische Bereiche.",
+    "ui.update.highlights.beta161.2": "Leuchtrahmen und Partikel bleiben getrennt steuerbar und pausieren beim Spiel; „Bewegung reduzieren“ wird beachtet.",
     "ui.update.highlights.beta10.1": "Zwei umschaltbare Designs mit vollständiger, proportionaler Vorschau.",
     "ui.update.highlights.beta10.2": "Acht eigene mechanische V3-Oberflächentöne, die beim Spielen automatisch verstummen.",
     "ui.update.rateLimited": "Zu viele Updateanfragen. Versuche es später erneut.",
@@ -4536,6 +4571,11 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.theme.effects.title": "Effets visuels animés",
+    "ui.theme.effects.border": "Bordure lumineuse animée",
+    "ui.theme.effects.particles": "Particules Vortex",
+    "ui.update.highlights.beta161.1": "Barre de titre immersive, visuels de passerelle et panneaux tactiques translucides.",
+    "ui.update.highlights.beta161.2": "Bordure et particules se règlent séparément, respectent la réduction des animations et se mettent en pause en jeu.",
     "ui.update.highlights.beta10.1": "Deux thèmes sélectionnables, avec aperçu complet dans les proportions d’origine.",
     "ui.update.highlights.beta10.2": "Huit sons mécaniques originaux V3 pour l’interface, coupés automatiquement en jeu.",
     "ui.update.rateLimited": "Trop de demandes de mise à jour. Réessayez plus tard.",
@@ -5184,6 +5224,11 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.theme.effects.title": "Efeitos visuais animados",
+    "ui.theme.effects.border": "Borda luminosa animada",
+    "ui.theme.effects.particles": "Partículas Vortex",
+    "ui.update.highlights.beta161.1": "Barra de título imersiva, cabeçalhos da ponte e painéis táticos translúcidos.",
+    "ui.update.highlights.beta161.2": "Borda e partículas têm controles independentes, respeitam Reduzir Movimento e pausam durante o jogo.",
     "ui.update.highlights.beta10.1": "Dois temas alternáveis com prévias completas nas proporções originais.",
     "ui.update.highlights.beta10.2": "Oito sons mecânicos originais V3 para a interface, silenciados automaticamente durante o jogo.",
     "ui.update.rateLimited": "Muitas solicitações de atualização. Tente novamente mais tarde.",
@@ -5832,6 +5877,11 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.theme.effects.title": "動態視覺效果",
+    "ui.theme.effects.border": "動態邊框流光",
+    "ui.theme.effects.particles": "Vortex 粒子動畫",
+    "ui.update.highlights.beta161.1": "沉浸式透明標題列、雙主題艦橋頁首與半透明戰術面板。",
+    "ui.update.highlights.beta161.2": "可獨立關閉邊框流光或粒子，遵循減少動態效果設定，並在遊戲期間暫停。",
     "ui.update.highlights.beta10.1": "兩套主題即時切換，預覽完整等比例顯示。",
     "ui.update.highlights.beta10.2": "八段原創 V3 機械介面音效，遊戲期間自動靜音。",
     "ui.update.rateLimited": "更新檢查過於頻繁，請稍後再試。",

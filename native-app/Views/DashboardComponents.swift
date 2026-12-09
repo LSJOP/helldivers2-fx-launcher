@@ -11,13 +11,14 @@ struct DashboardSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
-        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius + 3, style: .continuous)
+        let radius = TacticalControlMetrics.cardRadius + 3
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .padding(inset)
             .frame(maxWidth: .infinity, minHeight: minimumHeight, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-            .background(colors.dashboardCard, in: shape)
+            .background { TacticalPanelMaterial(cornerRadius: radius) }
             .overlay {
-                shape.strokeBorder(selected ? colors.yellow : colors.line.opacity(0.38), lineWidth: 1.5)
+                shape.strokeBorder(selected ? colors.yellow : .clear, lineWidth: 1.5)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
                     .allowsHitTesting(false)
             }

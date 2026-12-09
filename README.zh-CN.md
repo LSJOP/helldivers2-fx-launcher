@@ -22,18 +22,18 @@
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置和凭据独立。[Beta.10 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
+Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.1 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
-#### Beta.10 新功能
+#### v1.6.1 Beta 界面
 
-湮灭之翼总览使用独立的旗帜战场顶图和飞碟舰队底图；两套主题均完整显示 3:1 预览。保留八条 V3 原创机械音效，游戏期间自动静音。截图来自已验收的独立 Mac 构建。项目非官方，见[美术和品牌归属](THIRD_PARTY_NOTICES.md)。
+透明原生标题栏、双主题舰桥页头及自然渐隐覆盖全部页面；总览保留原战场美术和布局。半透明战术面板不降低控件可读性。总览「界面主题」中可分别关闭**动态边框流光**与 **Vortex 粒子动画**，窗口不可见或游戏期间会暂停装饰动画。
 
-![湮灭之翼 · 顶部（中文）](docs/images/zh-CN/beta10-annihilation-top.png)
-![湮灭之翼 · 飞碟底图与主题预览（中文）](docs/images/zh-CN/beta10-annihilation.png)
+![湮灭之翼总览（中文）](docs/images/zh-CN/beta161-annihilation-dashboard.png)
+![超级地球舰桥及首次配置（中文）](docs/images/zh-CN/beta161-super-earth-bridge.png)
 
 ### 软件总览
 

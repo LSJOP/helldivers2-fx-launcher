@@ -86,3 +86,9 @@ Keep the FX title clear. Give each instance one configuration status and the exi
 Keep the six right-aligned severity labels outlined in their semantic colors with a dedicated icon, approximately 26 pt high with a 12 pt label and a 14 pt gutter. Wrap long content within its own lane, including URLs and JSON. Display-only wrapping never changes searchable, selectable or exportable log bytes.
 
 Confirmed Beta update throttling belongs in the existing Software Update card, not an alert. Retain the generic message for a plain 403, display a future retry estimate only when supported by response evidence, and restore the action after the bounded cooldown without a live countdown. Preserve the automatic schedule and all signature and channel checks.
+
+## Immersive Beta visuals
+
+Keep the native titlebar controls, drag region and operating-system window behavior. Background extends behind the transparent chrome; apply a short scroll fade only when content has scrolled under the edge. The Dashboard keeps its exact artwork and layout, with feathered decorative edges and no frame. Use a separate shared bridge header per theme on non-Dashboard pages and retain the independent setup poster.
+
+Main panels use a shared translucent themed fill and gradient, not full-view opacity or background blur. Increase contrast or reduce transparency automatically with an opaque surface. The background has one Vortex canvas per visible active window; pausing removes it from rendering. Flow starts only on deliberate Memory/Network summary selection and transfers to one selected card. Each effect is separately persisted and must stop when disabled, hidden, occluded, minimized, gameplay-blocked or Reduce Motion is active. Reduce Transparency additionally makes the surfaces opaque and stops background particles. Never use captured animation as an App resource or trigger runtime work for appearance changes.

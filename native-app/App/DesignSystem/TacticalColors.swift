@@ -95,6 +95,10 @@ struct TacticalColors {
     var secondary: Color { red ? adaptive(0x201A1D, 0xE6D8D8) : adaptive(0x181C21, 0xDADDD5) }
     var panel: Color { red ? adaptive(0x242123, 0xFAF3F3) : adaptive(0x22272E, 0xF6F7F2) }
     var dashboardCard: Color { red ? adaptive(0x242123, 0xFAF3F3) : adaptive(0x232323, 0xF6F7F2) }
+    var panelHighlight: Color { red ? adaptive(0x3A292A, 0xFFF7F2) : adaptive(0x38342A, 0xFFFCF0) }
+    var panelShade: Color { red ? adaptive(0x252125, 0xF0E5E7) : adaptive(0x232830, 0xEBEFE9) }
+    var panelOutline: Color { red ? adaptive(0x876060, 0xA57C79) : adaptive(0x858070, 0x8F8270) }
+    var panelShadow: Color { .black.opacity(scheme == .dark ? 0.19 : 0.10) }
     var sidebar: Color { red ? adaptive(0x1E1517, 0x1E1517) : adaptive(0x1A1A1A, 0x1A1A1A) }
     var sidebarHighlight: Color { red ? adaptive(0x2A1E21, 0x2A1E21) : adaptive(0x252523, 0x252523) }
     var sidebarShadow: Color { red ? adaptive(0x150F11, 0x150F11) : adaptive(0x131313, 0x131313) }

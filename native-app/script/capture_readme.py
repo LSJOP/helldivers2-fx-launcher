@@ -28,6 +28,8 @@ parser.add_argument('--manual-credentials',action='store_true',help='Capture man
 parser.add_argument('--scroll-audit',action='store_true',help='Audit natural scroll extents and scroller visibility on all five pages')
 parser.add_argument('--runtime-version-fixture', action='store_true', help='Show controlled installed and latest runtime version values')
 parser.add_argument('--theme-cycle-footprint',action='store_true',help='Measure real window footprint across 24 isolated theme switches')
+parser.add_argument('--visual-lifecycle-review',action='store_true',help='Run a read-only visual demo and hardware sampling window')
+parser.add_argument('--capture-theme',choices=['superEarth','annihilation'],help='Apply this theme to all five review pages')
 parser.add_argument('--appearance',choices=['dark','light'],default='dark')
 parser.add_argument('--width',type=int,default=1180)
 parser.add_argument('--height',type=int,default=850)
@@ -45,6 +47,8 @@ launch_args=['--readme-screenshots',str(output),args.language,
              '-NativeLanguage',initial,'-AppleLanguages','('+apple_languages[initial]+')',
              '-NativeRememberedRuntimeRoot','',
              '-NativeCredentialAutoLoadDisabled','YES','-ApplePersistenceIgnoreState','YES','-NSQuitAlwaysKeepsWindows','NO']
+if args.visual_lifecycle_review: launch_args.append('--visual-lifecycle-review')
+if args.capture_theme: launch_args.extend(['--capture-theme',args.capture_theme])
 if args.fx_only: launch_args.append('--fx-only')
 if args.dashboard_graphics: launch_args.append('--dashboard-graphics')
 if args.dashboard_network: launch_args.append('--dashboard-network')

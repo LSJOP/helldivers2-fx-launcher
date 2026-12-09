@@ -90,7 +90,6 @@ struct LogsView: View {
     @State private var copied: CopyKind?
     @State private var feedbackTask: Task<Void, Never>?
     @State private var textTarget = SessionLogTextTarget()
-    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     private enum CopyKind { case diagnostic, logs }
@@ -120,7 +119,6 @@ struct LogsView: View {
     }
 
     var body: some View {
-        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let all = chronologicalLines
         let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, state.t($0.titleKey)) })
         let filtered = SessionLogLine.filtered(all, level: level, search: search, titles: titles)
@@ -148,8 +146,7 @@ struct LogsView: View {
                                onCopy: { value in copy(value, kind: .logs) })
                 .frame(minHeight: 96, maxHeight: .infinity)
                 .layoutPriority(1)
-                .background(c.secondary, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line).allowsHitTesting(false))
+                .background { TacticalPanelMaterial(cornerRadius: 5, level: .reading) }
                 .accessibilityIdentifier("logs.content")
         }
         .fileExporter(isPresented: $showExporter, document: LogExportDocument(text: exportText), contentType: .plainText,

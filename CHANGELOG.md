@@ -20,6 +20,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.1-beta.1
+
+- Independent Apple Silicon Beta; the Stable update channel is unchanged.
+
+<!-- highlights-en:start -->
+- Adds an immersive transparent title bar and matching bridge headers, while preserving the Dashboard battlefield artwork.
+- Extends translucent tactical panels throughout the app and respects system accessibility settings.
+- Adds independently switchable selected-card border flow and Vortex particles that pause outside a visible foreground window and during gameplay.
+<!-- highlights-en:end -->
+
 ### v1.6.0-beta.10
 
 - This independent Beta retains the tested artwork and V3 interface sounds.

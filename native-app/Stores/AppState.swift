@@ -25,6 +25,37 @@ final class AppState: ObservableObject {
             .flatMap(InterfaceTheme.init(rawValue:)) ?? .superEarth
         return saved.artworkAvailable ? saved : .superEarth
     }()
+    @Published var dashboardVisualSelection: DashboardDetail?
+    @Published private(set) var dynamicBorderEnabled = UserDefaults.standard.object(forKey: "NativeDynamicBorderEnabled") as? Bool ?? true
+    @Published private(set) var backgroundParticlesEnabled = UserDefaults.standard.object(forKey: "NativeBackgroundParticlesEnabled") as? Bool ?? true
+    #if DEBUG
+    @Published private var visualFixtureGameplayBlocked = false
+    func setVisualFixtureGameplayBlocked(_ blocked: Bool) {
+        guard NativeLocalization.isolatedUXSmoke else { return }
+        visualFixtureGameplayBlocked = blocked
+    }
+    #endif
+
+    var visualEffectsGameplayBlocked: Bool {
+        #if DEBUG
+        if visualFixtureGameplayBlocked { return true }
+        #endif
+        return gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved) ||
+            launchSession.running || (environmentWorkflow.active && environmentWorkflow.launchesGame)
+    }
+
+    func setDynamicBorderEnabled(_ enabled: Bool) {
+        guard dynamicBorderEnabled != enabled else { return }
+        dynamicBorderEnabled = enabled
+        if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeDynamicBorderEnabled") }
+    }
+
+    func setBackgroundParticlesEnabled(_ enabled: Bool) {
+        guard backgroundParticlesEnabled != enabled else { return }
+        backgroundParticlesEnabled = enabled
+        if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeBackgroundParticlesEnabled") }
+    }
+
     @Published private(set) var interfaceSounds = UserDefaults.standard.object(forKey: "NativeInterfaceSounds") as? Bool ?? true
     @Published private(set) var interfaceVolume = (UserDefaults.standard.object(forKey: "NativeInterfaceVolume") as? Double)
         .map { $0.isFinite ? min(1, max(0, $0)) : 0.25 } ?? 0.25

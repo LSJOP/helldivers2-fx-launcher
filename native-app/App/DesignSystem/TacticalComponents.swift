@@ -80,10 +80,58 @@ struct RuntimeTargetPanel: View {
 
 }
 
+/// Draws a tinted background only, not a blur or an opacity on the card contents.
+struct TacticalPanelMaterial: View {
+    enum Level {
+        case main, nested, reading
+
+        var opacity: Double {
+            switch self {
+            case .main: 0.76
+            case .nested: 0.70
+            case .reading: 0.80
+            }
+        }
+    }
+
+    let cornerRadius: CGFloat
+    var level: Level = .main
+    var showsBorder = true
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
+        let opaque = reduceTransparency || contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        let fill = LinearGradient(colors: [
+            colors.panelHighlight.opacity(opaque ? 1 : level.opacity),
+            colors.panel.opacity(opaque ? 1 : level.opacity),
+            colors.panelShade.opacity(opaque ? 1 : level.opacity)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        let border = colors.panelOutline.opacity(contrast == .increased ? 0.83 : 0.39)
+        shape
+            .fill(fill)
+            .shadow(color: level == .nested ? .clear : colors.panelShadow, radius: 4, y: 2)
+            .overlay { if showsBorder { shape.strokeBorder(border) } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct TacticalDivider: View {
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
-    var body: some View { Rectangle().fill(TacticalColors(scheme: scheme, theme: interfaceTheme).line).frame(height: 1) }
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Rectangle()
+            .fill(TacticalColors(scheme: scheme, theme: interfaceTheme).line.opacity(contrast == .increased ? 1 : 0.65))
+            .frame(height: 1)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
 }
 
 struct TacticalSectionHeader: View {
@@ -117,9 +165,11 @@ struct TacticalPanel<Content: View>: View {
             content
         }
         .padding(TacticalSpacing.panel).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalSpacing.corner))
-        .overlay(RoundedRectangle(cornerRadius: TacticalSpacing.corner).stroke(c.line, lineWidth: 1))
-        .overlay(alignment: .topLeading) { Rectangle().fill(c.accent).frame(width: 24, height: 2) }
+        .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+        .overlay(alignment: .topLeading) {
+            Rectangle().fill(c.accent.opacity(0.58)).frame(width: 24, height: 2)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
@@ -482,55 +532,67 @@ struct TacticalNavigationItem: View {
     }
 }
 
-// One shared secondary-page banner. Artwork is bundled, decorative and noninteractive.
+// Shared secondary-page bridge. Dashboard and first-run poster artwork are independent.
 struct TacticalPageHeader: View {
     @Environment(\.interfaceTheme) private var interfaceTheme
     let title: String
     private let height: CGFloat = 160
+
+    static func artwork(for theme: InterfaceTheme) -> String {
+        theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"
+    }
+
     var body: some View {
         GeometryReader { geometry in
+            let width = geometry.size.width
+            // The center crop is bounded for broad windows; on narrow windows
+            // fit both sides of the bridge without stretching or removing seats,
+            // flag, console, fleet, or planet. The remaining margins fade to the page.
+            let artWidth = min(width, height * 4.5)
+            let artHeight = artWidth / 3
             ZStack(alignment: .leading) {
-                let red = interfaceTheme == .annihilation
-                let colors = TacticalColors(scheme: .dark, theme: interfaceTheme)
-                if red { colors.sidebarShadow }
-                else { Color(red: 0.035, green: 0.043, blue: 0.055) }
-                Image(red ? interfaceTheme.hero : "SuperEarthSpaceHeader")
+                Image(Self.artwork(for: interfaceTheme))
                     .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    // Fit the entire vertical composition, including all stars and wings.
-                    // On narrow windows only spare scenery at the left may leave the bounds.
-                    .frame(width: height * 3, height: height)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .white, location: 0.45),
-                        .init(color: .white, location: 1)
-                    ], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geometry.size.width - 8, height: height, alignment: .trailing)
-                    .accessibilityHidden(true).allowsHitTesting(false)
-                if red {
-                    RedCommandInsignia()
-                        .fill(.white.opacity(0.8))
-                        .frame(width: 46, height: 46)
-                        .padding(.trailing, 22)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityHidden(true).allowsHitTesting(false)
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    Rectangle().fill(TacticalColors(scheme: .dark, theme: interfaceTheme).yellow).frame(width: 28, height: 2)
-                    HStack(alignment: .center, spacing: 12) {
-                        Text(title).font(TacticalTypography.page).foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("page.title").accessibilityAddTraits(.isHeader)
+                    .scaledToFit()
+                    .frame(width: artWidth, height: artHeight)
+                    .frame(width: artWidth, height: min(height, artHeight))
+                    .clipped()
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.055),
+                            .init(color: .white, location: 0.945),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
                     }
-                }
-                // Reserve the right-hand emblem region for the artwork.
-                .frame(width: max(1, geometry.size.width - 230), alignment: .leading)
-                .padding(.leading, 20)
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.12),
+                            .init(color: .white, location: 0.73),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                    .frame(width: width, height: height)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                Text(title)
+                    .font(TacticalTypography.page)
+                    .foregroundStyle(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .shadow(color: .black.opacity(0.85), radius: 6, x: 0, y: 1)
+                    .background {
+                        RoundedRectangle(cornerRadius: 13)
+                            .fill(.black.opacity(0.35))
+                            .padding(-7)
+                            .blur(radius: 12)
+                            .accessibilityHidden(true)
+                    }
+                    .accessibilityIdentifier("page.title")
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
             }
-            .clipped()
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(TacticalColors(scheme: .dark, theme: interfaceTheme).yellow).frame(height: 1)
-            }
+            .frame(width: width, height: height, alignment: .leading)
         }
         .frame(height: height)
     }
@@ -571,8 +633,8 @@ struct TacticalFlowArtwork<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack {
-                LinearGradient(colors: [c.panel.opacity(0.65), c.background, c.panel.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                TacticalFlowBackdrop().foregroundStyle(c.accent.opacity(scheme == .dark ? 0.08 : 0.11))
+                TacticalPanelMaterial(cornerRadius: 0)
+                TacticalFlowBackdrop().foregroundStyle(c.accent.opacity(scheme == .dark ? 0.035 : 0.055))
                 GeometryReader { geometry in
                     Color.clear
                     .onAppear { availableWidth = geometry.size.width }
@@ -580,7 +642,10 @@ struct TacticalFlowArtwork<Content: View>: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) { Rectangle().fill(c.accent).frame(width: 58, height: 3) }
+        .overlay(alignment: .topLeading) {
+            Rectangle().fill(c.accent.opacity(0.48)).frame(width: 58, height: 3)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
@@ -684,8 +749,7 @@ struct TacticalMetric: View {
                 if let detail { Text(detail).font(TacticalTypography.caption).foregroundStyle(c.muted) }
             }
         }.padding(14).frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
-            .background(c.panel, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line, lineWidth: 1))
+            .background { TacticalPanelMaterial(cornerRadius: 5, level: .nested) }
             .accessibilityElement(children: .combine)
     }
 }

@@ -50,12 +50,21 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background {
                 let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
-                colors.background.overlay { TacticalHUDBackdrop(colors: colors) }
+                colors.background.overlay {
+                    ZStack {
+                        TacticalHUDBackdrop(colors: colors)
+                        TacticalParticleBackground()
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                    .ignoresSafeArea(.container, edges: .top)
             }
             .navigationTitle("")
             .tint(TacticalColors(scheme: scheme, theme: interfaceTheme).accent)
 
         }
+        .tacticalVisualEffects(borderEnabled: state.dynamicBorderEnabled, particlesEnabled: state.backgroundParticlesEnabled,
+                               gameplayBlocked: state.visualEffectsGameplayBlocked)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: interfaceTheme)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
             if compactSidebar != compact { compactSidebar = compact }
@@ -71,25 +80,7 @@ struct ContentView: View {
     }
 
     private var pageScrollView: some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id("page-top").accessibilityHidden(true)
-                    currentPage
-                        .id(page)
-                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.bottom)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
-            }
-            .tacticalHiddenScrollIndicators()
-            .onChange(of: page) {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { scroll.scrollTo("page-top", anchor: .top) }
-            }
-        }
+        TacticalPageViewport(page: page, reduceMotion: reduceMotion) { currentPage }
     }
 
     @ViewBuilder private var currentPage: some View {
@@ -99,6 +90,54 @@ struct ContentView: View {
         case .performance: GamePerformanceView(state: state)
         case .logs: EmptyView() // logs owns its scrolling text viewport
         case .settings: SettingsView(state: state)
+        }
+    }
+}
+
+/// The mask belongs to the scroll viewport, not the window chrome or the
+/// page content. Only crossing the top threshold changes this view's state.
+private struct TacticalPageViewport<Content: View>: View {
+    let page: Page
+    let reduceMotion: Bool
+    @ViewBuilder let content: () -> Content
+    @Namespace private var scrollSpace
+    @State private var scrolled = false
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0)
+                        .onGeometryChange(for: Bool.self) { proxy in
+                            proxy.frame(in: .named(scrollSpace)).minY < -2
+                        } action: { active in
+                            scrolled = active
+                        }
+                        .id("page-top").accessibilityHidden(true)
+                    content()
+                        .id(page)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
+            }
+            .coordinateSpace(name: scrollSpace)
+            .tacticalHiddenScrollIndicators()
+            .mask(alignment: .top) {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [scrolled ? .clear : .white, .white],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 18)
+                    Rectangle().fill(.white)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: scrolled)
+            .onChange(of: page) {
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { scroll.scrollTo("page-top", anchor: .top) }
+            }
         }
     }
 }

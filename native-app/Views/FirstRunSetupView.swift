@@ -196,7 +196,7 @@ struct EnvironmentWorkflowProgressView: View {
                         workflowContent
                     }
                     .padding(18)
-                    .background(.primary.opacity(0.035))
+                    .background { TacticalPanelMaterial(cornerRadius: 0, level: .nested) }
                     .overlay(alignment: .leading) { Rectangle().fill(TacticalColors(scheme: scheme, theme: interfaceTheme).accent).frame(width: 3) }
                 } else {
                     TacticalPanel(number: "", title: state.t(workflow.launchesGame ? "ui.176" : "ui.workflow.result"), symbol: workflow.launchesGame ? "play.rectangle" : "gearshape.2") {

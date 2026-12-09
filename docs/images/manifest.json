@@ -100,7 +100,7 @@
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
-  "reviewed_ui_source_sha256": "bb854bbaf295cb1e58764bbff710203a7a5ac716879f27c8c41cc347fb5ecc42",
+  "reviewed_ui_source_sha256": "546bb565e73f934965557d5b8a427ee18ffc63757898573f68afe9f43ce90c65",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1544,6 +1544,54 @@
       "captured_at": "2026-12-09T08:56:42Z",
       "sha256": "6c4e3e9030a11e4992c836aff8d943d3232a4b36fe2daa00f2efcba711591ecc",
       "scope": "Real dark Dashboard on Apple Silicon in the owner-approved isolated review bundle; final image bytes match the Beta.10 candidate. Not an updater or gameplay test."
+    },
+    {
+      "path": "docs/images/en/beta161-annihilation-dashboard.png",
+      "language": "en",
+      "visual_review": "PASS",
+      "app_version": "1.6.1-beta.1",
+      "app_build": "2026120909",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta161",
+      "source_base_commit": "e38abdc",
+      "captured_at": "2026-12-09T10:16:01Z",
+      "sha256": "25fc6982ed7004fcfe13e4a3844db794b731187ab2fff917681df640f8107855",
+      "scope": "Real dark App window on Apple Silicon, isolated Debug review copy; no game or updater action."
+    },
+    {
+      "path": "docs/images/en/beta161-super-earth-bridge.png",
+      "language": "en",
+      "visual_review": "PASS",
+      "app_version": "1.6.1-beta.1",
+      "app_build": "2026120909",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta161",
+      "source_base_commit": "e38abdc",
+      "captured_at": "2026-12-09T10:16:09Z",
+      "sha256": "9741f1806c36b7068edf0ffb9f58d332ca58be2d624072ba9c283c2e2da5e117",
+      "scope": "Real dark App window on Apple Silicon, isolated Debug review copy; no game or updater action."
+    },
+    {
+      "path": "docs/images/zh-CN/beta161-annihilation-dashboard.png",
+      "language": "zh-CN",
+      "visual_review": "PASS",
+      "app_version": "1.6.1-beta.1",
+      "app_build": "2026120909",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta161",
+      "source_base_commit": "e38abdc",
+      "captured_at": "2026-12-09T10:15:46Z",
+      "sha256": "26afd5078f6545c3e98485c02a78a90afdd1cefe1cc3edb1db60c78f80fd9e0f",
+      "scope": "Real dark App window on Apple Silicon, isolated Debug review copy; no game or updater action."
+    },
+    {
+      "path": "docs/images/zh-CN/beta161-super-earth-bridge.png",
+      "language": "zh-CN",
+      "visual_review": "PASS",
+      "app_version": "1.6.1-beta.1",
+      "app_build": "2026120909",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta161",
+      "source_base_commit": "e38abdc",
+      "captured_at": "2026-12-09T10:15:54Z",
+      "sha256": "9bf397f0ff53a6ae6bd6c2bf84aedd8a3ad3193cc2d135e8a3201798406632ef",
+      "scope": "Real dark App window on Apple Silicon, isolated Debug review copy; no game or updater action."
     }
   ],
   "proton_fx_standalone_selector_review": {

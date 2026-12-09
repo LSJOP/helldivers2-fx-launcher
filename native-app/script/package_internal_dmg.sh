@@ -62,6 +62,8 @@ xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVE
     ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" ${channel_settings[@]+"${channel_settings[@]}"} build > "$output/build.log" 2>&1
 app="$output/Products/$product.app"
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
+    /bin/bash "$root/script/run_visual_effect_checks.sh" "$output/Products" > "$output/visual-effects-checks.log" 2>&1 \
+        || { cat "$output/visual-effects-checks.log" >&2; exit 1; }
     /usr/bin/python3 -I -B "$root/script/prepare_beta_bundle.py" "$app"
     # Assemble both reviewed public Stable payloads in the unsigned Beta app.
     # A missing, revoked or altered input never produces a thin public Beta.

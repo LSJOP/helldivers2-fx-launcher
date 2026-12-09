@@ -244,6 +244,65 @@ import ApplicationServices
         }
         NSApp.terminate(nil)
     }
+    // Controlled playback of the real window. This records evidence only; it
+    // cannot launch FX, SteamOS, the game, or change an installed app's prefs.
+    private static func visualLifecycleReview(_ state: AppState, window: NSWindow, directory: URL) async throws {
+        let epoch = Date.now.timeIntervalSince1970
+        var stages: [[String: Any]] = []
+        func mark(_ name: String) throws {
+            stages.append(["name": name, "epoch": Date.now.timeIntervalSince1970])
+            let value: [String: Any] = ["window": window.windowNumber, "pid": ProcessInfo.processInfo.processIdentifier,
+                                        "epoch": epoch, "stages": stages, "controlledGameplayLock": true]
+            try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])
+                .write(to: directory.appendingPathComponent("visual-lifecycle.json"), options: .atomic)
+        }
+        state.selection = .dashboard
+        window.makeKeyAndOrderFront(nil)
+        state.dashboardDetail = .memory
+        state.dashboardVisualSelection = .memory
+        state.setDynamicBorderEnabled(false)
+        state.setBackgroundParticlesEnabled(false)
+        try await Task.sleep(for: .seconds(2))
+        try mark("off")
+        try await Task.sleep(for: .seconds(10))
+        state.setDynamicBorderEnabled(true)
+        state.setBackgroundParticlesEnabled(true)
+        try mark("on")
+        try await Task.sleep(for: .seconds(10))
+        state.dashboardDetail = .network
+        state.dashboardVisualSelection = .network
+        try mark("selection-network")
+        try await Task.sleep(for: .seconds(3))
+        state.setDynamicBorderEnabled(false)
+        try mark("particles-only")
+        try await Task.sleep(for: .seconds(3))
+        state.setDynamicBorderEnabled(true)
+        state.setBackgroundParticlesEnabled(false)
+        try mark("border-only")
+        try await Task.sleep(for: .seconds(3))
+        state.setBackgroundParticlesEnabled(true)
+        state.setVisualFixtureGameplayBlocked(true)
+        try mark("fixture-gameplay-paused")
+        try await Task.sleep(for: .seconds(2))
+        state.setVisualFixtureGameplayBlocked(false)
+        try mark("fixture-gameplay-restored")
+        try await Task.sleep(for: .seconds(2))
+        window.miniaturize(nil)
+        try mark("window-minimized")
+        try await Task.sleep(for: .seconds(2))
+        window.deminiaturize(nil)
+        window.makeKeyAndOrderFront(nil)
+        try mark("window-restored")
+        try await Task.sleep(for: .seconds(2))
+        window.orderOut(nil)
+        try mark("window-hidden")
+        try await Task.sleep(for: .seconds(2))
+        window.makeKeyAndOrderFront(nil)
+        try mark("window-shown")
+        try await Task.sleep(for: .seconds(2))
+        try mark("finished")
+    }
+
     /// Capture only real UI and read-only metadata. Language/privacy are process arguments,
     /// so no saved language, target directory or credential preference is changed.
     private static func readmeScreenshots(_ state: AppState, directory: URL, language: String) async {
@@ -268,6 +327,10 @@ import ApplicationServices
             }
             state.appearance = captureOption("--capture-appearance", fallback: args.contains("--capture-light") ? "light" : "dark") == "light" ? .light : .dark
             if args.contains("--capture-manual-credentials") { state.setCredentialMode(.manual) }
+            if let theme = InterfaceTheme(rawValue: captureOption("--capture-theme", fallback: "")) {
+                guard theme.artworkAvailable else { throw ErrorState("THEME_ARTWORK_UNAVAILABLE") }
+                state.selectInterfaceTheme(theme)
+            }
             let width = max(850, Double(captureOption("--capture-width", fallback: "1180")) ?? 1180)
             let height = max(560, Double(captureOption("--capture-height", fallback: "850")) ?? 850)
             if ProcessInfo.processInfo.arguments.contains("--capture-update-candidate") {
@@ -300,6 +363,12 @@ import ApplicationServices
                 capturePages = pages.filter { $0.0 == .settings || $0.0 == .setup }
             } else {
                 capturePages = pages
+            }
+            if args.contains("--visual-lifecycle-review") {
+                guard NativeLocalization.isolatedUXSmoke,
+                      Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+                else { throw ErrorState("VISUAL_REVIEW_GUARD") }
+                try await visualLifecycleReview(state, window: window, directory: directory)
             }
             if args.contains("--dashboard-graphics") {
                 guard state.compatibilityTool == .protonJE, state.effectiveDXMT else {
@@ -728,8 +797,12 @@ import ApplicationServices
                 result["inspection_status_mapping"] = "PASS"
             }
             guard NSImage(named: "HelldiverHero") != nil else { throw ErrorState("HERO_ASSET_MISSING") }
-            guard let header = NSImage(named: "SuperEarthSpaceHeader"), abs(header.size.width / header.size.height - 3) < 0.01 else { throw ErrorState("HEADER_ASSET_MISSING") }
-            result["header_asset"] = "SuperEarthSpaceHeader loaded with original 3:1 ratio"
+            let headers = InterfaceTheme.allCases.map(TacticalPageHeader.artwork(for:))
+            guard headers.allSatisfy({ name in
+                guard let image = NSImage(named: name), image.size.height > 0 else { return false }
+                return abs(image.size.width / image.size.height - 3) < 0.01
+            }) else { throw ErrorState("HEADER_ASSET_MISSING") }
+            result["header_asset"] = headers.joined(separator: ", ") + " loaded with original 3:1 ratio"
             state.chinese = true; state.appearance = .dark
             window.setContentSize(NSSize(width: 1180, height: 850))
             try await Task.sleep(nanoseconds: 300_000_000)

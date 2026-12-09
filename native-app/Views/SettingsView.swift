@@ -347,7 +347,7 @@ struct BuildIdentityView: View {
             TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
             if let version = LauncherDistribution.version,
-               ["1.6.0-beta.9", "1.6.0-beta.10"].contains(version),
+               ["1.6.0-beta.9", "1.6.0-beta.10", "1.6.1-beta.1"].contains(version),
                let summary = LauncherUpdateHighlights.installed(version, language: state.languageCode).first {
                 Text(summary).font(TacticalTypography.caption).foregroundStyle(.secondary)
             }

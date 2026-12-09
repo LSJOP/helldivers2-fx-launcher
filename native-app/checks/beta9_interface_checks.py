@@ -72,8 +72,17 @@ class Beta9Interface(unittest.TestCase):
     def test_secondary_header_and_trend_use_selected_theme(self):
         components = self.read("App/DesignSystem/TacticalComponents.swift")
         header = components.split("struct TacticalPageHeader:", 1)[1].split("// Workflow illustrations", 1)[0]
-        self.assertIn('Image(red ? interfaceTheme.hero : "SuperEarthSpaceHeader")', header)
-        self.assertIn('RedCommandInsignia()', header)
+        self.assertIn('theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"', header)
+        self.assertIn('Image(Self.artwork(for: interfaceTheme))', header)
+        self.assertIn('.scaledToFit()', header)
+        self.assertIn('private let height: CGFloat = 160', header)
+        self.assertNotIn('interfaceTheme.hero', header)
+        self.assertNotIn('strokeBorder', header)
+        self.assertNotIn('SuperEarthSpaceHeader', header)
+        setup = self.read("Views/FirstRunSetupView.swift")
+        self.assertIn('TacticalFlowArtwork(asset: "MOTR7Democracy")', setup)
+        for path in ["FirstRunSetupView", "GamePerformanceView", "LogsView", "SettingsView"]:
+            self.assertIn("TacticalPageHeader(title:", self.read(f"Views/{path}.swift"))
         trend = self.read("Views/DashboardTrend.swift")
         self.assertIn("theme: interfaceTheme", trend)
         self.assertIn("TacticalColors(scheme: dark ? .dark : .light, theme: theme)", trend)

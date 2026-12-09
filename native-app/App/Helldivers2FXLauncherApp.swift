@@ -160,6 +160,7 @@ struct Helldivers2FXLauncherApp: App {
             }
             .environment(\.interfaceTheme, state.interfaceTheme)
             .tacticalHiddenScrollIndicators()
+            .modifier(ImmersiveWindowChrome())
             .frame(minWidth: 850, minHeight: 560)
             .preferredColorScheme(state.appearance.scheme)
         }
@@ -199,6 +200,50 @@ struct Helldivers2FXLauncherApp: App {
                 await SmokeRunner.runIfRequested(state: state)
                 #endif
             }
+    }
+}
+
+/// Keep the system toolbar (including the sidebar toggle) and AppKit's
+/// drag, resize, minimize and fullscreen behavior. Only remove its painting.
+private struct ImmersiveWindowChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        Group {
+            if #available(macOS 15.0, *) {
+                content
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .toolbar(removing: .title)
+            } else {
+                content.toolbarBackground(.hidden, for: .windowToolbar)
+            }
+        }
+        .background { ImmersiveWindowAttachment().allowsHitTesting(false).accessibilityHidden(true) }
+    }
+}
+
+private struct ImmersiveWindowAttachment: NSViewRepresentable {
+    func makeNSView(context: Context) -> Attachment { Attachment() }
+
+    func updateNSView(_ nsView: Attachment, context: Context) {
+        nsView.applyChrome()
+    }
+
+    final class Attachment: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyChrome()
+        }
+
+        func applyChrome() {
+            guard let window else { return }
+            // Inserting the single layout flag preserves all native styles and
+            // leaves the toolbar's drag area and standard buttons installed.
+            if !window.styleMask.contains(.fullSizeContentView) {
+                window.styleMask.insert(.fullSizeContentView)
+            }
+            if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+            if window.titlebarSeparatorStyle != .none { window.titlebarSeparatorStyle = .none }
+            if #unavailable(macOS 15.0), window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+        }
     }
 }
 

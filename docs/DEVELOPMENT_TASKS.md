@@ -10,6 +10,16 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.1（1.6.1） · 沉浸式视觉
+
+| ID | 范围 |
+|---|---|
+| B161-01 | 原生透明窗口装饰、滚动渐隐及两套总览原图 |
+| B161-02 | 双主题共享舰桥页头、首配征兵海报不变、全局 Tactical Glass |
+| B161-03 | 单一卡片流光、Vortex 粒子、独立偏好，窗口及游戏状态门控 |
+| B161-04 | 同机中英实拍、实际窗口录像和采样，严格区分受控运行状态与真实游戏验收 |
+| B161-05 | 现有 Actions 签名交付，新独立 Beta 不影响 Stable |
+
 ## Beta.10 · 本地音效、节点、日志、更新及美术专项
 
 | ID | 用户范围 | 验收边界 |

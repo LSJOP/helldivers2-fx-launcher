@@ -226,10 +226,39 @@ struct InterfaceThemeCard: View {
                     ForEach(InterfaceTheme.allCases) { themeButton($0) }
                 }
             }
+            DashboardDivider()
+            Label(state.t("ui.theme.effects.title"), systemImage: "sparkles")
+                .font(TacticalTypography.caption.weight(.semibold))
+                .foregroundStyle(TacticalColors(scheme: scheme, theme: theme).muted)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    borderFlowToggle.fixedSize(horizontal: true, vertical: false)
+                    particlesToggle.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    borderFlowToggle
+                    particlesToggle
+                }
+            }
+            .font(TacticalTypography.caption)
         }
         .modifier(DashboardSurface(inset: 14))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.interfaceTheme")
+    }
+
+    private var borderFlowToggle: some View {
+        Toggle(state.t("ui.theme.effects.border"), isOn: Binding(
+            get: { state.dynamicBorderEnabled }, set: state.setDynamicBorderEnabled))
+            .tacticalSwitch(size: .small)
+            .accessibilityIdentifier("dashboard.visualEffects.border")
+    }
+
+    private var particlesToggle: some View {
+        Toggle(state.t("ui.theme.effects.particles"), isOn: Binding(
+            get: { state.backgroundParticlesEnabled }, set: state.setBackgroundParticlesEnabled))
+            .tacticalSwitch(size: .small)
+            .accessibilityIdentifier("dashboard.visualEffects.particles")
     }
 
     private func themeButton(_ choice: InterfaceTheme) -> some View {
@@ -265,7 +294,7 @@ struct InterfaceThemeCard: View {
             }
             .padding(7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(colors.panel, in: silhouette)
+            .background { TacticalPanelMaterial(cornerRadius: 8, level: .nested, showsBorder: false) }
             .overlay(silhouette.strokeBorder(active ? colors.accent : colors.line, lineWidth: active ? 1.5 : 1))
             .contentShape(silhouette)
         }

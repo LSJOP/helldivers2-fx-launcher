@@ -24,7 +24,8 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, detail: $state.dashboardDetail, graphics: graphicsCard)
+                           compact: compactOverview, detail: $state.dashboardDetail,
+                           animatedDetail: $state.dashboardVisualSelection, graphics: graphicsCard)
             let layout = wideOverview
                 ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -253,10 +254,27 @@ struct DashboardView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: compactOverview ? 178 : 214, alignment: .leading)
-            .background { SoldierBackdrop() }
+            .background {
+                c.panel.overlay { SoldierBackdrop() }
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.075),
+                            .init(color: .white, location: 0.82),
+                            .init(color: .white.opacity(0.65), location: 0.91),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .top, endPoint: .bottom)
+                    }
+                    .mask {
+                        LinearGradient(stops: [
+                            .init(color: .clear, location: 0),
+                            .init(color: .white, location: 0.035),
+                            .init(color: .white, location: 0.965),
+                            .init(color: .clear, location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
+                    }
+            }
         }
-        .background(c.panel).overlay(Rectangle().stroke(c.line, lineWidth: 1))
-        .overlay(alignment: .top) { Rectangle().fill(c.yellow).frame(height: 3) }
     }
     private var fxControl: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -566,6 +584,7 @@ private struct DashboardCards<Graphics: View>: View {
     let language: String
     let compact: Bool
     @Binding var detail: DashboardDetail
+    @Binding var animatedDetail: DashboardDetail?
     let graphics: Graphics
 
     var body: some View {
@@ -632,8 +651,11 @@ private struct DashboardCards<Graphics: View>: View {
     private func detailButton<Card: View>(_ selection: DashboardDetail, @ViewBuilder card: () -> Card) -> some View {
         Button {
             if detail != selection { detail = selection }
+            animatedDetail = selection
         } label: {
-            card()
+            card().tacticalSelectedCardFlow(isSelected: animatedDetail == selection && detail == selection,
+                                            cornerRadius: TacticalControlMetrics.cardRadius + 3,
+                                            selectionID: selection == .memory ? "memory" : "network")
         }
         .buttonStyle(DashboardPressStyle())
         .accessibilityAddTraits(detail == selection ? .isSelected : [])

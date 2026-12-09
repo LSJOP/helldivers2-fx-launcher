@@ -52,3 +52,9 @@ The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2
 ## UDP egress geolocation
 
 The bundled IPv4 country ranges are adapted from [DB-IP Country Lite, December 2026](https://db-ip.com/db/download/ip-to-country-lite) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input SHA-256 is `903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d`. The build filters to IPv4 and encodes ranges in a memory-mapped binary. Country representative points derive from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:10m country data. The input SHA-256 is `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`. Regenerate with `script/geoip_country.py`.
+
+## Beta 1.6.1 visual layer
+
+[Vortex 1.0.6 by Paul Hudson](https://github.com/twostraws/Vortex/tree/6c01f073c48bc718fed1a97e859eee7bd9914cb8) supplies the SwiftUI particle engine. It is pinned to the exact revision in Package.resolved and its MIT notice is [bundled with the application](native-app/Resources/Vortex-LICENSE.txt). Border flow is implemented with native SwiftUI and does not use a recording, video, or upstream artwork.
+
+The Annihilation bridge is the exact image supplied by the project owner for this upgrade (SHA-256 `2c84f2904349651d16b1929c9c16f0800d6177bed5a08aa7c493c81f76aeb9d5`). The Super Earth bridge was independently produced for this project with GPT-assisted image generation, based on a broad tactical bridge composition but different geometry, unmarked decoration and warm gold/blue-planet colors (SHA-256 `0c2cfef8e056f76db8cb6b40eb525a92e17c94b6b49b5296809a68c239d19695`). No official image is embedded in the new gold bridge. Existing game-related marks retain their original ownership; neither these visuals nor the launcher imply affiliation or endorsement.
