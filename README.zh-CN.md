@@ -28,7 +28,7 @@ Beta 与正式版可同时安装，设置和凭据独立。[Beta.9 下载与校�
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
-Beta.10 仍处于本机审阅阶段，不提供 V2 美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
+Beta.10 顶部已完成本机审阅，飞碟底图原件和分发授权待补齐；不提供美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
 
 #### Beta.9 新功能
 

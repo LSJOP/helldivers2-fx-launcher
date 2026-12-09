@@ -116,37 +116,44 @@ struct SoldierBackdrop: View {
         let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let blend = scheme == .light ? c.background : c.panel
         GeometryReader { geometry in
-            // Preserve the complete vertical composition: fist, helmet and flag.
-            // Only surplus scenery on the left may leave the header's bounds.
-            Group {
-                if interfaceTheme == .annihilation, let art = LocalThemeArtwork.image("hero_battle.png") {
-                    Image(nsImage: art).resizable().scaledToFit()
-                        .frame(width: min(geometry.size.width, geometry.size.height * 3), height: geometry.size.height)
-                } else {
-                    Image(interfaceTheme.hero).resizable().aspectRatio(contentMode: .fit)
-                        .frame(width: geometry.size.height * (interfaceTheme == .superEarth ? 1672 / 941 : 2172 / 724), height: geometry.size.height)
-                }
+            if interfaceTheme == .annihilation, let art = LocalThemeArtwork.image("hero_battle.png") {
+                // One transition over the image's own dark left side. The opacity floor is
+                // in image space, not a title-area width or a second dark overlay.
+                Image(nsImage: art).resizable().scaledToFill()
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topTrailing)
+                    .clipped()
+                    .mask(LinearGradient(stops: [
+                        .init(color: .white.opacity(0.05), location: 0),
+                        .init(color: .white.opacity(0.22), location: 0.22),
+                        .init(color: .white.opacity(0.72), location: 0.43),
+                        .init(color: .white, location: 0.61)
+                    ], startPoint: .leading, endPoint: .trailing))
+            } else {
+                // Preserve the existing black/gold and redistribution-safe fallback rendering.
+                Image(interfaceTheme.hero).resizable()
+                    .id(interfaceTheme)
+                    .transition(.opacity)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: geometry.size.height * (interfaceTheme == .superEarth ? 1672 / 941 : 2172 / 724), height: geometry.size.height)
+                    .mask(LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: 0.48),
+                        .init(color: .white, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .trailing)
+                    .overlay(LinearGradient(stops: [
+                        .init(color: blend, location: 0),
+                        .init(color: blend.opacity(scheme == .dark ? 0.96 : 0.8), location: 0.25),
+                        .init(color: blend.opacity(scheme == .dark ? 0.12 : 0.08), location: 0.62),
+                        .init(color: .clear, location: 0.82)
+                    ], startPoint: .leading, endPoint: .trailing))
+                    .overlay(LinearGradient(stops: [
+                        .init(color: .clear, location: 0.60),
+                        .init(color: blend.opacity(scheme == .dark ? 0.35 : 0.08), location: 0.83),
+                        .init(color: blend.opacity(scheme == .dark ? 1 : 0.28), location: 1)
+                    ], startPoint: .top, endPoint: .bottom))
+                    .clipped()
             }
-                .id(interfaceTheme)
-                .transition(.opacity)
-                .mask(LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .white, location: 0.48),
-                    .init(color: .white, location: 1)
-                ], startPoint: .leading, endPoint: .trailing))
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .trailing)
-                .overlay(LinearGradient(stops: [
-                    .init(color: blend, location: 0),
-                    .init(color: blend.opacity(scheme == .dark ? 0.96 : 0.8), location: 0.25),
-                    .init(color: blend.opacity(scheme == .dark ? 0.12 : 0.08), location: 0.62),
-                    .init(color: .clear, location: 0.82)
-                ], startPoint: .leading, endPoint: .trailing))
-                .overlay(LinearGradient(stops: [
-                    .init(color: .clear, location: 0.60),
-                    .init(color: blend.opacity(scheme == .dark ? 0.35 : 0.08), location: 0.83),
-                    .init(color: blend.opacity(scheme == .dark ? 1 : 0.28), location: 1)
-                ], startPoint: .top, endPoint: .bottom))
-                .clipped()
         }.accessibilityHidden(true).allowsHitTesting(false)
     }
 }

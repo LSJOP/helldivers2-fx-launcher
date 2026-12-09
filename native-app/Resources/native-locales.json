@@ -1,5 +1,7 @@
 {
   "en": {
+    "ui.update.highlights.beta10.1": "Two switchable themes with full, proportional previews.",
+    "ui.update.highlights.beta10.2": "Eight original V3 mechanical interface sounds, automatically muted during gameplay.",
     "ui.update.rateLimited": "Too many update requests. Please try again later.",
     "ui.update.rateLimitRetryTime": "Estimated retry time",
     "ui.theme.annihilationTerminal": "BATTLEFIELD COMMAND",
@@ -646,6 +648,8 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.update.highlights.beta10.1": "两套主题即时切换，预览完整等比例显示。",
+    "ui.update.highlights.beta10.2": "八条原创 V3 机械界面音效，游戏期间自动静音。",
     "ui.update.rateLimited": "更新检查过于频繁，请稍后重试。",
     "ui.update.rateLimitRetryTime": "预计恢复时间",
     "ui.theme.annihilationTerminal": "战场指挥终端",
@@ -1292,6 +1296,8 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.update.highlights.beta10.1": "2 つのテーマを切り替え、プレビューを元の縦横比で表示できます。",
+    "ui.update.highlights.beta10.2": "オリジナルのメカニカル UI 効果音 V3 を 8 種類搭載。ゲーム中は自動で消音します。",
     "ui.update.rateLimited": "更新の確認が多すぎます。しばらくしてからお試しください。",
     "ui.update.rateLimitRetryTime": "再試行できる見込み時刻",
     "ui.theme.annihilationTerminal": "戦場司令部",
@@ -1938,6 +1944,8 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.update.highlights.beta10.1": "두 테마를 즉시 전환하고 미리보기를 원래 비율로 볼 수 있습니다.",
+    "ui.update.highlights.beta10.2": "기계식 UI 오리지널 V3 사운드 8개가 추가되며, 게임 중에는 자동으로 음소거됩니다.",
     "ui.update.rateLimited": "업데이트 확인 요청이 너무 많습니다. 잠시 후 다시 시도하세요.",
     "ui.update.rateLimitRetryTime": "예상 재시도 시간",
     "ui.theme.annihilationTerminal": "전장 지휘 본부",
@@ -2584,6 +2592,8 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.update.highlights.beta10.1": "Две переключаемые темы с полноразмерным предпросмотром без обрезки.",
+    "ui.update.highlights.beta10.2": "Восемь оригинальных механических звуков интерфейса V3 автоматически отключаются во время игры.",
     "ui.update.rateLimited": "Слишком много запросов на проверку обновлений. Повторите попытку позже.",
     "ui.update.rateLimitRetryTime": "Ожидаемое время повторной попытки",
     "ui.theme.annihilationTerminal": "БОЕВОЙ КОМАНДНЫЙ ЦЕНТР",
@@ -3230,6 +3240,8 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.update.highlights.beta10.1": "Dos temas intercambiables con vistas previas completas y en su proporción original.",
+    "ui.update.highlights.beta10.2": "Ocho sonidos mecánicos originales V3 para la interfaz, silenciados automáticamente durante el juego.",
     "ui.update.rateLimited": "Demasiadas solicitudes de actualización. Vuelve a intentarlo más tarde.",
     "ui.update.rateLimitRetryTime": "Hora estimada para volver a intentarlo",
     "ui.theme.annihilationTerminal": "MANDO DE CAMPO",
@@ -3876,6 +3888,8 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.update.highlights.beta10.1": "Zwei umschaltbare Designs mit vollständiger, proportionaler Vorschau.",
+    "ui.update.highlights.beta10.2": "Acht eigene mechanische V3-Oberflächentöne, die beim Spielen automatisch verstummen.",
     "ui.update.rateLimited": "Zu viele Updateanfragen. Versuche es später erneut.",
     "ui.update.rateLimitRetryTime": "Voraussichtlicher Zeitpunkt für einen neuen Versuch",
     "ui.theme.annihilationTerminal": "GEFECHTSZENTRALE",
@@ -4522,6 +4536,8 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.update.highlights.beta10.1": "Deux thèmes sélectionnables, avec aperçu complet dans les proportions d’origine.",
+    "ui.update.highlights.beta10.2": "Huit sons mécaniques originaux V3 pour l’interface, coupés automatiquement en jeu.",
     "ui.update.rateLimited": "Trop de demandes de mise à jour. Réessayez plus tard.",
     "ui.update.rateLimitRetryTime": "Heure estimée pour réessayer",
     "ui.theme.annihilationTerminal": "COMMANDEMENT DE TERRAIN",
@@ -5168,6 +5184,8 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.update.highlights.beta10.1": "Dois temas alternáveis com prévias completas nas proporções originais.",
+    "ui.update.highlights.beta10.2": "Oito sons mecânicos originais V3 para a interface, silenciados automaticamente durante o jogo.",
     "ui.update.rateLimited": "Muitas solicitações de atualização. Tente novamente mais tarde.",
     "ui.update.rateLimitRetryTime": "Horário estimado para tentar novamente",
     "ui.theme.annihilationTerminal": "COMANDO DE CAMPO",
@@ -5814,6 +5832,8 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.update.highlights.beta10.1": "兩套主題即時切換，預覽完整等比例顯示。",
+    "ui.update.highlights.beta10.2": "八段原創 V3 機械介面音效，遊戲期間自動靜音。",
     "ui.update.rateLimited": "更新檢查過於頻繁，請稍後再試。",
     "ui.update.rateLimitRetryTime": "預計可重試時間",
     "ui.theme.annihilationTerminal": "戰場指揮終端",

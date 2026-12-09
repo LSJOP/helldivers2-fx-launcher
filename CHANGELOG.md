@@ -23,7 +23,7 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 ### Beta.10 local review (unreleased)
 
 - Reviews the standalone V2 battlefield and brand assets privately in an isolated Debug app, with full 3:1 theme previews. The public artwork fallback and installed Beta.9 remain untouched.
-- Retains the original V3 app cues. An independently synthesized V4 audition is for private comparison only and is not bundled.
+- Retains the original V3 app cues. An independently synthesized V4 audition is not bundled. The revised flag header uses one fade with a 5% image-opacity floor; the requested fleet footer remains pending and no public build was issued.
 
 ### v1.6.0-beta.9
 

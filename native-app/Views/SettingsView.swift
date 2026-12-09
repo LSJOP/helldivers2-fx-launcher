@@ -346,8 +346,9 @@ struct BuildIdentityView: View {
             TacticalDivider()
             TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
-            if LauncherDistribution.version == "1.6.0-beta.9",
-               let summary = LauncherUpdateHighlights.installed("1.6.0-beta.9", language: state.languageCode).first {
+            if let version = LauncherDistribution.version,
+               ["1.6.0-beta.9", "1.6.0-beta.10"].contains(version),
+               let summary = LauncherUpdateHighlights.installed(version, language: state.languageCode).first {
                 Text(summary).font(TacticalTypography.caption).foregroundStyle(.secondary)
             }
             let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
