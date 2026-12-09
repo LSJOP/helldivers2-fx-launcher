@@ -489,6 +489,23 @@ enum GraphicsModeService {
         if persist { try save(record) }
     }
 
+    /// The configured dispatch route does not run the normal graphics worker.
+    /// Verify the known Proton-FX source-layer contract without mapping, deployment,
+    /// restart or a network fetch. The caller already holds the Guest write lease.
+    static func verifyProtonFXLaunchLayer(_ fx: URL, session: GuestSession,
+                                          transport: SSHTransport, context: CoreContext) throws {
+        try capability(fx, context: context)
+        let disk = try observedDisk(fx, context: context)
+        let diskID = try id(ofDisk: disk)
+        if let expected = context.verifiedSSHDiskFile, expected != diskID { throw CoreError("TARGET_CHANGED") }
+        guard let revision = try EnvironmentProfile.bundled(forFXVersion: LaunchService.fxVersion(fx)).dx11ConfigurationRevision,
+              revision > 0 else { throw CoreError("PROFILE_INVALID") }
+        let scope = CoreHash.sha256(Data((fx.path + "|" + diskID).utf8))
+        let evidence = try worker("fx_launch_layer", boot: session.boot, scope: scope, configurationRevision: revision,
+                                  transport: transport, context: context)
+        guard evidence["state"]?.text == "fx_launch_layer_checked" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
+    }
+
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
@@ -500,7 +517,7 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
-        guard ["je_dx11_capability", "legacy_layer_probe", "legacy_layer_recover", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["je_dx11_capability", "legacy_layer_probe", "legacy_layer_recover", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_launch_layer", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")

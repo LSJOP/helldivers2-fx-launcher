@@ -199,6 +199,27 @@ class GraphicsChecks(unittest.TestCase):
                 verify({"fx": {"dxmt_source_sha256": {"../other.so": actual}}}, payload)
             self.assertEqual(path.read_bytes(), current)
 
+    def test_installed_proton_fx_layer_gate_uses_pinned_release_contract_without_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            payload = Path(directory).resolve()
+            gate = MODULE["verify_installed_proton_fx_layer"]
+            manifest = MODULE["VERIFIED_FX_LAYER_CONTRACTS"]["0.3.2"]
+            expected = manifest["fx"]["dxmt_source_sha256"]
+            self.assertEqual(expected["x86_64-windows/dxgi.dll"],
+                             "3f203e56806e4fceb7228fb145727efac280d093bed0134a707899e965ccd7c5")
+            with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {"1.0.0": {"fx": {
+                    "dxmt_source_sha256": {"x86_64-unix/winemetal.so": hashlib.sha256(b"verified").hexdigest()}
+                }}}):
+                path = payload / "x86_64-unix/winemetal.so"
+                path.parent.mkdir()
+                path.write_bytes(b"verified")
+                self.assertTrue(gate("1.0.0", payload))
+                path.write_bytes(b"wrong")
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                    gate("1.0.0", payload)
+                self.assertEqual(path.read_bytes(), b"wrong")
+                self.assertFalse(gate("8.7.6", payload))  # Not evidence of compatibility.
+
     def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"

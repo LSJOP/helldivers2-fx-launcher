@@ -1234,6 +1234,11 @@ actor NativeCoreService {
                           requested?.contains(configuredTool) != false else {
                         throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
                     }
+                    if configuredTool == GuestService.protonFX {
+                        try GraphicsModeService.verifyProtonFXLaunchLayer(fx, session: session,
+                                                                           transport: transport, context: context)
+                        guard try verifyHost() == session.identitySignature else { throw CoreError("TARGET_CHANGED") }
+                    }
                     stageEmit("LaunchingGame", "running")
                     emit("INFO", "Dispatching configured game", ["kind": .string("game_dispatch")])
                     let dispatch = try GuestService.launchGame(transport, session: session, context: context)

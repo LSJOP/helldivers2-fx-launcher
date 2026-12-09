@@ -826,6 +826,40 @@ def verify_compatible_fx_layer(manifest, payload):
                 "proton_fx_layer_mismatch")
 
 
+# Minimal layer contract extracted from the v0.3.2 compatible installer, whose
+# SHA-256 58fac505c1ac3bbe2f2c2af61a615953a895d41fcf60ab0e85346449208008f9
+# is covered by the upstream PUBLIC_COMPATIBLE_SIGNER signature. Match actual
+# sealed component bytes, not the FX app's display version. The installed tool
+# receipt describes installed bytes and is not a substitute for this contract.
+VERIFIED_FX_LAYER_CONTRACTS = {
+    "0.3.2": {"fx": {"dxmt_source_sha256": {
+        "x86_64-windows/d3d11.dll": "c6e454aede679ec074fa8732f15876f0b160a10661cd0ac7e94d8a40c688cbe8",
+        "x86_64-windows/dxgi.dll": "3f203e56806e4fceb7228fb145727efac280d093bed0134a707899e965ccd7c5",
+        "x86_64-windows/d3d10core.dll": "a8989f85ebd9bf44f571d6983a0ced9fa77e612c3a0cd9ebea0591f5ce224f68",
+        "x86_64-windows/winemetal.dll": "6d6c5bea44c3350566c01e49cc744e47b7a303396bbc5d8c144600078b63ae28",
+        "x86_64-unix/winemetal.so": "187eb37633f1f56b18959636975579fb0584bba30e4bd3c23d49f9bf8b691a37",
+    }}},
+}
+
+
+def verify_installed_proton_fx_layer(version, payload):
+    contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
+    if contract is None:
+        return False
+    verify_compatible_fx_layer(contract, payload)
+    return True
+
+
+def installed_proton_fx_receipt(root):
+    receipt_file = root / ".proton-fx-compatible.json"
+    require(receipt_file.is_file() and receipt_file.resolve() == receipt_file
+            and 0 < receipt_file.stat().st_size <= 128 * 1024, "proton_fx_not_installed")
+    receipt = json.loads(receipt_file.read_text())
+    require(isinstance(receipt, dict) and receipt.get("schema") == 2 and receipt.get("tool") == COMPATIBLE
+            and isinstance(receipt.get("version"), str), "proton_fx_not_installed")
+    return receipt
+
+
 def public_compatible(stage, inbox, home, rollback=False):
     base = "https://github.com/LSJOP/Proton-FX/releases"
 
@@ -1044,10 +1078,9 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
                 "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
     result = {"state": "configured", "boot": boot, "machine": machine, "tool": selected}
     if selected == COMPATIBLE:
-        receipt_file = root / ".proton-fx-compatible.json"
-        require(receipt_file.is_file() and receipt_file.resolve() == receipt_file, "proton_fx_not_installed")
-        receipt = json.loads(receipt_file.read_text())
-        require(receipt.get("schema") == 2 and receipt.get("tool") == COMPATIBLE, "proton_fx_not_installed")
+        receipt = installed_proton_fx_receipt(root)
+        if action in {"fx_verify", "fx_select"}:
+            verify_installed_proton_fx_layer(receipt["version"], FX / "dxmt")
         core = "tool/files/lib/wine/x86_64-unix/ntdll.so"
         checksums = receipt.get("sha256", {})
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
@@ -1148,6 +1181,15 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     destination = mutable_path(steam / "compatibilitytools.d" / tool_name, home)
     tool = destination / "tool" if thin_dxmt else destination
     conf = mutable_path(steam / "config/config.vdf", home)
+    if action == "fx_launch_layer":
+        require(gfx == "dxmt", "guest_graphics_unverified")
+        require((compat["mappings"](conf.read_text()).get(GAME) or {}).get("name") == COMPATIBLE,
+                "steam_compatibility_changed")
+        installed = mutable_path(steam / "compatibilitytools.d" / COMPATIBLE, home)
+        receipt = installed_proton_fx_receipt(installed)
+        verified = verify_installed_proton_fx_layer(receipt["version"], payload)
+        return {"state": "fx_launch_layer_checked", "boot": boot, "machine": machine,
+                "contract_verified": verified}
     if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
         prior = json.loads(base64.b64decode(verification, validate=True))
         return compatible_action(action, steam, conf, compat, boot, machine, prior)
