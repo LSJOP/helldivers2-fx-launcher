@@ -11,6 +11,7 @@
 | 回归项 / 适用范围 | 实际现象及已确认成因 | 防回归、当前状态或关闭条件 |
 |---|---|---|
 | FX 进程拓扑、实例与镜像证明（Beta.2/3） | UI “进程拓扑不明确”实为 selected_image_unavailable；未证实真实拓扑异常。按路径/固定 Worker 数量不能唯一证明持盘。 | Beta.3 1f089f4 / a45865d 保留实际原因、核对 FX 签名、祖先/持盘 FD 与监听。FXIdentityChecks、FXSelectionChecks 加原镜像验证；不换盘重试。 |
+| 外盘原 FX 冷启动卡在「正在准备 FX」（Beta.3，1002） | 10 GiB 对照前，FX 正常关机后两次未派发启动；真实 macOS 采样在 FX 身份读取的 Foundation `attributesOfItem → getxattr` 阻塞，未证实是 RAM 或 TCC 限制。 | 身份读取改为非跟随末端符号链接的 `lstat`，不请求扩展属性；保留原卷 UUID、inode、创建时间位值及实际开盘、签名和身份守卫。37 项 arm64 夹具通过，仍需新候选从实际外盘冷启动。 |
 | SteamOS/Steam 未就绪（v1.5.0+） | SSH 可达不等于 SteamOS 已登录或 Steam 能派发；旧失败日志不足以解释每个失败。 | 已有依启动周期和认证会话的有界等待。steam_readiness_checks.py；Guest、Steam 派发和实际渲染/游戏单列。 |
 | 旧 Steam 映射使 Proton/图形启动漂移（Beta.2/3） | 缺匹配记录时旧 fx_auto 沿用旧映射，能误启 Proton-FX。已配置也不等于实际加载。 | Beta.3 捕获明确启动工具/API，不自动切换/覆盖/部署；beta3_launch_intent_checks.py、LaunchChecks、graphics_mode_checks.py 验错路与失败事务不重放。 |
 | Legacy、Thin、重命名、版本与 Prefix（Beta.3） | 原盘由 FX 恢复到 JE 时留下无活动收据的旧注册 ID；守卫正确拒绝。验证六项已装基础 JE 摘要后，只在 Steam 更正单一映射，Thin DX11 恢复舰桥。历史独立盘另有休眠 Prefix 的不同故障。 | 保留内部 ID、休眠目录、映射/启动项与回滚；按真实能力确认。graphics_mode_checks.py 对应旧证据、守卫和回退；名称版本的 Steam 回读及原 Prefix 复验分开。 |

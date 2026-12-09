@@ -122,6 +122,51 @@ struct FXIdentityChecks {
         let invalidInfo = ["CFBundleIdentifier": FXDiscoveryService.officialBundleIdentifier, "CFBundleExecutable": "../FXRuntime"]
         try! PropertyListSerialization.data(fromPropertyList: invalidInfo, format: .xml, options: 0).write(to: renamedInfo)
         ok(FXDiscoveryService.identity(of: renamedBundle.path) == nil, "bundle executable cannot escape MacOS")
+        // Foundation's previous identity must retain every bit for existing
+        // cached records and credentials, including subsecond birth times.
+        func legacyIdentity(_ url: URL, type: FileAttributeType) -> String? {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  attrs[.type] as? FileAttributeType == type,
+                  let inode = attrs[.systemFileNumber] as? NSNumber,
+                  let birth = attrs[.creationDate] as? Date,
+                  let volume = try? url.resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString
+            else { return nil }
+            return "\(volume.lowercased()):\(inode.stringValue):\(birth.timeIntervalSince1970.bitPattern)"
+        }
+        let previousBundle = legacyIdentity(renamedBundle, type: .typeDirectory)
+        ok(previousBundle != nil && FXDiscoveryService.bundleFileIdentity(at: renamedBundle.path) == previousBundle,
+           "bundle metadata preserves legacy volume, inode and birth bits")
+        var disksMatch = true
+        for index in 0..<48 {
+            let disk = tmp.appendingPathComponent("镜像 \(index).img")
+            try! Data([0]).write(to: disk)
+            let previous = legacyIdentity(disk, type: .typeRegular)
+            if previous == nil || FXDiscoveryService.diskMetadata(at: disk.path) != previous { disksMatch = false }
+        }
+        ok(disksMatch, "48 disks retain exact legacy subsecond birth bits")
+        let disk = tmp.appendingPathComponent("镜像 0.img")
+        let movedDisk = tmp.appendingPathComponent("renamed.img")
+        let copiedDisk = tmp.appendingPathComponent("copy.img")
+        let diskLink = tmp.appendingPathComponent("linked.img")
+        let previousDisk = FXDiscoveryService.diskMetadata(at: disk.path)
+        try! FileManager.default.moveItem(at: disk, to: movedDisk)
+        try! FileManager.default.copyItem(at: movedDisk, to: copiedDisk)
+        try! FileManager.default.createSymbolicLink(at: diskLink, withDestinationURL: movedDisk)
+        ok(previousDisk != nil && previousDisk == FXDiscoveryService.diskMetadata(at: movedDisk.path) &&
+           previousDisk != FXDiscoveryService.diskMetadata(at: copiedDisk.path),
+           "same-volume disk rename retains identity, copy does not")
+        ok(FXDiscoveryService.diskMetadata(at: diskLink.path) == nil &&
+           FXDiscoveryService.bundleFileIdentity(at: link.path) == nil &&
+           FXDiscoveryService.bundleFileIdentity(at: link.path + "/") == nil,
+           "identity never follows terminal symlinks, even with a trailing slash")
+        ok(FXDiscoveryService.bundleFileIdentity(at: renamedBundle.path + "/") == previousBundle &&
+           FXDiscoveryService.diskMetadata(at: movedDisk.path + "/") == nil &&
+           FXDiscoveryService.bundleFileIdentity(at: movedDisk.path) == nil &&
+           FXDiscoveryService.diskMetadata(at: renamedBundle.path) == nil &&
+           FXDiscoveryService.diskMetadata(at: disk.path) == nil &&
+           FXDiscoveryService.diskMetadata(at: "relative.img") == nil &&
+           FXDiscoveryService.diskMetadata(at: movedDisk.path + "\0suffix") == nil,
+           "identity enforces paths and object type")
         try? FileManager.default.removeItem(at: tmp)
 
         let networkRows = [10: row(10, 1, fxExe), 12: row(12, 10, "/bin/sh"),

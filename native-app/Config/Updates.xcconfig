@@ -6,7 +6,7 @@ HD2_LAUNCHER_BUNDLE_ID = com.lsjop.helldivers2fx.native.phase1
 PRODUCT_NAME = $(HD2_LAUNCHER_PRODUCT_BASE)$(HD2_LAUNCHER_PRODUCT_SUFFIX)
 PRODUCT_MODULE_NAME = HELLDIVERS2FXLauncher
 MARKETING_VERSION = 1.6.1
-CURRENT_PROJECT_VERSION = 2026121002
+CURRENT_PROJECT_VERSION = 2026121006
 // Native CI uses this explicit prerelease tag only on dev/dot pushes.
 HD2_BETA_RELEASE_VERSION = 1.6.1-beta.3
 // Staging source can be reviewed without creating a signed release candidate.

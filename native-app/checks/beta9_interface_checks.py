@@ -115,6 +115,16 @@ class Beta9Interface(unittest.TestCase):
         for control in ["refreshButton", "firstRunDiagnosticReport()", "copyButton", "exportButton", "filters"]:
             self.assertIn(control, logs)
 
+    def test_native_border_clock_preserves_direct_vortex_rendering(self):
+        effects = self.read("App/DesignSystem/TacticalVisualEffects.swift")
+        self.assertNotIn("TimelineView(", effects)
+        self.assertEqual(effects.count("DispatchSource.makeTimerSource(queue: .main)"), 1)
+        self.assertIn("timer?.cancel()", effects)
+        self.assertIn("gradient.type = kind == .card ? .conic : .axial", effects)
+        self.assertIn("TacticalDecorationClock.shared.detach", effects)
+        self.assertNotIn("NSHostingView", effects)
+        self.assertIn("VortexView(emitter.system, targetFrameRate: TacticalEffectProfile.particleFrameRate)", effects)
+
     def test_restored_animation_waits_for_one_verified_game_observation(self):
         app = self.read("Stores/AppState.swift")
         startup = app.split("private func scheduleStartupGameObservation()", 1)[1].split("private func applyFXScan", 1)[0]

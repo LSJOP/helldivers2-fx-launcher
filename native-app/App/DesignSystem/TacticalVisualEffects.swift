@@ -1,5 +1,6 @@
 import AppKit
 import OSLog
+import QuartzCore
 import SwiftUI
 import Vortex
 
@@ -204,7 +205,7 @@ private struct TacticalSelectedCardFlow: ViewModifier {
         content.overlay {
             Group {
                 if activity.flows(onSelectedCard: isSelected) {
-                    TacticalFlowStroke(silhouette: silhouette, color: color)
+                    TacticalCompositedFlow(kind: .card, cornerRadius: cornerRadius, theme: theme)
                         .onAppear { TacticalVisualTrace.record("border mounted id=\(selectionID)") }
                         .onDisappear { TacticalVisualTrace.record("border unmounted id=\(selectionID)") }
                 } else if hovered && !isSelected {
@@ -220,29 +221,6 @@ private struct TacticalSelectedCardFlow: ViewModifier {
     }
 }
 
-private struct TacticalFlowStroke: View {
-    let silhouette: RoundedRectangle
-    let color: Color
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: TacticalEffectProfile.borderFrameInterval)) { timeline in
-            let seconds = timeline.date.timeIntervalSinceReferenceDate
-            let degrees = TacticalEffectProfile.borderDegrees(at: seconds)
-            let gradient = AngularGradient(stops: [
-                .init(color: .clear, location: 0), .init(color: .clear, location: 0.57),
-                .init(color: color.opacity(0.16), location: 0.68),
-                .init(color: color.opacity(0.54), location: 0.78),
-                .init(color: color.opacity(0.96), location: 0.86),
-                .init(color: color.opacity(0.54), location: 0.90),
-                .init(color: .clear, location: 1)
-            ], center: .center, angle: .degrees(degrees))
-            // Separate the moving highlight from the permanent 1.5 pt outline.
-            // The tapered gradient is the glow; no blur or second draw pass.
-            silhouette.inset(by: 1.8).strokeBorder(gradient, lineWidth: 1.8)
-        }
-    }
-}
-
 private struct TacticalLaunchFlow: ViewModifier {
     let enabled: Bool
     let cornerRadius: CGFloat
@@ -254,7 +232,7 @@ private struct TacticalLaunchFlow: ViewModifier {
         content.overlay {
             Group {
                 if activity.flows(onLaunchButtonEnabled: enabled && environmentEnabled) {
-                    LaunchFlowSweep(cornerRadius: cornerRadius, theme: theme)
+                    TacticalCompositedFlow(kind: .launch, cornerRadius: cornerRadius, theme: theme)
                         .onAppear { TacticalVisualTrace.record("launch border mounted") }
                         .onDisappear { TacticalVisualTrace.record("launch border unmounted") }
                 }
@@ -266,31 +244,199 @@ private struct TacticalLaunchFlow: ViewModifier {
     }
 }
 
-private struct LaunchFlowSweep: View {
+/// A single deadline clock for the small mounted native decorations. No
+/// SwiftUI state changes are driven by frames. An empty clock has no timer.
+@MainActor private final class TacticalDecorationClock {
+    static let shared = TacticalDecorationClock()
+    private struct Item {
+        weak var view: NSView?
+        var interval: TimeInterval
+        var due: TimeInterval
+        var render: (TimeInterval) -> Void
+    }
+    private var items: [ObjectIdentifier: Item] = [:]
+    private var timer: DispatchSourceTimer?
+
+    func attach(_ view: NSView, interval: TimeInterval, render: @escaping (TimeInterval) -> Void) {
+        let id = ObjectIdentifier(view)
+        guard items[id] == nil else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        items[id] = Item(view: view, interval: interval, due: now + interval, render: render)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        render(now)
+        CATransaction.commit()
+        arm()
+    }
+
+    func detach(_ view: NSView) {
+        items.removeValue(forKey: ObjectIdentifier(view))
+        arm()
+    }
+
+    private func arm() {
+        guard let next = items.values.lazy.map(\.due).min() else {
+            timer?.cancel()
+            timer = nil
+            return
+        }
+        let source: DispatchSourceTimer
+        if let timer {
+            source = timer
+        } else {
+            source = DispatchSource.makeTimerSource(queue: .main)
+            source.setEventHandler { [weak self] in
+                MainActor.assumeIsolated { self?.tick() }
+            }
+            timer = source
+            source.activate()
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        source.schedule(deadline: .now() + max(0.001, next - now), leeway: .milliseconds(1))
+    }
+
+    private func tick() {
+        let now = ProcessInfo.processInfo.systemUptime
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for id in Array(items.keys) {
+            guard var item = items[id] else { continue }
+            guard item.view != nil else { items.removeValue(forKey: id); continue }
+            guard item.due - now <= 0.001 else { continue }
+            // Skip obsolete deadlines, never catch up by drawing extra frames.
+            item.due += item.interval * max(1, floor((now - item.due) / item.interval) + 1)
+            items[id] = item
+            item.render(now)
+        }
+        CATransaction.commit()
+        arm()
+    }
+}
+
+/// Static outline mask plus two small compositing operations: rotating a
+/// conic stop pattern or translating a narrow launch gradient. The host view
+/// does not redraw SwiftUI layout or turn a gradient into a new image per tick.
+private struct TacticalCompositedFlow: NSViewRepresentable {
+    enum Kind: Equatable { case card, launch }
+    let kind: Kind
     let cornerRadius: CGFloat
     let theme: InterfaceTheme
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: TacticalEffectProfile.launchFrameInterval)) { timeline in
-            GeometryReader { proxy in
-                let size = proxy.size
-                let fraction = TacticalEffectProfile.launchSweep(at: timeline.date.timeIntervalSinceReferenceDate)
-                let band = min(110, size.width * 0.23)
-                let color = theme == .annihilation
-                    ? Color(red: 1, green: 0.63, blue: 0.31) : Color(red: 1, green: 0.97, blue: 0.63)
-                RoundedRectangle(cornerRadius: cornerRadius).inset(by: 0.6)
-                    .strokeBorder(color, lineWidth: 1.6)
-                    .mask(alignment: .leading) {
-                        LinearGradient(colors: [.clear, color.opacity(0.98), .clear],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: band)
-                            .offset(x: (size.width + band) * fraction - band)
-                    }
+    func makeNSView(context: Context) -> Surface {
+        let surface = Surface(kind: kind)
+        surface.configure(radius: cornerRadius, theme: theme)
+        return surface
+    }
+
+    func updateNSView(_ surface: Surface, context: Context) { surface.configure(radius: cornerRadius, theme: theme) }
+
+    static func dismantleNSView(_ surface: Surface, coordinator: Void) {
+        TacticalDecorationClock.shared.detach(surface)
+    }
+
+    final class Surface: NSView {
+        private let kind: Kind
+        private let gradient = CAGradientLayer()
+        private let outline = CAShapeLayer()
+        private var radius: CGFloat = 0
+        private var theme: InterfaceTheme?
+        private var sized: CGSize = .zero
+
+        init(kind: Kind) {
+            self.kind = kind
+            super.init(frame: .zero)
+            wantsLayer = true
+            let backing = CALayer()
+            backing.mask = outline
+            backing.addSublayer(gradient)
+            layer = backing
+            outline.fillColor = nil
+            outline.strokeColor = NSColor.white.cgColor
+            gradient.type = kind == .card ? .conic : .axial
+            gradient.startPoint = kind == .card ? CGPoint(x: 0.5, y: 0.5) : CGPoint(x: 0, y: 0.5)
+            gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        }
+
+        required init?(coder: NSCoder) { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override var isFlipped: Bool { true }
+
+        func configure(radius: CGFloat, theme: InterfaceTheme) {
+            let changedRadius = self.radius != radius
+            self.radius = radius
+            if self.theme != theme {
+                self.theme = theme
+                let tint: NSColor
+                switch kind {
+                case .card:
+                    tint = theme == .annihilation ? .init(srgbRed: 1, green: 0.32, blue: 0.12, alpha: 1)
+                        : .init(srgbRed: 1, green: 0.75, blue: 0.21, alpha: 1)
+                case .launch:
+                    tint = theme == .annihilation ? .init(srgbRed: 1, green: 0.63, blue: 0.31, alpha: 1)
+                        : .init(srgbRed: 1, green: 0.97, blue: 0.63, alpha: 1)
+                }
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                if kind == .card {
+                    gradient.locations = [0, 0.57, 0.68, 0.78, 0.86, 0.90, 1]
+                    gradient.colors = [0, 0, 0.16, 0.54, 0.96, 0.54, 0].map { tint.withAlphaComponent($0).cgColor }
+                } else {
+                    gradient.locations = [0, 0.5, 1]
+                    gradient.colors = [0, 0.98, 0].map { tint.withAlphaComponent($0).cgColor }
+                }
+                CATransaction.commit()
+            }
+            if changedRadius { sized = .zero; needsLayout = true }
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil {
+                TacticalDecorationClock.shared.detach(self)
+            } else {
+                TacticalDecorationClock.shared.attach(self,
+                    interval: kind == .card ? TacticalEffectProfile.borderFrameInterval : TacticalEffectProfile.launchFrameInterval
+                ) { [weak self] now in self?.render(now) }
             }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+
+        override func layout() {
+            super.layout()
+            let size = bounds.size
+            guard size != sized, size.width > 0, size.height > 0 else { return }
+            sized = size
+            let width: CGFloat = kind == .card ? 1.8 : 1.6
+            let inset = (kind == .card ? 1.8 : 0.6) + width / 2
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            outline.frame = CGRect(origin: .zero, size: size)
+            outline.lineWidth = width
+            outline.path = rect.width > 0 && rect.height > 0
+                ? CGPath(roundedRect: rect, cornerWidth: max(0, radius - inset),
+                         cornerHeight: max(0, radius - inset), transform: nil) : nil
+            if kind == .card {
+                let side = hypot(size.width, size.height)
+                gradient.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+                gradient.position = CGPoint(x: size.width / 2, y: size.height / 2)
+            } else {
+                gradient.bounds = CGRect(x: 0, y: 0, width: min(110, size.width * 0.23), height: size.height)
+                gradient.position.y = size.height / 2
+            }
+            render(ProcessInfo.processInfo.systemUptime)
+            CATransaction.commit()
+        }
+
+        private func render(_ now: TimeInterval) {
+            guard sized.width > 0 else { return }
+            if kind == .card {
+                let angle = TacticalEffectProfile.borderDegrees(at: now) * .pi / 180
+                gradient.setAffineTransform(CGAffineTransform(rotationAngle: angle))
+            } else {
+                let band = gradient.bounds.width
+                gradient.position.x = (sized.width + band) * TacticalEffectProfile.launchSweep(at: now) - band / 2
+            }
+        }
     }
 }
 

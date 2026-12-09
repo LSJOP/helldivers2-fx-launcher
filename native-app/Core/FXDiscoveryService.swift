@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// App-bundled launch resources. The modified gvproxy build is redistributed under
 /// Apache-2.0 with its license and provenance recorded in THIRD_PARTY_NOTICES.md.
@@ -117,25 +118,42 @@ enum FXDiscoveryService {
     /// Uses filesystem metadata only. Neither a path, an inode alone nor a
     /// shared GPT GUID identifies a copy. Volume UUID + inode + birth time
     /// survives a same-volume rename, but not cloning/replacing the object.
-    private static func fileMetadata(at path: String, type: FileAttributeType) -> String? {
+    private static func fileMetadata(at path: String, kind: mode_t) -> String? {
         guard path.hasPrefix("/"), path.count <= 4096, !path.contains("\0"),
-              let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-              attributes[.type] as? FileAttributeType == type,
-              let file = (attributes[.systemFileNumber] as? NSNumber)?.stringValue,
-              let birth = attributes[.creationDate] as? Date,
-              let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeUUIDStringKey]),
+              kind == S_IFDIR || !path.hasSuffix("/") else { return nil }
+        // A trailing slash can make even lstat follow the final symlink.
+        var item = path
+        while item.count > 1, item.hasSuffix("/") { item.removeLast() }
+        var info = stat()
+        guard lstat(item, &info) == 0, info.st_mode & S_IFMT == kind else { return nil }
+        let birth = info.st_birthtimespec
+        guard birth.tv_nsec >= 0, birth.tv_nsec < 1_000_000_000 else { return nil }
+        // Match Foundation's Date representation exactly. Combining the
+        // nanoseconds with a Unix-epoch value first loses bits and would
+        // invalidate existing image bindings across this update.
+        let reference = Double(birth.tv_sec) - Date.timeIntervalBetween1970AndReferenceDate
+        let time = Date(timeIntervalSinceReferenceDate: reference + Double(birth.tv_nsec) / 1_000_000_000)
+            .timeIntervalSince1970
+        guard time.isFinite, time > 0, time < 100_000_000_000,
+              let values = try? URL(fileURLWithPath: item, isDirectory: kind == S_IFDIR)
+                .resourceValues(forKeys: [.volumeUUIDStringKey]),
               let volume = values.volumeUUIDString, !volume.isEmpty else { return nil }
-        let time = birth.timeIntervalSince1970
-        guard time.isFinite, time > 0, time < 100_000_000_000 else { return nil }
-        return "\(volume.lowercased()):\(file):\(time.bitPattern)"
+        // Reject replacement while reading volume identity. lstat does not
+        // open the object or fetch xattrs (unlike attributesOfItem).
+        var current = stat()
+        guard lstat(item, &current) == 0, current.st_mode & S_IFMT == kind,
+              current.st_dev == info.st_dev, current.st_ino == info.st_ino,
+              current.st_birthtimespec.tv_sec == birth.tv_sec,
+              current.st_birthtimespec.tv_nsec == birth.tv_nsec else { return nil }
+        return "\(volume.lowercased()):\(info.st_ino):\(time.bitPattern)"
     }
 
     static func bundleFileIdentity(at path: String) -> String? {
-        fileMetadata(at: path, type: .typeDirectory)
+        fileMetadata(at: path, kind: S_IFDIR)
     }
 
     static func diskMetadata(at path: String) -> String? {
-        fileMetadata(at: path, type: .typeRegular)
+        fileMetadata(at: path, kind: S_IFREG)
     }
 
     static func candidate(_ identity: Identity) -> [String: JSONValue] {
