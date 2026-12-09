@@ -293,7 +293,7 @@ struct SoftwareUpdateView: View {
     }
 }
 
-private enum LauncherUpdateHighlights {
+enum LauncherUpdateHighlights {
     static func installed(_ version: String, language: String) -> [String] {
         let keys: [String]
         switch version {
@@ -302,6 +302,8 @@ private enum LauncherUpdateHighlights {
                     "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
         case "1.4.0":
             keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
+        case "1.6.0-beta.9":
+            keys = ["ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"]
         case "1.6.0-beta.8":
             keys = ["ui.update.highlights.beta8.1", "ui.update.highlights.beta8.2",
                     "ui.update.highlights.beta8.3"]

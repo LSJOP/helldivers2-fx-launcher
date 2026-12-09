@@ -5,11 +5,12 @@ struct DashboardSurface: ViewModifier {
     var fillsHeight = false
     var inset: CGFloat = 13
     var selected = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius + 3, style: .continuous)
         content
             .padding(inset)
@@ -50,10 +51,11 @@ struct DashboardCardTitle: View {
     let title: String
     let symbol: String
     var summary = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         Label {
             Text(title).lineLimit(summary ? 2 : nil)
                 .accessibilityAddTraits(summary ? [] : .isHeader)
@@ -69,11 +71,12 @@ struct DashboardCardTitle: View {
 struct DashboardStatusPill: View {
     let title: String
     let level: HostMemoryLevel
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let color = level.color(TacticalColors(scheme: scheme))
+        let color = level.color(TacticalColors(scheme: scheme, theme: interfaceTheme))
         HStack(spacing: 4) {
             DashboardMetricLight(level: level).scaleEffect(0.72)
             Text(title).font(TacticalTypography.caption.weight(.semibold))
@@ -108,10 +111,11 @@ struct DashboardValue: View {
 }
 
 struct DashboardDivider: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Rectangle().fill(TacticalColors(scheme: scheme).line.opacity(0.42))
+        Rectangle().fill(TacticalColors(scheme: scheme, theme: interfaceTheme).line.opacity(0.42))
             .frame(height: 1).accessibilityHidden(true)
     }
 }

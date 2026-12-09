@@ -281,7 +281,13 @@ import ApplicationServices
             var files: [String] = []
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
             let capturePages: [(Page, String)]
-            if args.contains("--connection-settings-only") {
+            if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
+                guard let theme = InterfaceTheme(rawValue: args[themeValue + 1]), theme.artworkAvailable else {
+                    throw ErrorState("THEME_ARTWORK_UNAVAILABLE")
+                }
+                state.selectInterfaceTheme(theme)
+                capturePages = [(.dashboard, "dashboard-theme")]
+            } else if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
             } else if args.contains("--dashboard-graphics") {
                 capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
@@ -337,6 +343,20 @@ import ApplicationServices
                 window.contentView?.layoutSubtreeIfNeeded()
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
+                if args.contains("--interface-theme-shot"),
+                   let root = window.contentView,
+                   let scroll = scrollViews(root).filter({ $0.bounds.width > 480 }).max(by: { $0.bounds.width < $1.bounds.width }),
+                   let document = scroll.documentView {
+                    let maximum = max(0, document.bounds.height - scroll.contentView.bounds.height)
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? maximum : 0))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    try await Task.sleep(for: .milliseconds(300))
+                    let bottom = "dashboard-theme-controls.png"
+                    guard try await capture(window, name: bottom, directory: directory, external: true) else {
+                        throw ErrorState("CAPTURE_FAILED")
+                    }
+                    files.append(bottom)
+                }
                 if args.contains("--scroll-audit"), let root = window.contentView {
                     let views = scrollViews(root)
                     guard !views.isEmpty else { throw ErrorState("SCROLL_VIEW_UNAVAILABLE") }
@@ -426,6 +446,24 @@ import ApplicationServices
                     }
                 }
             }
+            var themeMemory: [UInt64] = []
+            if args.contains("--theme-cycle-footprint") {
+                let original = state.interfaceTheme
+                let workflow = state.environmentWorkflow.taskID
+                let previousFX = state.runtimeRoot
+                state.setInterfaceSounds(false)
+                for iteration in 0..<24 {
+                    state.selectInterfaceTheme(iteration % 2 == 0 ? .annihilation : .superEarth)
+                    try await Task.sleep(for: .milliseconds(330))
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    if iteration % 4 == 3, let sample = readFootprint() { themeMemory.append(sample) }
+                    guard state.environmentWorkflow.taskID == workflow, state.runtimeRoot == previousFX, !state.tasks.busy else {
+                        throw ErrorState("THEME_TOUCHED_RUNTIME")
+                    }
+                }
+                state.selectInterfaceTheme(original)
+                guard themeMemory.count == 6 else { throw ErrorState("THEME_FOOTPRINT_UNAVAILABLE") }
+            }
             result = ["result":"PASS", "language":language, "files":files,
                       "captured_at":ISO8601DateFormatter().string(from:Date()), "appearance":state.appearance.rawValue,
                       "requested_size":[width,height],
@@ -434,6 +472,7 @@ import ApplicationServices
                       "hardware":"real_read_only", "guest_actions":"none", "credential_autoload":"disabled_by_process_argument",
                       "production_app_preferences":"unchanged", "capture_bundle_identifier":Bundle.main.bundleIdentifier ?? "unknown", "interactive_clicks":"NOT_TESTED",
                       "scroll_audit": scrollAudit,
+                      "theme_footprint_every_four_switches_bytes": themeMemory,
                       "runtime_version_fixture":args.contains("--runtime-version-fixture")]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "README_CAPTURE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject:result, options:[.prettyPrinted,.sortedKeys]) {
@@ -736,6 +775,17 @@ import ApplicationServices
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("refinement-review.json"))
         }
+    }
+    private static func readFootprint() -> UInt64? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? info.phys_footprint : nil
     }
     private static func waitForTask(_ state: AppState) async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 20

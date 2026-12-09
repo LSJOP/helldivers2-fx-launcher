@@ -20,7 +20,7 @@ class ProductRequirements(unittest.TestCase):
         store = source("Stores/AppState.swift")
         entry = block(store, "func perform(_ action: GUIAction)", "var latestGUIEvidence")
         self.assertIn("startEnvironmentWorkflow(launchGame: true)", entry)
-        self.assertIn('runOperation(action.rawValue, params: ["confirmed": .bool(true)])', entry)
+        self.assertRegex(entry, r'runOperation\(action\.rawValue, params: \["confirmed": \.bool\(true\)\](?:, audibleResult: true)?\)')
         self.assertNotIn("operationSelection", entry)
         self.assertNotIn("pendingAction", store + source("Views/ContentView.swift"))
         self.assertNotIn("needsReview", source("Models/BridgeModels.swift"))

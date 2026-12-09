@@ -4,6 +4,7 @@ struct ContentView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @State private var compactSidebar = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
@@ -11,8 +12,8 @@ struct ContentView: View {
     private var sidebarWidth: CGFloat { compactSidebar ? 64 : 240 }
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            SidebarView(selection: page, language: state.languageCode, compact: compactSidebar) {
-                state.selection = $0
+            SidebarView(selection: page, language: state.languageCode, compact: compactSidebar, theme: interfaceTheme) {
+                state.navigateToPage($0)
             }
             .equatable()
             .environment(\.colorScheme, .dark)
@@ -47,11 +48,15 @@ struct ContentView: View {
             }
             .padding(TacticalSpacing.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(TacticalColors(scheme: scheme).background)
+            .background {
+                let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
+                colors.background.overlay { TacticalHUDBackdrop(colors: colors) }
+            }
             .navigationTitle("")
-            .tint(TacticalColors(scheme: scheme).accent)
+            .tint(TacticalColors(scheme: scheme, theme: interfaceTheme).accent)
 
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: interfaceTheme)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
             if compactSidebar != compact { compactSidebar = compact }
         }

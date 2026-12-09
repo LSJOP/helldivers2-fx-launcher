@@ -16,12 +16,13 @@ struct DashboardTrend: View {
     let language: String
     var showsSeconds = false
     var flexibleHeight = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hover: Double?
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let locale = Locale(identifier: language)
         let time = showsSeconds ? Date.FormatStyle().minute().second().locale(locale)
             : Date.FormatStyle().hour().minute().locale(locale)

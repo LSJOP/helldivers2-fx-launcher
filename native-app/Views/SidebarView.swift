@@ -4,15 +4,16 @@ struct SidebarView: View, Equatable {
     let selection: Page
     let language: String
     let compact: Bool
+    var theme: InterfaceTheme = .superEarth
     let selectPage: (Page) -> Void
 
     @FocusState private var focusedPage: Page?
 
-    private let colors = TacticalColors(scheme: .dark)
+    private var colors: TacticalColors { TacticalColors(scheme: .dark, theme: theme) }
     private let version = LauncherDistribution.version
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.selection == rhs.selection && lhs.language == rhs.language && lhs.compact == rhs.compact
+        lhs.selection == rhs.selection && lhs.language == rhs.language && lhs.compact == rhs.compact && lhs.theme == rhs.theme
     }
 
     var body: some View {
@@ -30,7 +31,10 @@ struct SidebarView: View, Equatable {
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: .infinity, alignment: .top)
                 if compact {
-                    Image("SidebarSuperEarthEmblem").resizable().scaledToFit()
+                    Group {
+                        if theme == .annihilation { RedCommandInsignia().fill(.white.opacity(0.85)) }
+                        else { Image("SidebarSuperEarthEmblem").resizable().scaledToFit() }
+                    }
                         .frame(width: 28, height: 28)
                         .frame(maxWidth: .infinity)
                         .frame(height: artHeight)
@@ -89,7 +93,17 @@ struct SidebarView: View, Equatable {
             VStack(spacing: 0) {
                 Image("SidebarHelldiversLogo").resizable().scaledToFit()
                     .frame(maxWidth: 195).accessibilityHidden(true)
-                Image("SidebarFXBadge").resizable().scaledToFit()
+                Group {
+                    if theme == .annihilation {
+                        Text(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
+                            .font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.76)
+                            .foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color(red: 0.69, green: 0.16, blue: 0.13), in: RedBadgeOutline())
+                            .aspectRatio(4.06, contentMode: .fit)
+                    } else {
+                        Image("SidebarFXBadge").resizable().scaledToFit()
+                    }
+                }
                     .frame(maxWidth: 114)
                     .accessibilityLabel(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
             }
@@ -117,10 +131,12 @@ struct SidebarView: View, Equatable {
             let width = geometry.size.width
             let height = geometry.size.height
             ZStack(alignment: .bottom) {
-                Image("SidebarSoldiers").resizable().scaledToFill()
-                    .frame(width: width, height: height, alignment: .center)
+                Image(theme.sidebarArtwork).resizable().scaledToFill()
+                    .frame(width: width, height: height, alignment: theme == .annihilation ? .bottom : .center)
                     .clipped()
-                    .offset(y: -height * 0.065)
+                    .offset(y: theme == .annihilation ? 0 : -height * 0.065)
+                    .id(theme)
+                    .transition(.opacity)
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
@@ -132,12 +148,42 @@ struct SidebarView: View, Equatable {
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     }
-                Image("SidebarSuperEarthWordmark").resizable().scaledToFit()
+                Group {
+                    if theme == .annihilation { nativeRedWordmark }
+                    else { Image("SidebarSuperEarthWordmark").resizable().scaledToFit() }
+                }
                     .frame(maxWidth: width * 0.86, maxHeight: height * 0.33)
                     .padding(.bottom, min(20, height * 0.07))
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+    private var nativeRedWordmark: some View {
+        VStack(spacing: 3) {
+            RedCommandInsignia().fill(.white.opacity(0.87)).frame(width: 53, height: 53)
+            if language.hasPrefix("zh") {
+                Text(language == "zh-TW" ? "超級地球" : "超级地球").font(.system(size: 11, weight: .semibold))
+            }
+            HStack(spacing: 7) {
+                RedBadgeOutline().fill(colors.hud).frame(width: 16, height: 4)
+                Text(verbatim: "SUPER EARTH").font(.system(size: 8, weight: .semibold)).tracking(1)
+                RedBadgeOutline().fill(colors.hud).frame(width: 16, height: 4)
+            }
+        }
+        .foregroundStyle(.white)
+    }
+}
+
+private struct RedBadgeOutline: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { p in
+            let inset = min(rect.width * 0.16, rect.height * 0.65)
+            p.move(to: CGPoint(x: inset, y: 0))
+            p.addLine(to: CGPoint(x: rect.width, y: 0))
+            p.addLine(to: CGPoint(x: rect.width - inset, y: rect.height))
+            p.addLine(to: CGPoint(x: 0, y: rect.height))
+            p.closeSubpath()
+        }
     }
 }

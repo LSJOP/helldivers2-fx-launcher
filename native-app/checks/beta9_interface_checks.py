@@ -1,0 +1,60 @@
+"""Beta.9 integration guards in addition to the behavioral audio checks."""
+import json
+import pathlib
+import re
+import unittest
+
+APP = pathlib.Path(__file__).resolve().parents[1]
+
+
+class Beta9Interface(unittest.TestCase):
+    def read(self, path):
+        return (APP / path).read_text(encoding="utf-8")
+
+    def test_theme_between_fx_and_footer_and_no_runtime_calls(self):
+        dash = self.read("Views/DashboardView.swift")
+        self.assertRegex(dash, r"(?s)launchControls\s+fxControl\s+InterfaceThemeCard.*?cityBanner")
+        store = self.read("Stores/AppState.swift")
+        selection = store.split("func selectInterfaceTheme(", 1)[1].split("\n    }", 1)[0]
+        for forbidden in ("scanFX", "startEnvironmentWorkflow", "observeFX", "refresh", "selectDXMT"):
+            self.assertNotIn(forbidden, selection)
+
+    def test_semantic_colors_are_not_theme_colors(self):
+        colors = self.read("App/DesignSystem/TacticalColors.swift")
+        for name in ("success", "warning", "error", "unknown"):
+            self.assertRegex(colors, rf"var {name}: Color \{{ adaptive\(0x[0-9A-F]+, 0x[0-9A-F]+\) \}}")
+        self.assertIn("case annihilation", colors)
+        self.assertIn("theme: InterfaceTheme = .superEarth", colors)
+
+    def test_localization_covers_both_themes_and_audio(self):
+        catalogs = json.loads(self.read("Resources/native-locales.json"))
+        for lang, strings in catalogs.items():
+            with self.subTest(lang=lang):
+                for key in ("ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
+                            "ui.audio.enabled", "ui.audio.volume", "ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"):
+                    self.assertTrue(strings.get(key))
+
+    def test_final_brand_and_images_only_change_red_theme(self):
+        sidebar = self.read("Views/SidebarView.swift")
+        self.assertIn('in: RedBadgeOutline()', sidebar)
+        self.assertIn('nativeRedWordmark', sidebar)
+        self.assertIn('alignment: theme == .annihilation ? .bottom : .center', sidebar)
+        native = self.read("App/DesignSystem/TacticalTheme.swift")
+        self.assertIn('1672 / 941 : 2172 / 724', native)
+        footer = self.read("Views/DashboardView.swift")
+        self.assertIn("private func battlefieldFooter", footer)
+        control = self.read("App/DesignSystem/TacticalComponents.swift")
+        self.assertIn("interfaceTheme == .annihilation, primary, enabled", control)
+        self.assertIn("AnyShapeStyle(LinearGradient", control)
+
+    def test_game_mute_uses_runtime_lock_and_not_progress(self):
+        store = self.read("Stores/AppState.swift")
+        self.assertIn("gameRuntime.locked || (selectedFXRunning == true", store)
+        self.assertIn("InterfaceSound.shared.setGameMuted(", store)
+        observation = store.split("private func observeGame(", 1)[1].split("private func suspendGameMaintenance", 1)[0]
+        self.assertNotIn(".play(", observation)
+        self.assertIn("!launchGame || self.environmentWorkflow.phase == .failed", store)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,6 +9,11 @@ SDK="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
 /usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/native_log_view_checks.py >evidence/native-log-view-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/product_requirements_checks.py >evidence/product-requirements-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/beta9_interface_checks.py >evidence/beta9-interface-checks.txt 2>&1
+/usr/bin/xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos14.0 -sdk "$SDK" \
+  App/DesignSystem/InterfaceSound.swift checks/InterfaceSoundChecks.swift -o build/InterfaceSoundChecks \
+  >evidence/interface-sound-compile.txt 2>&1
+./build/InterfaceSoundChecks Resources/Beta9InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/steam_readiness_checks.py >evidence/steam-readiness-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/fex_pipeline_checks.py >evidence/fex-pipeline-checks.txt 2>&1
 /usr/bin/python3 -I -B script/check_localization.py >evidence/localization-checks.json

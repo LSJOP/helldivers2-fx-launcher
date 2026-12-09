@@ -158,6 +158,7 @@ struct Helldivers2FXLauncherApp: App {
                 regularContent
                 #endif
             }
+            .environment(\.interfaceTheme, state.interfaceTheme)
             .tacticalHiddenScrollIndicators()
             .frame(minWidth: 850, minHeight: 560)
             .preferredColorScheme(state.appearance.scheme)
@@ -170,6 +171,7 @@ struct Helldivers2FXLauncherApp: App {
         }
         Settings {
             ScrollView { SettingsView(state: state).padding(24) }
+                .environment(\.interfaceTheme, state.interfaceTheme)
                 .tacticalHiddenScrollIndicators()
                 .disabled(NativeLocalization.artworkPreviewRequested)
                 .frame(width: 650, height: 700)
@@ -186,6 +188,7 @@ struct Helldivers2FXLauncherApp: App {
                 if !NativeLocalization.isolatedUXSmoke {
                     state.hostNetwork.start()
                 }
+                state.playInterfaceStartup()
                 state.startInitialFXDiscovery()
                 if !state.hasLoaded { state.refresh() }
                 if !NativeLocalization.isolatedUXSmoke { state.updates.start() }
@@ -225,7 +228,7 @@ struct NavigationCommands: Commands {
         }
         CommandMenu(state.t("ui.193")) {
             ForEach(Array(Page.navigationPages.enumerated()), id: \.element.id) { index, page in
-                Button(state.pageTitle(page)) { state.selection = page }
+                Button(state.pageTitle(page)) { state.navigateToPage(page) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                     .disabled(NativeLocalization.artworkPreviewRequested)
             }

@@ -22,11 +22,22 @@
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置和凭据独立。[Beta.7 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.7)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
+Beta 与正式版可同时安装，设置和凭据独立。[Beta.9 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+
+#### Beta.9 新功能
+
+在总览的 FX 控制卡片下方，可即时切换并记住**超级地球**或**湮灭之翼**主题。两套主题共用布局、静态网格与水印。湮灭之翼更新为高清插画和赤红装饰与原创银白徽记；设置中可开关八种 V2 原创音效或调整音量。
+
+![超级地球 · 上半部分](docs/images/zh-CN/beta9-super-earth-top.png)
+![超级地球主题（中文）](docs/images/zh-CN/beta9-super-earth.png)
+![湮灭之翼 · 上半部分](docs/images/zh-CN/beta9-annihilation-top.png)
+![湮灭之翼主题（中文）](docs/images/zh-CN/beta9-annihilation.png)
+
+截图来自本地 Apple Silicon 实机审阅构建。发布候选采用独立原创红黑插画及原生标识，未纳入分发权未确认的素材。
 
 ### 软件总览
 

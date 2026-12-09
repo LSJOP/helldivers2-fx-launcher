@@ -15,6 +15,20 @@ struct SettingsView: View {
                 }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
                 Text(UpdateString.languageRestart.text(state.languageCode))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
+                TacticalDivider()
+                Toggle(state.t("ui.audio.enabled"), isOn: Binding(
+                    get: { state.interfaceSounds }, set: state.setInterfaceSounds))
+                    .tacticalSwitch().accessibilityIdentifier("settings.interfaceSounds")
+                HStack(spacing: 10) {
+                    Slider(value: Binding(get: { state.interfaceVolume }, set: state.setInterfaceVolume),
+                           in: 0...1, step: 0.01, onEditingChanged: { if !$0 { state.commitInterfaceVolume() } }) {
+                        Text(state.t("ui.audio.volume"))
+                    }
+                    Text(state.interfaceVolume, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit().accessibilityHidden(true)
+                }
+                .disabled(!state.interfaceSounds)
+                .accessibilityIdentifier("settings.interfaceVolume")
             }
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode,
@@ -332,6 +346,10 @@ struct BuildIdentityView: View {
             TacticalDivider()
             TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
+            if LauncherDistribution.version == "1.6.0-beta.9",
+               let summary = LauncherUpdateHighlights.installed("1.6.0-beta.9", language: state.languageCode).first {
+                Text(summary).font(TacticalTypography.caption).foregroundStyle(.secondary)
+            }
             let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
             TacticalLink(title: repository.absoluteString, destination: repository)
                 .contextMenu {

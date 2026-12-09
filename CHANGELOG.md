@@ -20,6 +20,11 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.9
+
+- Adds immediately switchable Super Earth and Annihilation themes with remembered selection, a static tactical grid and a subtle watermark. Annihilation uses high-resolution scenes, red accents and an original silver command insignia. The existing Super Earth hero and overview layout stay unchanged.
+- Adds eight original V2 interaction sounds, a persistent enable switch and volume control. The launcher keeps quiet during gameplay and does not change game audio or input/output devices.
+
 ### v1.6.0-beta.8
 
 - Fixes an authorization error when cold-starting a previously configured Proton-JE DX11 environment. The launcher now starts FX before binding credentials to its live connection.

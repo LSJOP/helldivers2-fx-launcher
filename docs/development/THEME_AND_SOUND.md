@@ -1,0 +1,24 @@
+# Theme and interface sound resources
+
+## UI boundaries
+
+Super Earth is the default. Keep its original top hero, composition, treatment and layout. Annihilation uses the same native components and interaction tree, with its own durable palette and three named images. Use the selected brand accent for selection, button, tint and progress, never in place of the established status colors. Missing required theme assets fall back to Super Earth. Decorative grids and watermarks must be static and noninteractive; run layout and accessibility checks in both appearances and with Reduce Motion.
+
+Use real App screenshots for theme-card previews and dark Chinese and English README screenshots. Keep concept art and reference material outside the App. Keep screenshots with private information out of source control. Compress the adopted assets for their rendered size without baking in layout, status, or labels. Use existing brand art if bytes match.
+
+## Provenance and distribution
+
+| Input | Use | Redistribution |
+|---|---|---|
+| Existing black/gold catalog and `SidebarSuperEarthEmblem` | Original images unchanged; emblem reused for the watermark | Retain prior source/license scope. |
+| User-supplied `HELLDIVERS2-FX-Theme-Artwork.zip` | Historical local-only red candidates, removed from Beta.9 working candidate | Not cleared for public distribution. Do not include the old promo crop, old preview crops or a local Git ancestor containing them in any ref pushed to GitHub. |
+| User-supplied `HELLDIVERS2-FX-Beta9-Refinement-Pack.zip` | Only the eight original procedural V2 WAVs are shipped byte-for-byte. The supplied three illustrations were reviewed locally and are not included. | V2 sounds are original procedural synthesis and the owner directed their use in Beta.9; no game samples. Rights not established for their supplied red scenes / adapted branding. |
+| [New independent artwork generator](generate-beta9-original-red-art.py) and native SwiftUI marks | Three original native-resolution red-twilight scenes, an original silver badge and plain FX text. No game imagery or logo recoloring. | Project-original procedural geometry without external source assets; public candidate uses these images and corresponding screenshots. |
+
+Record the original and used hashes for any later asset substitution. Compare an actual App with a matching Beta.8 payload configuration; compare final DMG/update sizes only after authorized packaging. Never include ZIPs, previews of unused drafts, game samples, or synthesis code in the App.
+
+## Audio
+
+Use one `InterfaceSound` and native playback channel. An accepted action gets one immediate cue and may get one separate terminal result. Startup is once per process; controls play only on user actions, and automatic refresh, probes, reconnections and progress are silent. Stop active playback if disabled, volume reaches zero, or gameplay becomes muted. Existing observed game state and the held runtime lock own muting; do not add game detection or change the OS output device, any microphone route, or game sound. Store selected theme, sound enable/volume in the invoking bundle’s standard preference domain; do not import this trio across Beta and Stable.
+
+For focused local testing use the existing native build and `InterfaceSoundChecks.swift`, `beta9_interface_checks.py`, and the guarded real-window capture path. Decoding and policy tests do not establish what the user heard.

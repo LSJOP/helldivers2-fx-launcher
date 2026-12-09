@@ -1,5 +1,13 @@
 {
   "en": {
+    "ui.theme.annihilationTerminal": "BATTLEFIELD COMMAND",
+    "ui.theme.title": "Interface Theme",
+    "ui.theme.superEarth": "Super Earth",
+    "ui.theme.annihilation": "Annihilation",
+    "ui.audio.enabled": "Interface Sounds",
+    "ui.audio.volume": "Volume",
+    "ui.update.highlights.beta9.1": "Switch instantly between Super Earth and the refined high-resolution Annihilation theme.",
+    "ui.update.highlights.beta9.2": "Eight new original interface sounds, with adjustable volume and automatic silence during gameplay.",
     "ui.update.highlights.beta8.1": "Distinguishes an SSH host identity warning from a connection, password or administrator authorization failure. Host key checks remain strict.",
     "ui.update.highlights.beta8.2": "Shows graphics switch progress and errors in the graphics card without duplicating them at the top of the Dashboard.",
     "ui.update.highlights.beta8.3": "Known limitation: FX can report that it previously applied a password even if the current Guest rejects it. Successful SSH/sudo authentication and two-way graphics switching have not been verified on the affected image.",
@@ -636,6 +644,14 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.theme.annihilationTerminal": "战场指挥终端",
+    "ui.theme.title": "界面主题",
+    "ui.theme.superEarth": "超级地球",
+    "ui.theme.annihilation": "湮灭之翼",
+    "ui.audio.enabled": "界面音效",
+    "ui.audio.volume": "音量",
+    "ui.update.highlights.beta9.1": "超级地球与高清湮灭之翼主题可即时切换。",
+    "ui.update.highlights.beta9.2": "八种全新原创界面音效，可调音量，游戏运行期间自动静默。",
     "ui.update.highlights.beta8.1": "将 SSH 主机身份异常与连接失败、密码拒绝及管理员授权失败分开提示，保留严格的主机密钥校验。",
     "ui.update.highlights.beta8.2": "图形切换进度和错误只在图形卡片显示，不在总览顶部重复提示。",
     "ui.update.highlights.beta8.3": "已知限制：FX 显示密码曾下发成功，当前 Guest 仍可能拒绝。涉事镜像尚未通过真实 SSH/sudo 认证或图形模式双向切换验收。",
@@ -1272,6 +1288,14 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.theme.annihilationTerminal": "戦場司令部",
+    "ui.theme.title": "インターフェーステーマ",
+    "ui.theme.superEarth": "スーパーアース",
+    "ui.theme.annihilation": "アナイアレーション",
+    "ui.audio.enabled": "操作音",
+    "ui.audio.volume": "音量",
+    "ui.update.highlights.beta9.1": "スーパーアースと高解像度版アナイアレーションをすぐに切り替えられます。",
+    "ui.update.highlights.beta9.2": "8 種類の新しいオリジナル操作音。音量調整ができ、ゲーム中は自動で消音されます。",
     "ui.update.highlights.beta8.1": "SSH ホストの識別に関する警告を、接続・パスワード・管理者認証の失敗と区別します。厳格なホスト鍵検証は引き続き有効です。",
     "ui.update.highlights.beta8.2": "グラフィックスの切り替え状況とエラーはグラフィックスカードに表示され、ダッシュボード上部には重複表示されません。",
     "ui.update.highlights.beta8.3": "既知の制限：FX にパスワード適用済みと表示されても、現在のゲストが拒否する場合があります。該当イメージでは SSH/sudo と双方向のグラフィックス切り替えは未検証です。",
@@ -1908,6 +1932,14 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.theme.annihilationTerminal": "전장 지휘 본부",
+    "ui.theme.title": "인터페이스 테마",
+    "ui.theme.superEarth": "슈퍼 지구",
+    "ui.theme.annihilation": "섬멸",
+    "ui.audio.enabled": "인터페이스 효과음",
+    "ui.audio.volume": "음량",
+    "ui.update.highlights.beta9.1": "슈퍼 지구와 고해상도 섬멸 테마를 즉시 전환할 수 있습니다.",
+    "ui.update.highlights.beta9.2": "새로운 오리지널 효과음 8종의 음량을 조절할 수 있으며, 게임 중에는 자동으로 음소거됩니다.",
     "ui.update.highlights.beta8.1": "SSH 호스트 ID 경고를 연결, 암호 또는 관리자 인증 실패와 구분합니다. 엄격한 호스트 키 검증은 그대로 유지됩니다.",
     "ui.update.highlights.beta8.2": "그래픽 전환 진행률과 오류는 그래픽 카드에 표시되며 대시보드 상단에 중복 표시되지 않습니다.",
     "ui.update.highlights.beta8.3": "알려진 제한 사항: FX가 암호를 이전에 적용했다고 표시해도 현재 게스트가 거부할 수 있습니다. 문제의 이미지에서 SSH/sudo와 양방향 그래픽 전환은 아직 검증되지 않았습니다.",
@@ -2544,6 +2576,14 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.theme.annihilationTerminal": "БОЕВОЙ КОМАНДНЫЙ ЦЕНТР",
+    "ui.theme.title": "Тема интерфейса",
+    "ui.theme.superEarth": "Супер-Земля",
+    "ui.theme.annihilation": "Аннигиляция",
+    "ui.audio.enabled": "Звуки интерфейса",
+    "ui.audio.volume": "Громкость",
+    "ui.update.highlights.beta9.1": "Мгновенно переключайте темы «Супер-Земля» и обновлённую «Аннигиляцию» с графикой высокого разрешения.",
+    "ui.update.highlights.beta9.2": "Восемь новых оригинальных звуков интерфейса с регулировкой громкости и отключением во время игры.",
     "ui.update.highlights.beta8.1": "Предупреждение о подлинности узла SSH отдельно от ошибок подключения, пароля и прав администратора. Строгая проверка ключа узла сохраняется.",
     "ui.update.highlights.beta8.2": "Ход и ошибки переключения графики отображаются только в карточке графики, без дублирования вверху панели.",
     "ui.update.highlights.beta8.3": "Известное ограничение: FX может сообщать, что пароль ранее применён, хотя гостевая система его отклоняет. SSH/sudo и переключение графики в обе стороны на этом образе не проверены.",
@@ -3180,6 +3220,14 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.theme.annihilationTerminal": "MANDO DE CAMPO",
+    "ui.theme.title": "Tema de la interfaz",
+    "ui.theme.superEarth": "Supertierra",
+    "ui.theme.annihilation": "Aniquilación",
+    "ui.audio.enabled": "Sonidos de la interfaz",
+    "ui.audio.volume": "Volumen",
+    "ui.update.highlights.beta9.1": "Cambia al instante entre Supertierra y la renovada Aniquilación en alta resolución.",
+    "ui.update.highlights.beta9.2": "Ocho nuevos sonidos originales, con volumen ajustable y silencio automático durante el juego.",
     "ui.update.highlights.beta8.1": "Distingue la advertencia de identidad del servidor SSH de los errores de conexión, contraseña o autorización de administrador. Se mantiene la verificación estricta de la clave.",
     "ui.update.highlights.beta8.2": "El progreso y los errores del cambio gráfico se muestran en la tarjeta de gráficos, sin duplicarse en la parte superior del panel.",
     "ui.update.highlights.beta8.3": "Limitación conocida: FX puede indicar que aplicó la contraseña aunque el sistema invitado actual la rechace. SSH/sudo y el cambio gráfico en ambos sentidos siguen sin verificarse en esa imagen.",
@@ -3816,6 +3864,14 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.theme.annihilationTerminal": "GEFECHTSZENTRALE",
+    "ui.theme.title": "Oberflächendesign",
+    "ui.theme.superEarth": "Super-Erde",
+    "ui.theme.annihilation": "Vernichtung",
+    "ui.audio.enabled": "Oberflächentöne",
+    "ui.audio.volume": "Lautstärke",
+    "ui.update.highlights.beta9.1": "Wechsle sofort zwischen Super-Erde und der überarbeiteten hochauflösenden Vernichtung-Oberfläche.",
+    "ui.update.highlights.beta9.2": "Acht neue eigene Oberflächentöne mit regelbarer Lautstärke und automatischer Stummschaltung beim Spielen.",
     "ui.update.highlights.beta8.1": "Die SSH-Hostidentitätswarnung wird von Verbindungs-, Passwort- und Administratorautorisierungsfehlern unterschieden. Hostschlüssel werden weiterhin streng geprüft.",
     "ui.update.highlights.beta8.2": "Fortschritt und Fehler beim Grafikwechsel erscheinen in der Grafikkarte, ohne doppelte Meldungen oben in der Übersicht.",
     "ui.update.highlights.beta8.3": "Bekannte Einschränkung: FX kann melden, dass das Passwort angewendet wurde, obwohl der Gast es ablehnt. SSH/sudo und der Grafikwechsel in beide Richtungen sind für das betroffene Image nicht geprüft.",
@@ -4452,6 +4508,14 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.theme.annihilationTerminal": "COMMANDEMENT DE TERRAIN",
+    "ui.theme.title": "Thème de l’interface",
+    "ui.theme.superEarth": "Super-Terre",
+    "ui.theme.annihilation": "Annihilation",
+    "ui.audio.enabled": "Sons de l’interface",
+    "ui.audio.volume": "Volume",
+    "ui.update.highlights.beta9.1": "Passez instantanément de Super-Terre à la nouvelle version haute définition d’Annihilation.",
+    "ui.update.highlights.beta9.2": "Huit nouveaux sons d’interface originaux, avec volume réglable et mise en sourdine automatique pendant le jeu.",
     "ui.update.highlights.beta8.1": "Distingue l’avertissement d’identité de l’hôte SSH des erreurs de connexion, de mot de passe ou d’autorisation administrateur. La vérification stricte de la clé est maintenue.",
     "ui.update.highlights.beta8.2": "La progression et les erreurs du changement graphique s’affichent dans la carte Graphismes, sans doublon en haut du tableau de bord.",
     "ui.update.highlights.beta8.3": "Limite connue : FX peut indiquer que le mot de passe a été appliqué même si l’invité le refuse. SSH/sudo et le changement graphique dans les deux sens restent à vérifier sur cette image.",
@@ -5088,6 +5152,14 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.theme.annihilationTerminal": "COMANDO DE CAMPO",
+    "ui.theme.title": "Tema da interface",
+    "ui.theme.superEarth": "Superterra",
+    "ui.theme.annihilation": "Aniquilação",
+    "ui.audio.enabled": "Sons da interface",
+    "ui.audio.volume": "Volume",
+    "ui.update.highlights.beta9.1": "Alterne na hora entre Superterra e a versão atualizada em alta resolução de Aniquilação.",
+    "ui.update.highlights.beta9.2": "Oito novos sons originais da interface, com volume ajustável e silenciamento automático durante o jogo.",
     "ui.update.highlights.beta8.1": "Distingue o aviso de identidade do host SSH de falhas de conexão, senha ou autorização do administrador. A verificação rigorosa da chave continua ativa.",
     "ui.update.highlights.beta8.2": "O progresso e os erros da troca de modo gráfico aparecem no cartão de gráficos, sem repetição no topo do painel.",
     "ui.update.highlights.beta8.3": "Limitação conhecida: o FX pode informar que aplicou a senha, mesmo se o sistema convidado a rejeitar. O SSH/sudo e a troca de modo gráfico nos dois sentidos ainda não foram verificados nessa imagem.",
@@ -5724,6 +5796,14 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.theme.annihilationTerminal": "戰場指揮終端",
+    "ui.theme.title": "介面主題",
+    "ui.theme.superEarth": "超級地球",
+    "ui.theme.annihilation": "湮滅之翼",
+    "ui.audio.enabled": "介面音效",
+    "ui.audio.volume": "音量",
+    "ui.update.highlights.beta9.1": "超級地球與高畫質湮滅之翼主題可即時切換。",
+    "ui.update.highlights.beta9.2": "八種全新原創介面音效，可調整音量，遊戲執行時自動靜音。",
     "ui.update.highlights.beta8.1": "將 SSH 主機身分異常與連線失敗、密碼遭拒及管理員授權失敗分開提示，保留嚴格的主機金鑰驗證。",
     "ui.update.highlights.beta8.2": "圖形切換進度和錯誤只在圖形卡片顯示，不在總覽頂端重複提示。",
     "ui.update.highlights.beta8.3": "已知限制：FX 顯示密碼曾套用成功，目前的 Guest 仍可能拒絕。受影響的映像尚未通過 SSH/sudo 驗證或雙向圖形模式切換測試。",

@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct DashboardView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactOverview = false
@@ -11,7 +12,7 @@ struct DashboardView: View {
     @Namespace private var runtimeSelection
     @State private var locatingFX = false
     @State private var checkedEnvironmentPath: String?
-    private var c: TacticalColors { TacticalColors(scheme: scheme) }
+    private var c: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
     var body: some View {
         overview
         .foregroundStyle(c.text).font(TacticalTypography.body)
@@ -33,6 +34,7 @@ struct DashboardView: View {
             }
             launchControls
             fxControl
+            InterfaceThemeCard(state: state)
             ViewThatFits(in: .horizontal) {
                 cityBanner.frame(minWidth: 760)
                 Color.clear.frame(height: 0).accessibilityHidden(true)
@@ -242,7 +244,7 @@ struct DashboardView: View {
                         .lineLimit(2).minimumScaleFactor(0.75)
                 }.frame(maxWidth: 380, alignment: .leading)
                 HStack(spacing: 10) {
-                    Text(state.t("ui.291")).font(TacticalTypography.caption.weight(.bold))
+                    Text(state.t(interfaceTheme == .superEarth ? "ui.291" : "ui.theme.annihilationTerminal")).font(TacticalTypography.caption.weight(.bold))
                         .foregroundStyle(c.ink).padding(.horizontal, 12).padding(.vertical, 6)
                         .background(c.yellow)
                 }
@@ -372,7 +374,7 @@ struct DashboardView: View {
         let accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey), path]
         return Button {
             guard !path.isEmpty else { return }
-            state.selectFX(path)
+            state.selectFX(path, userInitiated: true)
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 8) {
@@ -437,11 +439,19 @@ struct DashboardView: View {
     }
     private var cityBanner: some View {
         GeometryReader { geometry in
-            Image("SuperEarthCityCinematic")
-                .resizable()
-                .scaledToFill()
-                .frame(width: geometry.size.width, height: geometry.size.height)
-                .offset(y: geometry.size.width * 0.026)
+            Group {
+                if interfaceTheme == .annihilation {
+                    battlefieldFooter(size: geometry.size)
+                } else {
+                    Image(interfaceTheme.footer)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .offset(y: geometry.size.width * 0.026)
+                }
+            }
+                .id(interfaceTheme)
+                .transition(.opacity)
                 .clipped()
                 .mask {
                     LinearGradient(stops: [.init(color: .white, location: 0.88), .init(color: .white.opacity(0.7), location: 1)],
@@ -453,6 +463,17 @@ struct DashboardView: View {
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
+    private func battlefieldFooter(size: CGSize) -> some View {
+        let drawnHeight = max(size.height, size.width * 724 / 2172)
+        let cropFromTop = max(0, drawnHeight - size.height) * 0.25
+        return Image(interfaceTheme.footer)
+            .resizable()
+            .scaledToFill()
+            .frame(width: size.width, height: drawnHeight)
+            .offset(y: -cropFromTop)
+            .frame(width: size.width, height: size.height, alignment: .top)
+    }
+
     private func displayVersion(_ candidate: [String: JSONValue]) -> String {
         guard let version = candidate["version"]?.text, !version.isEmpty, version != "unknown" else {
             return state.t("ui.366")
@@ -483,7 +504,7 @@ struct DashboardView: View {
         }
     }
     private var launchButton: some View {
-        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, fillsWidth: true) { state.perform(.game) }
+        TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, fillsWidth: true, playsClick: false) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
             .disabled(!state.canStartDashboardGame)
     }
@@ -496,6 +517,7 @@ private extension Dictionary where Key == String, Value == JSONValue {
 
 private struct FXCandidateStyle: ButtonStyle {
     let selected: Bool
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isFocused) private var focused
     @Environment(\.isEnabled) private var enabled
@@ -503,7 +525,7 @@ private struct FXCandidateStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius)
         let fill = if selected { enabled && configuration.isPressed ? c.pressed : enabled && hovered ? c.selectedHover : c.selected }
             else if enabled && configuration.isPressed { c.pressed }
@@ -714,10 +736,11 @@ extension HostProbeReason {
 private struct DashboardLED: View {
     let tone: DashboardStatus.Tone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     private var color: Color {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         switch tone {
         case .success: return c.success
         case .working, .pending: return c.accent

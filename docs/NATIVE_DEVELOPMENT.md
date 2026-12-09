@@ -70,6 +70,10 @@ Use the [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT
 - Proton、FEX、Wine、DXMT 或游戏启动链路有实质变化时，沿受影响路线做必要的 DEV 实机验证。授权范围内的组件安装和切换可直接执行。确认工作盘和 Guest，保留原值和回退路径，使用可核验制品，一次改变一个主要变量。图形改动确认实际后端和设备初始化，按变更验证指定场景。长稳、联机、音频、退出和性能按相关风险或任务要求采集。
 - 复用条件匹配的现有证据。分别记录夹具、真实 FX/Guest、到达舰桥、音频和多人结果。保留凭据、数据、许可、反作弊、完整性和相关安全验证。更新链路专项见[发布指南](NATIVE_UPDATES.md#current-release-policy--发布规则)。
 
+## Theme and interface sound work
+
+Use the existing development checkout, not a second worktree or a packaging run. Read the [theme/audio asset rules](development/THEME_AND_SOUND.md) and maintain a scoped Mac acceptance record. Validate rendering, playback policy and real audio separately. Do not rerun a full game acceptance suite for presentation-only changes. Before publishing, resolve the art and adapted-mark redistribution record (replace unapproved assets instead of waiting for visual review) and compare the actual matching release artifacts; local Debug size is not a DMG estimate. Never upload a reviewed snapshot or an ancestor with prohibited artwork; use the established native CI signing and exact-artifact publish gates.
+
 ## State, credentials and recovery
 
 SwiftUI pages use one AppState, TaskManager and Swift Native Core services; the historical JSONL Python Bridge is not the current runtime. Views do not construct remote commands. Refresh reads local metadata. Use explicit identity-bound operations for Guest checks and repair. The setup and launch workflow reuse verified inspection plans while the same task or recent verified Guest boot applies. Explicit full checks and component changes obtain fresh evidence.

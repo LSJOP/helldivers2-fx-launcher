@@ -20,13 +20,65 @@ final class AppState: ObservableObject {
         }
     }
 
+    @Published private(set) var interfaceTheme: InterfaceTheme = {
+        let saved = UserDefaults.standard.string(forKey: "NativeInterfaceTheme")
+            .flatMap(InterfaceTheme.init(rawValue:)) ?? .superEarth
+        return saved.artworkAvailable ? saved : .superEarth
+    }()
+    @Published private(set) var interfaceSounds = UserDefaults.standard.object(forKey: "NativeInterfaceSounds") as? Bool ?? true
+    @Published private(set) var interfaceVolume = (UserDefaults.standard.object(forKey: "NativeInterfaceVolume") as? Double)
+        .map { $0.isFinite ? min(1, max(0, $0)) : 0.25 } ?? 0.25
+
+    func selectInterfaceTheme(_ requested: InterfaceTheme) {
+        guard requested != interfaceTheme, requested.artworkAvailable else { return }
+        interfaceTheme = requested
+        if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(requested.rawValue, forKey: "NativeInterfaceTheme") }
+        InterfaceSound.shared.play(.themeSwitch)
+    }
+
+    func setInterfaceSounds(_ enabled: Bool) {
+        guard interfaceSounds != enabled else { return }
+        interfaceSounds = enabled
+        if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeInterfaceSounds") }
+        InterfaceSound.shared.configure(enabled: enabled, volume: interfaceVolume)
+    }
+
+    func setInterfaceVolume(_ value: Double) {
+        guard value.isFinite else { return }
+        let adjusted = min(1, max(0, value))
+        guard adjusted != interfaceVolume else { return }
+        interfaceVolume = adjusted
+        if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(adjusted, forKey: "NativeInterfaceVolume") }
+        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: adjusted)
+    }
+
+    func commitInterfaceVolume() { InterfaceSound.shared.play(.select) }
+
+    func navigateToPage(_ destination: Page) {
+        guard destination != (selection ?? .dashboard) else { return }
+        selection = destination
+        InterfaceSound.shared.play(.navigation)
+    }
+
+    func playInterfaceStartup() {
+        refreshInterfaceSoundMute()
+        InterfaceSound.shared.play(.startup)
+    }
+
+    private func refreshInterfaceSoundMute() {
+        InterfaceSound.shared.setGameMuted(gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved))
+    }
+
     init() {
+        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: interfaceVolume)
         updates.onSessionLog = { [weak self] severity, message in
             self?.appendLog(severity, message, source: "Updates")
         }
     }
 
-    @Published private var gameRuntime: GameRuntime = .unobserved
+    @Published private var gameRuntime: GameRuntime = .unobserved {
+        didSet { refreshInterfaceSoundMute() }
+    }
     private var liveGameBinding: [String: JSONValue]?
     private var nextCompatibilityRead: ContinuousClock.Instant?
     private var gameMaintenancePaused: Bool { gameRuntime.locked }
@@ -184,6 +236,7 @@ final class AppState: ObservableObject {
 
     func selectCompatibilityTool(_ tool: CompatibilityTool) {
         guard canSelectCompatibilityTool else { return }
+        if tool != compatibilityTool { InterfaceSound.shared.play(.select) }
         guard fxSelection.selected != nil else {
             previewProtonFX = tool == .protonFX
             return
@@ -405,6 +458,7 @@ final class AppState: ObservableObject {
         guard canSelectCompatibilityTool, compatibilityTool == .protonJE else { return }
         let requested: GraphicsMode = enabled ? .dx11 : .dx12
         guard requested != graphicsChoice else { return }
+        InterfaceSound.shared.play(.select)
         guard fxSelection.selected != nil else {
             saveGraphicsChoice(requested)
             return
@@ -915,9 +969,10 @@ final class AppState: ObservableObject {
         previewProtonFX = record.tool == GuestService.protonFX
         graphicsChoice = mode
     }
-    func selectFX(_ path: String) {
+    func selectFX(_ path: String, userInitiated: Bool = false) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
         if fxSelection.selectedPath != path {
+            if userInitiated { InterfaceSound.shared.play(.select) }
             // Cancel the old instance's passive observer; it must not own the
             // new instance's state or stop the new observer from starting.
             stopFXConnectionObservation()
@@ -988,7 +1043,7 @@ final class AppState: ObservableObject {
                 self.fxSelectionIssue = row == nil
                 if let row, let path = row["path"]?.text {
                     self.applyFXScan(["candidates": .array([.object(row)]), "scan_incomplete": .bool(true)])
-                    self.selectFX(path)
+                    self.selectFX(path, userInitiated: true)
                 }
             }
             if let destination {
@@ -1112,7 +1167,7 @@ final class AppState: ObservableObject {
         return bound
     }
 
-    func runOperation(_ method: String, params: [String: JSONValue] = [:]) {
+    func runOperation(_ method: String, params: [String: JSONValue] = [:], audibleResult: Bool = false) {
         guard !tasks.busy else { return }
         guard canPrepareEnvironment || ["get_logs", "read_configuration"].contains(method) else {
             operationError = ErrorState("GAME_RUNNING", method: method)
@@ -1236,6 +1291,7 @@ final class AppState: ObservableObject {
                 if ["performance_preview", "performance_restore_preview"].contains(method), self.runtimeRoot == selectedRoot { self.performanceConfigurationState.acceptPreview(reply.result) }
                 if GUIAction(rawValue: method) != nil, self.runtimeRoot == selectedRoot { self.guiSnapshots[method] = reply.result }
                 self.guiRecords[method]?.finish()
+                if audibleResult { InterfaceSound.shared.finish(taskID: generation, succeeded: true) }
                 self.finishDiagnostic(generation, evidence: reply.result)
                 self.recordGUIOperation(method)
                 if method == "launch_game" || method == "observe_launch" { self.launchSession.complete(reply.result, at: reply.observedAt); self.recordLaunch() }
@@ -1255,6 +1311,7 @@ final class AppState: ObservableObject {
                     self.recordLaunch()
                 }
                 self.guiRecords[method]?.finish(self.operationError)
+                if audibleResult, failure.code != "CANCELLED" { InterfaceSound.shared.finish(taskID: generation, succeeded: false) }
                 self.finishDiagnostic(generation, failure: self.operationError)
                 self.recordGUIOperation(method)
             }
@@ -1279,13 +1336,14 @@ final class AppState: ObservableObject {
         operationError = nil; operationResult = [:]; operationEvents = []
         if action == .game {
             guard canStartDashboardGame else { return }
+            InterfaceSound.shared.play(.gameLaunch)
             if fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: true) }
             else { scanFX(); selection = .dashboard }
             return
         }
         // An explicit control click supplies consent; Core still verifies the target,
         // operation authorization, readiness and conflicting work independently.
-        runOperation(action.rawValue, params: ["confirmed": .bool(true)])
+        runOperation(action.rawValue, params: ["confirmed": .bool(true)], audibleResult: true)
     }
     var latestGUIEvidence: [String: JSONValue] {
         if environmentWorkflow.phase != .idle { return environmentWorkflow.evidence }
@@ -1671,6 +1729,16 @@ final class AppState: ObservableObject {
                     if launchGame, self.launchSession.processDetected {
                         self.credentialIssue = nil
                         self.credentialConnectionError = nil
+                    }
+                }
+                // Report the true terminal result of a user-started workflow.
+                // A launch success is silent, even when an observation has not yet latched.
+                if self.environmentWorkflow.taskID == taskID,
+                   !launchGame || self.environmentWorkflow.phase == .failed {
+                    switch self.environmentWorkflow.phase {
+                    case .completed: InterfaceSound.shared.finish(taskID: taskID, succeeded: true)
+                    case .failed: InterfaceSound.shared.finish(taskID: taskID, succeeded: false)
+                    default: break
                     }
                 }
                 self.checkingFXEnvironment = false
@@ -2157,7 +2225,9 @@ final class AppState: ObservableObject {
         }
         observedActionDisk = (root, disk, stamp)
     }
-    @Published private(set) var selectedFXRunning: Bool?
+    @Published private(set) var selectedFXRunning: Bool? {
+        didSet { refreshInterfaceSoundMute() }
+    }
     var gameRunningForUpdate: Bool? {
         switch gameRuntime {
         case .idle: return false

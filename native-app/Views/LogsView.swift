@@ -90,6 +90,7 @@ struct LogsView: View {
     @State private var copied: CopyKind?
     @State private var feedbackTask: Task<Void, Never>?
     @State private var textTarget = SessionLogTextTarget()
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     private enum CopyKind { case diagnostic, logs }
@@ -119,7 +120,7 @@ struct LogsView: View {
     }
 
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let all = chronologicalLines
         let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, state.t($0.titleKey)) })
         let filtered = SessionLogLine.filtered(all, level: level, search: search, titles: titles)

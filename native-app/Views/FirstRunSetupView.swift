@@ -4,6 +4,7 @@ import AppKit
 struct FirstRunSetupView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     private var plan: DeploymentPlan? { state.firstRunPlan }
     private func statusKey(_ operation: DeploymentOperation) -> String {
@@ -40,7 +41,7 @@ struct FirstRunSetupView: View {
             Text(state.t("ui.art.welcomeDetail")).font(.body).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(alignment: .center, spacing: 12) {
-                Image(systemName: "checkmark.shield").font(.title2).foregroundStyle(TacticalColors(scheme: scheme).accent).accessibilityHidden(true)
+                Image(systemName: "checkmark.shield").font(.title2).foregroundStyle(TacticalColors(scheme: scheme, theme: interfaceTheme).accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(state.t("ui.workflow.environment")).font(.headline)
                     VStack(alignment: .leading, spacing: 3) {
@@ -63,7 +64,7 @@ struct FirstRunSetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             TacticalFlowMark()
             HStack(alignment: .center, spacing: 16) {
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(TacticalColors(scheme: scheme).accent).accessibilityHidden(true)
+                Image(systemName: "checkmark.seal.fill").font(.system(size: 48)).foregroundStyle(TacticalColors(scheme: scheme, theme: interfaceTheme).accent).accessibilityHidden(true)
                 Text(state.t("ui.art.completedTitle")).font(.system(size: 27, weight: .heavy))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -104,6 +105,7 @@ struct FirstRunSetupView: View {
 struct EnvironmentWorkflowProgressView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var showIdle = false
     var showStepsInline = false
@@ -117,7 +119,7 @@ struct EnvironmentWorkflowProgressView: View {
             let current = workflow.active && phase == workflow.phase
             HStack(spacing: 10) {
                 Label(state.t(stepKeys[index]), systemImage: done ? "checkmark.circle.fill" : current ? "arrow.right.circle.fill" : "circle.dashed")
-                    .foregroundStyle(done ? TacticalColors(scheme: scheme).success : current ? TacticalColors(scheme: scheme).accent : Color.secondary)
+                    .foregroundStyle(done ? TacticalColors(scheme: scheme, theme: interfaceTheme).success : current ? TacticalColors(scheme: scheme, theme: interfaceTheme).accent : Color.secondary)
                     .font(TacticalTypography.caption.weight(current ? .bold : .regular))
                 Spacer(minLength: 0)
             }.padding(.vertical, 5)
@@ -143,9 +145,9 @@ struct EnvironmentWorkflowProgressView: View {
                 }
                 if workflow.active {
                     if workflow.archivePhase != nil {
-                        ProgressView().controlSize(.small).tint(TacticalColors(scheme: scheme).accent)
+                        ProgressView().controlSize(.small).tint(TacticalColors(scheme: scheme, theme: interfaceTheme).accent)
                     } else {
-                        ProgressView(value: workflow.fraction).tint(TacticalColors(scheme: scheme).accent)
+                        ProgressView(value: workflow.fraction).tint(TacticalColors(scheme: scheme, theme: interfaceTheme).accent)
                     }
                 }
                 if let failure = workflow.failure {
@@ -186,7 +188,7 @@ struct EnvironmentWorkflowProgressView: View {
                 if showStepsInline {
                     VStack(alignment: .leading, spacing: 18) {
                         HStack(spacing: 12) {
-                            Image(systemName: "scope").font(.system(size: 32)).foregroundStyle(TacticalColors(scheme: scheme).accent).accessibilityHidden(true)
+                            Image(systemName: "scope").font(.system(size: 32)).foregroundStyle(TacticalColors(scheme: scheme, theme: interfaceTheme).accent).accessibilityHidden(true)
                             Text(state.t(workflow.phase.titleKey)).font(.system(size: 25, weight: .heavy))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -195,7 +197,7 @@ struct EnvironmentWorkflowProgressView: View {
                     }
                     .padding(18)
                     .background(.primary.opacity(0.035))
-                    .overlay(alignment: .leading) { Rectangle().fill(TacticalColors(scheme: scheme).accent).frame(width: 3) }
+                    .overlay(alignment: .leading) { Rectangle().fill(TacticalColors(scheme: scheme, theme: interfaceTheme).accent).frame(width: 3) }
                 } else {
                     TacticalPanel(number: "", title: state.t(workflow.launchesGame ? "ui.176" : "ui.workflow.result"), symbol: workflow.launchesGame ? "play.rectangle" : "gearshape.2") {
                         workflowContent

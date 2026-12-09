@@ -58,6 +58,7 @@ struct DashboardNetworkDetail: View {
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
@@ -71,7 +72,7 @@ struct DashboardNetworkDetail: View {
         15: "ui.network.range15", 30: "ui.network.range30", 60: "ui.network.range60"
     ]
     private var range: Int { ranges[savedRange] != nil ? savedRange : 5 }
-    private var colors: TacticalColors { TacticalColors(scheme: scheme) }
+    private var colors: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
     private var language: String { state.languageCode }
     private var locale: Locale { Locale(identifier: language) }
 

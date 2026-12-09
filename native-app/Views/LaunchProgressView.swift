@@ -2,10 +2,11 @@ import SwiftUI
 
 struct LaunchProgressView: View {
     @ObservedObject var state: AppState
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let workflow = state.environmentWorkflow
         let session = state.launchSession
         let phase = if let graphics = state.graphicsProgressKey { state.t(graphics) }
@@ -72,11 +73,12 @@ extension HostMemoryLevel {
 
 struct DashboardMetricLight: View {
     let level: HostMemoryLevel
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle().fill(level.color(TacticalColors(scheme: scheme)))
+        Circle().fill(level.color(TacticalColors(scheme: scheme, theme: interfaceTheme)))
             .frame(width: 8, height: 8)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: level)
             .accessibilityHidden(true)
@@ -86,11 +88,12 @@ struct DashboardMetricLight: View {
 struct MemoryProgress: View {
     let fraction: Double?
     let thickness: CGFloat
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(colors.line)
@@ -109,9 +112,10 @@ struct DashboardMemoryCard: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
-    private var colors: TacticalColors { TacticalColors(scheme: scheme) }
+    private var colors: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
 
     var body: some View {
         let data = monitor.display
@@ -216,6 +220,7 @@ struct DashboardMemoryReading: View {
     let display: HostMemoryMonitor.Display
     let language: String
     let prominent: Bool
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -228,7 +233,7 @@ struct DashboardMemoryReading: View {
                 DashboardValue(number: usage, unit: "GB", fallback: fallback, size: prominent ? 28 : 16)
                 if let capacity {
                     Text("/ " + capacity).font(TacticalTypography.caption).monospacedDigit()
-                        .foregroundStyle(TacticalColors(scheme: scheme).muted)
+                        .foregroundStyle(TacticalColors(scheme: scheme, theme: interfaceTheme).muted)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
             }

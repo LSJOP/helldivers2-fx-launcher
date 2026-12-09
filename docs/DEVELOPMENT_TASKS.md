@@ -10,6 +10,17 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.9 · 双主题及界面音效专项
+
+| ID | 范围 | 状态和证据 |
+|---|---|---|
+| B9-01 | Beta.8 遗留稳定性 | 沿用 Beta.8 实机和原账本；不宣称关闭上游兼容、离线新盘首配及历史边界。 |
+| B9-02 | 双主题、原布局保护、HUD、Bento 交互 | 同一 SwiftUI 组件树；色板、静态装饰和美术按选择更换；原黑金主视觉不改。 |
+| B9-03 | 八种原创音效、开关、音量、任务结果与静默 | 八条 V2 替换 V1；AVAudioPlayer 单通道，默认 25%，沿用游戏锁；格式、解码及策略有专项测试。 |
+| B9-04 | 深色实拍、浅色/窄窗、持久化、性能和听感 | 逐项以 [Beta.9 审计](reports/v1.6.0-beta.9-AUDIT.md)为准。 |
+| B9-05 | 美术来源、体积及长期规范 | 见[主题及音效资源规范](development/THEME_AND_SOUND.md)；公开候选采用独立原创高清图、原生字标和银白徽记，过滤权限未确认的 V1/V2 图及其衍生截图。 |
+| B9-06 | Git 与交付 | 已授权必要门槛通过后发布 Beta；签名、安装、产物完整性、Stable 隔离及旧 Beta 发现更新按既有流程验证。 |
+
 ## Source-only correction after public Beta.4
 
 The shipping Beta.4 screenshot remains the historical UTC evidence. On dev/dot, the log renderer now displays the Mac’s local time (explicit offset and original timestamp precision); chronological order and complete UTC export are unchanged. A targeted native AppKit fixture passed, including positive and negative time zones, date rollover, fractional seconds, retained export and invalid input. This correction is not inside the published Beta.4 binary or screenshots. A follow-up commit on an already-tagged Beta validates the changed source but cannot repackage or republish that tag.
