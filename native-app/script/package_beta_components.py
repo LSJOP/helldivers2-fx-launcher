@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from beta_release_notes import read_highlights, verify_offline_highlights
+from beta_release_notes import reviewed_highlights
 from package_component_update import DESTINATIONS, ROOT, asset, inventory, published_asset, zip_app
 
 BETA_ID = 'com.lsjop.helldivers2fx.native.phase1.beta'
@@ -68,8 +68,7 @@ def stage(app, output, previous, minimum_build, verifier=None):
         raise ValueError('Beta App does not match the exact source checkout')
 
     tag = 'v' + version
-    highlights = read_highlights(ROOT, tag)
-    verify_offline_highlights(ROOT, tag, highlights)
+    highlights = reviewed_highlights(tag)
     full = output / f'HELLDIVERS2-FX-Launcher-{tag}-arm64-update.zip'
     core_zip = output / f'HELLDIVERS2-FX-Launcher-{tag}-core-arm64.zip'
     target_hash, target_size = inventory(app)

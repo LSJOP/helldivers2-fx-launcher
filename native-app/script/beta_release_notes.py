@@ -53,6 +53,13 @@ def verify_offline_highlights(root, tag, highlights):
             raise ValueError(f"{language}: bundled and published highlights differ for {tag}")
 
 
+def reviewed_highlights(tag):
+    """Read and check the independently reviewed text from the Git checkout."""
+    highlights = read_highlights(ROOT, tag)
+    verify_offline_highlights(ROOT, tag, highlights)
+    return highlights
+
+
 def markers(language):
     return f"<!-- highlights-{language}:start -->", f"<!-- highlights-{language}:end -->"
 
@@ -85,8 +92,7 @@ def main():
     parser.add_argument("manifest", type=Path, help="Verified signed manifest to match")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    highlights = read_highlights(ROOT, args.tag)
-    verify_offline_highlights(ROOT, args.tag, highlights)
+    highlights = reviewed_highlights(args.tag)
     manifest = json.loads(args.manifest.read_bytes())
     if manifest.get("releaseHighlights") != highlights:
         raise SystemExit("Signed manifest and reviewed release highlights disagree")

@@ -1,6 +1,8 @@
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -86,3 +88,22 @@ class BetaReleaseNotesCheck(unittest.TestCase):
         path.write_text(text + "\n### v1.6.1-beta.2\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "exactly one"):
             notes.read_highlights(self.root, "v1.6.1-beta.2")
+
+
+    def test_packager_reads_repository_notes_from_a_different_working_directory(self):
+        # Run the same imported entry point the signing job uses. The Stable
+        # packager's ROOT is native-app, not the repository notes directory.
+        code = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import package_beta_components as packager
+from pathlib import Path
+_, version = next(line.split("=", 1) for line in
+    (packager.ROOT / "Config/Updates.xcconfig").read_text().splitlines()
+    if line.startswith("HD2_BETA_RELEASE_VERSION ="))
+actual = packager.reviewed_highlights("v" + version.strip())
+assert set(actual) == {"en", "zh-CN"}
+assert all(3 <= len(group) <= 5 for group in actual.values())
+"""
+        subprocess.run([sys.executable, "-B", "-c", code, str(SOURCE.parent)],
+                       cwd=self.root, check=True)
