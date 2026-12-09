@@ -186,7 +186,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    var canReclaimMemory: Bool { !memoryReclaimRunning && !tasks.busy }
+    var canReclaimMemory: Bool { !memoryReclaimRunning && !tasks.busy && canPrepareEnvironment }
 
     func reclaimMemory(automatic: Bool = false) {
         guard canReclaimMemory else { return }

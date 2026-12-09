@@ -67,6 +67,24 @@ class LaunchIntentChecks(unittest.TestCase):
                     )
                     self.assertEqual((run.returncode, run.stdout.strip()), (expected, stdout))
 
+    def test_memory_reclaim_uses_the_same_fail_closed_game_guard(self):
+        reclaim = APP.split("var canReclaimMemory:", 1)[1].split(
+            "@Published var selection", 1
+        )[0]
+        getter, action = reclaim.split("func reclaimMemory(", 1)
+        self.assertIn("canPrepareEnvironment", getter)
+        self.assertIn("guard canReclaimMemory else", action)
+        prepare = APP.split("private var canPrepareEnvironment:", 1)[1].split(
+            "var canRequestFXAction", 1
+        )[0]
+        self.assertIn("!gameMaintenancePaused", prepare)
+        self.assertIn("selectedFXRunning != true || gameRuntime == .idle", prepare)
+        observe = APP.split("private func observeGame(", 1)[1].split(
+            "private func suspendGameMaintenance", 1
+        )[0]
+        self.assertLess(observe.index("gameRuntime = .idle"),
+                        observe.index("reclaimMemory(automatic: true)"))
+
     def test_failed_dispatch_releases_only_via_fresh_observed_idle(self):
         self.assertIn('case .dispatching(let earliestExit)', APP)
         self.assertIn('terminalDispatchFailed', APP)

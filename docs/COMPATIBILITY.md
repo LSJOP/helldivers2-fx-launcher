@@ -17,6 +17,17 @@
 
 部署和更新通过现有事务维护受管 Steam AppID 553850 映射、允许的启动参数和 Prefix。先核对并备份必要字段，写入互斥，确认加载实例及原始镜像身份、Guest/用户会话与 Steam 就绪，提交后读回；故障只恢复有身份和原值证明的准备阶段。保留原游戏文件、旧工具、休眠 Prefix、用户存档、无关 Steam 项目和可用资源。重命名不得导致重装组件、迁移 Prefix 或改内部 ID。
 
+## FX 厂商官方 SteamMac DXMT（独立对照路线）
+
+| 路线 | Steam 显示名 / 内部 ID | 基础及归属 |
+|---|---|---|
+| FX x86-64 | SteamMac DXMT (x86-64) / `steamac_dxmt_x86_64`（目录 `steamac-dxmt-x86-64`） | FX 发布与生成的 Thin 工具，基础为 Valve Proton 10.0（`proton_10`，Steam AppID 3658110）；x86-64 Wine/DXMT 经 FEX，WineMetal 客户端连接 FX 的 WMTR/宿主 Metal。不是 Valve 发布的 DXMT，也不是本项目 JE。 |
+| FX ARM64EC（非本轮对照） | SteamMac DXMT (ARM64EC) / `steamac_dxmt_arm64ec` | FX 工具基于 Valve Proton 11.0 (ARM64)，Wine 与 DXMT 原生运行，FEX 翻译游戏；不要把它当 x86-64。 |
+
+[FX v1.10.0 发布说明](https://github.com/fxgl/steamac/releases/tag/v1.10.0)引入基于 Proton 10.0 的 x86-64 独立工具；[v1.10.1](https://github.com/fxgl/steamac/releases/tag/v1.10.1)记录《死亡之门》触发的 DXMT 退出挂起修复，不代表本游戏与这条路径已验收。[固定版本构建器](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-dxmt-tool#L7-L32)从现有 Valve Proton 做链接树，在独立工具目录放入 FX 提供的 DXMT/WineMetal，不在原地修改 Valve Proton。Guest 层与工具必须实际满足完整性及能力约束；仅凭版本、安装、名字或选中“DXMT”不算实际加载。[固定版本映射器](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-compat-default#L2-L16)会优先 ARM64EC，随后才考虑 x86-64；如需下载 Valve Proton 10.0，最初以基础工具运行的是 DXVK，不计官方 DXMT。测前读实际映射，测中回读 Proton/DXMT/WineMetal/FEX，不由工具名推断。
+
+Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不等于恢复 Prefix。让原 JE Prefix 保持原位或在明确授权的目标范围内安全隔离，只允许必要的游戏兼容数据；核对每游戏映射、LaunchOptions、原 Prefix 与用户存档，归还可用 JE+DX11。不能证明可逆则不做破坏性试验。不修改官方 Proton、图形载荷或 FEX，不新增 UI 或默认选择。原盘官方实跑：Steam 与进程实认 `steamac_dxmt_x86_64`、Proton `10.0-4b`、Wine 10.0、FEX + Runtime 3.0；EAC 下载请求 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未进游戏主进程，不能测舰桥性能。未绕过反作弊，已恢复原 JE Prefix、映射、启动参数及配置。见[本轮性能档案](GAME_PERFORMANCE.md#beta3-再测--fx-1101游戏-build-26926980)。
+
 ## 当前原盘复验：`8d440e3` / `2026121002`
 
 实际 Steam Build 26926980，仍用 M4 Pro、原 FX 1.10.1 及原镜像。两个 Steam 显示名 Thin/Legacy v1.0.0 已实装核对，双锁改名保留 ID、路径、映射、LaunchOptions 和 Prefix inode；无部署、无重启。显式基础 JE/DX12 证实 stock ID、Vulkan/Venus、VKD3D 3.1.0 与 D3D12；舰桥移动、菜单、游戏内正常长按退出、包装器退出 0、控件恢复。旧别名停滞不是新路径结果。Thin JE/DX11 首轮渲染后冻结并定向清理；同一构建稀疏 HUD 复测通过移动、菜单、游戏内正常退出（包装器 0）及控件恢复。原盘 stock ↔ Thin 切换保留 Prefix；冻结未重现，原因未证实。最终原 FX 保持已验证的 JE/DX11 空闲。Proton-FX v0.3.2 的层不匹配仍拦截，不重复已知失败。数据见[舰桥档案](GAME_PERFORMANCE.md)。

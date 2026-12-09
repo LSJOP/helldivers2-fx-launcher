@@ -20,6 +20,22 @@
 
 本地 arm64 Release `8d440e3` / `2026121002`，M4 Pro 24 GB、原 FX 1.10.1 与原镜像、Steam 游戏 Build 26926980。基础 JE/DX12 确认为 stock ID、Vulkan/Venus、VKD3D 3.1.0 及 D3D12；舰桥静止朝向超级地球，F2 取样 63.752 s（7 个读数），统一采用 F2 平滑值后，均值/最低/最高为 16.900/16.401/17.350 FPS（先前记录的 16.750/15.380/18.266 为另一个 HUD 读数口径，不纳入对照）；未采 1% Low 和帧时间。Guest 1920×1022、引擎 1480×792，动态分辨率、VSync 和帧率上限关闭，未更改实机分辨率；宿主 Swap 约 12.5 GiB 只作背景。移动、菜单、游戏内长按退出、包装器退出 0 及控件恢复通过。新 Thin JE/DX11 渲染舰桥后冻结，未得有效 60 s；定向清理恢复控件，不算正常退出。随后同构建 Thin JE/DX11 使用稀疏 F2 取样复测，同一舰桥位置、朝向及设置下 62.705 s 取 7 个平滑 HUD 读数，均值/最低/最高 74.787/69.255/79.845 FPS；移动、菜单、游戏内正常退出、包装器退出 0、控件恢复通过。对比上述两次 HUD 取样，DX11 平均高 57.887 FPS（+342.5%，约 4.43×）；不代表逐帧数据、1% Low、帧时间或其他场景。复测未运行宿主定期采样，首轮冻结未重现，不证明成因。
 
+### FX v1.10.1 · 单设置内存实验
+
+[官方 Advanced 设置](https://github.com/fxgl/steamac/blob/v1.10.1/manual/settings.md#advanced)支持以自动或自定义 RAM 重启同一 FX；[实现](https://github.com/fxgl/steamac/blob/v1.10.1/host/launcher/Sources/steamac-vm/VMSizing.swift#L34-L68)以物理 RAM 一半、四舍五入至整 GiB、限制 4–16 GiB 自动配 RAM。自动 vCPU 主要按实际性能核、通常 4–8；以宿主和 FX 的实际生效值为准。宿主预留为物理 RAM 的 25% 或 3 GiB 取大；GPU 预算为余量，以 256 MiB 向下取整并限制在 256 MiB–16 GiB。这是公布的工作集预算，非显存占用或硬性上限，源文档说明 Vulkan/Venus 和 Steam VRAM 报告；不据此假设 Metal/DXMT 的每项真实分配受同一上限约束。
+
+24 GiB 硬件、无 GPU 覆盖时，Guest 12（自动）/10/8 GiB 理论对应 GPU 6/8/10 GiB，均预留宿主 6 GiB。实验只改变 FX 的 Guest RAM 设置，自动联动的 GPU 预算必须记录；不能把结果解读为固定 GPU 预算下的纯 RAM 效应。官方自动值是默认基线，不是 FX 对本游戏的最佳推荐。单独记载每轮实际 CPU/RAM/预算、相同 Build ID 与渲染条件、试前/舰桥/退出后 1–3 分钟的 Guest 可用内存与 Swap、宿主 FX 内存/压缩/压力/Swap 增量及 I/O。Swap 存量可带入下一轮；不要强清、重启宿主或改驱动/缓存。必要时记明不可测。完成后恢复原设置及原盘的 JE/DX11 选择；仅在短期舰桥证据充分时形成此机此版本建议，不自动应用、不泛化。
+
+长期路线保留 FX 官方 DXMT 对照、Thin JE DX11 日常、基础 JE DX12/Vulkan 对照及独立 Proton-FX；旧 Legacy 环境按历史兼容矩阵保留。仅影响相关运行时、图形、内存或回收机制时需要复用受影响的对照。上节 1001/1002 的历史数据不混入本轮重新采样。
+
+### Beta.3 再测 · FX 1.10.1、游戏 Build 26926980
+
+M4 Pro 24 GiB，原 FX、镜像与 Steam，自动 8 vCPU / 12 GiB，FX 实报 GPU 6144 MiB。Steam/FX 此轮最大游戏输出 1920×1080（与前轮 1920×1022 不同），未改游戏画质，F2 确认 DRS 关、比例 1.00。Proton-JE DXMT v1.0.0（`steamac-dxmt-hd2fx-je`）的实进程映射确认 D3D11、DXGI、WineMetal 及 Runtime 4 / FEX。超级地球舰桥静止视角两个完整 30 s FX 游戏呈现窗口为 92.4、93.1 FPS，等长窗口均值 92.75 FPS。FX 分窗报告 1% Low 为 67.2、68.4 FPS，最长帧 21、17 ms，均无 >50 ms 卡顿；不合成全段 1% Low、不把窗口均值的极值当作逐帧极值、不与前轮 F2 平滑值直接算提升。正常移动、菜单和从游戏长按退出，Steam 记录包装器退出码 0，控件恢复。遥控无听音验证；本轮未再遇到持续冻结，未查明历史冻结成因。
+
+同窗稀疏采样：FX 两进程 RSS 合计中位数 7.60 GiB，CPU 合计约 684%（100% = 单核），整机 GPU 97–99%，宿主压缩 7.85–8.19 GiB，宿主 Swap 起点及增量为 0，Swapins/Swapouts 增量 0；Guest 可用约 5.67 GiB，游戏 RSS 3.54 GiB / PSS 3.44 GiB，Guest Swap 约 11–13 MiB。正常退出约 1 分钟后 Guest 可用约 9.55 GiB；宿主压缩并未同步回落到试前，不能用 Guest 回收推定宿主回收。仅短时舰桥，不代表长战斗。
+
+**FX 官方 SteamMac DXMT（x86-64）**：相同 8 vCPU / 12 GiB / 6 GiB，Steam 映射及实进程确认为 `steamac_dxmt_x86_64`，实际 stock Proton `10.0-4b`、Wine 10.0、Steam Linux Runtime 3.0（sniper）+ FEX，官方包装器及 `--use-d3d11`，与 Thin JE 的 Runtime 4 本来就不同。现有 JE Prefix 以同盘原子移动保护，测试只生成 AppID 553850 的必要兼容数据。EAC 连接 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未出现游戏主进程与舰桥，不能测 FPS，不能归因 DXMT 渲染性能或断言 Proton-JE 普遍必需。未禁用或改动 EAC、Proton、DXMT、WineMetal、FEX。关闭窗口未奏效，仅结束本轮已按 AppID、路径与进程起点核对的失败引导进程。已验证回滚原 JE 映射、选项和原 Prefix inode、游戏配置哈希；Steam 启动验证。临时官方兼容数据隔离保留。
+
 ### 历史帧率样本（不混入当前对比）
 
 | 日期、组合与证据 | 值和口径 | 条件与边界 |

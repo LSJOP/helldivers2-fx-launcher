@@ -1,5 +1,7 @@
 # 已知问题与验收缺口
 
+**当前范围。** Proton-FX v0.3.2 暂停研发与实机复跑，原 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2) 与完整性／ABI 拦截继续保留，不再作为 Beta.3 的发布阻塞，无需代用户移交。FX 厂商的 x86-64 DXMT 是另一条独立对照；测试必须记录实际工具及结果，无法运行则不是发布阻塞。官方 Proton 10.0 可能重建跨版本 Prefix，应先证明原 JE Prefix 可以保护和恢复，不能把只恢复 Steam 映射当作回滚。见[兼容档案](../COMPATIBILITY.md#fx-厂商官方-steammac-dxmt独立对照路线)。
+
 ## 当前复查与防回归索引
 
 “已修源码/夹具”不自动关闭实机项。发布状态以[当前状态](../DEVELOPMENT_STATUS.md)和[台账](../DEVELOPMENT_TASKS.md)为准；历史和现行环境分别查[兼容档案](../COMPATIBILITY.md)和[性能档案](../GAME_PERFORMANCE.md)。优先扩展既有 Native 测试框架。
