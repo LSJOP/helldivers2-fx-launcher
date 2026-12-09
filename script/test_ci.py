@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import beta_candidate_scope, scope
+from ci_scope import beta_candidate_scope, beta_stage_only, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
@@ -14,6 +14,15 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope(["docs/NATIVE_UPDATES.md", "native-app/README.md"]), ("none", True))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift"]), ("ui", False))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift", "native-app/Core/Model.swift"]), ("full", False))
+
+    def test_beta_stage_flag_cannot_silently_allow_invalid_intent(self):
+        self.assertTrue(beta_stage_only("HD2_BETA_STAGE_ONLY = YES"))
+        self.assertFalse(beta_stage_only("HD2_BETA_STAGE_ONLY = NO"))
+        self.assertFalse(beta_stage_only("MARKETING_VERSION = 1.5.1"))
+        with self.assertRaises(SystemExit):
+            beta_stage_only("HD2_BETA_STAGE_ONLY = YE")
+        with self.assertRaises(SystemExit):
+            beta_stage_only("HD2_BETA_STAGE_ONLY = NO\nHD2_BETA_STAGE_ONLY = YES")
 
     def test_workflow_or_build_changes_run_full_checks(self):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))

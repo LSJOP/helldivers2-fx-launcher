@@ -172,6 +172,21 @@ final class SSHTransport {
         }
     }
 
+    private func requireExistingImageHostKeys() throws {
+        let file = imageHostKeys
+        guard settings.hostKeyAlias != nil, CoreFS.noSymlink(file.deletingLastPathComponent()) else {
+            throw CoreError("SSH_HOST_KEY_MISMATCH")
+        }
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw CoreError("SSH_HOST_KEY_MISMATCH") }
+        defer { close(fd) }
+        var attributes = stat()
+        guard fstat(fd, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+              attributes.st_uid == getuid(), attributes.st_mode & 0o077 == 0, attributes.st_nlink == 1 else {
+            throw CoreError("UNSAFE_PATH")
+        }
+    }
+
     private var authArguments: [String] {
         if settings.auth == "key" {
             var args = ["-o", "PreferredAuthentications=publickey"]
@@ -266,15 +281,23 @@ final class SSHTransport {
         }
     }
 
-    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true,
+    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true, requireKnownHost: Bool = false,
                      verifyChallenge: () throws -> Void = {}) throws {
         if masterPID(context: context) != nil {
             context?.record("ssh_master_reused")
             return
         }
-        try prepareImageHostKeys()
+        if requireKnownHost {
+            try requireExistingImageHostKeys()
+        } else {
+            try prepareImageHostKeys()
+        }
         context?.record("ssh_connection_attempts")
-        var arguments = commandPrefix + authArguments
+        // SSH takes the first value of an option. Strict, image-scoped
+        // known-host checking therefore comes before the normal connect options.
+        let strict = ["-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+                      "-o", "UpdateHostKeys=no", "-o", "ProxyCommand=none", "-o", "ProxyJump=none"]
+        var arguments = (requireKnownHost ? strict : []) + commandPrefix + authArguments
         arguments += ["-M", "-N", "-f", "-o", "ControlMaster=yes", "-o", "ExitOnForwardFailure=yes",
                       "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
         arguments += forwarding ? ["-L", "127.0.0.1:\(settings.cdpLocalPort):127.0.0.1:8080"] : ["-o", "ClearAllForwardings=yes"]

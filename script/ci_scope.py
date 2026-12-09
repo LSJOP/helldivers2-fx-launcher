@@ -37,6 +37,15 @@ def beta_candidate_scope(native, docs, beta):
     return max((native, historical_native), key=rank.__getitem__), docs or historical_docs
 
 
+def beta_stage_only(config):
+    fields = re.findall(r"^HD2_BETA_STAGE_ONLY\s*=([^\r\n]*)", config, re.M)
+    if not fields:
+        return False  # existing immutable branches/configurations
+    if len(fields) != 1 or fields[0].strip() not in ("YES", "NO"):
+        raise SystemExit("Invalid Beta staging flag")
+    return fields[0].strip() == "YES"
+
+
 def main():
     base = os.environ.get("BASE", "")
     candidate = False
@@ -80,7 +89,10 @@ def main():
             planned = beta_fields[0]
             tagged = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/tags/v" + planned],
                                     check=False).returncode == 0
-            if tagged:
+            if beta_stage_only(config):
+                internal = False
+                print(f"Beta {planned} is staged source only; do not package/sign a candidate.")
+            elif tagged:
                 # Validate follow-up source, but never repackage an immutable tag.
                 internal = False
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")

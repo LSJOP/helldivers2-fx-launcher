@@ -22,6 +22,21 @@ GAME = "553850"
 BASE = "proton-je-11.0-20261014-3"
 TOOL = BASE + "-dxmt-local"
 THIN_TOOL = "steamac-dxmt-hd2fx-je"
+# Independent launcher-owned release identities. Do not change an ID or
+# tie these versions to the App, FX, the Proton-JE base or Proton-FX.
+MANAGED_JE_SERIES = {
+    THIN_TOOL: {"name": "Proton-JE DXMT", "version": "1.0.0",
+                "marker": ".hd2fx-thin-je", "install_path": "tool",
+                "prior_labels": ("Proton-JE 11.0 (DXMT)", THIN_TOOL)},
+    TOOL: {"name": "Proton-JE DXMT Legacy", "version": "1.0.0",
+           "marker": ".hd2fx-dx11", "install_path": ".",
+           "prior_labels": (TOOL,)},
+}
+
+
+def managed_je_display(tool_id):
+    series = MANAGED_JE_SERIES[tool_id]
+    return f'{series["name"]} v{series["version"]}'
 NTDLL = "files/lib/wine/x86_64-windows/ntdll.dll"
 NTDLL_HASH = "a699b73899f8a3ae464dd5ee237dd1f1f1587287a0941fbab5934698d633cbfe"
 THIN_JE_INPUTS = {
@@ -64,11 +79,13 @@ def sha(path):
     return digest.hexdigest()
 
 
-def write(path, text):
+def write(path, text, mode=None):
     require(not path.is_symlink(), "symlink_configuration")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as out:
         temp = Path(out.name)
         try:
+            if mode is not None:
+                os.fchmod(out.fileno(), mode)
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
@@ -656,7 +673,7 @@ def thin_je_builder(helper, steam):
     source = mutable_path(tool_source(steam), Path.home().resolve())
     try:
         variant = replace(module["VARIANTS"]["x86_64"], name=THIN_TOOL,
-                          directory=THIN_TOOL, display="Proton-JE 11.0 (DXMT)",
+                          directory=THIN_TOOL, display=managed_je_display(THIN_TOOL),
                           source=BASE)
         require(all(callable(module.get(key)) for key in ("install", "available", "source_receipt", "payload_files", "in_use")),
                 "fx_thin_dxmt_je_unavailable")
@@ -750,6 +767,80 @@ def mesh_matches(source, root, destination, module, variant):
             and (root / "toolmanifest.vdf").read_text() == conf.replace(module["COMMANDLINE"], '"/run %verb%"')
             and f'"{THIN_TOOL}"' in descriptor and '"install_path" "tool"' in descriptor
             and (root / "files/share/default_pfx").is_dir() and not (root / "files/share/default_pfx").is_symlink())
+
+
+def stock_je_mapping(previous):
+    require(previous is None or (isinstance(previous, dict)
+            and previous.get("name") in (None, "", BASE, TOOL, THIN_TOOL)
+            and all(isinstance(v, str) for v in previous.values())), "steam_compatibility_changed")
+    return {**(previous or {"config": "", "priority": "250"}), "name": BASE}
+
+
+def verify_stock_je(steam):
+    source = mutable_path(tool_source(steam), Path.home().resolve())
+    require(all((source / name).resolve().is_relative_to(source)
+                and sha(source / name) == digest for name, digest in THIN_JE_INPUTS.items()),
+            "unverified_proton")
+
+
+def managed_je_metadata(steam, home, title, apply=False, only=None, verify_mapping=lambda: None):
+    """Rename owned registrations only. Do not redeploy, rewrite Steam mapping,
+    restart Steam, or create/modify a Prefix; return unproven entries separately."""
+    def fields(text):
+        entries = title["vdf_entries"](text)[0]
+        return {k: v[0] for k, v in entries.items()}
+
+    plans, installed, unverified = [], {}, []
+    for tool_id, series in MANAGED_JE_SERIES.items():
+        if only is not None and tool_id != only:
+            continue
+        root = steam / "compatibilitytools.d" / tool_id
+        if not root.exists() and not root.is_symlink():
+            continue
+        try:
+            require(root.resolve() == root and root.is_dir() and root.stat().st_uid == os.getuid(),
+                    "foreign_dx11_tool")
+            marker = mutable_path(root / series["marker"], home)
+            require(marker.is_file() and marker.stat().st_size == 2 and marker.read_text() == "1\n",
+                    "foreign_dx11_tool")
+            path = mutable_path(root / "compatibilitytool.vdf", home)
+            require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1
+                    and 0 < path.stat().st_size <= 65536, "foreign_dx11_tool")
+            current = path.read_bytes().decode()
+            original = fields(current)
+            prefix = ("compatibilitytools", "compat_tools", tool_id)
+            display = prefix + ("display_name",)
+            require(original.get(prefix + ("install_path",)) == series["install_path"]
+                    and original.get(display) in (*series["prior_labels"], managed_je_display(tool_id)),
+                    "foreign_dx11_tool")
+            wanted = managed_je_display(tool_id)
+            if original[display] != wanted:
+                changed = title["vdf_set"](current, display, wanted)
+                require(fields(changed) == {**original, display: wanted}, "steam_settings_changed")
+                plans.append((tool_id, path, current, changed, path.stat().st_mode & 0o777))
+            else:
+                installed[tool_id] = wanted
+        except (Refused, OSError, ValueError, KeyError, TypeError):
+            unverified.append(tool_id)
+    if apply and plans:
+        ensure_idle()
+        applied = []
+        try:
+            for tool_id, path, before, after, mode in plans:
+                verify_mapping()
+                require(path.resolve() == path and path.read_bytes().decode() == before, "steam_settings_changed")
+                applied.append((path, before, after, mode))
+                write(path, after, mode)
+                require(path.read_bytes().decode() == after, "steam_settings_changed")
+                installed[tool_id] = managed_je_display(tool_id)
+            verify_mapping()
+        except (Refused, OSError, ValueError):
+            for path, before, after, mode in reversed(applied):
+                if path.resolve() == path and path.read_bytes().decode() == after:
+                    write(path, before, mode)
+            raise
+    return {"installed": installed, "pending": [] if apply else [item[0] for item in plans],
+            "unverified": unverified, "changed": len(plans) if apply else 0}
 
 
 def prepare_graphics_scope(shadow, home):
@@ -1181,6 +1272,20 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     destination = mutable_path(steam / "compatibilitytools.d" / tool_name, home)
     tool = destination / "tool" if thin_dxmt else destination
     conf = mutable_path(steam / "config/config.vdf", home)
+    if action in {"je_metadata_probe", "je_metadata_apply"}:
+        before = compat["mappings"](conf.read_text()).get(GAME)
+        def verify_mapping():
+            require(compat["mappings"](conf.read_text()).get(GAME) == before, "steam_settings_changed")
+        if action == "je_metadata_apply":
+            lock_path = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1/lock", home)
+            require(lock_path.is_file() and lock_path.resolve() == lock_path
+                    and lock_path.stat().st_nlink == 1, "graphics_recovery_required")
+            with lock_path.open("r+b") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = managed_je_metadata(steam, home, title, apply=True, verify_mapping=verify_mapping)
+        else:
+            result = managed_je_metadata(steam, home, title)
+        return {"state": "je_metadata", "boot": boot, "machine": machine, **result}
     if action == "fx_launch_layer":
         require(gfx == "dxmt", "guest_graphics_unverified")
         require((compat["mappings"](conf.read_text()).get(GAME) or {}).get("name") == COMPATIBLE,
@@ -1335,6 +1440,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
             if prepare_thin_je(thin_je_builder(FX / "steam-dxmt-tool", steam), payload, destination):
                 tool_deploys += not was_installed
                 tool_repairs += was_installed
+            managed_je_metadata(steam, home, title, apply=True, only=THIN_TOOL)
             return
         if not tool.exists():
             base = mutable_path(tool_source(steam), home)
@@ -1358,6 +1464,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         require((tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
         descriptor_ok, launcher_ok, core_ok = critical_tool_health()
         if descriptor_ok and launcher_ok and core_ok:
+            managed_je_metadata(steam, home, title, apply=True, only=TOOL)
             return
         base = mutable_path(tool_source(steam), home)
         if not descriptor_ok:
@@ -1381,6 +1488,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                 staged.replace(target)
             tool_repairs += 1
         require(all(critical_tool_health()), "unverified_proton")
+        managed_je_metadata(steam, home, title, apply=True, only=TOOL)
 
     def layer_result(state):
         return {"state": state, "boot": boot, "machine": machine, "graphics": gfx}
@@ -1508,9 +1616,9 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
         managed_tool = record.get("managed_tool", TOOL)
         require(managed_tool in (TOOL, THIN_TOOL), "graphics_recovery_required")
-        if action != "restore":
+        if action not in {"restore", "restore_je_stock"}:
             require(managed_tool == tool_name, "dxmt_restore_before_layer_switch")
-        if action == "restore":
+        if action in {"restore", "restore_je_stock"}:
             require(record.get("layer_transition") is None, "dxmt_legacy_transition_pending")
 
     recorded_configuration = configuration_status(record, revision, scope) if record else False
@@ -1588,14 +1696,38 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         start_steam()
         return {"state": "armed", "boot": boot, "machine": machine}
 
-    if action == "restore":
+    if action in {"restore", "restore_je_stock"}:
+        select_stock = action == "restore_je_stock"
         if record is None:
-            return {"state": "restored", "boot": boot, "machine": machine}
-        stop_services()
+            if not select_stock:
+                return {"state": "restored", "boot": boot, "machine": machine}
+            require(gfx == "vulkan" and not prefix_owned(live) and not saved.exists(), "prefix_recovery_required")
+            path, key, options, mapping = steam_values()
+            require(not has_dx11_argument(options), "graphics_profile_conflict")
+            wanted = stock_je_mapping(mapping)
+            verify_stock_je(steam)
+            if mapping != wanted:
+                stop_services()
+                try:
+                    require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
+                    steam_set(path, key, options, wanted)
+                    require(steam_values()[2:] == (options, wanted), "steam_restore_unverified")
+                except (Refused, OSError, ValueError, KeyError):
+                    if steam_values()[2:] == (options, wanted):
+                        steam_set(path, key, options, mapping)
+                    raise
+                finally:
+                    start_steam(nonblocking=True)
+            return {"state": "restored", "boot": boot, "machine": machine, "tool": BASE}
         path, key, options, mapping = steam_values()
         expected_mapping = {**(record["mapping"] or {}), "name": record.get("managed_tool", TOOL)}
         require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
         restored_mapping = record["mapping"] if mapping == expected_mapping else mapping
+        if select_stock:
+            verify_stock_je(steam)
+            restored_mapping = stock_je_mapping(restored_mapping)
+        stop_services()
+        require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
         restored_options = restore_options(migrate_legacy_proxy(options), record)
         # Leave scoped FX hooks armed until a Vulkan boot, or a Steam autostart could
         # run the global DXMT hook on the just-restored prefix before FX has quit.
@@ -1641,7 +1773,8 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                 write(stamp, prior_tool + "\n")
         receipt.unlink()
         start_steam(nonblocking=True)
-        return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio}
+        return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio,
+                "tool": (restored_mapping or {}).get("name", "")}
 
     require(action in {"verify", "migrate"}, "unknown_graphics_operation")
     require(gfx == "dxmt" and record and record["phase"] == "armed" and prefix_owned(live),

@@ -5,6 +5,10 @@ set -euo pipefail
 [[ "$BETA_FINAL_ARTIFACT_ACCEPTED" == true && "$BETA_CANDIDATE_RUN_ID" =~ ^[1-9][0-9]*$ ]]
 [[ "$BETA_ACCEPTED_DMG_SHA256" =~ ^[0-9a-f]{64}$ && "$BETA_ACCEPTED_MANIFEST_SHA256" =~ ^[0-9a-f]{64}$ ]]
 [[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+if grep -Eq '^HD2_BETA_STAGE_ONLY[[:space:]]*=[[:space:]]*YES[[:space:]]*$' native-app/Config/Updates.xcconfig; then
+    echo "Staged Beta source is not eligible for release publication" >&2
+    exit 1
+fi
 BETA_VERSION="$(sed -n 's/^HD2_BETA_RELEASE_VERSION = //p' native-app/Config/Updates.xcconfig)"
 [[ "$BETA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
 [[ "HD2_BETA_RELEASE_VERSION = $BETA_VERSION" == "$(grep '^HD2_BETA_RELEASE_VERSION = ' native-app/Config/Updates.xcconfig)" ]]

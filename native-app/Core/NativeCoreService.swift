@@ -706,6 +706,74 @@ actor NativeCoreService {
         }
     }
 
+    /// Re-establish only a previously trusted, selected Guest observation after
+    /// an App relaunch. One host-checked password challenge, with strict known
+    /// host policy. No provider, sudo, Steam operations, retry or new poller.
+    func reopenKnownGameObservation(_ params: [String: JSONValue], binding: [String: JSONValue],
+                                    savedPassword: String) async throws -> [String: JSONValue]? {
+        guard !inFlight, !Task.isCancelled, !savedPassword.isEmpty else { return nil }
+        inFlight = true
+        backgroundInFlight = true
+        defer { inFlight = false; backgroundInFlight = false }
+        let context = CoreContext(timeout: 10)
+        let work = Task.detached(priority: .utility) { () throws -> [String: JSONValue]? in
+            guard let fx = Self.selectedFXURL(params), let expectedFX = params["expected_fx_file"]?.text,
+                  binding["fx_running"]?.boolean == true, binding["ssh_configured"]?.boolean != false,
+                  let settings = binding["effective_ssh"]?.object, settings["auth"]?.text == "password",
+                  let account = settings["username"]?.text, account == binding["ssh_user"]?.text,
+                  let disk = binding["disk_file_identity"]?.text, let guid = binding["disk_guid"]?.text,
+                  UUID(uuidString: guid) != nil, let image = binding["ssh_image_identity"]?.text,
+                  let revision = binding["revision"]?.text, let supervisor = binding["fx_supervisor"]?.text,
+                  binding["persistence_identity"]?.text?.isEmpty == false,
+                  let gvproxy = LaunchResources.gvproxyBinary else { return nil }
+
+            context.verifiedSSHDiskFile = disk
+            let transport = SSHTransport.make(["ssh": .object(settings)], image: image)
+            func pinnedEndpoint() throws -> String {
+                try context.check()
+                try LaunchService.enforceFXActionInstance(fx, expected: expectedFX)
+                guard try ConfigurationService.read().revision == revision else { throw CoreError("TARGET_CHANGED") }
+                let value = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                guard value.hasPrefix(supervisor + "|") else { throw CoreError("TARGET_CHANGED") }
+                return value
+            }
+            let endpoint = try pinnedEndpoint()
+            let existingMaster = transport.masterPID(context: context)
+            var accepted = false
+            defer {
+                if !accepted && existingMaster == nil { transport.closeMaster() }
+            }
+            if existingMaster == nil {
+                transport.setSecret(password: savedPassword, passphrase: nil)
+                try transport.connectOnce(context: context, requireKnownHost: true) {
+                    guard try pinnedEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
+                }
+            }
+            guard let master = transport.masterPID(context: context) else { return nil }
+            _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                               context: context, requireCDP: false, allowPublisherNetwork: true)
+            let program = "id -un; cat /proc/sys/kernel/random/boot_id; grep '^ID=' /etc/os-release\n"
+                + GuestScripts.gameProcess
+            let result = try transport.run(program, timeout: 4, context: context)
+            let lines = result.stdout.split(whereSeparator: \.isNewline).map(String.init)
+            let expectedBoot = binding["guest_boot"]?.text
+            guard [0, 1].contains(result.status), lines.count >= 3, lines[0] == account,
+                  UUID(uuidString: lines[1]) != nil, expectedBoot == nil || expectedBoot == lines[1],
+                  ["ID=steamos", "ID=\"steamos\""].contains(lines[2]),
+                  result.status == 0 ? lines.dropFirst(3).contains(where: { Int($0) != nil }) : lines.count == 3,
+                  try pinnedEndpoint() == endpoint,
+                  transport.masterPID(context: context) == master else { return nil }
+            var observation = binding
+            observation["guest_boot"] = .string(lines[1])
+            observation["ssh_master"] = .number(Double(master))
+            observation["observed_endpoint"] = .string(endpoint)
+            observation["game_running"] = .bool(result.status == 0)
+            accepted = true
+            return observation
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { context.cancel() }
+    }
+
     /// The selected VM and SSH master were already authenticated. Recheck the
     /// endpoint and disk identity before using that connection for process state.
     nonisolated func observeLiveGame(_ params: [String: JSONValue],
@@ -1231,7 +1299,8 @@ actor NativeCoreService {
                     let compatibility = try GuestService.compatibilityReport(transport, context: context)
                     let requested = params["requested_launch_tools"]?.array.compactMap(\.text)
                     guard compatibility["tool"]?.text == configuredTool,
-                          requested?.contains(configuredTool) != false else {
+                          requested?.contains(configuredTool) != false,
+                          configuredDXMT || configuredTool == ProtonJERelease.version else {
                         throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
                     }
                     if configuredTool == GuestService.protonFX {
@@ -1402,7 +1471,8 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         // captured choice at the dispatch boundary rather than silently using it.
         if let requestedTools {
             let actual = try GuestService.compatibilityReport(transport, context: context)["tool"]?.text
-            guard let actual, requestedTools.contains(actual) else {
+            guard let actual, requestedTools.contains(actual),
+                  requestedGraphics != GraphicsMode.dx12.rawValue || actual == ProtonJERelease.version else {
                 throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
             }
         }

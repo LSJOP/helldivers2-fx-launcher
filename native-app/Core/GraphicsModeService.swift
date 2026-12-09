@@ -517,7 +517,7 @@ enum GraphicsModeService {
     private static func worker(_ operation: String, boot: String, scope: String, configurationRevision: Int,
                                transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                executableDigest: String? = nil, onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
-        guard ["je_dx11_capability", "legacy_layer_probe", "legacy_layer_recover", "prepare", "restore", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_launch_layer", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
+        guard ["je_dx11_capability", "legacy_layer_probe", "legacy_layer_recover", "prepare", "restore", "restore_je_stock", "resume_dx11", "verify", "migrate", "runtime", "idle", "fx_select", "je_select", "je_preflight", "fx_verify", "fx_launch_layer", "fx_runtime", "fx_runtime_observe", "fx_auto", "fx_update", "fx_rollback"].contains(operation), UUID(uuidString: boot) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
               let source = try? String(contentsOf: url, encoding: .utf8), !source.contains("\nHD2FX_GRAPHICS_PROGRAM\n") else {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
@@ -1135,7 +1135,7 @@ enum GraphicsModeService {
         if mode == .dx12 {
             let fromDX11 = runningMode == .dx11
             func runJEWorker(_ operation: String) throws -> [String: JSONValue] {
-                if ["restore", "prepare", "resume_dx11"].contains(operation) { try markMutation() }
+                if ["restore", "restore_je_stock", "prepare", "resume_dx11"].contains(operation) { try markMutation() }
                 let value = try worker(operation, boot: session.boot, record: active, configurationRevision: configurationRevision,
                                        transport: transport, context: request.context)
                 guard value["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
@@ -1182,25 +1182,46 @@ enum GraphicsModeService {
                 try save(active)
             }
             if fromDX11 { _ = try runJEWorker("idle") }
+            var completedTransition = false
             stage("UpdatingDX12Configuration")
             do {
                 if fromDX11 {
                     active.stage = .restoring
                     try save(active)
-                    guard try runJEWorker("restore")["state"]?.text == "restoring" else {
+                    guard try runJEWorker("restore_je_stock")["state"]?.text == "restoring" else {
                         throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
                     }
                     transport.closeMaster()
                     try stop(&active, fx: fx, request: request)
                     try bootJE(.dx12)
                 }
-                var restored = try runJEWorker("restore")
-                guard restored["state"]?.text == "restored" else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+                var restored = try runJEWorker("restore_je_stock")
+                guard restored["state"]?.text == "restored", restored["tool"]?.text == ProtonJERelease.version else {
+                    throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+                }
                 try FileManager.default.removeItem(at: activeReceipt)
+                completedTransition = true
                 if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
+                if launch {
+                    try waitForSteam(session)
+                    _ = try GuestService.verify(transport, session: session, context: request.context,
+                                                allowDXMT: false, hostIdentity: hostIdentity)
+                    guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
+                            == ProtonJERelease.version else {
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+                    }
+                    beforeDispatch(&restored)
+                    stage("LaunchingGame")
+                    request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+                    let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
+                    let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
+                    restored["game_process_detected"] = .bool(count > 0)
+                    restored["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
+                    restored["game_process_count"] = .number(Double(count))
+                }
                 return try scopedResult(restored)
             } catch {
-                guard fromDX11 else { throw error }
+                guard fromDX11 && !completedTransition else { throw error }
                 if let failure = error as? CoreError,
                    ["CANCELLED", "TARGET_CHANGED", "CREDENTIAL_SCOPE_CHANGED", "GAME_RUNNING"].contains(failure.code) {
                     throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string(failure.code)])

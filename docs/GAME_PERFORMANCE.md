@@ -1,5 +1,32 @@
 # Game Performance / 游戏性能配置
 
+## 舰桥性能档案与后续采样
+
+本节是当前验收规范；下方旧版配置编辑器仅保留历史实现，不授权改 FX 的 CPU/RAM/GPU、分辨率、渲染比例、画质、TAA、垂直同步或帧率限制。适用于变更运行链、Proton、FX、图形或性能的版本，不为 UI/文档变更重跑完整游戏。每次新增有效结果请追加，历史结果不覆盖。
+
+1. 使用获准原 FX 与镜像、相同 Mac、游戏 Build ID、相同舰桥位置与视角。记录 FX、SteamOS、游戏输出与渲染比例，核对画质、TAA/VSync/限帧，以及 FX CPU、RAM、GPU 设置，保持不变。若某后端必须采用不同设置，写明差异，不称严格比较。先等游戏舰桥稳定，建议至少连续采样 60 秒；优先复用游戏 HUD、能明确归因的 FX 性能统计或现有可信帧时间机制，不为采样开启不必要的录屏或后台任务。
+2. 记录实际兼容工具 ID/版本、FX/SteamOS/DXMT/WineMetal/Vulkan 版本、游戏 Build ID、日期、硬件、原盘/独立盘、候选 Build/Commit、采样时长/来源和受影响设置。报告平均 FPS、最小/最大、平均帧时间与明显卡顿；1% Low 必须有可信逐帧数据及明确算法。低频 HUD 仅报告抽样平均/最低/最高，不能把 1000/平均 FPS 当作实测平均帧时间或伪造 1% Low。整机 GPU 不当作 App 独占；CPU/GPU/内存/Swap 要写明统计口径。
+3. 舰桥、角色移动、菜单、正常游戏内退出、控件及装饰动效恢复都必须独立验证。未进入舰桥的组合注明失败原因和 FPS 不可测；进程存在、窗口、叙事过场、临时终止均不等于通过。可比且已观测两组才算平均差及提升比例，不能向不同 Build ID、画质、尺寸、音频或硬件外推。
+
+| 当前原 FX 1.10.1 / 同一原盘 | 兼容与后端 | 平均 FPS | 1% Low | 可操作舰桥 | 正常退出 |
+|---|---|---:|---:|---|---|
+| Beta.3 本地 Release 2026121001 | Thin JE / DX11 DXMT | 未采集 | 未采集 | 通过，移动/菜单有效 | 未完成游戏内确认；仅定向结束本次进程并恢复控件 |
+| 同轮 | JE / DX12 Vulkan/VKD3D | 不可测 | 不可测 | 过场卡住；旧 JE 注册别名，仅后端证实，不计基础 JE 新通过 | 未通过 |
+| 同轮 | Proton-FX Compatible / DX11 | 不可测 | 不可测 | 舰桥前崩溃，后续候选同层安全拒绝 | 未通过 |
+
+此记录只来自 M4 Pro 24 GB 同一物理原盘；未改 FX 资源设置，无有效同场景帧率采样或可比性能差。源码与后续限制见[兼容矩阵](COMPATIBILITY.md)、[台账](DEVELOPMENT_TASKS.md)。控制状态或界面 FPS 不代替游戏 FPS。
+
+### 历史帧率样本（不混入当前对比）
+
+| 日期、组合与证据 | 值和口径 | 条件与边界 |
+|---|---|---|
+| 2026-11-27/28 FX 1.9.15，Legacy JE DX11/DXMT 与基础 JE DX12/Vulkan | 各五个游戏 HUD 样本的中位数 98 与 42 FPS；DXMT 另记宿主 Metal 回调 98.23/s | M4 Pro 24 GB、1280×800、同舰桥视角、原始渲染比例、TAA 关、游戏 Build 26568081；两组音频模式不同，宿主 Swap 约 15.8/25.3 GiB，不算严格提升、平均、极值或 1% Low。[原始条件](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)。 |
+| 2026-11-14 FX 1.9.12，基础 JE Vulkan 历史会话 | FX 记录 49.9 FPS，run 83 s、play 66 s、有窗口 | 没有与本标准一致的稳定舰桥条件或逐帧数据；档案复查未重新启动。[原始记录](environment/FEX_SUCCESS_ENVIRONMENT_REPORT_FX1912_20261115.md)。 |
+| FX 1.9.17，已存 DXMT 用户会话 | FX 记录 32.7 FPS 平均与 2.1 FPS 1% low；峰值 footprint 25,705 MiB | 来源是 FX 全会话，不是稳定舰桥采样；未独立复算逐帧数据，短窗有警告级内存压力、没有 Swap I/O。与 98/42 的另一次舰桥 HUD 不比较。[历史进度与原口径](DEVELOPMENT_STATUS.md)。 |
+| 2026-12-08 FX 1.10.1，Beta.5 后续独立盘 | JE DX11/DX12 可操作舰桥与正常退出；记录任务耗时和内存快照，不是 FPS | 原盘现状不同；DX11 退出后 Guest 可用内存上升而宿主 RSS 上升，Swap 短窗变化约 40 MiB；不据此声称 Host 回收。[实机表](reports/v1.6.0-beta.5-AUDIT.md#m4-pro-follow-up-isolate-the-dormant-dx11-prefix-without-altering-it)。 |
+
+## 2026-11-03 历史配置机制（不代表现行可写权限）
+
 Performance configuration instruction **v2.0.0**, 2026-11-03. The Native page now has a parameter-scoped preference editor, preview, explicit save consent, verified backup/read-back and conflict-guarded restore. Saved preferences are **not** effective Guest configuration or a performance benchmark. Historical M4 Pro / 24 GiB values remain reference records. Stable-profile management is deferred; nothing is automatically labelled stable.
 
 ## Audited mechanism

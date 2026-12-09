@@ -83,6 +83,29 @@ struct CredentialPreDispatchRecovery {
     }
 }
 
+/// One opportunity per restored selection. Changing the selection invalidates
+/// even an in-flight success; a failure must never resubmit a saved password.
+struct StartupGameObservationAttempt {
+    let root: String
+    let fxFile: String
+    private var attempted = false
+
+    init(root: String, fxFile: String) {
+        self.root = root
+        self.fxFile = fxFile
+    }
+
+    func matches(selectedRoot: String?, selectedFile: String?) -> Bool {
+        !root.isEmpty && !fxFile.isEmpty && root == selectedRoot && fxFile == selectedFile
+    }
+
+    mutating func take(selectedRoot: String?, selectedFile: String?) -> Bool {
+        guard !attempted, matches(selectedRoot: selectedRoot, selectedFile: selectedFile) else { return false }
+        attempted = true
+        return true
+    }
+}
+
 /// One owner for live credentials; optional installation-local encrypted persistence.
 /// Clearing releases references; Swift String cannot promise physical-memory erasure.
 @MainActor final class SessionCredentialManager: ObservableObject {
@@ -191,6 +214,14 @@ struct CredentialPreDispatchRecovery {
         self.savedTarget = savedTarget
         self.legacyTarget = legacyTarget
         if restoreManual { loadManualIfNeeded() }
+    }
+
+    /// Exact current image/account scope only. Passive startup must not migrate
+    /// legacy records, reset a rejection, fetch official credentials, or mark
+    /// anything authenticated in the credential manager.
+    func savedSSHForReadOnlyObservation(scope: String) -> String? {
+        guard !scope.isEmpty, rejected.isEmpty, let store else { return nil }
+        return try? store.load(scope: scope, kind: .ssh)
     }
 
     func loadManualIfNeeded() {

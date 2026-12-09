@@ -58,7 +58,7 @@ The update helper binds parent process, absolute path, bundle file identity, sig
 
 ## Current release policy / 发布规则
 
-Development changes require proportionate tests, a commit and push, a corresponding PR update when applicable, and remote SHA verification. Ordinary verified PRs may be merged under repository rules; emergency fixes still require necessary tests. A Release is not required for each change. Preserve other work. An authorized stable release proceeds through verification and publication without a second review. Experimental research can continue after verified production fixes ship.
+Development changes require proportionate tests, authorized checkpoints, a corresponding PR update when applicable, and remote SHA verification. A separately authorized draft/source checkpoint may be pushed to dev/dot before game acceptance with required source checks, but must not trigger final candidate packaging, signing, tags or publication. Track outstanding release checks in the existing draft PR and ledger. On dev/dot the HD2_BETA_STAGE_ONLY=YES stage marker explicitly suppresses candidate/signing and refuses publication while allowing ordinary checks. Remove it only for a separately authorized frozen candidate after the required live gates; neither source/check result nor a preview is a release. Ordinary verified PRs may be merged under repository rules; emergency fixes still require necessary tests. A Release is not required for each change. Preserve other work. An authorized stable release proceeds through verification and publication without a second review. Experimental research can continue after verified production fixes ship.
 
 Use semantic versions MAJOR.MINOR.PATCH: PATCH for fixes, UI and small compatibility changes; MINOR for backward-compatible features; MAJOR for breaking changes. Several changes may share a release. Check existing local and remote tags and Releases; never reuse a published tag. Set the App marketing version and a strictly increasing build number, and update both CHANGELOGs and both READMEs.
 
@@ -68,7 +68,7 @@ Preserve the independent Update Helper and its verification, transactional repla
 
 开发修改按范围测试、提交并推送；有对应 PR 时同步更新并验证远程 SHA。普通 PR 通过必要检查和仓库规则后可合并；紧急修复也须测试，每次修改不必发布。已授权的正式发布在必要验证完成后直接执行，无需再次确认。实验研究可在已验证修复发布后独立继续。
 
-版本采用 MAJOR.MINOR.PATCH；核查远程标签，禁止复用已发布版本。发布从 main 打 Tag，更新版本、递增构建号及中英文 CHANGELOG／README。准备可追溯的 arm64 Release、DMG、ZIP、SHA-256 和 Ed25519 签名清单；版本一致性、签名和产物完整性不可豁免。代码、依赖和环境一致时复用已有产物与证据；按影响范围检查本地化和测试，并遵守必需 CI。发布后验证公开链接、签名、渠道和发布元数据。App 识别和安装行为按下节的影响范围验证并记录。保持 Stable 与预发布分离、私钥不入 Git、独立 Update Helper 和既有安全机制不变；允许 ad-hoc 签名，不要求 Developer ID 或公证。
+版本采用 MAJOR.MINOR.PATCH；核查远程标签，禁止复用已发布版本。Stable 从 main 打 Tag，独立 Beta 从已验收的 dev/dot 候选发布；草稿源码上载不等于候选签名、打 Tag 或发布。更新版本、递增构建号及中英文 CHANGELOG／README。准备可追溯的 arm64 Release、DMG、ZIP、SHA-256 和 Ed25519 签名清单；版本一致性、签名和产物完整性不可豁免。代码、依赖和环境一致时复用已有产物与证据；按影响范围检查本地化和测试，并遵守必需 CI。发布后验证公开链接、签名、渠道和发布元数据。App 识别和安装行为按下节的影响范围验证并记录。保持 Stable 与预发布分离、私钥不入 Git、独立 Update Helper 和既有安全机制不变；允许 ad-hoc 签名，不要求 Developer ID 或公证。
 
 ### Update acceptance scope / 更新专项验收
 

@@ -220,6 +220,57 @@ class GraphicsChecks(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), b"wrong")
                 self.assertFalse(gate("8.7.6", payload))  # Not evidence of compatibility.
 
+    def test_je_name_revision_preserves_registration_structure_and_refuses_foreign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / "Steam"
+            a = steam / "compatibilitytools.d" / MODULE["THIN_TOOL"]
+            b = steam / "compatibilitytools.d" / MODULE["TOOL"]
+            for root, marker, old in [(a, ".hd2fx-thin-je", "Proton-JE 11.0 (DXMT)"),
+                                      (b, ".hd2fx-dx11", MODULE["TOOL"])]:
+                root.mkdir(parents=True)
+                (root / marker).write_text("1\n")
+                (root / "compatibilitytool.vdf").write_text(json.dumps({
+                    "compatibilitytools": {"compat_tools": {root.name: {
+                        "display_name": old, "install_path": "tool" if root == a else ".",
+                    }}}}))
+            def parse(src):
+                return ({("compatibilitytools", "compat_tools", name, k): (v, 0, 0)
+                         for name, settings in json.loads(src)["compatibilitytools"]["compat_tools"].items()
+                         for k, v in settings.items()}, None)
+            def changed(src, key, value):
+                data = json.loads(src)
+                data[key[0]][key[1]][key[2]][key[3]] = value
+                return json.dumps(data)
+            metadata = {"vdf_entries": parse, "vdf_set": changed}
+            probe = MODULE["managed_je_metadata"]
+            with mock.patch.dict(probe.__globals__, {"ensure_idle": mock.Mock()}):
+                self.assertEqual(len(probe(steam, home, metadata, apply=False)["pending"]), 2)
+                self.assertEqual(probe(steam, home, metadata, apply=True)["changed"], 2)
+                self.assertEqual(probe(steam, home, metadata, apply=True)["changed"], 0)
+                self.assertIn("Proton-JE DXMT v1.0.0", (a / "compatibilitytool.vdf").read_text())
+                self.assertIn("Proton-JE DXMT Legacy v1.0.0", (b / "compatibilitytool.vdf").read_text())
+                first = a / "compatibilitytool.vdf"
+                first.write_text(first.read_text().replace("Proton-JE DXMT v1.0.0", "Proton-JE 11.0 (DXMT)"))
+                unchanged = first.read_bytes()
+                racing = mock.Mock(side_effect=[None, MODULE["Refused"]("steam_settings_changed")])
+                with self.assertRaisesRegex(MODULE["Refused"], "steam_settings_changed"):
+                    probe(steam, home, metadata, apply=True, verify_mapping=racing)
+                self.assertEqual(first.read_bytes(), unchanged)
+                (a / ".hd2fx-thin-je").unlink()
+                self.assertIn(MODULE["THIN_TOOL"], probe(steam, home, metadata, apply=True)["unverified"])
+
+    def test_stock_je_dx12_selection_changes_only_managed_alias_and_preserves_mapping_fields(self):
+        stock = MODULE["stock_je_mapping"]
+        for alias in (MODULE["TOOL"], MODULE["THIN_TOOL"], MODULE["BASE"]):
+            self.assertEqual(stock({"name": alias, "config": "custom", "priority": "251"}),
+                             {"name": MODULE["BASE"], "config": "custom", "priority": "251"})
+        self.assertEqual(stock(None)["name"], MODULE["BASE"])
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_compatibility_changed"):
+            stock({"name": "owner-custom"})
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_compatibility_changed"):
+            stock({"name": MODULE["COMPATIBLE"]})
+
     def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
         with tempfile.TemporaryDirectory() as directory:
             helper = Path(directory) / "steam-gfx-path"

@@ -323,13 +323,22 @@ enum GuestService {
                   (try? NativeVersion(receipt.version)) != nil {
             report["fx_version"] = .string(receipt.version)
         }
-        for (id, key) in [(protonJE, "je_version"), (protonJEThin, "je_version"), (ProtonJERelease.version, "je_stock_version")] {
+        let currentTool = report["tool"]?.text
+        let managedVersions = [(protonJE, "je_legacy_version"), (protonJEThin, "je_thin_version"),
+                               (ProtonJERelease.version, "je_stock_version")]
+        for (id, key) in managedVersions {
             guard installed.contains(id), let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
                   let source = String(data: bytes, encoding: .utf8),
                   let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),
                   label.utf8.count <= 128, !label.contains(where: \.isNewline),
                   let range = label.range(of: #"[0-9]+\.[0-9]+(?:[.][0-9]+)?(?:-[A-Za-z0-9]+)*"#, options: .regularExpression) else { continue }
             report[key] = .string(String(label[range]))
+            if currentTool == id && id != ProtonJERelease.version { report["je_version"] = report[key] }
+        }
+        // Historical consumers still receive installed managed JE metadata
+        // even when the default (stock) tool is selected.
+        if report["je_version"] == nil {
+            report["je_version"] = report["je_thin_version"] ?? report["je_legacy_version"]
         }
         return report
     }

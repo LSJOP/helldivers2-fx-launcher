@@ -47,12 +47,14 @@ final class AppState: ObservableObject {
         guard dynamicBorderEnabled != enabled else { return }
         dynamicBorderEnabled = enabled
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeDynamicBorderEnabled") }
+        if enabled { scheduleStartupGameObservation() }
     }
 
     func setBackgroundParticlesEnabled(_ enabled: Bool) {
         guard backgroundParticlesEnabled != enabled else { return }
         backgroundParticlesEnabled = enabled
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeBackgroundParticlesEnabled") }
+        if enabled { scheduleStartupGameObservation() }
     }
 
     @Published private(set) var interfaceSounds = UserDefaults.standard.object(forKey: "NativeInterfaceSounds") as? Bool ?? true
@@ -1105,15 +1107,90 @@ final class AppState: ObservableObject {
     private let fxInitialReadUptime = ProcessInfo.processInfo.systemUptime
     private var fxDiscovery: Task<[String: JSONValue], Never>?
     private var fxDiscoveryCompletion: Task<Void, Never>?
+    private var startupGameObservation: StartupGameObservationAttempt?
+    private var startupGameObservationTask: Task<Void, Never>?
+
 
     func startInitialFXDiscovery() {
         guard !NativeLocalization.isolatedUXSmoke, !startupFXDiscoveryStarted else { return }
         startupFXDiscoveryStarted = true
-        if let path = fxSelection.selectedPath { runtimeRoot = path }
+        if let path = fxSelection.selectedPath {
+            runtimeRoot = path
+            if let fxFile = fxSelection.instanceIdentity(for: path) {
+                startupGameObservation = StartupGameObservationAttempt(root: path, fxFile: fxFile)
+            }
+        }
         updates.setInstallationScopeUnverified(fxSelection.selectedPath != nil)
         appendLog(.info, String(format: "Host FX selection restored (+%.1f ms since state initialization)",
                          (ProcessInfo.processInfo.systemUptime - fxInitialReadUptime) * 1000))
         scanFX()
+        scheduleStartupGameObservation()
+    }
+
+    private func acceptsStartupGameObservation(root: String) -> Bool {
+        startupGameObservation?.matches(selectedRoot: fxSelection.selectedPath,
+                                        selectedFile: fxSelection.instanceIdentity(for: root)) == true &&
+            root == runtimeRoot && gameRuntime == .unobserved && !tasks.busy &&
+            !launchSession.running && !environmentWorkflow.active && !Task.isCancelled
+    }
+
+    private func scheduleStartupGameObservation() {
+        guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
+              startupGameObservationTask == nil, let root = startupGameObservation?.root,
+              dynamicBorderEnabled || backgroundParticlesEnabled else { return }
+        let discovery = fxDiscoveryCompletion
+        startupGameObservationTask = Task { [weak self] in
+            await discovery?.value
+            // Let the ordinary host-only startup snapshot yield the existing
+            // Core lane. This local wait does not poll FX or SteamOS.
+            for _ in 0..<12 {
+                guard let self, !Task.isCancelled else { return }
+                if !self.tasks.busy { break }
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            guard let self, self.acceptsStartupGameObservation(root: root),
+                  self.dynamicBorderEnabled || self.backgroundParticlesEnabled,
+                  self.startupGameObservation?.take(selectedRoot: self.fxSelection.selectedPath,
+                      selectedFile: self.fxSelection.instanceIdentity(for: root)) == true,
+                  let fxFile = self.startupGameObservation?.fxFile else { return }
+            var request = self.fxSelection.launchParameters(runtimeRoot: root)
+            request["expected_fx_file"] = .string(fxFile)
+            request["observe_only"] = .bool(true)
+            request["observe_game"] = .bool(true)
+            do {
+                let binding = try await self.core.request("credential_target", timeout: 8,
+                                                          params: request, background: true).result
+                guard self.acceptsStartupGameObservation(root: root),
+                      binding["fx_running"]?.boolean == true else { return }
+                self.selectedFXRunning = true
+                let observation: [String: JSONValue]
+                if binding["game_running"]?.boolean != nil, binding["ssh_master"] != nil {
+                    observation = binding
+                } else {
+                    guard let scope = binding["persistence_identity"]?.text,
+                          binding["ssh_image_identity"] != nil,
+                          let secret = self.credentials.savedSSHForReadOnlyObservation(scope: scope),
+                          let restored = try await self.core.reopenKnownGameObservation(request, binding: binding,
+                                                                                       savedPassword: secret)
+                    else { return }
+                    observation = restored
+                }
+                guard self.acceptsStartupGameObservation(root: root),
+                      let running = observation["game_running"]?.boolean,
+                      observation["ssh_master"] != nil, observation["observed_endpoint"] != nil else { return }
+                self.liveGameBinding = observation
+                self.observeGame(running: running, hostRunning: true)
+                // Same owned monitor and existing cadence. Do not immediately
+                // repeat the startup process query we just completed.
+                self.observeFXConnection(initialDelay: running ? .seconds(3) : .seconds(10))
+                self.appendLog(.debug, "Reopened verified FX game observation")
+            } catch {
+                // Failure must not retry, clear the saved credential, or infer
+                // that the selected Guest is idle. Normal explicit actions keep their own auth flow.
+                guard self.acceptsStartupGameObservation(root: root) else { return }
+                self.appendLog(.debug, "Startup FX game observation unavailable")
+            }
+        }
     }
 
     private func applyFXScan(_ result: [String: JSONValue]) {
@@ -2823,6 +2900,9 @@ final class AppState: ObservableObject {
     }
 
     private func stopFXConnectionObservation() {
+        startupGameObservationTask?.cancel()
+        startupGameObservationTask = nil
+        startupGameObservation = nil
         connectionMonitor?.cancel()
         connectionMonitor = nil
         credentialConnectionStatus = "idle"
@@ -2857,11 +2937,14 @@ final class AppState: ObservableObject {
         connectionRetryDelay = 2
     }
 
-    private func observeFXConnection() {
+    private func observeFXConnection(initialDelay: Duration = .zero) {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               connectionMonitor == nil, fxSelection.selected != nil else { return }
         let root = runtimeRoot
         connectionMonitor = Task { [weak self] in
+            if initialDelay > .zero {
+                do { try await Task.sleep(for: initialDelay) } catch { return }
+            }
             while let self, !Task.isCancelled, self.runtimeRoot == root {
                 if !self.tasks.busy { await self.updateFXConnection() }
                 let delay: Duration = self.tasks.busy ? .seconds(2)

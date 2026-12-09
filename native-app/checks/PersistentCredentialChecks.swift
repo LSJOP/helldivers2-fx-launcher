@@ -33,6 +33,17 @@ private final class RetryStore: SavedCredentialStore {
         do { try action() } catch { try check(true, name); return }
         try check(false, name)
     }
+    var startup = StartupGameObservationAttempt(root: "/selected/FX.app", fxFile: "known-file")
+    try check(!startup.take(selectedRoot: "/foreign/FX.app", selectedFile: "known-file"),
+              "startup reauthentication cannot target a different selected app")
+    try check(!startup.take(selectedRoot: "/selected/FX.app", selectedFile: "replaced-file"),
+              "same app path with a different file identity does not authorize startup observation")
+    try check(startup.take(selectedRoot: "/selected/FX.app", selectedFile: "known-file"),
+              "one startup attempt for the original app identity")
+    try check(!startup.take(selectedRoot: "/selected/FX.app", selectedFile: "known-file"),
+              "startup failure cannot resubmit authentication")
+    try check(!startup.matches(selectedRoot: "/foreign/FX.app", selectedFile: "known-file"),
+              "ignore startup success completed after a selection change")
     let retryStore = RetryStore()
     let retryManager = SessionCredentialManager(store: retryStore)
     await retryManager.prepare(for: "retry-process", savedTarget: "retry-target")
@@ -53,6 +64,11 @@ private final class RetryStore: SavedCredentialStore {
     let modeStore = LocalCredentialStore(root: root.appendingPathComponent("modes"))
     let automatic = SessionCredentialManager(store: modeStore)
     try modeStore.save(fixture + "-manual", scope: "image-with-manual", kind: .ssh)
+    try check(automatic.savedSSHForReadOnlyObservation(scope: "image-with-manual") == fixture + "-manual",
+              "startup observation loads only an encrypted credential from the exact scope")
+    try check(automatic.savedSSHForReadOnlyObservation(scope: "different-image") == nil &&
+              automatic.isEmpty && automatic.source == .none && !automatic.reusable(.ssh),
+              "startup lookup neither inherits a secret nor marks the live credential verified")
     await automatic.prepare(for: "selected-fx-first-boot", savedTarget: "image-with-manual", restoreManual: false)
     try check(!automatic.shouldFetchOfficial(for: "selected-fx-first-boot") && automatic.password == fixture + "-manual",
               "automatic mode restores a cached password before attempting the provider")

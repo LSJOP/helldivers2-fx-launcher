@@ -1,4 +1,4 @@
-# v1.6.0 persistent development ledger
+# Persistent development ledger / 开发任务台账
 
 Beta.5 and Beta.6 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; normal-environment installation/restart and remaining runtime acceptance are tracked below. The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 
@@ -18,7 +18,14 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 | B163-02 | 选择、待应用和已验证后端分别记录；启动不自动换 Proton 或图形后端、不重放失败事务。明确记录实际崩溃或异常退出证据与控件恢复。 |
 | B163-03 | 保留美术及窗口原生控制；两个主题实窗逐帧验证上延、按钮流光、增强顶部粒子及侧栏火星，验证暂停与恢复；日志只移除独立诊断展示。 |
 | B163-04 | 同一 FX 与镜像完成 JE/DX11、JE/DX12、FX/DX11 三轮：映射与后端回读、舰桥移动、菜单、正常退出和控件恢复；不测联机。恢复原有效配置，或注明经验证可用的替代配置。 |
-| B163-05 | B163-01–04 通过才推送候选。复用现有 arm64 Beta 签名工作流，核验同批 DMG、Core 和完整更新包、Beta.2 发现新版；保持 Stable 与历史标签，现有 PR 不合并。同步看板并交付一张简中双主题实拍汇总图。 |
+| B163-05 | 依既有安全流程将获授权阶段源码保存到 dev/dot 草稿 PR，不代表验收或发布；全部合格后才冻结并启动候选签名、验证同批 DMG/Core/完整更新包和 Beta.2 发现新版。Stable、历史标签和 PR 草稿状态不变。 |
+| B163-06 | 两条专用 JE 路线分别建立 v1.0.0 初版、版本清单/回滚记录及显示名；验证原内部 ID、映射/Prefix、健康工具不重装、仅有效组件变更递增。 |
+| B163-07 | 当前原盘三路线按[舰桥规范](GAME_PERFORMANCE.md)采样；只报告真实可比数据。已证实能进舰桥的路线仍需有效采样及正常退出，失败路线不可测。 |
+| B163-08 | 完成共享[兼容性档案](COMPATIBILITY.md)、[文档职责](README.md)、[故障防回归](acceptance/KNOWN_ISSUES.md)、长期规则以及状态/交接/索引同步；区分当前/历史/部分/未验/不兼容。 |
+| B163-09 | Proton-FX 上游 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2)复用已证实不匹配，待可信 ABI 及签名候选；不改其仓库、不替换摘要、不重跑已知同一故障。 |
+| B163-10 | 实窗重开、不可见、游戏启动/运行/正常退出与动画停复原互相独立核验；先从既有可信轻量观察确认空闲，不为动效降低凭据或运行保护。 |
+
+已有证据（本地 `5095f76` / `2026121001`，M4 Pro，原 FX 1.10.1 和原镜像）：B163-01 原盘绑定与同一现场已核对，未创建副本；B163-02 源码修正沿用旧 Steam 映射与镜像证明错误文字，Mac scoped LaunchChecks/FXIdentityChecks 通过，原层已知不匹配只读拦截；B163-03 静态双主题已观察，重开后动效暂停，非完整验收；B163-04 Thin JE/DX11 舰桥交互通过但非正常退出，JE/DX12 舰船过场卡住，Proton-FX/DX11 舰桥前崩溃；B163-06 单一版本源、显示名字段事务和显式基础 JE 恢复路径已实现在源码，真实 Steam 标签/运行待核；B163-07 尚无当前有效舰桥 FPS；B163-09 阻塞未解除。阶段源码启用 HD2_BETA_STAGE_ONLY=YES，只允许既有源码检验，不进入候选签名或发布。来源与历史对照见兼容档案和已知问题；未将本机回归当作发布完成。
 
 ## Beta.2（1.6.1） · 视觉修复及性能
 

@@ -1,5 +1,14 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.3 · 当前工作与发布阻塞
+
+- 已公开 Beta.2，Stable v1.5.1。本轮沿用 `dev/dot` 与草稿 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24)。本机证据基线 `5095f76` / `2026121001` 是 arm64 Release 验证候选，不是已发布 DMG 或签名更新。
+- 原 FX 1.10.1 与原镜像：Thin JE DX11 真正进入舰桥、可移动和打开菜单；上轮游戏内退出确认未完成。JE DX12 真实加载 Vulkan/D3D12 但舰船过场卡住。已装 Proton-FX v0.3.2 在舰桥前崩溃且当前 FX 层三项不匹配；候选只读拦截已观察，栈级原因仍待确认。保持原机器与可用 JE/DX11 配置。
+- 重开候选时尚不能确认 Guest 空闲，保护性暂停不能当作动效通过。顶部背景上延及日志页精简已有双主题静态实窗证据；动态连续帧、重开/退出恢复与资源验收分开。
+- 先看[兼容档案](COMPATIBILITY.md)、[性能档案](GAME_PERFORMANCE.md)、[已知问题](acceptance/KNOWN_ISSUES.md)及[任务台账](DEVELOPMENT_TASKS.md)。Dashi HD2-6 管理当前阻塞；仓库管长期事实。未通过必要的三路线、帧率、动效和发布门禁，不签名发布 Beta.3。
+
+## 历史进度索引
+
 ## v1.6.1-beta.2 · 视觉与图形选项修复
 
 - 更新简介区分当前与最新版本。中英审核摘要同时进入签名清单和 GitHub Release，旧版读取器仍能正确取到各语言要点。

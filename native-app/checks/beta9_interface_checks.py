@@ -115,6 +115,29 @@ class Beta9Interface(unittest.TestCase):
         for control in ["refreshButton", "firstRunDiagnosticReport()", "copyButton", "exportButton", "filters"]:
             self.assertIn(control, logs)
 
+    def test_restored_animation_waits_for_one_verified_game_observation(self):
+        app = self.read("Stores/AppState.swift")
+        startup = app.split("private func scheduleStartupGameObservation()", 1)[1].split("private func applyFXScan", 1)[0]
+        self.assertIn("startupGameObservation?.take", startup)
+        self.assertIn("savedSSHForReadOnlyObservation", startup)
+        self.assertIn("self.observeGame(running: running, hostRunning: true)", startup)
+        self.assertIn("observeFXConnection(initialDelay:", startup)
+        self.assertGreaterEqual(startup.count("acceptsStartupGameObservation("), 3)
+        self.assertNotIn("test_guest_sudo", startup)
+        self.assertNotIn("refreshAutomaticCredential", startup)
+        self.assertNotIn("clearSessionCredentials", startup)
+        self.assertIn("selectedFXRunning == true && gameRuntime == .unobserved", app)
+        core = self.read("Core/NativeCoreService.swift")
+        reconnect = core.split("func reopenKnownGameObservation(", 1)[1].split("func observeLiveGame(", 1)[0]
+        self.assertEqual(reconnect.count(".connectOnce("), 1)
+        self.assertIn("requireKnownHost: true", reconnect)
+        self.assertIn("disk_file_identity", reconnect)
+        self.assertIn('binding["disk_guid"]', reconnect)
+        self.assertIn("UUID(uuidString: lines[1])", reconnect)
+        self.assertIn("pinnedEndpoint() == endpoint", reconnect)
+        self.assertNotIn("connectWhileGuestStarts", reconnect)
+        self.assertNotIn("officialCredential", reconnect)
+
     def test_game_mute_uses_runtime_lock_and_not_progress(self):
         store = self.read("Stores/AppState.swift")
         self.assertIn("gameRuntime.locked || (selectedFXRunning == true", store)

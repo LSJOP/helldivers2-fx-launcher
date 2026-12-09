@@ -64,7 +64,7 @@ Show the current filtered log in descending order with native text selection. Ap
 
 ## Fast Development Mode
 
-Use the [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md) before changing FX, SteamOS/kernel, FEX, Proton, DXMT/WMTR, graphics drivers, audio, launch options or switching graphics modes. When a new combination passes live testing, append versions, required settings, runtime evidence, regressions and rollback, with the source commit and evidence index. Keep the historical DX12 and DX11 entries.
+Use the [compatibility matrix](COMPATIBILITY.md), [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md), and [known regressions](acceptance/KNOWN_ISSUES.md) before changing FX, SteamOS/kernel, FEX, Proton, DXMT/WMTR, graphics drivers, audio, launch options or switching graphics modes. Use the [bridge performance protocol](GAME_PERFORMANCE.md) when the running game path is affected. Preserve the two JE tools’ internal IDs and independent semantic versions; version changes follow actual payload/contract changes, not App release bumps. When a new combination passes live testing, append versions, required settings, runtime evidence, regressions and rollback, with the source commit and evidence index. Keep the historical DX12 and DX11 entries.
 
 - 纯文档查变更内容及链接。UI、动画及其他与启动链路无关的更改验证受影响界面。网络、内存、SSH 等独立模块优先用针对性检查，必要时只实测该模块。
 - Proton、FEX、Wine、DXMT 或游戏启动链路有实质变化时，沿受影响路线做必要的 DEV 实机验证。授权范围内的组件安装和切换可直接执行。确认工作盘和 Guest，保留原值和回退路径，使用可核验制品，一次改变一个主要变量。图形改动确认实际后端和设备初始化，按变更验证指定场景。长稳、联机、音频、退出和性能按相关风险或任务要求采集。
