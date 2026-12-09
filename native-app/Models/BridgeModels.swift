@@ -107,6 +107,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "FX_PROFILE_MISMATCH": return NativeStrings.text("ui.331", language: language)
         case "FX_START_FAILED": return NativeStrings.text("ui.123", language: language)
         case "FX_IDENTITY_UNVERIFIED": return NativeStrings.text("ui.330", language: language)
+        case "TARGET_CHANGED" where ["selected_image_path_changed", "selected_image_file_changed"].contains(details["reason"]?.text ?? ""):
+            return NativeStrings.text("ui.fx.imageSelectionChanged", language: language)
         case "FX_INSTANCE_MISMATCH": return NativeStrings.text("ui.351", language: language)
         case "FX_ENTRY_MISMATCH": return NativeStrings.text("ui.341", language: language)
         case "SSH_CONNECTION_TIMEOUT" where ["ssh_listener_not_ready", "network_not_ready"].contains(details["reason"]?.text ?? ""):

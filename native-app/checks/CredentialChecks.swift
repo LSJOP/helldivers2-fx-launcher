@@ -102,6 +102,15 @@ import Foundation
                       hostKeyFailure.message(language) != cachedRejected.message(language),
                       "host identity failure has distinct localized guidance: " + language)
         }
+        for reason in ["selected_image_path_changed", "selected_image_file_changed"] {
+            let changedImage = ErrorState("TARGET_CHANGED", details: ["reason": .string(reason)])
+            for language in ["en", "zh-CN"] {
+                try check(changedImage.message(language) == NativeStrings.text("ui.fx.imageSelectionChanged", language: language)
+                          && changedImage.message(language) != ErrorState("UNKNOWN_FAILURE").message(language)
+                          && !changedImage.offersCredentialSettings,
+                          "image identity guard explains which selection to check: " + reason + " (" + language + ")")
+            }
+        }
         let prep = CredentialPreDispatchRecovery.preparationFailure(staleEndpoint)
         try check(prep.code == "CREDENTIAL_SCOPE_CHANGED" && prep.details["recovery"]?.text == "unchanged",
                   "failure while preparing a proven pre-dispatch retry preserves the unchanged environment")
