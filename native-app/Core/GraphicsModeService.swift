@@ -216,63 +216,130 @@ enum GraphicsModeService {
         return "\(attributes.st_dev):\(attributes.st_ino)"
     }
 
-    static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext,
-                             requireSignedLayer: Bool = false) throws -> String {
+    private struct OpenedDisk {
+        let path: String
+        let supervisor: Int
+        let holder: LaunchService.ProcessRow
+    }
+
+    private static func observedDiskHolder(_ fx: URL, rows table: [Int: LaunchService.ProcessRow],
+                                           context: CoreContext, requireSignedLayer: Bool) throws -> OpenedDisk {
         let executable = LaunchService.normalizedExecutable(fx)
         let pid = try LaunchService.fxSupervisorPID(rows: table, executable: executable)
-        let children = table.values.filter { $0.ppid == pid && LaunchService.normalizedCommand($0.command) == executable }
-        guard children.count == 1 else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
-        // The VM holds the raw disk and the read-only layer. Limit discovery to regular disk files
-        // opened read/write by that exact child, and exclude the application's own resources.
-        let result = try CoreProcess.run("/usr/sbin/lsof", ["-nP", "-p", String(children[0].pid), "-Ffant"], timeout: 10, context: context)
-        var access = "", type = ""
-        let layerPath = layer(fx).path
-        var layerOpenReadOnly = false
-        var paths = Set<String>()
+        let eligible = table.values.filter {
+            LaunchService.normalizedCommand($0.command) == executable
+                && LaunchService.descendant($0.pid, of: pid, rows: table)
+        }
+        let pids = eligible.map(\.pid).sorted().map(String.init).joined(separator: ",")
+        let result = try CoreProcess.run("/usr/sbin/lsof", ["-nP", "-p", pids, "-Fpfant"], timeout: 10, context: context)
+        guard result.status == 0, !result.timedOut else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_descriptor_scan_failed")])
+        }
+        var process: Int?, access = "", type = ""
+        let layerPath = layer(fx).resolvingSymlinksInPath().path
+        let bundlePath = fx.resolvingSymlinksInPath().path
+        var layers = Set<Int>()
+        var disks: [Int: Set<String>] = [:]
         for line in result.stdout.split(separator: "\n") {
             switch line.first {
+            case "p": process = Int(line.dropFirst()); access = ""; type = ""
             case "f": access = ""; type = ""
             case "a": access = String(line.dropFirst())
             case "t": type = String(line.dropFirst())
             case "n":
+                guard let process, type == "REG", access == "r" || access == "u" else { continue }
                 let path = String(line.dropFirst())
-                if type == "REG", access == "r", path == layerPath { layerOpenReadOnly = true }
+                guard path.hasPrefix("/") else { continue }
+                let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+                if access == "r", canonical == layerPath { layers.insert(process) }
                 var attributes = stat()
-                if type == "REG", access == "u", !path.hasPrefix(fx.path + "/"),
-                   lstat(path, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+                if access == "u", !canonical.hasPrefix(bundlePath + "/"),
+                   lstat(canonical, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
                    attributes.st_size >= 4 * 1_024 * 1_024 * 1_024 {
-                    paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+                    disks[process, default: []].insert(canonical)
                 }
             default: break
             }
         }
-        if requireSignedLayer && !layerOpenReadOnly { throw CoreError("GRAPHICS_FX_UNSUPPORTED") }
-        guard paths.count == 1, let path = paths.first else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
-        return path
+        let pairs = eligible.flatMap { row in (disks[row.pid] ?? []).map { (row, $0) } }
+        guard Set(pairs.map { $0.1 }).count == 1, let path = pairs.first?.1 else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_holders_not_unique")])
+        }
+        let holders = pairs.map { $0.0 }
+        let leaves = holders.filter { holder in
+            !holders.contains {
+                $0.pid != holder.pid && LaunchService.descendant($0.pid, of: holder.pid, rows: table)
+            }
+        }
+        guard leaves.count == 1, let holder = leaves.first else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_holders_not_unique")])
+        }
+        if requireSignedLayer && !layers.contains(holder.pid) {
+            throw CoreError("GRAPHICS_FX_UNSUPPORTED", ["reason": .string("signed_layer_not_open_by_disk_holder")])
+        }
+        return OpenedDisk(path: path, supervisor: pid, holder: holder)
+    }
+
+    static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext,
+                             requireSignedLayer: Bool = false) throws -> String {
+        try observedDiskHolder(fx, rows: table, context: context, requireSignedLayer: requireSignedLayer).path
     }
 
     private static func observedDisk(_ fx: URL, context: CoreContext) throws -> String {
         try observedDisk(fx, rows: LaunchService.processTable(context: context), context: context, requireSignedLayer: true)
     }
 
+    // KERN_PROCARGS2 starts with argc and the kernel's executable path.
+    // Padding only precedes argv[0]. Empty arguments following argv[0] are
+    // significant and must not pull environment entries into the argv slice.
+    static func parseObservedLaunch(_ bytes: [UInt8], expectedExecutable: String)
+        -> (arguments: [String], environment: [String])? {
+        guard bytes.count > 4 else { return nil }
+        let argc = Int(bytes.withUnsafeBytes { $0.loadUnaligned(as: Int32.self) })
+        guard argc >= 1, argc < bytes.count - 4 else { return nil }
+        var cursor = 4
+        func field() -> String? {
+            guard cursor < bytes.count,
+                  let end = bytes[cursor...].firstIndex(of: 0),
+                  let value = String(bytes: bytes[cursor..<end], encoding: .utf8) else { return nil }
+            cursor = end + 1
+            return value
+        }
+        guard let path = field(), path.hasPrefix("/"),
+              LaunchService.normalizedCommand(path) == expectedExecutable else { return nil }
+        while cursor < bytes.count && bytes[cursor] == 0 { cursor += 1 }
+        var arguments: [String] = []
+        for _ in 0..<argc {
+            guard let argument = field() else { return nil }
+            arguments.append(argument)
+        }
+        var environment: [String] = []
+        while cursor < bytes.count {
+            guard let value = field() else { return nil }
+            if value.isEmpty { break }
+            guard value.contains("=") else { return nil }
+            environment.append(value)
+        }
+        return (arguments, environment)
+    }
+
     private static func observedLaunch(_ fx: URL, context: CoreContext) throws -> (overrides: [String], domain: String?, drawables: String?, environment: [String]) {
         let executable = LaunchService.normalizedExecutable(fx)
-        let pid = try LaunchService.fxSupervisorPID(rows: LaunchService.processTable(context: context), executable: executable)
+        let initial = try LaunchService.processTable(context: context)
+        let pid = try LaunchService.fxSupervisorPID(rows: initial, executable: executable)
         var mib = [CTL_KERN, KERN_PROCARGS2, Int32(pid)]
         var size = 0
         guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > 4, size <= CoreLimits.maxOutput else {
-            throw CoreError("FX_IDENTITY_UNVERIFIED")
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_process_arguments_unavailable")])
         }
         var bytes = [UInt8](repeating: 0, count: size)
-        guard sysctl(&mib, 3, &bytes, &size, nil, 0) == 0, size > 4 else {
-            throw CoreError("FX_IDENTITY_UNVERIFIED")
+        guard sysctl(&mib, 3, &bytes, &size, nil, 0) == 0, size > 4, size <= bytes.count,
+              let invocation = parseObservedLaunch(Array(bytes.prefix(size)), expectedExecutable: executable) else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_process_arguments_unverified")])
         }
-        let argc = bytes.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
-        let fields = bytes[4..<size].split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
-        guard argc >= 1, fields.count > argc, LaunchService.normalizedCommand(fields[1]) == executable else {
-            throw CoreError("FX_IDENTITY_UNVERIFIED")
-        }
-        let args = Array(fields[1...argc])
+        guard let current = try LaunchService.processTable(context: context)[pid], current.start == initial[pid]?.start,
+              LaunchService.normalizedCommand(current.command) == executable else { throw CoreError("TARGET_CHANGED") }
+        let args = Array(invocation.arguments.dropFirst())
         let argumentKeys = ["--display", "--vulkan-driver", "--cmdline",
                             "--refresh", "--dpi", "--display-mm", "--mouse", "--pad", "--steam-client"]
         var overrides: [String] = []
@@ -291,16 +358,16 @@ enum GraphicsModeService {
             overrides.append(key)
         }
         let domainKey = "STEAMAC_DEFAULTS_DOMAIN="
-        let domain = fields.dropFirst(argc + 1).first(where: { $0.hasPrefix(domainKey) })
+        let domain = invocation.environment.first(where: { $0.hasPrefix(domainKey) })
             .map { String($0.dropFirst(domainKey.count)) }
         guard domain == nil || domain?.range(of: #"^[a-zA-Z0-9.-]{1,128}$"#, options: .regularExpression) != nil else {
             throw CoreError("GRAPHICS_PROFILE_CONFLICT")
         }
-        let drawables = fields.dropFirst(argc + 1).first(where: { $0.hasPrefix("WMTR_DRAWABLES=") })
+        let drawables = invocation.environment.first(where: { $0.hasPrefix("WMTR_DRAWABLES=") })
             .map { String($0.dropFirst("WMTR_DRAWABLES=".count)) }
         let directorySettings = ["CFFIXED_USER_HOME", "STEAMAC_GAME_STATS_FILE", "STEAMAC_STREAM_DIR"]
         let environment = directorySettings.compactMap { key in
-            fields.dropFirst(argc + 1).first { $0.hasPrefix(key + "=/") && !$0.contains(where: \.isNewline) }
+            invocation.environment.first { $0.hasPrefix(key + "=/") && !$0.contains(where: \.isNewline) }
         }
         return (resourceNeutralOverrides(overrides), nativeFXPreferenceDomain(domain), drawables, environment)
     }
@@ -388,11 +455,20 @@ enum GraphicsModeService {
     private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest, persist: Bool = true) throws {
         let executable = LaunchService.normalizedExecutable(fx)
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        guard try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true) == record.disk,
-              try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("TARGET_CHANGED") }
-        let supervisor = try LaunchService.fxSupervisorPID(rows: rows, executable: executable)
-        let children = rows.values.filter { $0.ppid == supervisor && LaunchService.normalizedCommand($0.command) == executable }
-        guard children.count == 1, let child = children.first else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        let disk = try observedDiskHolder(fx, rows: rows, context: request.context, requireSignedLayer: true)
+        guard disk.path == record.disk, try id(ofDisk: record.disk) == record.diskIdentity else {
+            throw CoreError("TARGET_CHANGED")
+        }
+        let child = disk.holder
+        let fresh = try LaunchService.processTable(context: request.context)
+        guard child.pid != disk.supervisor,
+              try LaunchService.fxSupervisorPID(rows: fresh, executable: executable) == disk.supervisor,
+              fresh[disk.supervisor]?.start == rows[disk.supervisor]?.start,
+              let current = fresh[child.pid], current.start == child.start,
+              LaunchService.normalizedCommand(current.command) == executable,
+              LaunchService.descendant(child.pid, of: disk.supervisor, rows: fresh) else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_vm_worker_not_verified")])
+        }
         let identity = "\(child.pid):\(child.start)"
         if record.shutdownIdentity != identity {
             // The verified FX release translates one SIGTERM to its ordinary guest power-key
@@ -495,7 +571,7 @@ enum GraphicsModeService {
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL, restoreTool: Bool = false, compatibleAction: String? = nil,
-                    compatibleBoot: String? = nil,
+                    compatibleBoot: String? = nil, requestedLaunchTools: [String]? = nil,
                     beforeDispatch: (inout [String: JSONValue]) -> Void = { _ in }) throws -> [String: JSONValue] {
         if mode == .dx11 && compatibleAction == nil { try capability(fx, context: request.context) }
         _ = try LaunchResources.verifiedForLaunch()
@@ -732,7 +808,8 @@ enum GraphicsModeService {
             return try scopedResult(value)
         }
         if let compatibleAction {
-            guard ["fx_select", "je_select", "fx_auto", "fx_update", "fx_rollback"].contains(compatibleAction), !launch || compatibleAction == "fx_auto" else {
+            guard ["fx_select", "je_select", "fx_auto", "fx_verify", "fx_update", "fx_rollback"].contains(compatibleAction),
+                  !launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX] else {
                 throw CoreError("INVALID_ARGUMENT")
             }
             stage("CheckingComponents")
@@ -740,6 +817,14 @@ enum GraphicsModeService {
             let wasProtonFX = previousCompatibility["tool"]?.text == GuestService.protonFX
             if compatibleAction == "fx_auto", !wasProtonFX {
                 return ["state": .string("other_tool"), "ssh_password_verified": .bool(initialSSHPasswordVerified)]
+            }
+            if launch {
+                guard wasProtonFX else {
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+                }
+                guard runningMode == .dx11 else {
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
+                }
             }
             if compatibleAction != "je_select" { try capability(fx, context: request.context) }
             let path = try observedDisk(fx, context: request.context)
@@ -907,6 +992,10 @@ enum GraphicsModeService {
             return try scopedResult(value)
         }
         let previousTool = try GuestService.compatibilityReport(transport, context: request.context)["tool"]
+        if launch, let requestedLaunchTools, let previous = previousTool?.text, !previous.isEmpty,
+           !requestedLaunchTools.contains(previous) {
+            throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+        }
         guard previousTool?.text != GuestService.protonFX else {
             throw CoreError("PROTON_FX_HANDOFF_REQUIRED")
         }
@@ -1124,6 +1213,12 @@ enum GraphicsModeService {
             }
             guard result["machine"]?.text == active.machine else { throw CoreError("TARGET_CHANGED") }
             guard result["state"]?.text == "configured" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
+            if launch, let requestedLaunchTools {
+                let actual = try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
+                guard let actual, requestedLaunchTools.contains(actual) else {
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+                }
+            }
             return result
         }
         var result: [String: JSONValue]

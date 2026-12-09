@@ -10,6 +10,16 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.3（1.6.1） · 原地兼容与视觉回归
+
+| ID | 验收门槛 |
+|---|---|
+| B163-01 | 使用当前 FX 1.10.1、原镜像、原 Steam 与凭据，仅备份必要配置；不克隆、不迁移。独立证实进程、磁盘、受信网络及登录状态，不降低写入门槛。 |
+| B163-02 | 选择、待应用和已验证后端分别记录；启动不自动换 Proton 或图形后端、不重放失败事务。明确记录实际崩溃或异常退出证据与控件恢复。 |
+| B163-03 | 保留美术及窗口原生控制；两个主题实窗逐帧验证上延、按钮流光、增强顶部粒子及侧栏火星，验证暂停与恢复；日志只移除独立诊断展示。 |
+| B163-04 | 同一 FX 与镜像完成 JE/DX11、JE/DX12、FX/DX11 三轮：映射与后端回读、舰桥移动、菜单、正常退出和控件恢复；不测联机。恢复原有效配置，或注明经验证可用的替代配置。 |
+| B163-05 | B163-01–04 通过才推送候选。复用现有 arm64 Beta 签名工作流，核验同批 DMG、Core 和完整更新包、Beta.2 发现新版；保持 Stable 与历史标签，现有 PR 不合并。同步看板并交付一张简中双主题实拍汇总图。 |
+
 ## Beta.2（1.6.1） · 视觉修复及性能
 
 | ID | 范围和验收 |

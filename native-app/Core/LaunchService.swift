@@ -83,39 +83,36 @@ enum LaunchService {
     /// Canonical executable path: resolves symlinks and standardizes, so the same FX
     /// bundle reached through a symlink or App Translocation is not misread as foreign.
     static func normalizedExecutable(_ fx: URL) -> String {
-        fx.appendingPathComponent("Contents/MacOS/steamac-vm")
+        (FXDiscoveryService.identity(of: fx.resolvingSymlinksInPath().path)?.executable
+            ?? fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
             .resolvingSymlinksInPath().standardizedFileURL.path
     }
     static func normalizedCommand(_ command: String) -> String {
         URL(fileURLWithPath: command).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// FX legitimately runs as one supervisor plus one direct VM child (both share the
-    /// same executable path). Normalize that topology to the supervisor PID; anything
-    /// else stays unverified.
+    /// Require one common supervisor for every process of the exact executable.
+    /// Worker count and intermediary helpers vary; disconnected roots and cycles
+    /// never authorize a write. The endpoint and disk are verified independently.
     static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
-        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid).sorted()
-        switch matches.count {
-        case 1: return matches[0]
-        case 2:
-            let children = matches.filter { pid in
-                guard let row = rows[pid] else { return false }
-                return matches.contains(row.ppid)
-            }
-            guard children.count == 1 else {
-                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
-            }
-            let child = children[0]
-            let parent = rows[child]!.ppid
-            guard matches.contains(parent), rows[parent]?.ppid != child else {
-                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
-            }
-            return parent
-        case 0:
+        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid)
+        guard !matches.isEmpty else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
-        default:
+        }
+        let roots = matches.filter { candidate in
+            matches.allSatisfy { descendant($0, of: candidate, rows: rows) }
+        }
+        guard roots.count == 1, let root = roots.first, var cursor = rows[root]?.ppid else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("duplicate_fx_processes")])
         }
+        var seen: Set<Int> = [root]
+        while let parent = rows[cursor] {
+            guard seen.insert(cursor).inserted else {
+                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
+            }
+            cursor = parent.ppid
+        }
+        return root
     }
 
     /// The supervisor owns the launch. A legitimate same-executable VM
@@ -126,11 +123,24 @@ enum LaunchService {
         return "\(pid)|\(start)"
     }
 
-    /// steamac-vm processes whose canonical executable path differs from the selected FX.
+    /// Recognize foreign FX from the owning bundle and its executable metadata.
+    /// Keep the legacy executable match as a conservative conflict guard for
+    /// older local installations that don't expose readable bundle metadata.
     static func foreignProcesses(rows: [Int: ProcessRow], executable: String) -> [ProcessRow] {
-        rows.values.filter {
-            URL(fileURLWithPath: normalizedCommand($0.command)).lastPathComponent == "steamac-vm"
-                && normalizedCommand($0.command) != executable
+        var candidates: [String: Bool] = [:]
+        return rows.values.filter { row in
+            let path = normalizedCommand(row.command)
+            guard path != executable else { return false }
+            if let result = candidates[path] { return result }
+            let entry = URL(fileURLWithPath: path)
+            let bin = entry.deletingLastPathComponent()
+            let contents = bin.deletingLastPathComponent()
+            let bundle = contents.deletingLastPathComponent()
+            let legacy = entry.lastPathComponent == "steamac-vm"
+            let result = legacy || (bin.lastPathComponent == "MacOS" && contents.lastPathComponent == "Contents"
+                && FXDiscoveryService.identity(of: bundle.path).map { $0.valid && $0.executable.path == path } == true)
+            candidates[path] = result
+            return result
         }
     }
 

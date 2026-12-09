@@ -1,5 +1,9 @@
 {
   "en": {
+    "ui.update.highlights.1.6.1-beta.3.1": "Keep the selected Proton and graphics mode when launching.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Verify the active FX installation and its actual game disk before changes.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Extend the bridge artwork and add independent launch-button and sidebar motion.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Keep diagnostic report copying while simplifying the Logs page.",
     "ui.update.highlights.1.6.1-beta.2.1": "Restore visible selected-card border motion and Vortex particles.",
     "ui.update.highlights.1.6.1-beta.2.2": "Reduce the cost of decorative animations.",
     "ui.update.highlights.1.6.1-beta.2.3": "Fill shared page headers with the bridge artwork.",
@@ -657,6 +661,10 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.update.highlights.1.6.1-beta.3.1": "启动时保留已选的 Proton 与图形模式。",
+    "ui.update.highlights.1.6.1-beta.3.2": "按现用 FX 与实际打开的镜像验证写入目标。",
+    "ui.update.highlights.1.6.1-beta.3.3": "舰桥画面延伸至顶部，加入独立的启动按钮流光与侧栏火星。",
+    "ui.update.highlights.1.6.1-beta.3.4": "精简日志页，保留复制诊断报告。",
     "ui.update.highlights.1.6.1-beta.2.1": "修复选中卡片的边框流光和 Vortex 粒子动画。",
     "ui.update.highlights.1.6.1-beta.2.2": "降低装饰动效的资源占用。",
     "ui.update.highlights.1.6.1-beta.2.3": "优化双主题全宽舰桥页头。",
@@ -1314,6 +1322,10 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.update.highlights.1.6.1-beta.3.1": "起動時に選んだ Proton とグラフィックモードを維持します。",
+    "ui.update.highlights.1.6.1-beta.3.2": "変更前に、稼働中の FX と実際に使用しているゲームディスクを確認します。",
+    "ui.update.highlights.1.6.1-beta.3.3": "艦橋の背景を上端まで広げ、起動ボタンとサイドバーに独立した動きを追加しました。",
+    "ui.update.highlights.1.6.1-beta.3.4": "診断レポートのコピーを残し、ログ画面をシンプルにしました。",
     "ui.update.highlights.1.6.1-beta.2.1": "選択したカードの縁のアニメーションと Vortex パーティクルを修正。",
     "ui.update.highlights.1.6.1-beta.2.2": "装飾アニメーションの負荷を軽減。",
     "ui.update.highlights.1.6.1-beta.2.3": "艦橋の画像を共通ページヘッダーの全幅に表示。",
@@ -1971,6 +1983,10 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.update.highlights.1.6.1-beta.3.1": "실행할 때 선택한 Proton 및 그래픽 모드를 유지합니다.",
+    "ui.update.highlights.1.6.1-beta.3.2": "변경 전에 사용 중인 FX와 실제 게임 디스크를 확인합니다.",
+    "ui.update.highlights.1.6.1-beta.3.3": "함교 배경을 위까지 확장하고 시작 버튼과 사이드바에 개별 효과를 추가했습니다.",
+    "ui.update.highlights.1.6.1-beta.3.4": "진단 보고서 복사 기능은 유지하면서 로그 페이지를 간소화했습니다.",
     "ui.update.highlights.1.6.1-beta.2.1": "선택한 카드의 테두리 애니메이션과 Vortex 입자 효과를 복원했습니다.",
     "ui.update.highlights.1.6.1-beta.2.2": "장식 애니메이션의 리소스 사용량을 줄였습니다.",
     "ui.update.highlights.1.6.1-beta.2.3": "공통 페이지 머리글을 함교 이미지로 채웠습니다.",
@@ -2628,6 +2644,10 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.update.highlights.1.6.1-beta.3.1": "При запуске сохраняются выбранные Proton и графический режим.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Перед изменениями проверяются активный FX и фактически используемый диск игры.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Изображение мостика расширено до верхнего края; добавлена анимация кнопки запуска и боковой панели.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Страница журналов упрощена, а копирование отчёта диагностики сохранено.",
     "ui.update.highlights.1.6.1-beta.2.1": "Восстановлено движение рамки выбранной карточки и частиц Vortex.",
     "ui.update.highlights.1.6.1-beta.2.2": "Снижена нагрузка декоративных анимаций.",
     "ui.update.highlights.1.6.1-beta.2.3": "Изображение рубки заполняет общие заголовки страниц.",
@@ -3285,6 +3305,10 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.update.highlights.1.6.1-beta.3.1": "Conserva el modo gráfico y la versión de Proton elegidos al iniciar.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Verifica la instalación activa de FX y su disco de juego antes de aplicar cambios.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Extiende la ilustración del puente y añade animaciones independientes al botón de inicio y a la barra lateral.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Simplifica la página de registros sin quitar la opción de copiar el informe de diagnóstico.",
     "ui.update.highlights.1.6.1-beta.2.1": "Vuelven a verse el borde animado de la tarjeta seleccionada y las partículas Vortex.",
     "ui.update.highlights.1.6.1-beta.2.2": "Menor consumo de recursos de las animaciones decorativas.",
     "ui.update.highlights.1.6.1-beta.2.3": "La imagen del puente ocupa todo el ancho de los encabezados compartidos.",
@@ -3942,6 +3966,10 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.update.highlights.1.6.1-beta.3.1": "Beim Start bleiben Proton und der gewählte Grafikmodus erhalten.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Die aktive FX-Installation und ihr tatsächlich verwendetes Abbild werden vor Änderungen überprüft.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Das Brückenmotiv reicht bis zum oberen Rand; Startschaltfläche und Seitenleiste erhalten eigene Animationen.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Die Protokollseite ist übersichtlicher; der Diagnosebericht lässt sich weiterhin kopieren.",
     "ui.update.highlights.1.6.1-beta.2.1": "Die Rahmenanimation der ausgewählten Karte und Vortex-Partikel sind wieder sichtbar.",
     "ui.update.highlights.1.6.1-beta.2.2": "Dekorative Animationen benötigen weniger Ressourcen.",
     "ui.update.highlights.1.6.1-beta.2.3": "Das Brückenmotiv füllt die gemeinsamen Seitenköpfe aus.",
@@ -4599,6 +4627,10 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.update.highlights.1.6.1-beta.3.1": "Conserve le choix de Proton et du mode graphique au lancement.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Vérifie l’installation FX active et le disque de jeu utilisé avant toute modification.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Étend l’illustration de la passerelle et anime séparément le bouton de lancement et la barre latérale.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Simplifie la page des journaux tout en conservant la copie du rapport de diagnostic.",
     "ui.update.highlights.1.6.1-beta.2.1": "L’animation du bord de la carte active et les particules Vortex sont de nouveau visibles.",
     "ui.update.highlights.1.6.1-beta.2.2": "Les animations décoratives consomment moins de ressources.",
     "ui.update.highlights.1.6.1-beta.2.3": "L’illustration de la passerelle occupe toute la largeur des en-têtes communs.",
@@ -5256,6 +5288,10 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.update.highlights.1.6.1-beta.3.1": "Mantém o Proton e o modo gráfico selecionados ao iniciar.",
+    "ui.update.highlights.1.6.1-beta.3.2": "Verifica a instalação ativa do FX e o disco de jogo usado antes de fazer alterações.",
+    "ui.update.highlights.1.6.1-beta.3.3": "Estende a arte da ponte até o topo e adiciona animações independentes ao botão de início e à barra lateral.",
+    "ui.update.highlights.1.6.1-beta.3.4": "Simplifica a página de registros sem remover a opção de copiar o relatório de diagnóstico.",
     "ui.update.highlights.1.6.1-beta.2.1": "A animação da borda do cartão selecionado e as partículas Vortex voltaram a aparecer.",
     "ui.update.highlights.1.6.1-beta.2.2": "As animações decorativas consomem menos recursos.",
     "ui.update.highlights.1.6.1-beta.2.3": "A imagem da ponte de comando preenche os cabeçalhos compartilhados.",
@@ -5913,6 +5949,10 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.update.highlights.1.6.1-beta.3.1": "啟動時保留已選的 Proton 與圖形模式。",
+    "ui.update.highlights.1.6.1-beta.3.2": "依目前使用的 FX 與實際開啟的映像檔驗證寫入目標。",
+    "ui.update.highlights.1.6.1-beta.3.3": "艦橋畫面延伸至頂部，加入獨立的啟動按鈕流光與側邊欄火星。",
+    "ui.update.highlights.1.6.1-beta.3.4": "精簡記錄頁，保留複製診斷報告。",
     "ui.update.highlights.1.6.1-beta.2.1": "修復選取卡片的邊框流光和 Vortex 粒子動畫。",
     "ui.update.highlights.1.6.1-beta.2.2": "降低裝飾性動畫的資源占用。",
     "ui.update.highlights.1.6.1-beta.2.3": "最佳化雙主題的全寬艦橋頁首。",

@@ -312,26 +312,7 @@ struct DashboardView: View {
             }
             .padding(20)
             .frame(maxWidth: .infinity, minHeight: compactOverview ? 178 : 214, alignment: .leading)
-            .background {
-                c.panel.overlay { SoldierBackdrop() }
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.075),
-                            .init(color: .white, location: 0.82),
-                            .init(color: .white.opacity(0.65), location: 0.91),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.035),
-                            .init(color: .white, location: 0.965),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .leading, endPoint: .trailing)
-                    }
-            }
+            .tacticalHeroAnchor()
         }
     }
     private var fxControl: some View {
@@ -594,6 +575,7 @@ struct DashboardView: View {
     private var launchButton: some View {
         TacticalButton(title: state.t("ui.176"), symbol: "play.fill", primary: true, fillsWidth: true, playsClick: false) { state.perform(.game) }
             .accessibilityIdentifier("dashboard.launch")
+            .tacticalLaunchFlow(enabled: state.canStartDashboardGame, cornerRadius: TacticalControlMetrics.buttonRadius)
             .disabled(!state.canStartDashboardGame)
     }
 

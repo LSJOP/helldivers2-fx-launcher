@@ -142,9 +142,9 @@ struct SoldierBackdrop: View {
                     ], startPoint: .leading, endPoint: .trailing))
                     .frame(width: geometry.size.width, height: geometry.size.height, alignment: .trailing)
                     .overlay(LinearGradient(stops: [
-                        .init(color: blend, location: 0),
-                        .init(color: blend.opacity(scheme == .dark ? 0.96 : 0.8), location: 0.25),
-                        .init(color: blend.opacity(scheme == .dark ? 0.12 : 0.08), location: 0.62),
+                        .init(color: blend.opacity(0.94), location: 0),
+                        .init(color: blend.opacity(scheme == .dark ? 0.70 : 0.50), location: 0.25),
+                        .init(color: blend.opacity(scheme == .dark ? 0.08 : 0.05), location: 0.62),
                         .init(color: .clear, location: 0.82)
                     ], startPoint: .leading, endPoint: .trailing))
                     .overlay(LinearGradient(stops: [

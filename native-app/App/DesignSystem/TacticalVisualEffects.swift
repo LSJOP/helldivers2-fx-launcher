@@ -18,28 +18,48 @@ struct TacticalVisualEffectActivity: Equatable {
     }
 
     func flows(onSelectedCard selected: Bool) -> Bool { border && selected }
+    func flows(onLaunchButtonEnabled enabled: Bool) -> Bool { border && enabled }
 }
 
 /// Rendering limits are shared by the native decorations and standalone checks.
 enum TacticalEffectProfile {
     static let borderCycle: TimeInterval = 8
     static let borderFrameInterval: TimeInterval = 1 / 20.0
+    static let launchCycle: TimeInterval = 10
+    static let launchFrameInterval: TimeInterval = 1 / 16.0
     static let particleFrameRate = 16
-    static let particleBirthRate = 1.5
+    static let headerParticleBirthRate = 2.25
+    static let headerParticleSpeed = 0.034
+    static let headerParticleSpeedVariation = 0.014
     static let particleLifetime: TimeInterval = 9
-    static let meanParticleCount = particleBirthRate * particleLifetime
+    static let meanHeaderParticleCount = headerParticleBirthRate * particleLifetime
 
     static func borderDegrees(at seconds: TimeInterval) -> Double {
         seconds.truncatingRemainder(dividingBy: borderCycle) * (360 / borderCycle)
     }
 
-    static func particleRegion(in size: CGSize) -> CGRect {
+    static func launchSweep(at seconds: TimeInterval) -> Double {
+        seconds.truncatingRemainder(dividingBy: launchCycle) / launchCycle
+    }
+
+    static func headerSpeedScale(for height: CGFloat) -> Double {
+        // Vortex integrates normalized coordinates. Use the old 160 pt canvas
+        // as the velocity reference so a taller hero does not double px/s.
+        160 / Double(max(1, height))
+    }
+
+    static func headerRegion(in size: CGSize) -> CGRect {
         guard size.width.isFinite, size.height.isFinite,
               size.width > 0, size.height > 0 else { return .zero }
-        // Cover the lower header and first operational cards. SwiftUI proposes
-        // this size to Vortex's actual Canvas, not to a full-pane masked canvas.
-        return CGRect(x: 0, y: min(220, size.height * 0.31), width: size.width,
-                      height: min(160, size.height * 0.32))
+        return CGRect(origin: .zero, size: size)
+    }
+
+    static func sidebarRegion(width: CGFloat, sidebarHeight: CGFloat, artworkHeight: CGFloat) -> CGRect {
+        // Reserve the top navigation and brand area even in a short window.
+        guard width.isFinite, sidebarHeight.isFinite, artworkHeight.isFinite,
+              width > 0, artworkHeight >= 72, sidebarHeight > 394 else { return .zero }
+        let height = min(sidebarHeight - 394, artworkHeight + min(118, artworkHeight * 0.65))
+        return CGRect(x: 0, y: sidebarHeight - height, width: width, height: height)
     }
 }
 
@@ -60,6 +80,11 @@ extension View {
                                windowVisible: Bool = true) -> some View {
         modifier(TacticalVisualEffectLifecycle(borderEnabled: borderEnabled, particlesEnabled: particlesEnabled,
                                                gameplayBlocked: gameplayBlocked, externallyVisible: windowVisible))
+    }
+
+    /// This button owns its own flow; card selection and hover are not inputs.
+    func tacticalLaunchFlow(enabled: Bool, cornerRadius: CGFloat) -> some View {
+        modifier(TacticalLaunchFlow(enabled: enabled, cornerRadius: cornerRadius))
     }
 
     /// Call only on cards within an exclusive selection group; destination keeps
@@ -218,25 +243,72 @@ private struct TacticalFlowStroke: View {
     }
 }
 
-/// One bounded decorative canvas owned by the detail pane, not the page.
+private struct TacticalLaunchFlow: ViewModifier {
+    let enabled: Bool
+    let cornerRadius: CGFloat
+    @Environment(\.tacticalVisualActivity) private var activity
+    @Environment(\.interfaceTheme) private var theme
+    @Environment(\.isEnabled) private var environmentEnabled
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            Group {
+                if activity.flows(onLaunchButtonEnabled: enabled && environmentEnabled) {
+                    LaunchFlowSweep(cornerRadius: cornerRadius, theme: theme)
+                        .onAppear { TacticalVisualTrace.record("launch border mounted") }
+                        .onDisappear { TacticalVisualTrace.record("launch border unmounted") }
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transaction { $0.animation = nil; $0.disablesAnimations = true }
+        }
+    }
+}
+
+private struct LaunchFlowSweep: View {
+    let cornerRadius: CGFloat
+    let theme: InterfaceTheme
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: TacticalEffectProfile.launchFrameInterval)) { timeline in
+            GeometryReader { proxy in
+                let size = proxy.size
+                let fraction = TacticalEffectProfile.launchSweep(at: timeline.date.timeIntervalSinceReferenceDate)
+                let band = min(110, size.width * 0.23)
+                let color = theme == .annihilation
+                    ? Color(red: 1, green: 0.63, blue: 0.31) : Color(red: 1, green: 0.97, blue: 0.63)
+                RoundedRectangle(cornerRadius: cornerRadius).inset(by: 0.6)
+                    .strokeBorder(color, lineWidth: 1.6)
+                    .mask(alignment: .leading) {
+                        LinearGradient(colors: [.clear, color.opacity(0.98), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: band)
+                            .offset(x: (size.width + band) * fraction - band)
+                    }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+    }
+}
+
+/// The only simulations are the actual header and sidebar render bounds. The
+/// placement owner can change geometry without recreating either emitter.
 struct TacticalParticleBackground: View {
+    enum Region: Equatable { case header, sidebar }
+    let region: Region
+    let canvasHeight: CGFloat
     @Environment(\.tacticalVisualActivity) private var activity
     @Environment(\.interfaceTheme) private var theme
 
     var body: some View {
         Group {
             if activity.particles {
-                GeometryReader { proxy in
-                    let region = TacticalEffectProfile.particleRegion(in: proxy.size)
-                    if !region.isEmpty {
-                        TacticalParticleCanvas(theme: theme)
-                            .frame(width: region.width, height: region.height)
-                            .clipped()
-                            .position(x: region.midX, y: region.midY)
-                            .onAppear { TacticalVisualTrace.record("particles mounted") }
-                            .onDisappear { TacticalVisualTrace.record("particles unmounted") }
-                    }
-                }
+                TacticalParticleCanvas(theme: theme, region: region, canvasHeight: canvasHeight)
+                    .onAppear { TacticalVisualTrace.record("particles mounted region=\(region)") }
+                    .onDisappear { TacticalVisualTrace.record("particles unmounted region=\(region)") }
             }
         }
         .allowsHitTesting(false)
@@ -247,33 +319,83 @@ struct TacticalParticleBackground: View {
 
 private struct TacticalParticleCanvas: View {
     let theme: InterfaceTheme
-    @StateObject private var emitter = Emitter()
+    let region: TacticalParticleBackground.Region
+    let canvasHeight: CGFloat
+    @StateObject private var emitter: Emitter
+
+    init(theme: InterfaceTheme, region: TacticalParticleBackground.Region, canvasHeight: CGFloat) {
+        self.theme = theme
+        self.region = region
+        self.canvasHeight = canvasHeight
+        _emitter = StateObject(wrappedValue: Emitter(region: region, canvasHeight: canvasHeight))
+    }
 
     private final class Emitter: ObservableObject {
-        // Vortex 1.0.6 passes alpha to both its colorMultiply filter and its
-        // draw context. Start with a visible low-alpha band, grow briefly,
-        // then fade softly; the surrounding tactical glass attenuates it again.
-        let system = VortexSystem(tags: ["tactical-mote"],
-            shape: .box(width: 0.93, height: 0.74), birthRate: TacticalEffectProfile.particleBirthRate,
-            lifespan: TacticalEffectProfile.particleLifetime, lifespanVariation: 2,
-            speed: 0.024, speedVariation: 0.009,
-            angle: .degrees(28), angleRange: .degrees(46), dampingFactor: 1,
-            colors: .ramp([1, 1, 1, 0.40], [1, 1, 1, 0.73], [1, 1, 1, 0.55], [1, 1, 1, 0]),
-            size: 1, sizeVariation: 0.26, sizeMultiplierAtDeath: 0.62, startTimeOffset: 6)
+        let system: VortexSystem
+
+        init(region: TacticalParticleBackground.Region, canvasHeight: CGFloat) {
+            if region == .header {
+                let scale = TacticalEffectProfile.headerSpeedScale(for: canvasHeight)
+                // Let birth locations include the seam under the translucent
+                // titlebar and both sides; not a notch around the old header.
+                system = VortexSystem(tags: ["tactical-mote", "tactical-mote-dim"],
+                    shape: .box(width: 0.98, height: 0.98), birthRate: TacticalEffectProfile.headerParticleBirthRate,
+                    lifespan: TacticalEffectProfile.particleLifetime, lifespanVariation: 2.7,
+                    speed: TacticalEffectProfile.headerParticleSpeed * scale,
+                    speedVariation: TacticalEffectProfile.headerParticleSpeedVariation * scale,
+                    angle: .degrees(24), angleRange: .degrees(78), dampingFactor: 1,
+                    colors: .ramp([1, 1, 1, 0.30], [1, 1, 1, 0.80], [1, 1, 1, 0.47], [1, 1, 1, 0]),
+                    size: 1, sizeVariation: 0.46, sizeMultiplierAtDeath: 0.51, startTimeOffset: 6)
+            } else {
+                // Vortex uses zero degrees for directly up. Spawn close to the
+                // bottom, and let the spatial fade attenuate rising sparks.
+                system = VortexSystem(tags: ["tactical-mote", "tactical-mote-dim"], position: SIMD2(0.5, 0.93),
+                    shape: .box(width: 0.88, height: 0.11), birthRate: 1.2,
+                    lifespan: 8, lifespanVariation: 2,
+                    speed: 0.105, speedVariation: 0.033,
+                    angle: .degrees(-8), angleRange: .degrees(32), dampingFactor: 0.15,
+                    colors: .ramp([1, 1, 1, 0.26], [1, 1, 1, 0.84], [1, 1, 1, 0.50], [1, 1, 1, 0]),
+                    size: 1, sizeVariation: 0.53, sizeMultiplierAtDeath: 0.56, startTimeOffset: 5)
+            }
+        }
     }
 
     var body: some View {
-        // Tint the symbols rather than the emitter, so existing particles
-        // recolor immediately without recreating the system on a theme change.
+        // Tint symbols, not the emitter: theme changes retain the particles.
         let tint = theme == .annihilation
             ? Color(red: 1, green: 0.41, blue: 0.24)
             : Color(red: 1, green: 0.80, blue: 0.36)
+        let diameter: CGFloat = region == .header ? 4.5 : 3.5
         VortexView(emitter.system, targetFrameRate: TacticalEffectProfile.particleFrameRate) {
-            Circle()
-                .fill(tint)
-                .frame(width: 4.5, height: 4.5)
+            Circle().fill(tint).frame(width: diameter, height: diameter)
                 .tag("tactical-mote")
+            Circle().fill(tint.opacity(0.64)).frame(width: diameter * 0.83, height: diameter * 0.83)
+                .tag("tactical-mote-dim")
         }
+        .onChange(of: canvasHeight) { _, height in
+            guard region == .header else { return }
+            let scale = TacticalEffectProfile.headerSpeedScale(for: height)
+            emitter.system.speed = TacticalEffectProfile.headerParticleSpeed * scale
+            emitter.system.speedVariation = TacticalEffectProfile.headerParticleSpeedVariation * scale
+        }
+        .mask {
+            if region == .sidebar {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .white.opacity(0.40), location: 0.32),
+                    .init(color: .white, location: 0.79),
+                    .init(color: .white.opacity(0.82), location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            } else {
+                LinearGradient(stops: [
+                    .init(color: .white.opacity(0.86), location: 0),
+                    .init(color: .white, location: 0.12),
+                    .init(color: .white, location: 0.88),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        }
+        .clipped()
     }
 }
 

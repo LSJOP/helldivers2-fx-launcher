@@ -532,9 +532,97 @@ struct TacticalNavigationItem: View {
     }
 }
 
+/// Expose the bounds, not the visual drawing, from each page. A single detail
+/// surface draws the existing art behind the page and the native titlebar.
+struct TacticalHeroAnchorKey: PreferenceKey {
+    struct Value {
+        var header: Anchor<CGRect>?
+        var viewport: Anchor<CGRect>?
+    }
+
+    static let defaultValue = Value()
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        if let header = next.header { value.header = header }
+        if let viewport = next.viewport { value.viewport = viewport }
+    }
+}
+
+extension View {
+    func tacticalHeroAnchor() -> some View {
+        anchorPreference(key: TacticalHeroAnchorKey.self, value: .bounds) {
+            .init(header: $0)
+        }
+    }
+}
+
+struct TacticalHeroBackdrop: View {
+    let anchors: TacticalHeroAnchorKey.Value
+    let dashboard: Bool
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        GeometryReader { geometry in
+            if let header = anchors.header, let viewport = anchors.viewport {
+                let bounds = geometry[header]
+                let margin = max(0, geometry[viewport].minY) + TacticalSpacing.page
+                // Keep the true page bounds for scroll positioning, but extend the
+                // art to y=0 at rest. The title/buttons still live in the safe area.
+                let top = min(0, bounds.minY - margin)
+                let height = max(0, bounds.maxY - top)
+                let region = TacticalEffectProfile.headerRegion(in: CGSize(width: bounds.width, height: height))
+                if bounds.maxY > 0 && !region.isEmpty {
+                    ZStack {
+                        artwork(size: region.size)
+                        TacticalParticleBackground(region: .header, canvasHeight: region.height)
+                    }
+                    .frame(width: region.width, height: region.height)
+                    .position(x: bounds.midX, y: top + region.height / 2)
+                }
+            }
+        }
+        .clipped()
+    }
+
+    @ViewBuilder private func artwork(size: CGSize) -> some View {
+        let horizontalFeather = min(0.035, 22 / max(1, size.width))
+        let topFeather = min(0.038, 9 / max(1, size.height))
+        let bottomFeather = min(0.18, 38 / max(1, size.height))
+        Group {
+            if dashboard {
+                TacticalColors(scheme: scheme, theme: interfaceTheme).panel
+                    .overlay { SoldierBackdrop() }
+            } else {
+                Image(TacticalPageHeader.artwork(for: interfaceTheme))
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            }
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .white, location: horizontalFeather),
+                .init(color: .white, location: 1 - horizontalFeather),
+                .init(color: .clear, location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .white.opacity(0.85), location: 0),
+                .init(color: .white, location: topFeather),
+                .init(color: .white, location: 1 - bottomFeather),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
 // Shared secondary-page bridge. Dashboard and first-run poster artwork are independent.
 struct TacticalPageHeader: View {
-    @Environment(\.interfaceTheme) private var interfaceTheme
     let title: String
 
     static func artwork(for theme: InterfaceTheme) -> String {
@@ -543,53 +631,24 @@ struct TacticalPageHeader: View {
 
     var body: some View {
         TacticalBridgeHeaderLayout {
-            GeometryReader { geometry in
-                let size = geometry.size
-                // Bound each feather in points, so a large window does not lose a
-                // larger slice of the flags/consoles or the planet at the edges.
-                let horizontalFeather = min(0.035, 22 / max(1, size.width))
-                let topFeather = min(0.075, 16 / max(1, size.height))
-                let bottomFeather = min(0.15, 34 / max(1, size.height))
-                Image(Self.artwork(for: interfaceTheme))
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: size.width, height: size.height)
-                    .clipped()
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: horizontalFeather),
-                            .init(color: .white, location: 1 - horizontalFeather),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .leading, endPoint: .trailing)
-                    }
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: topFeather),
-                            .init(color: .white, location: 1 - bottomFeather),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-                    .overlay(alignment: .leading) {
-                        Text(title)
-                            .font(TacticalTypography.page)
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .background { titleScrim }
-                            .accessibilityIdentifier("page.title")
-                            .accessibilityAddTraits(.isHeader)
-                            .padding(.horizontal, TacticalSpacing.page)
-                    }
-            }
+            Color.clear
+                .overlay(alignment: .leading) {
+                    Text(title)
+                        .font(TacticalTypography.page)
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background { titleScrim }
+                        .accessibilityIdentifier("page.title")
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, TacticalSpacing.page)
+                }
         }
+        .tacticalHeroAnchor()
     }
 
     private var titleScrim: some View {
         EllipticalGradient(
-            colors: [.black.opacity(0.54), .black.opacity(0.42), .clear],
+            colors: [.black.opacity(0.42), .black.opacity(0.27), .clear],
             center: .center, startRadiusFraction: 0.32, endRadiusFraction: 0.55
         )
         .padding(.horizontal, -45)

@@ -89,7 +89,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -375,6 +375,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
                                                      request: request, fx: fx, compatibleAction: action,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -388,6 +389,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
                                                      restoreTool: params["graphics_restore_tool"]?.boolean == true,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -768,19 +770,19 @@ actor NativeCoreService {
 
     // Reuse the existing process observation. Dashboard renderer evidence reads
     // maps only for the live game PIDs identified by pgrep.
-    private static let gameObservationScript = #"""
-        command -v pgrep >/dev/null || exit 3
+    private static let gameObservationScript = GuestScripts.liveGameProcessFunction + "\n" + #"""
         if read -r commandline < /proc/cmdline; then
             for arg in $commandline; do
                 case "$arg" in steamac.gfx=*) printf '%s\n' "$arg"; break ;; esac
             done
         fi
-        pids=$(pgrep -x helldivers2.exe) || exit "$?"
-        read -r boot < /proc/sys/kernel/random/boot_id || exit 0
+        pids=$(hd2_live_game_pids) || exit "$?"
+        read -r boot < /proc/sys/kernel/random/boot_id || exit 3
         for pid in $pids; do
             read -r stat < "/proc/$pid/stat" 2>/dev/null || continue
             set -- ${stat##*) }
             [ "$#" -ge 20 ] || continue
+            case "$1" in Z|X|x) continue ;; esac
             identity="$boot:$pid:${20}"
             printf '%s\n' "$identity"
             [ "$hd2_observe_renderer$hd2_observe_fx" != 00 ] && [ -r "/proc/$pid/maps" ] || continue
@@ -1147,7 +1149,9 @@ actor NativeCoreService {
             let plan: [String: JSONValue]
             do {
                 (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport,
-                    configured: configuredImage != nil, allowDXMT: configuredDXMT)
+                    configured: configuredImage != nil,
+                    allowDXMT: configuredDXMT || (method == "launch_game" &&
+                        params["requested_launch_graphics"]?.text == GraphicsMode.dx11.rawValue))
             } catch let failure as CoreError where failure.code == "SSH_AUTH_FAILED" && transport.passwordWasSent {
                 // No Steam command, mapping or deployment has run yet. Only
                 // this explicit challenge rejection qualifies for a safe retry.
@@ -1214,7 +1218,9 @@ actor NativeCoreService {
                     _ = try GuestService.verify(transport, session: session, context: context,
                                                 allowDXMT: configuredDXMT, hostIdentity: verifyHost)
                     let compatibility = try GuestService.compatibilityReport(transport, context: context)
-                    guard compatibility["tool"]?.text == configuredTool else {
+                    let requested = params["requested_launch_tools"]?.array?.compactMap(\.text)
+                    guard compatibility["tool"]?.text == configuredTool,
+                          requested?.contains(configuredTool) != false else {
                         throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
                     }
                     stageEmit("LaunchingGame", "running")
@@ -1231,7 +1237,9 @@ actor NativeCoreService {
                     return value
                 }
                 return try launchGame(request, fx: fx, transport: transport, session: session, state: state,
-                                      connected: connected, context: context, emit: emit, stage: &stage)
+                                      connected: connected, context: context, emit: emit, stage: &stage,
+                                      requestedTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
+                                      requestedGraphics: params["requested_launch_graphics"]?.text)
             case "observe_launch":
                 let current = try GuestService.state(transport, context: context)
                 let count = current["game_count"]?.integer ?? 0
@@ -1305,7 +1313,8 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
 
     static func launchGame(_ request: LaunchRequest, fx: URL, transport: SSHTransport, session: GuestSession,
                            state: [String: JSONValue], connected: [String: JSONValue], context: CoreContext,
-                           emit: @escaping (String, String, [String: JSONValue]) -> Void, stage: inout String) throws -> [String: JSONValue] {
+                           emit: @escaping (String, String, [String: JSONValue]) -> Void, stage: inout String,
+                           requestedTools: [String]? = nil, requestedGraphics: String? = nil) throws -> [String: JSONValue] {
         func advance(_ name: String, _ status: String) {
             stage = name
             emit(status == "failed" ? "ERROR" : "INFO", name, ["stage": .string(name), "status": .string(status)])
@@ -1373,6 +1382,18 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         guard try backend.hostIdentity() == dispatchIdentity else { throw CoreError("TARGET_CHANGED") }
         try FEXWorkflow.requireCompatible(dispatchSnapshot)
         guard dispatchSnapshot.facts["fex_fingerprint"] == fexSnapshot.facts["fex_fingerprint"] else { throw CoreError("FEX_CHANGED") }
+        // Steam sign-in may have refreshed the effective mapping. Confirm the
+        // captured choice at the dispatch boundary rather than silently using it.
+        if let requestedTools {
+            let actual = try GuestService.compatibilityReport(transport, context: context)["tool"]?.text
+            guard let actual, requestedTools.contains(actual) else {
+                throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+            }
+        }
+        if let requestedGraphics,
+           session.plan["graphics"]?.text != (requestedGraphics == GraphicsMode.dx11.rawValue ? "dxmt" : "vulkan") {
+            throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
+        }
         emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
         let launch = try GuestService.launchGame(transport, session: session, context: context)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),

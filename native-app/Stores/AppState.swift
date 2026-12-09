@@ -109,6 +109,7 @@ final class AppState: ObservableObject {
     @Published private var gameRuntime: GameRuntime = .unobserved {
         didSet { refreshInterfaceSoundMute() }
     }
+    private var terminalDispatchFailed = false
     private var liveGameBinding: [String: JSONValue]?
     private var nextCompatibilityRead: ContinuousClock.Instant?
     private var gameMaintenancePaused: Bool { gameRuntime.locked }
@@ -135,7 +136,7 @@ final class AppState: ObservableObject {
             return
         }
         if hostRunning {
-            if case .dispatching(let earliestExit) = gameRuntime, .now < earliestExit { return }
+            if case .dispatching(let earliestExit) = gameRuntime, !terminalDispatchFailed, .now < earliestExit { return }
             if gameRuntime == .running {
                 gameRuntime = .exiting
                 return
@@ -143,6 +144,7 @@ final class AppState: ObservableObject {
         }
         let didPlay = gameRuntime == .running || gameRuntime == .exiting
         if gameRuntime != .idle { gameRuntime = .idle }
+        terminalDispatchFailed = false
         updates.setGameplayActive(false)
         if didPlay {
             nextCompatibilityRead = .now + .seconds(30)
@@ -163,6 +165,7 @@ final class AppState: ObservableObject {
 
     private func consumeLaunchEvent(_ event: [String: JSONValue]) {
         if event["kind"]?.text == "game_dispatch", launchSession.running {
+            terminalDispatchFailed = false
             if environmentWorkflow.active {
                 appendLog(.debug, String(format: "Launcher workflow to game dispatch: %.1f ms",
                     (ProcessInfo.processInfo.systemUptime - workflowStarted) * 1000))
@@ -216,7 +219,10 @@ final class AppState: ObservableObject {
         }
         return JEGraphicsPreference.read(.standard, domain: Bundle.main.bundleIdentifier)
     }()
-    var graphicsChoice: GraphicsMode { jeGraphicsPreference.dxmtRequested ? .dx11 : .dx12 }
+    var graphicsChoice: GraphicsMode {
+        pendingJEMode.flatMap(GraphicsMode.init(rawValue:))
+            ?? (jeGraphicsPreference.dxmtRequested ? .dx11 : .dx12)
+    }
     @Published private(set) var graphicsConfigured: GraphicsMode?
     @Published private var restoredJEModePending = false
     @Published private(set) var graphicsRuntimeVerified = false
@@ -249,6 +255,65 @@ final class AppState: ObservableObject {
 
     @Published private var steamCompatibility: [String: JSONValue] = [:]
     @Published private var previewProtonFX = false
+    @Published private var launchToolAnchor: [String: CompatibilityTool] = [:]
+    @Published private var selectedToolByEnvironment: [String: String] = {
+        guard !NativeLocalization.isolatedUXSmoke else { return [:] }
+        return UserDefaults.standard.dictionary(forKey: "NativeSelectedCompatibilityByEnvironment") as? [String: String] ?? [:]
+    }()
+    @Published private var pendingToolByEnvironment: [String: String] = {
+        guard !NativeLocalization.isolatedUXSmoke else { return [:] }
+        return UserDefaults.standard.dictionary(forKey: "NativePendingCompatibilityByEnvironment") as? [String: String] ?? [:]
+    }()
+    @Published private var pendingJEModeByEnvironment: [String: String] = {
+        guard !NativeLocalization.isolatedUXSmoke else { return [:] }
+        return UserDefaults.standard.dictionary(forKey: "NativePendingJEModeByEnvironment") as? [String: String] ?? [:]
+    }()
+
+    @Published private var rolledBackJEModeByEnvironment: [String: String] = {
+        guard !NativeLocalization.isolatedUXSmoke else { return [:] }
+        return UserDefaults.standard.dictionary(forKey: "NativeRolledBackJEModeByEnvironment") as? [String: String] ?? [:]
+    }()
+
+    private func graphicsChoiceScope(fx: String?, stamp: String?) -> String? {
+        guard let fx, !fx.isEmpty, let stamp, !stamp.isEmpty else { return nil }
+        return CoreHash.sha256(Data((fx + "|" + stamp).utf8))
+    }
+
+    private var visibleGraphicsChoiceScope: String? {
+        let candidate = capturedFXAction(root: runtimeRoot)
+        return graphicsChoiceScope(fx: candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text)
+    }
+
+    private var pendingJEMode: String? { visibleGraphicsChoiceScope.flatMap { pendingJEModeByEnvironment[$0] } }
+    private var pendingCompatibilityTool: String? { visibleGraphicsChoiceScope.flatMap { pendingToolByEnvironment[$0] } }
+
+    private func rememberExplicitTool(_ tool: CompatibilityTool, scope: String) {
+        selectedToolByEnvironment[scope] = tool.rawValue
+        if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
+            UserDefaults.standard.set(selectedToolByEnvironment, forKey: "NativeSelectedCompatibilityByEnvironment")
+        }
+    }
+
+    private func setPendingTool(_ tool: CompatibilityTool?, scope: String) {
+        pendingToolByEnvironment[scope] = tool?.rawValue
+        if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
+            UserDefaults.standard.set(pendingToolByEnvironment, forKey: "NativePendingCompatibilityByEnvironment")
+        }
+    }
+
+    private func setPendingJEMode(_ mode: GraphicsMode?, scope: String) {
+        pendingJEModeByEnvironment[scope] = mode?.rawValue
+        if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
+            UserDefaults.standard.set(pendingJEModeByEnvironment, forKey: "NativePendingJEModeByEnvironment")
+        }
+    }
+
+    private func setRolledBackJEMode(_ mode: GraphicsMode?, scope: String) {
+        rolledBackJEModeByEnvironment[scope] = mode?.rawValue
+        if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
+            UserDefaults.standard.set(rolledBackJEModeByEnvironment, forKey: "NativeRolledBackJEModeByEnvironment")
+        }
+    }
 
     private var steamTool: String? { steamCompatibility["tool"]?.text }
     private var steamUsesProtonFX: Bool { steamTool == GuestService.protonFX }
@@ -259,6 +324,9 @@ final class AppState: ObservableObject {
     }
 
     var compatibilityTool: CompatibilityTool? {
+        if let raw = pendingCompatibilityTool ?? visibleGraphicsChoiceScope.flatMap({ selectedToolByEnvironment[$0] }),
+           let selected = CompatibilityTool(rawValue: raw) { return selected }
+        if let scope = visibleGraphicsChoiceScope, let captured = launchToolAnchor[scope] { return captured }
         if previewProtonFX || steamUsesProtonFX { return .protonFX }
         return externalSteamTool == nil ? .protonJE : nil
     }
@@ -275,6 +343,15 @@ final class AppState: ObservableObject {
         if tool != compatibilityTool { InterfaceSound.shared.play(.select) }
         guard fxSelection.selected != nil else {
             previewProtonFX = tool == .protonFX
+            return
+        }
+        if selectedFXRunning == false {
+            guard let scope = visibleGraphicsChoiceScope else {
+                graphicsError = ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+                return
+            }
+            setPendingTool(tool, scope: scope)
+            graphicsError = nil
             return
         }
         startEnvironmentWorkflow(launchGame: false, compatibilitySelection: tool)
@@ -492,7 +569,11 @@ final class AppState: ObservableObject {
         let renderer = gameRuntime == .running || gameRuntime == .exiting ? dashboardRenderer : nil
         let configured: Bool?
         let awaitingTarget: Bool
+        let mappedToOtherTool = compatibilityTool.map { picked in
+            steamTool.map { !$0.isEmpty && !savedToolIDs(picked).contains($0) } ?? false
+        } ?? false
         if !stale, selectedFXRunning == true, !graphicsRecoveryRequired, !graphicsPreservedTool,
+           !mappedToOtherTool, pendingCompatibilityTool == nil, pendingJEMode == nil || compatibilityTool == .protonFX,
            steamCompatibility["unreadable"]?.boolean != true {
             configured = compatibilityTool == .protonFX
                 ? (steamUsesProtonFX && steamCompatibility["fx_applied"]?.boolean == true ? true : nil)
@@ -504,7 +585,9 @@ final class AppState: ObservableObject {
             (fxSelection.selected == nil || selectedFXRunning == false
              || compatibilityTool == .protonFX && !steamUsesProtonFX
              || compatibilityTool == .protonJE && configured == nil &&
-                (jeGraphicsPreference.source == .defaultDX11 || restoredJEModePending))
+                (jeGraphicsPreference.source == .defaultDX11 || restoredJEModePending
+                 || pendingJEMode != nil)
+             || pendingCompatibilityTool != nil || mappedToOtherTool)
         return .graphicsConfiguration(targetDX11: target, configuredDX11: configured,
                                       renderer: renderer, awaitingTarget: awaitingTarget)
     }
@@ -526,14 +609,25 @@ final class AppState: ObservableObject {
         // default or restored mode is waiting on the existing transaction.
         let applyingPendingChoice = fxSelection.selected != nil && graphicsConfigurationStatus.tone == .pending
         let recordingExistingChoice = jeGraphicsPreference.source != .userSelected && graphicsConfigured == requested
-        guard requested != graphicsChoice || applyingPendingChoice || recordingExistingChoice else { return }
-        if requested == graphicsChoice, recordingExistingChoice, !applyingPendingChoice {
+        let retryingRolledBackChoice = visibleGraphicsChoiceScope.flatMap { rolledBackJEModeByEnvironment[$0] } == requested.rawValue
+        guard requested != graphicsChoice || applyingPendingChoice || recordingExistingChoice || retryingRolledBackChoice else { return }
+        if requested == graphicsChoice, recordingExistingChoice, !applyingPendingChoice, !retryingRolledBackChoice {
             saveGraphicsChoice(requested)
             return
         }
         InterfaceSound.shared.play(.select)
         guard fxSelection.selected != nil else {
             saveGraphicsChoice(requested)
+            return
+        }
+        if selectedFXRunning == false {
+            guard let scope = visibleGraphicsChoiceScope else {
+                graphicsError = ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+                return
+            }
+            setPendingJEMode(requested, scope: scope)
+            setRolledBackJEMode(nil, scope: scope)
+            graphicsError = nil
             return
         }
         startEnvironmentWorkflow(launchGame: false, modeChange: requested)
@@ -593,6 +687,9 @@ final class AppState: ObservableObject {
         }
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, value in value }
+        if let verifiedTool = reply.result["tool"]?.text, !verifiedTool.isEmpty {
+            steamCompatibility["tool"] = .string(verifiedTool)
+        }
         checkFXEnvironmentChanged = checkFXEnvironmentChanged || ["compat_tool_writes", "proton_deployments", "proton_file_repairs"].contains {
             (reply.result[$0]?.integer ?? 0) > 0
         }
@@ -1384,6 +1481,7 @@ final class AppState: ObservableObject {
                 if ["CREDENTIAL_SCOPE_CHANGED", "FX_ENTRY_MISMATCH", "FX_IDENTITY_UNVERIFIED", "FX_INSTANCE_MISMATCH"].contains(failure.code) { self.clearSessionCredentials() }
                 self.handleCredentialFailure(failure)
                 if method == "launch_game" || method == "observe_launch", let failure = self.operationError {
+                    if method == "launch_game" { self.terminalDispatchFailed = true }
                     if method == "observe_launch" { self.launchSession = LaunchSession() }
                     self.launchSession.fail(failure)
                     self.recordLaunch()
@@ -1701,7 +1799,8 @@ final class AppState: ObservableObject {
     }
 
     private func applyCompatible(_ action: String, launch: Bool, input: [String: JSONValue], taskID: UUID,
-                                 connectionRequest: [String: JSONValue], connection: CredentialInput) async throws
+                                 connectionRequest: [String: JSONValue], connection: CredentialInput,
+                                 finishWorkflow: Bool = true) async throws
         -> (applied: Bool, input: [String: JSONValue], connection: CredentialInput) {
         var params = input
         params["compatible_action"] = .string(action)
@@ -1745,9 +1844,11 @@ final class AppState: ObservableObject {
             recordLaunch()
             guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
         }
-        environmentWorkflow.completedSteps = launch ? 6 : 5
-        environmentWorkflow.phase = .completed
-        firstRunState = .Completed
+        if finishWorkflow {
+            environmentWorkflow.completedSteps = launch ? 6 : 5
+            environmentWorkflow.phase = .completed
+            firstRunState = .Completed
+        }
         return (true, usedParams, rebound ?? connection)
     }
 
@@ -1786,8 +1887,11 @@ final class AppState: ObservableObject {
         let captured = capturedFXAction(root: root)
         let requestedTool = compatibilitySelection ?? compatibilityTool
         let requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? graphicsChoice)
+        let capturedScope = self.graphicsChoiceScope(fx: captured["expected_fx_file"]?.text, stamp: captured["expected_disk_stamp"]?.text)
+        let pendingTool = launchGame ? pendingCompatibilityTool.flatMap(CompatibilityTool.init(rawValue:)) : nil
+        let pendingMode = launchGame && requestedTool == .protonJE ? pendingJEMode.flatMap(GraphicsMode.init(rawValue:)) : nil
         let profile = environmentProfile(at: root)
-        let rememberedBeforeBoot = launchGame && !restoreTool
+        let rememberedBeforeBoot = launchGame && !restoreTool && pendingTool == nil && pendingMode == nil
             ? profile.flatMap { configuredRecord(for: root, image: observedEnvironmentImage, profile: $0,
                                                 tool: requestedTool, mode: requestedMode) } : nil
         graphicsSwitching = compatibilitySelection != nil || modeChange != nil || compatibleMaintenance != nil
@@ -1831,18 +1935,30 @@ final class AppState: ObservableObject {
             }
             var resumeGraphics = self.graphicsHasTransaction
             var mutationMayHaveStarted = false
+            var verifiedChoiceScope: String?
+            var applyingPendingTool = false
+            var applyingJEMode = false
             do {
                 let launch = try await self.bindFXAction(captured)
                 var startArmedFX = false
                 if rememberedBeforeBoot == nil {
                     let transaction = try await self.readGraphicsTransaction()
-                    resumeGraphics = transaction.present
-                    startArmedFX = launchGame && transaction.armed
+                    if launchGame, transaction.present && !transaction.armed {
+                        throw ErrorState("GRAPHICS_RECOVERY_REQUIRED")
+                    }
+                    resumeGraphics = launchGame
+                        ? requestedTool == .protonJE && requestedMode == .dx11 && transaction.armed && pendingTool == nil
+                        : transaction.present
+                    startArmedFX = launchGame && resumeGraphics
                 }
                 try Task.checkCancellation()
                 var input = launch
                 input["runtime_root"] = .string(root)
                 input["confirmed"] = .bool(true)
+                if launchGame, let requestedTool {
+                    input["requested_launch_tools"] = .array(self.savedToolIDs(requestedTool).map(JSONValue.string))
+                    input["requested_launch_graphics"] = .string(requestedMode.rawValue)
+                }
                 if !resumeGraphics || startArmedFX {
                     // Cold start first. Resolve credentials against the actual worker,
                     // open disk and forward rather than the stopped instance.
@@ -1872,6 +1988,20 @@ final class AppState: ObservableObject {
                 else if launchGame { credentialQuery["await_launch_ssh"] = .bool(true) }
                 var connection = try await self.credentialInput(credentialQuery)
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
+                verifiedChoiceScope = self.graphicsChoiceScope(fx: captured["expected_fx_file"]?.text,
+                                                                stamp: connection.binding["disk_stamp"]?.text)
+                if launchGame, let scope = verifiedChoiceScope, let requestedTool {
+                    self.launchToolAnchor[scope] = requestedTool
+                }
+                if pendingTool != nil || pendingMode != nil {
+                    guard let capturedScope, verifiedChoiceScope == capturedScope else {
+                        throw ErrorState("TARGET_CHANGED", details: ["reason": .string("selected_image_file_changed")])
+                    }
+                }
+                if launchGame, requestedTool == .protonJE, let scope = verifiedChoiceScope,
+                   self.rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue {
+                    throw ErrorState("GRAPHICS_RECOVERY_REQUIRED", details: ["recovery": .string("restored")])
+                }
                 input.merge(connection.parameters) { _, value in value }
                 var revision = connection.revision
                 var identity = connection.identity, target = connection.scope
@@ -1879,7 +2009,7 @@ final class AppState: ObservableObject {
                 for key in ["configured_image", "configured_tool", "configured_mutation_generation", "graphics_mode"] {
                     input.removeValue(forKey: key)
                 }
-                let remembered = rememberedBeforeBoot ?? (launchGame && !restoreTool && !resumeGraphics
+                let remembered = rememberedBeforeBoot ?? (launchGame && !restoreTool && !resumeGraphics && pendingTool == nil && pendingMode == nil
                     ? profile.flatMap { self.configuredRecord(for: root,
                         image: connection.binding["ssh_image_identity"]?.text, profile: $0,
                         tool: requestedTool, mode: requestedMode) } : nil)
@@ -1923,6 +2053,12 @@ final class AppState: ObservableObject {
                     let result = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
                                                        launch: false, input: input, taskID: taskID,
                                                        connectionRequest: credentialQuery, connection: connection)
+                    if result.applied, let scope = verifiedChoiceScope,
+                       let tool = self.environmentWorkflow.evidence["tool"]?.text,
+                       self.savedToolIDs(selection).contains(tool) {
+                        self.rememberExplicitTool(selection, scope: scope)
+                        self.setPendingTool(nil, scope: scope)
+                    }
                     if result.applied && selection == .protonFX {
                         self.rememberEnvironment(result.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
                     } else if result.applied {
@@ -1943,24 +2079,52 @@ final class AppState: ObservableObject {
                     }
                     return
                 }
-                if launchGame {
-                    mutationMayHaveStarted = self.compatibilityTool == .protonFX
-                    let probe = try await self.applyCompatible("fx_auto", launch: true, input: input, taskID: taskID,
-                                                              connectionRequest: credentialQuery, connection: connection)
-                    if probe.applied {
-                        self.rememberEnvironment(probe.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
-                        return
+                if let pendingTool, let scope = verifiedChoiceScope {
+                    applyingPendingTool = true
+                    mutationMayHaveStarted = true
+                    let result = try await self.applyCompatible(pendingTool == .protonFX ? "fx_select" : "je_select",
+                        launch: false, input: input, taskID: taskID, connectionRequest: credentialQuery,
+                        connection: connection, finishWorkflow: false)
+                    guard result.applied, let tool = self.environmentWorkflow.evidence["tool"]?.text,
+                          self.savedToolIDs(pendingTool).contains(tool) else {
+                        throw ErrorState("COMPATIBILITY_CHECK_FAILED", details: ["reason": .string("requested_launch_tool_changed")])
                     }
-                    // A refresh can replace credentials even when the verified endpoint did not change.
-                    (input, connection) = (probe.input, probe.connection)
+                    self.rememberExplicitTool(pendingTool, scope: scope)
+                    self.setPendingTool(nil, scope: scope)
+                    applyingPendingTool = false
+                    // A completed handoff can reboot FX; fetch the new trusted endpoint
+                    // rather than transporting the pre-switch credential binding.
+                    connection = try await self.credentialInput(credentialQuery)
+                    guard connection.binding["disk_file_identity"] == result.connection.binding["disk_file_identity"],
+                          connection.binding["ssh_image_identity"] == result.connection.binding["ssh_image_identity"] else {
+                        throw ErrorState("TARGET_CHANGED")
+                    }
+                    for key in ["password", "passphrase", "sudo_password", "credential_guest_boot"] { input.removeValue(forKey: key) }
+                    input.merge(connection.parameters) { _, value in value }
                     (revision, identity, target) = (connection.revision, connection.identity, connection.scope)
-                    mutationMayHaveStarted = false
                 }
-                if resumeGraphics || modeChange == .dx12 {
+                if launchGame, requestedTool == .protonFX {
+                    mutationMayHaveStarted = false
+                    let probe = try await self.applyCompatible("fx_verify", launch: true, input: input, taskID: taskID,
+                                                              connectionRequest: credentialQuery, connection: connection)
+                    guard probe.applied else {
+                        throw ErrorState("COMPATIBILITY_CHECK_FAILED", details: ["reason": .string("requested_launch_tool_changed")])
+                    }
+                    self.rememberEnvironment(probe.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
+                    return
+                }
+                if resumeGraphics || modeChange == .dx12 || pendingMode != nil {
+                    applyingJEMode = true
                     mutationMayHaveStarted = true
                     try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool,
                                                  connectionRequest: credentialQuery, connection: connection)
-                    if let modeChange { self.saveGraphicsChoice(modeChange) }
+                    if let savedMode = modeChange ?? pendingMode {
+                        self.saveGraphicsChoice(savedMode)
+                        if let scope = verifiedChoiceScope {
+                            self.setPendingJEMode(nil, scope: scope)
+                            self.setRolledBackJEMode(nil, scope: scope)
+                        }
+                    }
                     if requestedMode == .dx11, !self.graphicsPreservedTool,
                        let tool = self.environmentWorkflow.evidence["tool"]?.text,
                        [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
@@ -1972,6 +2136,18 @@ final class AppState: ObservableObject {
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
                     self.firstRunState = .Completed
+                    return
+                }
+                if launchGame, requestedTool == .protonJE, pendingTool == nil,
+                   let image = connection.binding["ssh_image_identity"]?.text,
+                   let disk = connection.binding["disk_file_identity"]?.text,
+                   let historical = self.fxSelection.lastEnvironment(for: root, imageIdentity: image, profileID: profile?.id),
+                   historical.diskFileIdentity == disk {
+                    // The old generation is not permission to redeploy. Try a
+                    // live, read-only check of the requested tool/backend and
+                    // dispatch only if those still match.
+                    try await self.dispatchAlreadyConfigured(input, launch: credentialQuery, connection: connection,
+                                                             root: root, taskID: taskID)
                     return
                 }
                 self.workflowPhase(.detecting)
@@ -2023,9 +2199,14 @@ final class AppState: ObservableObject {
                     throw ErrorState(blocker.blocked ?? "GAME_INSTALL_REQUIRED", details: ["component": .string("game")])
                 }
                 self.graphicsStage = "PreparingEnvironment"
-                if plan.snapshot.values["tool"] == GuestService.protonFX {
-                    steamCompatibility["tool"] = .string(GuestService.protonFX)
-                    throw ErrorState("PROTON_FX_HANDOFF_REQUIRED")
+                if let observedTool = plan.snapshot.values["tool"], !observedTool.isEmpty {
+                    if launchGame, let requestedTool, !self.savedToolIDs(requestedTool).contains(observedTool) {
+                        throw ErrorState("COMPATIBILITY_CHECK_FAILED", details: ["reason": .string("requested_launch_tool_changed")])
+                    }
+                    if observedTool == GuestService.protonFX {
+                        steamCompatibility["tool"] = .string(GuestService.protonFX)
+                        throw ErrorState("PROTON_FX_HANDOFF_REQUIRED")
+                    }
                 }
                 let boot = plan.snapshot.boot
                 try self.credentials.observeGuest(boot)
@@ -2174,10 +2355,17 @@ final class AppState: ObservableObject {
                 self.firstRunState = .Completed
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
+                    applyingJEMode = true
                     mutationMayHaveStarted = true
                     try await self.applyGraphics(.dx11, launch: launchGame, input: input, taskID: taskID, restoreTool: restoreTool,
                                                  connectionRequest: credentialQuery, connection: connection)
-                    if let modeChange { self.saveGraphicsChoice(modeChange) }
+                    if let modeChange {
+                        self.saveGraphicsChoice(modeChange)
+                        if let scope = verifiedChoiceScope {
+                            self.setPendingJEMode(nil, scope: scope)
+                            self.setRolledBackJEMode(nil, scope: scope)
+                        }
+                    }
                     if !self.graphicsPreservedTool, let tool = self.environmentWorkflow.evidence["tool"]?.text,
                        [GuestService.protonJE, GuestService.protonJEThin].contains(tool) {
                         self.rememberEnvironment(connection.binding, root: root, tool: tool, mode: .dx11)
@@ -2242,6 +2430,14 @@ final class AppState: ObservableObject {
                 self.workflowLog(taskID, "\(self.environmentWorkflow.phase.rawValue): \(failure.code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: .error)
                 self.appendLog(.error, "environment_workflow: " + failure.code)
                 self.firstRunState = .Failed
+                if launchGame { self.terminalDispatchFailed = true }
+                if failure.details["recovery"]?.text == "restored", let scope = verifiedChoiceScope {
+                    if applyingPendingTool { self.setPendingTool(nil, scope: scope) }
+                    if applyingJEMode {
+                        if pendingMode != nil { self.setPendingJEMode(nil, scope: scope) }
+                        self.setRolledBackJEMode(requestedMode, scope: scope)
+                    }
+                }
                 if self.launchSession.running { self.launchSession.fail(failure); self.recordLaunch() }
                 self.handleCredentialFailure(failure)
             }
@@ -2665,7 +2861,8 @@ final class AppState: ObservableObject {
             while let self, !Task.isCancelled, self.runtimeRoot == root {
                 if !self.tasks.busy { await self.updateFXConnection() }
                 let delay: Duration = self.tasks.busy ? .seconds(2)
-                    : self.credentialConnectionStatus == "waiting" ? .seconds(3) : .seconds(10)
+                    : self.gameRuntime == .exiting ? .seconds(2)
+                    : self.gameMaintenancePaused || self.credentialConnectionStatus == "waiting" ? .seconds(3) : .seconds(10)
                 do { try await Task.sleep(for: delay) } catch { return }
             }
         }

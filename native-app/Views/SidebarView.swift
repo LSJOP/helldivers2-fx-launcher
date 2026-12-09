@@ -30,6 +30,7 @@ struct SidebarView: View, Equatable {
                 }
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .zIndex(1) // Keep navigation above noninteractive artwork and sparks.
                 if compact {
                     Group {
                         if theme == .annihilation { redEmblem }
@@ -40,7 +41,9 @@ struct SidebarView: View, Equatable {
                         .frame(height: artHeight)
                         .accessibilityHidden(true)
                 } else if artHeight >= 72 {
-                    artwork.frame(height: artHeight)
+                    let region = TacticalEffectProfile.sidebarRegion(
+                        width: geometry.size.width, sidebarHeight: height, artworkHeight: artHeight)
+                    artwork(particleHeight: region.height).frame(height: artHeight)
                 }
             }
             .frame(width: geometry.size.width, height: height)
@@ -139,7 +142,7 @@ struct SidebarView: View, Equatable {
         .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
     }
 
-    private var artwork: some View {
+    private func artwork(particleHeight: CGFloat) -> some View {
         GeometryReader { geometry in
             let width = geometry.size.width
             let height = geometry.size.height
@@ -165,6 +168,11 @@ struct SidebarView: View, Equatable {
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     }
+                if particleHeight > 0 {
+                    TacticalParticleBackground(region: .sidebar, canvasHeight: particleHeight)
+                        .frame(width: width, height: particleHeight)
+                        .position(x: width / 2, y: height - particleHeight / 2)
+                }
                 Group {
                     if theme == .annihilation { nativeRedWordmark }
                     else { Image("SidebarSuperEarthWordmark").resizable().scaledToFit() }

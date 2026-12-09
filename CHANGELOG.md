@@ -20,6 +20,15 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.1-beta.3
+
+<!-- highlights-en:start -->
+- Keep the selected Proton and graphics mode when launching.
+- Verify the active FX installation and its actual game disk before changes.
+- Extend the bridge artwork and add independent launch-button and sidebar motion.
+- Keep diagnostic report copying while simplifying the Logs page.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.2
 
 <!-- highlights-en:start -->

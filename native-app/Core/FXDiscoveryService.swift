@@ -97,12 +97,14 @@ enum FXDiscoveryService {
         if FileManager.default.isSymbolicLink(atPath: app.path) { return nil }
         let contents = app.appendingPathComponent("Contents", isDirectory: true)
         let macos = contents.appendingPathComponent("MacOS", isDirectory: true)
-        let executable = macos.appendingPathComponent("steamac-vm")
         if FileManager.default.isSymbolicLink(atPath: contents.path) || FileManager.default.isSymbolicLink(atPath: macos.path) { return nil }
-        guard CoreFS.isRegularExecutable(executable) else { return nil }
         let infoURL = contents.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: infoURL, options: .mappedIfSafe), data.count <= CoreLimits.maxSmallFile,
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        let entry = plist["CFBundleExecutable"] as? String ?? "steamac-vm"
+        guard !entry.isEmpty, !entry.contains("/"), !entry.contains("\0"), entry != ".", entry != ".." else { return nil }
+        let executable = macos.appendingPathComponent(entry)
+        guard CoreFS.isRegularExecutable(executable) else { return nil }
         let bundleIdentifier = plist["CFBundleIdentifier"] as? String
         let version = (plist["CFBundleShortVersionString"] as? String) ?? "unknown"
         let valid = [officialBundleIdentifier, localTestBundleIdentifier].contains(bundleIdentifier ?? "")
@@ -259,10 +261,9 @@ enum FXDiscoveryService {
 
     /// Publisher identity and intact local bundle seals are distinct evidence.
     static func integrity(app: URL, context: CoreContext? = nil) -> [String: JSONValue] {
-        let executable = app.appendingPathComponent("Contents/MacOS/steamac-vm")
         guard let identity = identity(of: app.path), identity.valid,
-              !FileManager.default.isSymbolicLink(atPath: executable.path),
-              let digest = try? CoreHash.sha256File(executable) else {
+              !FileManager.default.isSymbolicLink(atPath: identity.executable.path),
+              let digest = try? CoreHash.sha256File(identity.executable) else {
             return ["fx_path": .string(app.path), "actual_sha256": .null,
                     "state": .string("missing"), "trust": .string("unverified")]
         }
@@ -272,6 +273,7 @@ enum FXDiscoveryService {
         let localSeal = !signature && (try? CoreProcess.run("/usr/bin/codesign",
             ["--verify", "--deep", "--strict", "-R=identifier \"" + identity.bundleIdentifier + "\"", app.path],
             timeout: 20, context: context))?.status == 0
+        let executable = identity.executable
         let fresh = try? CoreHash.sha256File(executable)
         var result: [String: JSONValue] = ["fx_path": .string(app.path),
                                            "actual_path": .string(executable.path),

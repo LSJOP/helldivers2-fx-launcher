@@ -7,6 +7,7 @@ SDK="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
 
 /usr/bin/python3 -I -B checks/fex_runtime_checks.py >evidence/fex-runtime-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/beta3_launch_intent_checks.py >evidence/beta3-launch-intent-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/native_log_view_checks.py >evidence/native-log-view-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/product_requirements_checks.py >evidence/product-requirements-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/beta9_interface_checks.py >evidence/beta9-interface-checks.txt 2>&1

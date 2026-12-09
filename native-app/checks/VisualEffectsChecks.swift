@@ -26,21 +26,33 @@ extension EnvironmentValues {
                 let network = result.flows(onSelectedCard: selection == false)
                 assert(!(memory && network))
                 assert((memory || network) == (selection != nil && result.border))
+                assert(result.flows(onLaunchButtonEnabled: true) == result.border)
+                assert(!result.flows(onLaunchButtonEnabled: false))
             }
         }
-        // The Vortex view receives this actual bounded render size, not a full-pane
-        // canvas hidden behind a mask. The geometry is valid at narrow and tall sizes.
-        for size in [CGSize(width: 888, height: 755), .init(width: 430, height: 420),
-                     .init(width: 1800, height: 1100)] {
-            let region = TacticalEffectProfile.particleRegion(in: size)
-            assert(region.minX == 0 && region.width == size.width)
-            assert(region.minY > 0 && region.maxY < size.height)
-            assert(region.height <= 160 && region.height <= size.height * 0.32)
+        // The regions bound each actual Canvas independently, not as masks
+        // on copies of a full-pane simulation.
+        for size in [CGSize(width: 888, height: 240), .init(width: 430, height: 178),
+                     .init(width: 1800, height: 376)] {
+            assert(TacticalEffectProfile.headerRegion(in: size) == CGRect(origin: .zero, size: size))
+            assert(abs(TacticalEffectProfile.headerSpeedScale(for: size.height) * Double(size.height) - 160) < 0.01)
+            let sidebar = TacticalEffectProfile.sidebarRegion(width: 240, sidebarHeight: size.height + 465,
+                                                              artworkHeight: 160)
+            assert(sidebar.minY >= 394 && sidebar.maxY == size.height + 465)
+            assert(sidebar.height > 160 && sidebar.height <= 278)
         }
-        assert(TacticalEffectProfile.particleRegion(in: .zero) == .zero)
-        assert(TacticalEffectProfile.particleRegion(in: CGSize(width: 100, height: 0)) == .zero)
-        assert(TacticalEffectProfile.particleFrameRate < 20)
-        assert(TacticalEffectProfile.meanParticleCount < 21)
+        assert(TacticalEffectProfile.headerRegion(in: .zero) == .zero)
+        assert(TacticalEffectProfile.headerRegion(in: CGSize(width: 100, height: 0)) == .zero)
+        assert(TacticalEffectProfile.sidebarRegion(width: 64, sidebarHeight: 900, artworkHeight: 53) == .zero)
+        assert(TacticalEffectProfile.sidebarRegion(width: 240, sidebarHeight: 350, artworkHeight: 85) == .zero)
+        assert(TacticalEffectProfile.particleFrameRate == 16)
+        assert(TacticalEffectProfile.headerParticleBirthRate == 1.5 * 1.5)
+        assert(TacticalEffectProfile.headerParticleSpeed / 0.024 >= 1.30 &&
+               TacticalEffectProfile.headerParticleSpeed / 0.024 <= 1.50)
+        assert(TacticalEffectProfile.meanHeaderParticleCount < 21)
+        assert(TacticalEffectProfile.launchCycle > TacticalEffectProfile.borderCycle)
+        assert(TacticalEffectProfile.launchSweep(at: 0) == TacticalEffectProfile.launchSweep(at: TacticalEffectProfile.launchCycle))
+        assert(TacticalEffectProfile.launchSweep(at: TacticalEffectProfile.launchCycle / 2) == 0.5)
         assert(TacticalEffectProfile.borderDegrees(at: 0) == 0)
         assert(TacticalEffectProfile.borderDegrees(at: TacticalEffectProfile.borderCycle) == 0)
         assert(abs(TacticalEffectProfile.borderDegrees(at: TacticalEffectProfile.borderCycle / 2) - 180) < 0.01)

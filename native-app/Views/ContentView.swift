@@ -48,15 +48,17 @@ struct ContentView: View {
             }
             .padding(TacticalSpacing.page)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .transformAnchorPreference(key: TacticalHeroAnchorKey.self, value: .bounds) { anchors, viewport in
+                anchors.viewport = viewport
+            }
+            .backgroundPreferenceValue(TacticalHeroAnchorKey.self) { anchors in
+                TacticalHeroBackdrop(anchors: anchors, dashboard: page == .dashboard)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
             .background {
                 let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
-                colors.background.overlay {
-                    ZStack {
-                        TacticalHUDBackdrop(colors: colors)
-                        TacticalParticleBackground()
-                    }
-                    .allowsHitTesting(false).accessibilityHidden(true)
-                }
+                colors.background.overlay { TacticalHUDBackdrop(colors: colors) }
                     .ignoresSafeArea(.container, edges: .top)
             }
             .navigationTitle("")

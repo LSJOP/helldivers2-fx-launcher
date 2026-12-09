@@ -106,7 +106,23 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "SSH_UNAVAILABLE": return NativeStrings.text("ui.012", language: language)
         case "FX_PROFILE_MISMATCH": return NativeStrings.text("ui.331", language: language)
         case "FX_START_FAILED": return NativeStrings.text("ui.123", language: language)
-        case "FX_IDENTITY_UNVERIFIED": return NativeStrings.text("ui.330", language: language)
+        case "FX_IDENTITY_UNVERIFIED":
+            switch details["reason"]?.text {
+            case "ssh_listener_not_ready", "network_not_ready":
+                return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
+            case "ssh_listener_not_owned_by_fx", "ssh_peer_unverified", "gvproxy_not_child_of_fx":
+                return NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language)
+            case "selected_image_unavailable", "configured_disk_missing":
+                return NativeStrings.text("ui.351", language: language)
+            case "selected_fx_not_running":
+                return NativeStrings.text("ui.353", language: language)
+            case "fx_topology_unverified", "duplicate_fx_processes":
+                return NativeStrings.text("ui.330", language: language)
+            default:
+                return NativeStrings.text("ui.fx.lifecycle.waiting", language: language)
+            }
+        case "GRAPHICS_DISK_UNVERIFIED":
+            return NativeStrings.text("ui.351", language: language)
         case "TARGET_CHANGED" where ["selected_image_path_changed", "selected_image_file_changed"].contains(details["reason"]?.text ?? ""):
             return NativeStrings.text("ui.fx.imageSelectionChanged", language: language)
         case "FX_INSTANCE_MISMATCH": return NativeStrings.text("ui.351", language: language)

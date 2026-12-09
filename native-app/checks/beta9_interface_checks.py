@@ -73,10 +73,14 @@ class Beta9Interface(unittest.TestCase):
         components = self.read("App/DesignSystem/TacticalComponents.swift")
         header = components.split("struct TacticalPageHeader:", 1)[1].split("// Workflow illustrations", 1)[0]
         self.assertIn('theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"', header)
-        self.assertIn('Image(Self.artwork(for: interfaceTheme))', header)
-        self.assertIn('.scaledToFill()', header)
-        self.assertIn('.frame(width: size.width, height: size.height)', header)
-        self.assertIn('.clipped()', header)
+        backdrop = components.split("struct TacticalHeroBackdrop:", 1)[1].split("// Shared secondary-page bridge", 1)[0]
+        self.assertIn('Image(TacticalPageHeader.artwork(for: interfaceTheme))', backdrop)
+        self.assertIn('.scaledToFill()', backdrop)
+        self.assertIn('.frame(width: size.width, height: size.height)', backdrop)
+        self.assertIn('.clipped()', backdrop)
+        self.assertIn('SoldierBackdrop()', backdrop)
+        self.assertIn('TacticalParticleBackground(region: .header,', backdrop)
+        self.assertIn('.tacticalHeroAnchor()', header)
         self.assertIn('TacticalBridgeHeaderLayout', header)
         self.assertIn('width / 3.65', header)
         self.assertIn('Text(title)', header)
@@ -94,6 +98,22 @@ class Beta9Interface(unittest.TestCase):
         trend = self.read("Views/DashboardTrend.swift")
         self.assertIn("theme: interfaceTheme", trend)
         self.assertIn("TacticalColors(scheme: dark ? .dark : .light, theme: theme)", trend)
+
+    def test_full_bleed_chrome_visual_scope_and_log_disclosure(self):
+        content = self.read("Views/ContentView.swift")
+        self.assertIn(".backgroundPreferenceValue(TacticalHeroAnchorKey.self)", content)
+        self.assertIn(".ignoresSafeArea(.container, edges: .top)", content)
+        dashboard = self.read("Views/DashboardView.swift")
+        self.assertIn(".tacticalHeroAnchor()", dashboard)
+        launch = dashboard.split("private var launchButton:", 1)[1].split("private extension", 1)[0]
+        self.assertIn(".tacticalLaunchFlow(enabled: state.canStartDashboardGame", launch)
+        self.assertIn(".disabled(!state.canStartDashboardGame)", launch)
+        self.assertIn("TacticalParticleBackground(region: .sidebar,", self.read("Views/SidebarView.swift"))
+        logs = self.read("Views/LogsView.swift")
+        self.assertNotIn("DisclosureGroup", logs)
+        self.assertNotIn("LegacyOperationsView", logs)
+        for control in ["refreshButton", "firstRunDiagnosticReport()", "copyButton", "exportButton", "filters"]:
+            self.assertIn(control, logs)
 
     def test_game_mute_uses_runtime_lock_and_not_progress(self):
         store = self.read("Stores/AppState.swift")

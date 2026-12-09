@@ -1,0 +1,77 @@
+"""Regression checks of the launcher-to-Core boundaries for graphics intent."""
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = (ROOT / "Stores/AppState.swift").read_text()
+CORE = (ROOT / "Core/NativeCoreService.swift").read_text()
+GRAPHICS = (ROOT / "Core/GraphicsModeService.swift").read_text()
+GUEST = (ROOT / "Core/GuestService.swift").read_text()
+
+
+class LaunchIntentChecks(unittest.TestCase):
+    def test_only_captured_fx_selection_can_use_proton_fx_dispatch(self):
+        self.assertIn('if launchGame, requestedTool == .protonFX {', APP)
+        start = APP.index('if launchGame, requestedTool == .protonFX {')
+        before = APP[APP.rindex("if let selection = compatibilitySelection", 0, start):start]
+        self.assertNotIn('"fx_auto", launch: true', before)
+        self.assertIn('guard probe.applied else', APP[start:start + 1600])
+
+    def test_transaction_status_does_not_create_launch_authorization(self):
+        self.assertIn('requestedTool == .protonJE && requestedMode == .dx11 && transaction.armed', APP)
+        self.assertIn('transaction.present && !transaction.armed', APP)
+
+    def test_launch_has_guest_guard_not_just_preference(self):
+        self.assertIn('"requested_launch_tools"', CORE)
+        self.assertIn('requested_launch_tool_changed', CORE)
+        self.assertIn('requested_launch_tool_changed', GRAPHICS)
+
+    def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
+        self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)
+        self.assertIn('stamp: connection.binding["disk_stamp"]?.text', APP)
+        self.assertIn('verifiedChoiceScope == capturedScope', APP)
+        self.assertIn('rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue', APP)
+        self.assertIn('if applyingPendingTool { self.setPendingTool(nil, scope: scope) }', APP)
+
+    def test_fx_launch_uses_verify_without_install_or_backend_restart(self):
+        self.assertIn('applyCompatible("fx_verify", launch: true', APP)
+        self.assertIn('!launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX]', GRAPHICS)
+        self.assertIn('guard runningMode == .dx11 else', GRAPHICS)
+        self.assertNotIn('applyCompatible("fx_auto", launch: true', APP)
+
+    def test_live_process_probe_distinguishes_zombie_and_unknown(self):
+        probe = re.search(r'liveGameProcessFunction = #"""\n(.*?)\n"""#', GUEST, re.S)
+        self.assertIsNotNone(probe)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            live = root / "2"
+            zombie = root / "3"
+            live.mkdir()
+            zombie.mkdir()
+            (root / "4").mkdir()  # Present PID with inaccessible/malformed status is unknown.
+            (live / "stat").write_text("2 (helldivers2.exe) S 9 8 7\n")
+            (zombie / "stat").write_text("3 (helldivers2.exe) Z 9 8 7\n")
+            body = probe.group(1).replace("/proc/", str(root) + "/")
+            for listing, pgrep_status, expected, stdout in [
+                ("2 3", 0, 0, "2"), ("3 5", 0, 1, ""), ("", 1, 1, ""),
+                ("4", 0, 3, ""), ("", 2, 3, ""), ("unexpected", 0, 3, ""),
+            ]:
+                with self.subTest(listing=listing, status=pgrep_status):
+                    shim = 'pgrep() { printf "%s\\n" "' + listing + '"; return ' + str(pgrep_status) + '; }'
+                    run = subprocess.run(
+                        ["/bin/sh", "-c", shim + "\n" + body + "\nhd2_live_game_pids"],
+                        capture_output=True, text=True, timeout=5,
+                    )
+                    self.assertEqual((run.returncode, run.stdout.strip()), (expected, stdout))
+
+    def test_failed_dispatch_releases_only_via_fresh_observed_idle(self):
+        self.assertIn('case .dispatching(let earliestExit)', APP)
+        self.assertIn('terminalDispatchFailed', APP)
+        self.assertIn('gameRuntime == .exiting ? .seconds(2)', APP)
+
+
+if __name__ == "__main__":
+    unittest.main()

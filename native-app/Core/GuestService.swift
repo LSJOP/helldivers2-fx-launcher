@@ -232,14 +232,43 @@ DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam 'steam://validate/4183110' >/d
 """#
     }
 
-    static let gameProcess = "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe"
+    // pgrep alone still finds an unreaped child after a crash. Probe the
+    // actual Linux process state; unreadable status is unknown, not idle.
+    static let liveGameProcessFunction = #"""
+hd2_live_game_pids() {
+    command -v pgrep >/dev/null || return 3
+    hd2_pids=$(pgrep -x helldivers2.exe)
+    hd2_status=$?
+    case "$hd2_status" in 0) ;; 1) return 1 ;; *) return 3 ;; esac
+    hd2_found=1
+    for hd2_pid in $hd2_pids; do
+        case "$hd2_pid" in ''|*[!0-9]*) return 3 ;; esac
+        if ! read -r hd2_stat < "/proc/$hd2_pid/stat" 2>/dev/null; then
+            [ ! -d "/proc/$hd2_pid" ] || return 3
+            continue
+        fi
+        case "${hd2_stat##*) }" in
+            Z\ *|X\ *|x\ *) continue ;;
+            [A-Za-z]\ *) printf '%s\n' "$hd2_pid"; hd2_found=0 ;;
+            *) return 3 ;;
+        esac
+    done
+    return "$hd2_found"
+}
+"""#
+    static let gameProcess = liveGameProcessFunction + "\nhd2_live_game_pids"
 
     static func launchGame(boot: String) -> String {
-        #"""
+        liveGameProcessFunction + "\n" + #"""
 set -u
 boot_now=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
 [ "$boot_now" = "\#(boot)" ] || { printf '{"ok":false,"reason":"guest_identity_changed"}\n'; exit 0; }
-if pgrep -x helldivers2.exe >/dev/null 2>&1; then printf '{"ok":true,"started":false,"reason":"already_running"}\n'; exit 0; fi
+hd2_live_game_pids >/dev/null
+case "$?" in
+    0) printf '{"ok":true,"started":false,"reason":"already_running"}\n'; exit 0 ;;
+    1) ;;
+    *) printf '{"ok":false,"reason":"game_process_probe_failed"}\n'; exit 0 ;;
+esac
 uid=$(id -u)
 DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam -applaunch 553850 >/dev/null 2>&1 || { printf '{"ok":false,"reason":"steam_rejected_launch","steam_exit_code":%s}\n' "$?"; exit 0; }
 printf '{"ok":true,"started":true}\n'

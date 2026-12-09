@@ -51,11 +51,34 @@ struct FXIdentityChecks {
         catch let e as CoreError { ok(e.code == "FX_IDENTITY_UNVERIFIED", "supervisor: none fails closed") }
         catch { ok(false, "supervisor: none unexpected") }
 
-        // 5. fxSupervisorPID: more than two (unverified).
+        // Verified parentage, not the number of same-image helper processes.
         let triple = [20: row(20, 1, fxExe), 21: row(21, 20, fxExe), 22: row(22, 20, fxExe)]
-        do { _ = try LaunchService.fxSupervisorPID(rows: triple, executable: fxExe); ok(false, "supervisor: >2 fails") }
-        catch let e as CoreError { ok(e.code == "FX_IDENTITY_UNVERIFIED", "supervisor: >2 fails closed") }
-        catch { ok(false, "supervisor: >2 unexpected") }
+        ok((try? LaunchService.fxSupervisorPID(rows: triple, executable: fxExe)) == 20,
+           "supervisor: multiple same-instance descendants")
+        let indirect = [23: row(23, 1, fxExe), 24: row(24, 23, "/bin/sh"), 25: row(25, 24, fxExe)]
+        ok((try? LaunchService.fxSupervisorPID(rows: indirect, executable: fxExe)) == 23,
+           "supervisor: intermediate helper")
+        let duplicate = [26: row(26, 1, fxExe), 27: row(27, 1, fxExe)]
+        do { _ = try LaunchService.fxSupervisorPID(rows: duplicate, executable: fxExe); ok(false, "independent same executable rejected") }
+        catch let e as CoreError { ok(e.details["reason"]?.text == "duplicate_fx_processes", "independent same executable rejected") }
+        catch { ok(false, "independent same executable unexpected error") }
+        let disconnectedCycle = [60: row(60, 1, fxExe), 61: row(61, 62, fxExe), 62: row(62, 61, fxExe)]
+        ok((try? LaunchService.fxSupervisorPID(rows: disconnectedCycle, executable: fxExe)) == nil,
+           "unrelated cycle cannot join a valid supervisor")
+
+        func procArgs(_ argv: [String], env: [String], executable: String = fxExe) -> [UInt8] {
+            var count = Int32(argv.count)
+            return withUnsafeBytes(of: &count) { Array($0) }
+                + Array(executable.utf8) + [0, 0, 0]
+                + (argv + env).flatMap { Array($0.utf8) + [0] }
+        }
+        let rawLaunch = procArgs(["steamac-vm", "--cmdline", "", "--perf-stats"], env: ["WMTR_DRAWABLES=3"])
+        let parsedLaunch = GraphicsModeService.parseObservedLaunch(rawLaunch, expectedExecutable: fxExe)
+        ok(parsedLaunch?.arguments == ["steamac-vm", "--cmdline", "", "--perf-stats"],
+           "kernel argv: non-path argv0 and an empty argument are preserved")
+        ok(parsedLaunch?.environment == ["WMTR_DRAWABLES=3"], "kernel argv: environment cannot shift into arguments")
+        ok(GraphicsModeService.parseObservedLaunch(procArgs(["steamac-vm"], env: [], executable: otherExe),
+                                                  expectedExecutable: fxExe) == nil, "kernel argv: reject foreign executable")
 
         // 6. fxSupervisorPID: cycle (parent's parent == child) is rejected.
         let cycle = [30: row(30, 31, fxExe), 31: row(31, 30, fxExe)]
@@ -80,6 +103,25 @@ struct FXIdentityChecks {
         let normalized = LaunchService.normalizedExecutable(link)
         ok(normalized == tmp.appendingPathComponent("real/Contents/MacOS/steamac-vm").resolvingSymlinksInPath().standardizedFileURL.path,
            "normalizedCommand resolves symlink")
+        let renamedBundle = tmp.appendingPathComponent("FX 玩家使用.app")
+        let renamedExecutable = renamedBundle.appendingPathComponent("Contents/MacOS/FXRuntime")
+        try! FileManager.default.createDirectory(at: renamedExecutable.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! Data("#!/bin/sh\nexit 0\n".utf8).write(to: renamedExecutable)
+        try! FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: renamedExecutable.path)
+        let renamedInfo = renamedBundle.appendingPathComponent("Contents/Info.plist")
+        let validInfo = ["CFBundleIdentifier": FXDiscoveryService.officialBundleIdentifier, "CFBundleExecutable": "FXRuntime"]
+        try! PropertyListSerialization.data(fromPropertyList: validInfo, format: .xml, options: 0).write(to: renamedInfo)
+        let renamedPath = renamedExecutable.resolvingSymlinksInPath().path
+        ok(FXDiscoveryService.identity(of: renamedBundle.path)?.executable == renamedExecutable,
+           "metadata selects the executable in a renamed FX bundle")
+        ok(LaunchService.normalizedExecutable(renamedBundle) == renamedPath,
+           "canonical executable is independent of Fx filename")
+        let renamedRows = [101: row(101, 1, renamedPath), 102: row(102, 1, fxExe)]
+        ok(LaunchService.foreignProcesses(rows: renamedRows, executable: fxExe).map(\.pid) == [101],
+           "other recognized FX executable is a separate conflict candidate")
+        let invalidInfo = ["CFBundleIdentifier": FXDiscoveryService.officialBundleIdentifier, "CFBundleExecutable": "../FXRuntime"]
+        try! PropertyListSerialization.data(fromPropertyList: invalidInfo, format: .xml, options: 0).write(to: renamedInfo)
+        ok(FXDiscoveryService.identity(of: renamedBundle.path) == nil, "bundle executable cannot escape MacOS")
         try? FileManager.default.removeItem(at: tmp)
 
         let networkRows = [10: row(10, 1, fxExe), 12: row(12, 10, "/bin/sh"),

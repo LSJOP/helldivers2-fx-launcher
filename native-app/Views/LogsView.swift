@@ -132,10 +132,6 @@ struct LogsView: View {
                 }
             }
             if exportFailed { TacticalWarningBanner(text: state.t("ui.logs.exportFailed"), isError: true) }
-            DisclosureGroup(state.t("ui.096")) {
-                ScrollView { LegacyOperationsView(state: state, scope: "logs") }
-                    .frame(maxHeight: 150)
-            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { filters; searchField; followToggle }
                 VStack(alignment: .leading, spacing: 6) { searchField; HStack { filters; followToggle } }
