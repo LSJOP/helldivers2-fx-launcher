@@ -37,6 +37,14 @@ ASSETS = {
         (25_874, "5b66081b3641305677ef4cd2400ce3f2b2f89d51984e633aa0906569a6a409d7", None),
 }
 BRAND_DIMENSIONS = {"super_earth_emblem.png": (210, 195), "fx_badge.png": (325, 80)}
+# Owner's later standalone attachments; roles follow the rendered content, not
+# the incoming names. They supersede only the previous private hero and footer.
+FINAL_REVIEW_IMAGES = {
+    "hero_battle.png":
+        (2_242_423, "b13094c787acc452bf9c26a0c0e4e2db27a239291e59ad629298a951e0740862", (2048, 682)),
+    "footer_battle.png":
+        (1_913_716, "de7372993c02d3f4bbb063faf326d496fc475100af968537b56444225c575b9f", (2048, 682)),
+}
 REFERENCE = "03_References/target_render.png"
 REFERENCE_PIN = (2_855_678, "4e5de4ab3ca44519b9f28081810d6f1ca2bb2b1d68ec12e9b198cce79814c21e", (1586, 992))
 
@@ -119,10 +127,27 @@ def validated_files(archive, with_reference=False):
     return payload, reference
 
 
-def stage(archive, app, reference_out=None):
+def checked_standalone(path, expected):
+    byte_count, digest, dimensions = expected
+    if regular(path, "file").stat().st_size != byte_count:
+        fail("Standalone artwork size mismatch")
+    data = path.read_bytes()
+    if (len(data) != byte_count or hashlib.sha256(data).hexdigest() != digest
+            or data[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+            or struct.unpack(">II", data[16:24]) != dimensions):
+        fail("Standalone artwork digest or dimensions mismatch")
+    return data
+
+
+def stage(archive, app, reference_out=None, *, flag_hero=None, fleet_footer=None):
     resources = validate_app(app)
     dest = resources / OVERLAY
     payload, reference = validated_files(archive, reference_out is not None)
+    if (flag_hero is None) != (fleet_footer is None):
+        fail("Supply both standalone images for the final private review")
+    if flag_hero is not None:
+        for role, source in {"hero_battle.png": flag_hero, "footer_battle.png": fleet_footer}.items():
+            payload[role] = checked_standalone(source, FINAL_REVIEW_IMAGES[role])
     if reference_out is not None:
         ref_parent = regular(reference_out.parent, "directory").resolve()
         scratch = (Path("/tmp").resolve(), Path(tempfile.gettempdir()).resolve())
@@ -156,8 +181,11 @@ if __name__ == "__main__":
     parser.add_argument("zip", type=Path)
     parser.add_argument("debug_app", type=Path)
     parser.add_argument("--reference-out", type=Path, help="Optional target rendering PNG outside the app")
+    parser.add_argument("--flag-hero", type=Path, help="Pinned standalone flag battlefield PNG")
+    parser.add_argument("--fleet-footer", type=Path, help="Pinned standalone flying-saucer fleet PNG")
     args = parser.parse_args()
     try:
-        print(json.dumps(stage(args.zip, args.debug_app, args.reference_out), indent=2))
+        print(json.dumps(stage(args.zip, args.debug_app, args.reference_out, flag_hero=args.flag_hero,
+                               fleet_footer=args.fleet_footer), indent=2))
     except (ValueError, OSError, KeyError, TypeError, zipfile.BadZipFile) as error:
         parser.exit(1, f"Artwork staging refused: {error}\n")

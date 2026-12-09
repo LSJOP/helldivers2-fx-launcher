@@ -55,6 +55,37 @@ class ReviewStageTests(unittest.TestCase):
                 self.assertEqual((dest / "hero_battle.png").read_bytes(), asset)
                 self.assertFalse((base / "ignored.txt").exists())
 
+    def test_standalone_pair_is_pinned_role_specific_and_keeps_other_entries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            app, z, name, pin, heritage = self.setup_fixture(base)
+            unrelated = "path/sidebar_battle.png"
+            with zipfile.ZipFile(z, "w") as f:
+                f.writestr(name, heritage)
+                f.writestr(unrelated, heritage)
+                entries = [{"path": n, "bytes": pin[0], "sha256": pin[1], "pixels": {"width": 6, "height": 2}}
+                           for n in (name, unrelated)]
+                f.writestr("manifest.json", json.dumps({"version": "Beta.9 artwork V2", "files": entries}))
+            hero, footer = base / "sender-first.png", base / "sender-second.png"
+            hero.write_bytes(heritage[:-1] + b"H")
+            footer.write_bytes(heritage[:-1] + b"F")
+
+            def png_pin(path):
+                return path.stat().st_size, hashlib.sha256(path.read_bytes()).hexdigest(), (6, 2)
+
+            with patch.object(stage, "ASSETS", {name: pin, unrelated: pin}), patch.object(
+                    stage, "FINAL_REVIEW_IMAGES", {"hero_battle.png": png_pin(hero), "footer_battle.png": png_pin(footer)}):
+                with self.assertRaises(ValueError):
+                    stage.stage(z, app, flag_hero=hero)
+                with self.assertRaises(ValueError):
+                    stage.stage(z, app, flag_hero=footer, fleet_footer=hero)
+                dest = app / "Contents" / "Resources" / stage.OVERLAY
+                self.assertFalse(dest.exists())
+                stage.stage(z, app, flag_hero=hero, fleet_footer=footer)
+                self.assertEqual((dest / "hero_battle.png").read_bytes(), hero.read_bytes())
+                self.assertEqual((dest / "footer_battle.png").read_bytes(), footer.read_bytes())
+                self.assertEqual((dest / "sidebar_battle.png").read_bytes(), heritage)
+
     def test_declines_unsafe_bundles_and_altered_payload(self):
         for opts in ({"updater": "YES"}, {"bundle_id": "com.vendor.stable"}, {"debug": False}, {"altered": True}):
             with self.subTest(opts=opts), tempfile.TemporaryDirectory() as tmp:

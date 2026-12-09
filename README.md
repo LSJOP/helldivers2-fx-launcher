@@ -63,7 +63,7 @@ These screenshots show v1.3.1.
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
-Beta.10 remains a local review build; the final fleet artwork and redistribution clearance are pending. V2 artwork and screenshots are not public downloads; see the [private review workflow](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review).
+Beta.10 remains a local review build; the flag and fleet artwork have been accepted on the Mac, but redistribution clearance is pending. V2 artwork and screenshots are not public downloads; see the [private review workflow](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review).
 
 #### Beta.9 highlights
 
@@ -156,7 +156,7 @@ Beta 与正式版可同时安装，设置和凭据独立。[Beta.9 下载与校�
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
-Beta.10 顶部已完成本机审阅，飞碟底图原件和分发授权待补齐；不提供美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
+Beta.10 旗帜顶图和飞碟底图已完成本机审阅，公开分发授权待补齐；不提供美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
 
 #### Beta.9 新功能
 
