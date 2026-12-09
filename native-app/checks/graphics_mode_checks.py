@@ -482,6 +482,46 @@ class GraphicsChecks(unittest.TestCase):
         with self.assertRaisesRegex(MODULE["Refused"], "newer_graphics_configuration"):
             status({"configuration_revision": 2}, 1, "original")
 
+    def test_je_dx11_migration_failed_steam_restart_preserves_user_tool_and_can_retry(self):
+        with self.legacy_layer_fixture("dxmt") as row:
+            call, record, receipt, conf, local, live, saved, parked, _, _, stopped, started = row
+            # Exercise the real migration worker on an existing thin-layout receipt
+            # with a user-selected compatibility tool. Only service calls are faulted.
+            record.update(managed_tool=MODULE["THIN_TOOL"], configuration_scope="3" * 64)
+            receipt.write_text(json.dumps(record))
+            mapping = {"name": "user-tool", "config": "keep", "priority": "120"}
+            conf.write_text(json.dumps(mapping))
+            before = b'%command% --user "keep spacing"'
+            local.write_bytes(before)
+            prefix_ids = [path.stat().st_ino for path in (live, saved)]
+            def observe_restart(**_):
+                if started.call_count == 1:
+                    self.assertTrue(MODULE["has_dx11_argument"](local.read_text()))
+                    raise MODULE["Refused"]("steam_service_start_failed")
+                if started.call_count == 2:
+                    self.assertEqual(local.read_bytes(), before)
+
+            started.side_effect = observe_restart
+            with mock.patch.dict(SCOPE, {"ensure_idle": mock.Mock()}):
+                with self.assertRaisesRegex(MODULE["Refused"], "steam_service_start_failed"):
+                    call("migrate")
+                self.assertEqual(local.read_bytes(), before)
+                self.assertEqual(json.loads(conf.read_text()), mapping)
+                self.assertEqual([path.stat().st_ino for path in (live, saved)], prefix_ids)
+                self.assertFalse(parked.exists())
+                self.assertIn("configuration_pending", json.loads(receipt.read_text()))
+                stopped.assert_called_once()
+                self.assertEqual(started.call_count, 2)
+
+                result = call("migrate")
+                self.assertEqual(result["state"], "configured")
+                self.assertEqual(result["tool"], mapping["name"])
+                self.assertTrue(MODULE["has_dx11_argument"](local.read_text()))
+                self.assertIn('"keep spacing"', local.read_text())
+                self.assertEqual(json.loads(conf.read_text()), mapping)
+                self.assertEqual([path.stat().st_ino for path in (live, saved)], prefix_ids)
+                self.assertNotIn("configuration_pending", json.loads(receipt.read_text()))
+
     def test_duplex_rollback_is_scoped_to_observed_profile(self):
         before = {"card": "virtio", "before": "output:stereo-fallback", "after": MODULE["DUPLEX_PROFILE"]}
         active = before["after"]
