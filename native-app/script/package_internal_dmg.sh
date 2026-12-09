@@ -16,7 +16,7 @@ if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     release_version="$HD2_PACKAGE_BETA_VERSION"
     [[ "$release_version" == "$version"-beta.* && "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
     product+=' Beta'
-    channel_settings=("PRODUCT_NAME=$product" PRODUCT_BUNDLE_IDENTIFIER=com.lsjop.helldivers2fx.native.phase1.beta
+    channel_settings=("HD2_LAUNCHER_PRODUCT_SUFFIX= Beta" HD2_LAUNCHER_BUNDLE_ID=com.lsjop.helldivers2fx.native.phase1.beta
         HD2_UPDATE_CHANNEL=beta HD2_UPDATE_PREVIEW_READY=NO HD2_UPDATE_FEED_URL= "HD2_UPDATE_PUBLIC_KEY=${HD2_PACKAGE_BETA_PUBLIC_KEY:-}" "HD2_BETA_RELEASE_VERSION=$release_version")
     if [[ -n "${HD2_PACKAGE_BETA_PUBLIC_KEY:-}" ]]; then
         /usr/bin/python3 -I -B - "$root/Config/Updates.xcconfig" "$HD2_PACKAGE_BETA_PUBLIC_KEY" <<'PYKEY'
@@ -59,7 +59,11 @@ xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVE
     -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \
-    ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" ${channel_settings[@]+"${channel_settings[@]}"} build > "$output/build.log" 2>&1
+    ${package_settings[@]+"${package_settings[@]}"} "${sign_settings[@]}" ${channel_settings[@]+"${channel_settings[@]}"} build > "$output/build.log" 2>&1 || {
+    status=$?
+    tail -n 100 "$output/build.log" >&2
+    exit "$status"
+}
 app="$output/Products/$product.app"
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     /bin/bash "$root/script/run_visual_effect_checks.sh" "$output/Products" > "$output/visual-effects-checks.log" 2>&1 \

@@ -2,7 +2,7 @@
 # Package an isolated, update-disabled App on a hosted runner.
 set -euo pipefail
 output="${1:?Expected a new absolute output directory}"
-product="$(sed -n 's/^PRODUCT_NAME = //p' native-app/Config/Updates.xcconfig)"
+product="$(sed -n 's/^HD2_LAUNCHER_PRODUCT_BASE = //p' native-app/Config/Updates.xcconfig)"
 [[ -n "$product" ]]
 
 if [[ "${2:-internal}" == stable-candidate ]]; then

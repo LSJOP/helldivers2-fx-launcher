@@ -56,8 +56,9 @@ if __name__ == '__main__':
     parser.add_argument('--app', type=Path, help='also check a built .app bundle')
     args = parser.parse_args()
     config = (ROOT / 'Config/Updates.xcconfig').read_text()
-    product = re.search(r'^PRODUCT_NAME = (.+)$', config, re.M)[1]
+    product = re.search(r'^HD2_LAUNCHER_PRODUCT_BASE = (.+)$', config, re.M)[1]
     assert product == NAMES['en']
+    assert 'PRODUCT_NAME = $(HD2_LAUNCHER_PRODUCT_BASE)$(HD2_LAUNCHER_PRODUCT_SUFFIX)' in config
     assert re.search(r'^PRODUCT_MODULE_NAME = HELLDIVERS2FXLauncher$', config, re.M)
     project = ROOT / (product + '.xcodeproj')
     settings = (project / 'project.pbxproj').read_text()

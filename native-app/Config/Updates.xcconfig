@@ -1,4 +1,9 @@
-PRODUCT_NAME = HELLDIVERS 2 FX Launcher
+// App-target names only. Overriding PRODUCT_NAME on xcodebuild's command
+// line also renames SwiftPM resource bundles (e.g. Vortex_Vortex.bundle).
+HD2_LAUNCHER_PRODUCT_BASE = HELLDIVERS 2 FX Launcher
+HD2_LAUNCHER_PRODUCT_SUFFIX =
+HD2_LAUNCHER_BUNDLE_ID = com.lsjop.helldivers2fx.native.phase1
+PRODUCT_NAME = $(HD2_LAUNCHER_PRODUCT_BASE)$(HD2_LAUNCHER_PRODUCT_SUFFIX)
 PRODUCT_MODULE_NAME = HELLDIVERS2FXLauncher
 MARKETING_VERSION = 1.6.1
 CURRENT_PROJECT_VERSION = 2026120909
