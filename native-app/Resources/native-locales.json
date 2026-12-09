@@ -1,5 +1,8 @@
 {
   "en": {
+    "ui.update.highlights.beta8.1": "Distinguishes an SSH host identity warning from a connection, password or administrator authorization failure. Host key checks remain strict.",
+    "ui.update.highlights.beta8.2": "Shows graphics switch progress and errors in the graphics card without duplicating them at the top of the Dashboard.",
+    "ui.update.highlights.beta8.3": "Known limitation: FX can report that it previously applied a password even if the current Guest rejects it. Successful SSH/sudo authentication and two-way graphics switching have not been verified on the affected image.",
     "ui.logs.level.debug": "DEBUG",
     "ui.logs.level.info": "INFO",
     "ui.logs.level.success": "SUCCESS",
@@ -632,6 +635,9 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.update.highlights.beta8.1": "将 SSH 主机身份异常与连接失败、密码拒绝及管理员授权失败分开提示，保留严格的主机密钥校验。",
+    "ui.update.highlights.beta8.2": "图形切换进度和错误只在图形卡片显示，不在总览顶部重复提示。",
+    "ui.update.highlights.beta8.3": "已知限制：FX 显示密码曾下发成功，当前 Guest 仍可能拒绝。涉事镜像尚未通过真实 SSH/sudo 认证或图形模式双向切换验收。",
     "ui.logs.level.debug": "调试",
     "ui.logs.level.info": "信息",
     "ui.logs.level.success": "成功",
@@ -1264,6 +1270,9 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.update.highlights.beta8.1": "SSH ホストの識別に関する警告を、接続・パスワード・管理者認証の失敗と区別します。厳格なホスト鍵検証は引き続き有効です。",
+    "ui.update.highlights.beta8.2": "グラフィックスの切り替え状況とエラーはグラフィックスカードに表示され、ダッシュボード上部には重複表示されません。",
+    "ui.update.highlights.beta8.3": "既知の制限：FX にパスワード適用済みと表示されても、現在のゲストが拒否する場合があります。該当イメージでは SSH/sudo と双方向のグラフィックス切り替えは未検証です。",
     "ui.logs.level.debug": "デバッグ",
     "ui.logs.level.info": "情報",
     "ui.logs.level.success": "成功",
@@ -1896,6 +1905,9 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.update.highlights.beta8.1": "SSH 호스트 ID 경고를 연결, 암호 또는 관리자 인증 실패와 구분합니다. 엄격한 호스트 키 검증은 그대로 유지됩니다.",
+    "ui.update.highlights.beta8.2": "그래픽 전환 진행률과 오류는 그래픽 카드에 표시되며 대시보드 상단에 중복 표시되지 않습니다.",
+    "ui.update.highlights.beta8.3": "알려진 제한 사항: FX가 암호를 이전에 적용했다고 표시해도 현재 게스트가 거부할 수 있습니다. 문제의 이미지에서 SSH/sudo와 양방향 그래픽 전환은 아직 검증되지 않았습니다.",
     "ui.logs.level.debug": "디버그",
     "ui.logs.level.info": "정보",
     "ui.logs.level.success": "성공",
@@ -2528,6 +2540,9 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.update.highlights.beta8.1": "Предупреждение о подлинности узла SSH отдельно от ошибок подключения, пароля и прав администратора. Строгая проверка ключа узла сохраняется.",
+    "ui.update.highlights.beta8.2": "Ход и ошибки переключения графики отображаются только в карточке графики, без дублирования вверху панели.",
+    "ui.update.highlights.beta8.3": "Известное ограничение: FX может сообщать, что пароль ранее применён, хотя гостевая система его отклоняет. SSH/sudo и переключение графики в обе стороны на этом образе не проверены.",
     "ui.logs.level.debug": "ОТЛАДКА",
     "ui.logs.level.info": "ИНФОРМАЦИЯ",
     "ui.logs.level.success": "УСПЕХ",
@@ -3160,6 +3175,9 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.update.highlights.beta8.1": "Distingue la advertencia de identidad del servidor SSH de los errores de conexión, contraseña o autorización de administrador. Se mantiene la verificación estricta de la clave.",
+    "ui.update.highlights.beta8.2": "El progreso y los errores del cambio gráfico se muestran en la tarjeta de gráficos, sin duplicarse en la parte superior del panel.",
+    "ui.update.highlights.beta8.3": "Limitación conocida: FX puede indicar que aplicó la contraseña aunque el sistema invitado actual la rechace. SSH/sudo y el cambio gráfico en ambos sentidos siguen sin verificarse en esa imagen.",
     "ui.logs.level.debug": "DEPURACIÓN",
     "ui.logs.level.info": "INFORMACIÓN",
     "ui.logs.level.success": "ÉXITO",
@@ -3792,6 +3810,9 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.update.highlights.beta8.1": "Die SSH-Hostidentitätswarnung wird von Verbindungs-, Passwort- und Administratorautorisierungsfehlern unterschieden. Hostschlüssel werden weiterhin streng geprüft.",
+    "ui.update.highlights.beta8.2": "Fortschritt und Fehler beim Grafikwechsel erscheinen in der Grafikkarte, ohne doppelte Meldungen oben in der Übersicht.",
+    "ui.update.highlights.beta8.3": "Bekannte Einschränkung: FX kann melden, dass das Passwort angewendet wurde, obwohl der Gast es ablehnt. SSH/sudo und der Grafikwechsel in beide Richtungen sind für das betroffene Image nicht geprüft.",
     "ui.logs.level.debug": "DEBUG",
     "ui.logs.level.info": "INFO",
     "ui.logs.level.success": "ERFOLG",
@@ -4424,6 +4445,9 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.update.highlights.beta8.1": "Distingue l’avertissement d’identité de l’hôte SSH des erreurs de connexion, de mot de passe ou d’autorisation administrateur. La vérification stricte de la clé est maintenue.",
+    "ui.update.highlights.beta8.2": "La progression et les erreurs du changement graphique s’affichent dans la carte Graphismes, sans doublon en haut du tableau de bord.",
+    "ui.update.highlights.beta8.3": "Limite connue : FX peut indiquer que le mot de passe a été appliqué même si l’invité le refuse. SSH/sudo et le changement graphique dans les deux sens restent à vérifier sur cette image.",
     "ui.logs.level.debug": "DÉBOGAGE",
     "ui.logs.level.info": "INFO",
     "ui.logs.level.success": "SUCCÈS",
@@ -5056,6 +5080,9 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.update.highlights.beta8.1": "Distingue o aviso de identidade do host SSH de falhas de conexão, senha ou autorização do administrador. A verificação rigorosa da chave continua ativa.",
+    "ui.update.highlights.beta8.2": "O progresso e os erros da troca de modo gráfico aparecem no cartão de gráficos, sem repetição no topo do painel.",
+    "ui.update.highlights.beta8.3": "Limitação conhecida: o FX pode informar que aplicou a senha, mesmo se o sistema convidado a rejeitar. O SSH/sudo e a troca de modo gráfico nos dois sentidos ainda não foram verificados nessa imagem.",
     "ui.logs.level.debug": "DEPURAÇÃO",
     "ui.logs.level.info": "INFORMAÇÃO",
     "ui.logs.level.success": "SUCESSO",
@@ -5688,6 +5715,9 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.update.highlights.beta8.1": "將 SSH 主機身分異常與連線失敗、密碼遭拒及管理員授權失敗分開提示，保留嚴格的主機金鑰驗證。",
+    "ui.update.highlights.beta8.2": "圖形切換進度和錯誤只在圖形卡片顯示，不在總覽頂端重複提示。",
+    "ui.update.highlights.beta8.3": "已知限制：FX 顯示密碼曾套用成功，目前的 Guest 仍可能拒絕。受影響的映像尚未通過 SSH/sudo 驗證或雙向圖形模式切換測試。",
     "ui.logs.level.debug": "除錯",
     "ui.logs.level.info": "資訊",
     "ui.logs.level.success": "成功",

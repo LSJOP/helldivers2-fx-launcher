@@ -20,6 +20,18 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.0-beta.8
+
+- Allows a single official credential refresh after a confirmed password rejection on the same verified FX image and account. It never retries the same rejected password.
+- Follows a verified same-volume FX installation rename when restoring saved configuration history. A copy does not inherit the original image’s configured status.
+- Avoids a redundant macOS memory pressure query and suppresses repeated UI updates when the displayed image path is unchanged.
+
+<!-- highlights-en:start -->
+- Distinguishes an SSH host identity warning from a connection, password or administrator authorization failure. Host key checks remain strict.
+- Shows graphics switch progress and errors in the graphics card without duplicating them at the top of the Dashboard.
+- Known limitation: FX can report that it previously applied a password even if the current Guest rejects it. Successful SSH/sudo authentication and two-way graphics switching have not been verified on the affected image.
+<!-- highlights-en:end -->
+
 ### v1.6.0-beta.7
 
 - Presents structured runtime logs with six outlined severity labels, source-level classifications and a simpler local timestamp. Complete exports retain the original timestamp precision.

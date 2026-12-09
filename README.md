@@ -26,7 +26,7 @@ Beta installs alongside Stable with separate settings and credentials. [Beta.7 d
 
 Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
 
-[Beta.7 verification report](docs/reports/v1.6.0-beta.7-AUDIT.md) distinguishes isolated Mac gameplay from automated checks. After changing FX versions, use **Check Environment** if a saved graphics layer no longer matches.
+[Beta.7 verification report](docs/reports/v1.6.0-beta.7-AUDIT.md) distinguishes isolated Mac gameplay from automated checks. See the [Beta changelog](CHANGELOG.md#beta-releases) for changes and known limitations. After changing FX versions, use **Check Environment** if a saved graphics layer no longer matches.
 
 ### Launcher overview
 
@@ -141,7 +141,7 @@ Beta 与正式版可同时安装，设置和凭据独立。[Beta.7 下载与校�
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
-[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
 ### 软件总览
 

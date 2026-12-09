@@ -25,7 +25,7 @@ struct SoftwareUpdateView: View {
             let installed = LauncherDistribution.version ?? manager.version
             TacticalInfoRow(title: text(.currentVersion), value: installed)
             TacticalInfoRow(title: text(.channel), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
-            let highlights = StableUpdateHighlights.installed(installed, language: language)
+            let highlights = LauncherUpdateHighlights.installed(installed, language: language)
             if !highlights.isEmpty { summary(highlights) }
             updateControls(installed)
             TacticalDivider()
@@ -72,7 +72,7 @@ struct SoftwareUpdateView: View {
             TacticalInfoRow(title: text(.available), value: release.tag)
         } else if let candidate = manager.candidate {
             TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
-            summary(StableUpdateHighlights.remote(candidate.release.body, language: language))
+            summary(LauncherUpdateHighlights.remote(candidate.release.body, language: language))
         }
 
         LauncherOtherChannelView(language: language) {
@@ -293,7 +293,7 @@ struct SoftwareUpdateView: View {
     }
 }
 
-private enum StableUpdateHighlights {
+private enum LauncherUpdateHighlights {
     static func installed(_ version: String, language: String) -> [String] {
         let keys: [String]
         switch version {
@@ -302,6 +302,9 @@ private enum StableUpdateHighlights {
                     "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
         case "1.4.0":
             keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
+        case "1.6.0-beta.8":
+            keys = ["ui.update.highlights.beta8.1", "ui.update.highlights.beta8.2",
+                    "ui.update.highlights.beta8.3"]
         case "1.5.1":
             keys = ["ui.update.highlights.1.5.1.1", "ui.update.highlights.1.5.1.2", "ui.update.highlights.1.5.1.3"]
         case "1.5.0":
