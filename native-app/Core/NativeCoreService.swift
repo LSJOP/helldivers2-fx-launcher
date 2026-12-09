@@ -84,7 +84,7 @@ actor NativeCoreService {
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
         "credential_guest_boot", "credential_host_identity", "credential_revision", "await_launch_ssh",
-        "expected_fx_file", "expected_disk_file", "expected_disk_path", "expected_disk_stamp",
+        "expected_fx_file", "expected_disk_file", "expected_disk_path", "expected_disk_stamp", "strict_action_disk",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
@@ -375,7 +375,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
                                                      request: request, fx: fx, compatibleAction: action,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
-                                                     requestedLaunchTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -389,7 +389,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
                                                      restoreTool: params["graphics_restore_tool"]?.boolean == true,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
-                                                     requestedLaunchTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -525,16 +525,27 @@ actor NativeCoreService {
         guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
         let fx = URL(fileURLWithPath: identity.path)
         try LaunchService.enforceFXActionInstance(fx, expected: params["expected_fx_file"]?.text ?? context.actionExpectedFXFile)
-        let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
-        let rows = try LaunchService.processTable(context: context)
         let executable = LaunchService.normalizedExecutable(fx)
+        let digest = try CoreHash.sha256File(URL(fileURLWithPath: executable))
+        let rows = try LaunchService.processTable(context: context)
         let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == executable }
         let supervisor = running ? try LaunchService.credentialSupervisor(rows: rows, executable: executable) : ""
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
         let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
         if running {
-            disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            do {
+                disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            } catch let issue as CoreError {
+                // Background observation can report missing evidence without authorizing writes.
+                // A launch wait may retry only unopened disk evidence on the same supervisor.
+                let unopened = issue.code == "GRAPHICS_DISK_UNVERIFIED" &&
+                    issue.details["reason"]?.text == "fx_open_disk_not_ready"
+                if (allowUnopenedExpectedDisk && !unopened) || params["strict_action_disk"]?.boolean == true {
+                    throw issue
+                }
+                disk = nil
+            }
         } else if let configured, let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
@@ -1218,7 +1229,7 @@ actor NativeCoreService {
                     _ = try GuestService.verify(transport, session: session, context: context,
                                                 allowDXMT: configuredDXMT, hostIdentity: verifyHost)
                     let compatibility = try GuestService.compatibilityReport(transport, context: context)
-                    let requested = params["requested_launch_tools"]?.array?.compactMap(\.text)
+                    let requested = params["requested_launch_tools"]?.array.compactMap(\.text)
                     guard compatibility["tool"]?.text == configuredTool,
                           requested?.contains(configuredTool) != false else {
                         throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
@@ -1238,7 +1249,7 @@ actor NativeCoreService {
                 }
                 return try launchGame(request, fx: fx, transport: transport, session: session, state: state,
                                       connected: connected, context: context, emit: emit, stage: &stage,
-                                      requestedTools: params["requested_launch_tools"]?.array?.compactMap(\.text),
+                                      requestedTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                       requestedGraphics: params["requested_launch_graphics"]?.text)
             case "observe_launch":
                 let current = try GuestService.state(transport, context: context)

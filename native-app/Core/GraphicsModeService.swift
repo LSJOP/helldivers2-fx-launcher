@@ -262,6 +262,9 @@ enum GraphicsModeService {
             }
         }
         let pairs = eligible.flatMap { row in (disks[row.pid] ?? []).map { (row, $0) } }
+        guard !pairs.isEmpty else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("fx_open_disk_not_ready")])
+        }
         guard Set(pairs.map { $0.1 }).count == 1, let path = pairs.first?.1 else {
             throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_holders_not_unique")])
         }

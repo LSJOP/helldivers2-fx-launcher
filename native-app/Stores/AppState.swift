@@ -1331,11 +1331,15 @@ final class AppState: ObservableObject {
         guard captured["expected_fx_file"]?.text != nil else { throw ErrorState("FX_IDENTITY_UNVERIFIED") }
         var probe = captured
         probe["observe_only"] = .bool(true)
+        probe["strict_action_disk"] = .bool(true)
         let evidence = try await core.request("credential_target", timeout: 30, params: probe).result
         try Task.checkCancellation()
         guard path == runtimeRoot, path == fxSelection.selectedPath else { throw ErrorState("TARGET_CHANGED") }
-        guard let disk = evidence["disk_file_identity"]?.text, evidence["disk_guid"]?.text != nil else {
+        guard let disk = evidence["disk_file_identity"]?.text else {
             throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+        }
+        guard evidence["disk_guid"]?.text != nil else {
+            throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_gpt_unverified")])
         }
         var bound = captured
         bound["expected_disk_file"] = .string(disk)
