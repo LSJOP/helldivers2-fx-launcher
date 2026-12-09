@@ -41,9 +41,13 @@ Beta.9 leaves the previously shipped artwork bytes unchanged. The three new red 
 
 The owner-directed V2 WAV set contains only original procedural synthesis, with no game recordings or external samples. No original game audio is bundled; the separate V3 research report links to public research only.
 
-## Beta.10 local candidate audio
+## Beta.10 approved art and audio
 
-The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2b4106d3c75e4566bdce6013e0`) describes eight procedural WAVs with no game samples or external recordings. The local candidate uses only those WAVs, validated byte-for-byte. No research audio, archive, generator or preview mix is bundled. No pending art pack or adapted third-party logo is added. Beta.9 is unchanged.
+The project owner confirmed the new standalone illustrations and theme previews were created by the project, including GPT-assisted work, and approved their use in public source, documentation and screenshots, releases, installers and signed updates. The flag scene and fleet city scene are exact bytes from the owner's subsequent attachments; the sidebar and two previews and static grid come from the supplied V2 project pack. Exact source hashes and size are pinned in [the Beta stage gate](native-app/script/stage_beta_theme_artwork.py). No official game art or extracted game audio was acquired for this release.
+
+HELLDIVERS is a registered trademark of Sony Interactive Entertainment LLC and related companies. Related insignia and branding retain their respective third-party rights. The crest and FX wordmark use the existing project-supplied catalog source bytes and a runtime tint in Annihilation; neither a tint nor the project owner's artwork authorization grants any third-party brand ownership or implies official endorsement. The original white sidebar brand asset is unchanged. This remains an unofficial community tool.
+
+The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2b4106d3c75e4566bdce6013e0`) describes eight procedural WAVs with no game samples or external recordings. The Beta.10 candidate uses only those WAVs, validated byte-for-byte. No research audio, archive, generator or preview mix is bundled. Beta.9 is unchanged.
 
 ## UDP egress geolocation
 

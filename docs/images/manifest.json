@@ -100,7 +100,7 @@
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
-  "reviewed_ui_source_sha256": "15d3d3728cdb9000080acf0cd3ba70ba66f0f4515deffcd95f337e58ee9b4903",
+  "reviewed_ui_source_sha256": "bb854bbaf295cb1e58764bbff710203a7a5ac716879f27c8c41cc347fb5ecc42",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1496,6 +1496,54 @@
       "captured_at": "2026-12-09T06:31:03Z",
       "sha256": "0fbe6ee1661636a7f795368530e7661b776fffd5c6811c1e57e7a8344eabc160",
       "scope": "Actual arm64 Debug candidate Dashboard. Isolated capture shows base version 1.6.0; release ordinal in build metadata. No live FX/Guest activity."
+    },
+    {
+      "path": "docs/images/en/beta10-annihilation-top.png",
+      "language": "en",
+      "visual_review": "PASS",
+      "app_version": "1.6.0-beta.10",
+      "app_build": "2026120908",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta10images",
+      "source_base_commit": "8a63d9c",
+      "captured_at": "2026-12-09T08:56:45Z",
+      "sha256": "ba3c71d9988ae27cc3386a16129e4ef153ee4d6c9eaf7b199bb6c9a886faf05f",
+      "scope": "Real dark Dashboard on Apple Silicon in the owner-approved isolated review bundle; final image bytes match the Beta.10 candidate. Not an updater or gameplay test."
+    },
+    {
+      "path": "docs/images/en/beta10-annihilation.png",
+      "language": "en",
+      "visual_review": "PASS",
+      "app_version": "1.6.0-beta.10",
+      "app_build": "2026120908",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta10images",
+      "source_base_commit": "8a63d9c",
+      "captured_at": "2026-12-09T08:56:45Z",
+      "sha256": "ab846ed74234e08dba4d2e1b82388bf9a2ec5f6537cdf7c65024c055f30b5a01",
+      "scope": "Real dark Dashboard on Apple Silicon in the owner-approved isolated review bundle; final image bytes match the Beta.10 candidate. Not an updater or gameplay test."
+    },
+    {
+      "path": "docs/images/zh-CN/beta10-annihilation-top.png",
+      "language": "zh-CN",
+      "visual_review": "PASS",
+      "app_version": "1.6.0-beta.10",
+      "app_build": "2026120908",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta10images",
+      "source_base_commit": "8a63d9c",
+      "captured_at": "2026-12-09T08:56:42Z",
+      "sha256": "0e630197099fa537635c9737b4f05f4904ef7fea71fc974f7b242a627bd47b9a",
+      "scope": "Real dark Dashboard on Apple Silicon in the owner-approved isolated review bundle; final image bytes match the Beta.10 candidate. Not an updater or gameplay test."
+    },
+    {
+      "path": "docs/images/zh-CN/beta10-annihilation.png",
+      "language": "zh-CN",
+      "visual_review": "PASS",
+      "app_version": "1.6.0-beta.10",
+      "app_build": "2026120908",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.beta10images",
+      "source_base_commit": "8a63d9c",
+      "captured_at": "2026-12-09T08:56:42Z",
+      "sha256": "6c4e3e9030a11e4992c836aff8d943d3232a4b36fe2daa00f2efcba711591ecc",
+      "scope": "Real dark Dashboard on Apple Silicon in the owner-approved isolated review bundle; final image bytes match the Beta.10 candidate. Not an updater or gameplay test."
     }
   ],
   "proton_fx_standalone_selector_review": {

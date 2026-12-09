@@ -22,7 +22,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Beta testing channel
 
-Beta installs alongside Stable with separate settings and credentials. [Beta.9 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9). Beta.4 and earlier need a one-time DMG upgrade; trusted Beta builds can install independently signed updates from Settings → Software Update.
+Beta installs alongside Stable with separate settings and credentials. [Beta.10 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.10). Beta.4 and earlier need a one-time DMG upgrade; trusted Beta builds can install independently signed updates from Settings → Software Update.
 
 Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
 
@@ -63,18 +63,12 @@ These screenshots show v1.3.1.
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
 
-Beta.10 remains a local review build; the flag and fleet artwork have been accepted on the Mac, but redistribution clearance is pending. V2 artwork and screenshots are not public downloads; see the [private review workflow](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review).
+#### Beta.10 highlights
 
-#### Beta.9 highlights
+The Dashboard's Annihilation theme pairs a flag battlefield header with a separate fleet and red-city footer. Both themes have full 3:1 previews. Settings retains the eight original V3 mechanical UI sounds, with automatic silence during gameplay. The screenshots are from the approved isolated Mac build. The project is unofficial; see the [art and mark attributions](THIRD_PARTY_NOTICES.md).
 
-Choose **Super Earth** or **Annihilation** under FX controls on the Dashboard. The theme changes immediately and is remembered. Both themes use the same layout, grid and watermark. Annihilation adds high-resolution scenes and matching accents. The eight original V2 sounds can be adjusted or turned off in Settings.
-
-![Super Earth · upper dashboard](docs/images/en/beta9-super-earth-top.png)
-![Super Earth theme (English)](docs/images/en/beta9-super-earth.png)
-![Annihilation · upper dashboard](docs/images/en/beta9-annihilation-top.png)
-![Annihilation theme (English)](docs/images/en/beta9-annihilation.png)
-
-Screenshots are from the app running on Apple Silicon in a controlled review build. The release uses independently drawn red artwork and new native marks; supplied artwork with unverified redistribution rights is excluded.
+![Annihilation · upper Dashboard (English)](docs/images/en/beta10-annihilation-top.png)
+![Annihilation · fleet footer and theme previews (English)](docs/images/en/beta10-annihilation.png)
 
 ### Dashboard · v1.5.1
 
@@ -150,24 +144,18 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置和凭据独立。[Beta.9 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
+Beta 与正式版可同时安装，设置和凭据独立。[Beta.10 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 
 [Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
 
-Beta.10 旗帜顶图和飞碟底图已完成本机审阅，公开分发授权待补齐；不提供美术或实拍的公共下载。见[本机审阅规范](docs/development/THEME_AND_SOUND.md#local-beta10-visual-review)。
+#### Beta.10 新功能
 
-#### Beta.9 新功能
+湮灭之翼总览使用独立的旗帜战场顶图和飞碟舰队底图；两套主题均完整显示 3:1 预览。保留八条 V3 原创机械音效，游戏期间自动静音。截图来自已验收的独立 Mac 构建。项目非官方，见[美术和品牌归属](THIRD_PARTY_NOTICES.md)。
 
-在总览的 FX 控制卡片下方，可即时切换并记住**超级地球**或**湮灭之翼**主题。两套主题共用布局、静态网格与水印。湮灭之翼更新为高清插画和赤红装饰与原创银白徽记；设置中可开关八种 V2 原创音效或调整音量。
-
-![超级地球 · 上半部分](docs/images/zh-CN/beta9-super-earth-top.png)
-![超级地球主题（中文）](docs/images/zh-CN/beta9-super-earth.png)
-![湮灭之翼 · 上半部分](docs/images/zh-CN/beta9-annihilation-top.png)
-![湮灭之翼主题（中文）](docs/images/zh-CN/beta9-annihilation.png)
-
-截图来自本地 Apple Silicon 实机审阅构建。发布候选采用独立原创红黑插画及原生标识，未纳入分发权未确认的素材。
+![湮灭之翼 · 顶部（中文）](docs/images/zh-CN/beta10-annihilation-top.png)
+![湮灭之翼 · 飞碟底图与主题预览（中文）](docs/images/zh-CN/beta10-annihilation.png)
 
 ### 软件总览
 

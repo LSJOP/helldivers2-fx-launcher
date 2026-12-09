@@ -56,11 +56,14 @@ class Beta9Interface(unittest.TestCase):
         self.assertIn('state.t(choice.titleKey)', card)
         self.assertIn('checkmark.circle.fill', card)
 
-    def test_review_art_is_debug_only_with_matching_preview_geometry(self):
+    def test_review_overlay_and_release_bundle_are_independent(self):
         theme = self.read("App/DesignSystem/TacticalColors.swift")
         self.assertIn("com.lsjop.helldivers2fx.native.readme.", theme)
         self.assertIn('object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"', theme)
-        self.assertIn('#else\n        return nil', theme)
+        self.assertIn('directoryName = "HD2LocalThemeArtworkV2"', theme)
+        self.assertIn('guard LauncherDistribution.isBeta', theme)
+        self.assertIn('object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta"', theme)
+        self.assertIn('directoryName = "BetaThemeArtworkV1"', theme)
         self.assertIn('"super_earth.png" : "annihilation.png"', theme)
         overlay = self.read("App/DesignSystem/TacticalTheme.swift")
         self.assertIn('content.aspectRatio(3, contentMode: .fit)', overlay)

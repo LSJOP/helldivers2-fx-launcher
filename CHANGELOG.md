@@ -20,10 +20,15 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
-### Beta.10 local review (unreleased)
+### v1.6.0-beta.10
 
-- Reviews the standalone V2 battlefield and brand assets privately in an isolated Debug app, with full 3:1 theme previews. The public artwork fallback and installed Beta.9 remain untouched.
-- Retains the original V3 app cues. An independently synthesized V4 audition is not bundled. The revised flag header uses one fade with a 5% image-opacity floor; the standalone proportional fleet footer is confirmed on the Mac, and no public build was issued.
+- This independent Beta retains the tested artwork and V3 interface sounds.
+
+<!-- highlights-en:start -->
+- Annihilation has distinct flag battlefield and fleet city artwork, a softer header fade, and full 3:1 theme previews. Super Earth gameplay layout and artwork are unchanged.
+- Eight original V3 mechanical interface sounds ship with the existing volume, enable, background and gameplay mute behavior.
+- The Beta updater distinguishes genuine GitHub throttling from ordinary failures and resumes checking after cooldown. The Stable feed and trust chain are unchanged.
+<!-- highlights-en:end -->
 
 ### v1.6.0-beta.9
 

@@ -20,33 +20,50 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// The owner can stage an unpublished visual pack only in an isolated Debug review copy.
+/// Release artwork comes only from the exact Beta distribution bundle.
+/// The optional unpublished overlay remains isolated to Debug review copies.
 @MainActor
 enum LocalThemeArtwork {
-    #if DEBUG
     private static let images: [String: NSImage] = {
+        let directoryName: String
+        #if DEBUG
         guard Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
-              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
-              let directory = Bundle.main.resourceURL?.appendingPathComponent("HD2LocalThemeArtworkV2", isDirectory: true)
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+        else { return [:] }
+        directoryName = "HD2LocalThemeArtworkV2"
+        #else
+        guard LauncherDistribution.isBeta,
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta"
+        else { return [:] }
+        directoryName = "BetaThemeArtworkV1"
+        #endif
+        guard let directory = Bundle.main.resourceURL?.appendingPathComponent(directoryName, isDirectory: true)
         else { return [:] }
         let names = ["hero_battle.png", "sidebar_battle.png", "footer_battle.png", "hud_grid.svg",
-                     "super_earth.png", "annihilation.png", "super_earth_emblem.png", "fx_badge.png"]
+                     "super_earth.png", "annihilation.png"]
         var decoded: [String: NSImage] = [:]
         for name in names {
             guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
             decoded[name] = image
         }
+        #if DEBUG
+        for name in ["super_earth_emblem.png", "fx_badge.png"] {
+            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
+            decoded[name] = image
+        }
+        #else
+        // These catalog source files are byte-identical to the options in the
+        // reviewed overlay, verified during the Beta build. Keep one copy.
+        guard let emblem = NSImage(named: NSImage.Name("SidebarSuperEarthEmblem")), emblem.isValid,
+              let badge = NSImage(named: NSImage.Name("SidebarFXBadge")), badge.isValid
+        else { return [:] }
+        decoded["super_earth_emblem.png"] = emblem
+        decoded["fx_badge.png"] = badge
+        #endif
         return decoded
     }()
-    #endif
 
-    static func image(_ filename: String) -> NSImage? {
-        #if DEBUG
-        return images[filename]
-        #else
-        return nil
-        #endif
-    }
+    static func image(_ filename: String) -> NSImage? { images[filename] }
 
     static var active: Bool { image("hero_battle.png") != nil }
 }
