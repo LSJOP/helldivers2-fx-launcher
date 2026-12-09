@@ -2,6 +2,12 @@
 
 **当前范围。** Proton-FX v0.3.2 暂停研发与实机复跑，原 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2) 与完整性／ABI 拦截继续保留，不再作为 Beta.3 的发布阻塞，无需代用户移交。FX 厂商的 x86-64 DXMT 是另一条独立对照；测试必须记录实际工具及结果，无法运行则不是发布阻塞。官方 Proton 10.0 可能重建跨版本 Prefix，应先证明原 JE Prefix 可以保护和恢复，不能把只恢复 Steam 映射当作回滚。见[兼容档案](../COMPATIBILITY.md#fx-厂商官方-steammac-dxmt独立对照路线)。
 
+## Beta.4 统计边界
+
+- FX 的本地记录是宿主全局集合，无法单凭日志/JSON 归属于某一物理镜像；只有已独立验证的单目标、同一会话、范围唯一的读数可计入。未验证、读取越界、轮换或 FIFO 不返回正证据。
+- 完整会话的数据源不标注 WMTR 或 scanout；Guest 聚焦 surface 不等于宿主输出或游戏内部渲染尺寸。保留 F2 辅助，不合并跨窗分位数。
+- FX 官方自动回收不提供生产手动入口；不能由 Guest MemFree 或 FX footprint 变化推定同量物理内存已返还，也不能保证 Swap 清零。宿主前台闭环 UI 保留，分时记录内存、压力与系统 Swap I/O。实际触发条件见[性能档案](../GAME_PERFORMANCE.md)。
+
 ## 当前复查与防回归索引
 
 “已修源码/夹具”不自动关闭实机项。发布状态以[当前状态](../DEVELOPMENT_STATUS.md)和[台账](../DEVELOPMENT_TASKS.md)为准；历史和现行环境分别查[兼容档案](../COMPATIBILITY.md)和[性能档案](../GAME_PERFORMANCE.md)。优先扩展既有 Native 测试框架。

@@ -28,6 +28,10 @@
 
 Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不等于恢复 Prefix。让原 JE Prefix 保持原位或在明确授权的目标范围内安全隔离，只允许必要的游戏兼容数据；核对每游戏映射、LaunchOptions、原 Prefix 与用户存档，归还可用 JE+DX11。不能证明可逆则不做破坏性试验。不修改官方 Proton、图形载荷或 FEX，不新增 UI 或默认选择。原盘官方实跑：Steam 与进程实认 `steamac_dxmt_x86_64`、Proton `10.0-4b`、Wine 10.0、FEX + Runtime 3.0；EAC 下载请求 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未进游戏主进程，不能测舰桥性能。未绕过反作弊，已恢复原 JE Prefix、映射、启动参数及配置。见[本轮性能档案](GAME_PERFORMANCE.md#beta3-再测--fx-1101游戏-build-26926980)。
 
+## Beta.4 原盘性能回归（本地 2026121007）
+
+没有改变图形路由、Proton/FEX/DXMT、选盘或设置。沿用原 FX 1.10.1、镜像和 Steam Build 26926980，实际运行时 Thin JE v1.0.0 的内部工具 ID、D3D11/DXGI/WineMetal 和 Guest surface 1816×1022 已核对。完成可玩舰桥及正常菜单退出（Steam 包装器 0），没有重新测 Proton-FX、厂商 DXMT 或基础 JE/DX12。详见[本地性能档案](GAME_PERFORMANCE.md)。
+
 ## 当前原盘复验：`8d440e3` / `2026121002`
 
 实际 Steam Build 26926980，仍用 M4 Pro、原 FX 1.10.1 及原镜像。两个 Steam 显示名 Thin/Legacy v1.0.0 已实装核对，双锁改名保留 ID、路径、映射、LaunchOptions 和 Prefix inode；无部署、无重启。显式基础 JE/DX12 证实 stock ID、Vulkan/Venus、VKD3D 3.1.0 与 D3D12；舰桥移动、菜单、游戏内正常长按退出、包装器退出 0、控件恢复。旧别名停滞不是新路径结果。Thin JE/DX11 首轮渲染后冻结并定向清理；同一构建稀疏 HUD 复测通过移动、菜单、游戏内正常退出（包装器 0）及控件恢复。原盘 stock ↔ Thin 切换保留 Prefix；冻结未重现，原因未证实。最终原 FX 保持已验证的 JE/DX11 空闲。Proton-FX v0.3.2 的层不匹配仍拦截，不重复已知失败。数据见[舰桥档案](GAME_PERFORMANCE.md)。
