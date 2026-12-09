@@ -1,5 +1,6 @@
 import AppKit
 import OSLog
+import QuartzCore
 import SwiftUI
 import Vortex
 
@@ -26,8 +27,7 @@ enum TacticalEffectProfile {
     static let borderCycle: TimeInterval = 8
     static let borderFrameInterval: TimeInterval = 1 / 20.0
     static let launchCycle: TimeInterval = 10
-    static let launchFrameInterval: TimeInterval = 1 / 16.0
-    static let particleFrameRate = 16
+    static let particleFrameRate = 12
     static let headerParticleBirthRate = 2.25
     static let headerParticleSpeed = 0.034
     static let headerParticleSpeedVariation = 0.014
@@ -255,6 +255,7 @@ private struct TacticalLaunchFlow: ViewModifier {
             Group {
                 if activity.flows(onLaunchButtonEnabled: enabled && environmentEnabled) {
                     LaunchFlowSweep(cornerRadius: cornerRadius, theme: theme)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .onAppear { TacticalVisualTrace.record("launch border mounted") }
                         .onDisappear { TacticalVisualTrace.record("launch border unmounted") }
                 }
@@ -266,31 +267,90 @@ private struct TacticalLaunchFlow: ViewModifier {
     }
 }
 
-private struct LaunchFlowSweep: View {
+// A fixed outline mask and one moving composited layer. Unlike a SwiftUI
+// timeline this does not invalidate the button hierarchy on each animation frame.
+private struct LaunchFlowSweep: NSViewRepresentable {
     let cornerRadius: CGFloat
     let theme: InterfaceTheme
 
-    var body: some View {
-        TimelineView(.animation(minimumInterval: TacticalEffectProfile.launchFrameInterval)) { timeline in
-            GeometryReader { proxy in
-                let size = proxy.size
-                let fraction = TacticalEffectProfile.launchSweep(at: timeline.date.timeIntervalSinceReferenceDate)
-                let band = min(110, size.width * 0.23)
-                let color = theme == .annihilation
-                    ? Color(red: 1, green: 0.63, blue: 0.31) : Color(red: 1, green: 0.97, blue: 0.63)
-                RoundedRectangle(cornerRadius: cornerRadius).inset(by: 0.6)
-                    .strokeBorder(color, lineWidth: 1.6)
-                    .mask(alignment: .leading) {
-                        LinearGradient(colors: [.clear, color.opacity(0.98), .clear],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: band)
-                            .offset(x: (size.width + band) * fraction - band)
-                    }
+    func makeNSView(context: Context) -> Surface { Surface(frame: .zero) }
+    func updateNSView(_ view: Surface, context: Context) {
+        let tint = theme == .annihilation
+            ? NSColor(srgbRed: 1, green: 0.63, blue: 0.31, alpha: 0.98)
+            : NSColor(srgbRed: 1, green: 0.97, blue: 0.63, alpha: 0.98)
+        view.configure(radius: cornerRadius, tint: tint)
+    }
+    static func dismantleNSView(_ view: Surface, coordinator: Void) { view.stop() }
+
+    final class Surface: NSView {
+        private let outline = CAShapeLayer()
+        private let sweep = CAGradientLayer()
+        private let motionKey = "tactical.launch.sweep"
+        private var radius: CGFloat = 0
+        private var lastSize: CGSize = .zero
+
+        override init(frame frameRect: NSRect) {
+            super.init(frame: frameRect)
+            wantsLayer = true
+            let backing = CALayer()
+            backing.mask = outline
+            backing.addSublayer(sweep)
+            layer = backing
+            outline.fillColor = NSColor.clear.cgColor
+            outline.strokeColor = NSColor.white.cgColor
+            outline.lineWidth = 1.6
+            sweep.startPoint = CGPoint(x: 0, y: 0.5)
+            sweep.endPoint = CGPoint(x: 1, y: 0.5)
+        }
+
+        required init?(coder: NSCoder) { nil }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window == nil { stop() } else { needsLayout = true }
+        }
+
+        func configure(radius: CGFloat, tint: NSColor) {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            sweep.colors = [tint.withAlphaComponent(0).cgColor, tint.cgColor, tint.withAlphaComponent(0).cgColor]
+            CATransaction.commit()
+            if self.radius != radius {
+                self.radius = radius
+                lastSize = .zero
+                needsLayout = true
             }
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+
+        override func layout() {
+            super.layout()
+            guard window != nil, bounds.width > 3, bounds.height > 3,
+                  lastSize != bounds.size || sweep.animation(forKey: motionKey) == nil else { return }
+            lastSize = bounds.size
+            let region = CGRect(origin: .zero, size: lastSize)
+            let stroke = region.insetBy(dx: 1.4, dy: 1.4)
+            let band = min(110, region.width * 0.23)
+            let row = region.midY
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            outline.frame = region
+            outline.path = CGPath(roundedRect: stroke, cornerWidth: max(0, radius - 1.4),
+                                  cornerHeight: max(0, radius - 1.4), transform: nil)
+            sweep.bounds = CGRect(x: 0, y: 0, width: band, height: region.height)
+            sweep.position = CGPoint(x: -band / 2, y: row)
+            let animation = CABasicAnimation(keyPath: "position.x")
+            animation.fromValue = -band / 2
+            animation.toValue = region.width + band / 2
+            animation.duration = TacticalEffectProfile.launchCycle
+            let phase = TacticalEffectProfile.launchSweep(at: Date().timeIntervalSinceReferenceDate)
+            animation.beginTime = sweep.convertTime(CACurrentMediaTime(), from: nil) - phase * animation.duration
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.repeatCount = .infinity
+            sweep.add(animation, forKey: motionKey)
+            CATransaction.commit()
+        }
+
+        func stop() { sweep.removeAnimation(forKey: motionKey) }
     }
 }
 

@@ -115,6 +115,18 @@ class Beta9Interface(unittest.TestCase):
         for control in ["refreshButton", "firstRunDiagnosticReport()", "copyButton", "exportButton", "filters"]:
             self.assertIn(control, logs)
 
+    def test_launch_flow_composites_without_repeated_swiftui_layout(self):
+        effects = self.read("App/DesignSystem/TacticalVisualEffects.swift")
+        launch = effects.split("private struct LaunchFlowSweep:", 1)[1].split("/// The only simulations", 1)[0]
+        self.assertIn("NSViewRepresentable", launch)
+        self.assertIn('CABasicAnimation(keyPath: "position.x")', launch)
+        self.assertIn("backing.mask = outline", launch)
+        self.assertIn("dismantleNSView", launch)
+        self.assertIn("override func hitTest", launch)
+        self.assertNotIn("TimelineView", launch)
+        self.assertIn("static let particleFrameRate = 12", effects)
+        self.assertIn("VortexView(emitter.system", effects)
+
     def test_restored_animation_waits_for_one_verified_game_observation(self):
         app = self.read("Stores/AppState.swift")
         startup = app.split("private func scheduleStartupGameObservation()", 1)[1].split("private func applyFXScan", 1)[0]
