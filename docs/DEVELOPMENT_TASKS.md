@@ -10,6 +10,17 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.2（1.6.1） · 视觉修复及性能
+
+| ID | 范围和验收 |
+|---|---|
+| B162-01 | 当前／最新版本简介无内部标记，维护十语回退及旧读取器兼容；签名清单和双语发布说明一致。 |
+| B162-02 | 独立动效、选中卡流光转移、受控游戏锁、不可见暂停；Release 实际连续帧加关闭对照，不以开关或 Debug 日志代替。 |
+| B162-03 | 同视口四种动画开关组合的资源采样；整机 GPU 不当作 App 占用。 |
+| B162-04 | 共享全宽舰桥、原图不变；主视图五页及图形／主题／更新局部只交付一张简体中文双主题实拍汇总。 |
+| B162-05 | 首次或无历史默认 DX11，保留含义不明的旧值与明确 DX12；独立 Proton／DirectX 组选项，配置与实际渲染分开。 |
+| B162-06 | 原样 arm64 候选、签名与 SHA-256、公版更新发现；Stable、历史 Beta 和现有 PR 基线不变。 |
+
 ## Beta.1（1.6.1） · 沉浸式视觉
 
 | ID | 范围 |

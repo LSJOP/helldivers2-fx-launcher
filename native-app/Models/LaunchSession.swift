@@ -1,4 +1,44 @@
+import CoreFoundation
 import Foundation
+
+/// A channel-local Proton-JE choice. Proton-FX is fixed to DX11, so it
+/// neither reads nor writes this preference.
+struct JEGraphicsPreference {
+    enum Source { case defaultDX11, legacyStored, userSelected }
+
+    static let legacyKey = "DXMTRequested"
+    // Match the selected value as well as the marker so an old build's
+    // later write cannot get classified using a conflicting marker.
+    private static let selectionKey = "HD2ProtonJEGraphicsExplicitChoiceV1"
+    let dxmtRequested: Bool
+    let source: Source
+
+    static func read(_ defaults: UserDefaults, domain: String?) -> Self {
+        let persisted = domain.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
+        guard let number = persisted[legacyKey] as? NSNumber,
+              CFGetTypeID(number) == CFBooleanGetTypeID() else {
+            // Older builds defaulted to DX12 by reading an absent Bool.
+            // Never consult registered defaults or a Guest configuration
+            // receipt for proof of a user's choice.
+            return .init(dxmtRequested: true, source: .defaultDX11)
+        }
+        let requested = number.boolValue
+        let marker = requested ? "dx11" : "dx12"
+        return .init(dxmtRequested: requested, source: persisted[selectionKey] as? String == marker
+            ? .userSelected : .legacyStored)
+    }
+
+    static func saveExplicit(_ requested: Bool, in defaults: UserDefaults) {
+        // Keep compatibility with earlier local builds and Stable-to-Beta import.
+        defaults.set(requested, forKey: legacyKey)
+        defaults.set(requested ? "dx11" : "dx12", forKey: selectionKey)
+    }
+
+    static func reset(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: selectionKey)
+        defaults.removeObject(forKey: legacyKey)
+    }
+}
 
 enum LaunchStage: String, CaseIterable, Identifiable {
     case idle = "Idle", checkingEnvironment = "CheckingEnvironment", startingFX = "StartingFX"

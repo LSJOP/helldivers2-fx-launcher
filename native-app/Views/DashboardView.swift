@@ -132,63 +132,88 @@ struct DashboardView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private func graphicsChoiceGroup<Options: View>(_ title: String, @ViewBuilder options: () -> Options) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(TacticalTypography.caption.weight(.semibold))
+                .foregroundStyle(c.muted)
+                // Each options row already supplies this group name to VoiceOver.
+                .accessibilityHidden(true)
+            options()
+        }
+    }
+
+    @ViewBuilder private var graphicsSectionGap: some View {
+        if wideOverview {
+            Spacer(minLength: 14)
+        } else {
+            Color.clear.frame(height: 14).accessibilityHidden(true).allowsHitTesting(false)
+        }
+    }
+
     private var graphicsDetail: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
-                .padding(.bottom, 2)
-            compatibilitySegments
-            directXOptions
-            DashboardDivider()
-            if let tool = state.compatibilityTool {
-                HStack(spacing: 8) {
-                    Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
-                    Spacer(minLength: 2)
-                    Text(state.compatibilityVersionText)
-                        .font(TacticalTypography.caption.weight(.semibold)).monospacedDigit()
-                        .multilineTextAlignment(.trailing)
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(c.secondary, in: Capsule())
-                        .textSelection(.enabled)
-                    if tool == .protonFX, state.protonFXUpdateAvailable == true || state.protonFXRollbackAvailable {
-                        Menu {
-                            if state.protonFXUpdateAvailable == true {
-                                Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
-                            }
-                            if state.protonFXRollbackAvailable {
-                                Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                        .menuStyle(.borderlessButton).fixedSize()
-                        .disabled(!state.canSelectCompatibilityTool)
-                        .accessibilityLabel("Proton-FX")
-                        .accessibilityIdentifier("graphics.proton-fx-actions")
+                .padding(.bottom, 14)
+            graphicsChoiceGroup(state.t("ui.graphics.tool")) { compatibilitySegments }
+            // Share surplus height between the options and their metadata, so
+            // the paired card can grow without leaving a single empty band.
+            graphicsSectionGap
+            graphicsChoiceGroup(state.t("ui.dashboard.graphics.field")) { directXOptions }
+            graphicsSectionGap
+            VStack(alignment: .leading, spacing: 10) {
+                DashboardDivider()
+                graphicsRuntimeVersion
+                graphicsSwitchFeedback
+                if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
+                    Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
+                    TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
+                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) {
+                        state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
                     }
                 }
-                .frame(minHeight: 26)
-            } else if let steamTool = state.externalSteamTool {
-                TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
             }
-            graphicsSwitchFeedback
-            if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
-                Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
-                TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
-                               disabledReason: tasks.busy ? state.t("ui.224") : nil) {
-                    state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
-                }
-            }
-
         }
         .modifier(DashboardSurface(fillsHeight: wideOverview))
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 
+    @ViewBuilder private var graphicsRuntimeVersion: some View {
+        if let tool = state.compatibilityTool {
+            HStack(spacing: 8) {
+                Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
+                Spacer(minLength: 2)
+                Text(state.compatibilityVersionText)
+                    .font(TacticalTypography.caption.weight(.semibold)).monospacedDigit()
+                    .multilineTextAlignment(.trailing)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(c.secondary, in: Capsule())
+                    .textSelection(.enabled)
+                if tool == .protonFX, state.protonFXUpdateAvailable == true || state.protonFXRollbackAvailable {
+                    Menu {
+                        if state.protonFXUpdateAvailable == true {
+                            Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
+                        }
+                        if state.protonFXRollbackAvailable {
+                            Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                    .disabled(!state.canSelectCompatibilityTool)
+                    .accessibilityLabel("Proton-FX")
+                    .accessibilityIdentifier("graphics.proton-fx-actions")
+                }
+            }
+            .frame(minHeight: 26)
+        } else if let steamTool = state.externalSteamTool {
+            TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
+        }
+    }
+
     private var graphicsSwitchFeedback: some View {
         ZStack(alignment: .topLeading) {
-            // Reserve routine feedback space, without forcing the much
-            // taller recovery text or localization into a fixed height.
-            Color.clear.frame(height: 46).accessibilityHidden(true).allowsHitTesting(false)
             if state.graphicsSwitching, let target = state.graphicsTarget {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -209,6 +234,7 @@ struct DashboardView: View {
                     }
                     if let stage = state.graphicsProgressKey { Text(state.t(stage)).foregroundStyle(c.muted) }
                 }
+                .frame(minHeight: 46, alignment: .topLeading)
                 .accessibilityIdentifier("graphics.switch-progress")
             } else if let error = state.graphicsError, state.graphicsTarget != nil,
                       !state.environmentWorkflow.launchesGame {
@@ -237,14 +263,27 @@ struct DashboardView: View {
                 let status = state.graphicsConfigurationStatus
                 let title = [state.t(status.textKey), status.tone == .success ? state.t("ui.dashboard.dx11.active") : nil]
                     .compactMap { $0 }.joined(separator: " · ")
-                VStack(alignment: .leading, spacing: 4) {
-                    DashboardStatusPill(title: title, level: status.level)
-                        .accessibilityIdentifier("graphics.configuration-status")
-                    if state.compatibilityTool == .protonFX, let update = state.protonFXUpdateStatus {
-                        Text(update)
-                            .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .accessibilityIdentifier("graphics.proton-fx-update-status")
+                // Keep the generic unverified state once if the runtime
+                // row already shows it. A real configuration, renderer, or
+                // update signal must still appear independently.
+                let unverified = status.textKey == "ui.graphics.toolUnverified"
+                let genericUnverified = state.t("ui.368")
+                let repeatsVersion = unverified && state.compatibilityTool != nil &&
+                    state.compatibilityVersionText == genericUnverified
+                let update = state.compatibilityTool == .protonFX ? state.protonFXUpdateStatus : nil
+                let repeatsConfiguration = unverified && update == genericUnverified
+                if !repeatsVersion || (update != nil && !repeatsConfiguration) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !repeatsVersion {
+                            DashboardStatusPill(title: title, level: status.level)
+                                .accessibilityIdentifier("graphics.configuration-status")
+                        }
+                        if let update, !repeatsConfiguration {
+                            Text(update)
+                                .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                                .accessibilityIdentifier("graphics.proton-fx-update-status")
+                        }
                     }
                 }
             }

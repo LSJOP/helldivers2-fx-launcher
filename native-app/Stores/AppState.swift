@@ -208,14 +208,17 @@ final class AppState: ObservableObject {
             || defaults.string(forKey: "NativeDefaultFXPath") != nil { return .dashboard }
         return .setup
     }()
-    @Published private(set) var graphicsChoice: GraphicsMode = {
-        let defaults = UserDefaults.standard
+    @Published private var jeGraphicsPreference: JEGraphicsPreference = {
         if NativeLocalization.isolatedUXSmoke {
-            return ProcessInfo.processInfo.arguments.contains("--dashboard-graphics") ? .dx11 : .dx12
+            // Keep the test fixture's deliberate alternate choice isolated.
+            return .init(dxmtRequested: ProcessInfo.processInfo.arguments.contains("--dashboard-graphics"),
+                         source: .userSelected)
         }
-        return GraphicsMode.savedChoice(defaults.object(forKey: "DXMTRequested") as? Bool)
+        return JEGraphicsPreference.read(.standard, domain: Bundle.main.bundleIdentifier)
     }()
+    var graphicsChoice: GraphicsMode { jeGraphicsPreference.dxmtRequested ? .dx11 : .dx12 }
     @Published private(set) var graphicsConfigured: GraphicsMode?
+    @Published private var restoredJEModePending = false
     @Published private(set) var graphicsRuntimeVerified = false
     @Published private(set) var graphicsStage: String?
     @Published private(set) var graphicsSwitching = false
@@ -266,6 +269,9 @@ final class AppState: ObservableObject {
 
     func selectCompatibilityTool(_ tool: CompatibilityTool) {
         guard canSelectCompatibilityTool else { return }
+        if tool == .protonJE, compatibilityTool == tool, !stale, selectedFXRunning == true,
+           graphicsConfigured != nil, graphicsError == nil, let steamTool,
+           savedToolIDs(.protonJE).contains(steamTool) { return }
         if tool != compatibilityTool { InterfaceSound.shared.play(.select) }
         guard fxSelection.selected != nil else {
             previewProtonFX = tool == .protonFX
@@ -496,7 +502,9 @@ final class AppState: ObservableObject {
         }
         awaitingTarget = !graphicsRecoveryRequired &&
             (fxSelection.selected == nil || selectedFXRunning == false
-             || compatibilityTool == .protonFX && !steamUsesProtonFX)
+             || compatibilityTool == .protonFX && !steamUsesProtonFX
+             || compatibilityTool == .protonJE && configured == nil &&
+                (jeGraphicsPreference.source == .defaultDX11 || restoredJEModePending))
         return .graphicsConfiguration(targetDX11: target, configuredDX11: configured,
                                       renderer: renderer, awaitingTarget: awaitingTarget)
     }
@@ -514,9 +522,15 @@ final class AppState: ObservableObject {
         // Clicking Proton-FX's already selected DX11 is a no-op: it
         // cannot reapply the fixed mode or write the user's JE preference.
         guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE else { return }
-        // A saved choice may be pending after returning from Proton-FX:
-        // clicking that selected option still runs the existing JE transaction.
-        guard requested != graphicsChoice || (graphicsConfigured.map { $0 != requested } == true) else { return }
+        // Clicking the selected target is a real apply action when the
+        // default or restored mode is waiting on the existing transaction.
+        let applyingPendingChoice = fxSelection.selected != nil && graphicsConfigurationStatus.tone == .pending
+        let recordingExistingChoice = jeGraphicsPreference.source != .userSelected && graphicsConfigured == requested
+        guard requested != graphicsChoice || applyingPendingChoice || recordingExistingChoice else { return }
+        if requested == graphicsChoice, recordingExistingChoice, !applyingPendingChoice {
+            saveGraphicsChoice(requested)
+            return
+        }
         InterfaceSound.shared.play(.select)
         guard fxSelection.selected != nil else {
             saveGraphicsChoice(requested)
@@ -531,8 +545,11 @@ final class AppState: ObservableObject {
     }
 
     private func saveGraphicsChoice(_ choice: GraphicsMode) {
-        graphicsChoice = choice
-        UserDefaults.standard.set(choice == .dx11, forKey: "DXMTRequested")
+        let requested = choice == .dx11
+        if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
+            JEGraphicsPreference.saveExplicit(requested, in: .standard)
+        }
+        jeGraphicsPreference = .init(dxmtRequested: requested, source: .userSelected)
     }
 
     private func applyGraphics(_ mode: GraphicsMode, launch: Bool, input: [String: JSONValue], taskID: UUID, restoreTool: Bool,
@@ -560,6 +577,7 @@ final class AppState: ObservableObject {
         guard reply.result["state"]?.text == configured else { throw ErrorState("GRAPHICS_TRANSACTION_FAILED") }
         try bindGraphicsReboot(reply.result, input: used)
         graphicsConfigured = mode
+        restoredJEModePending = false
         if diagnosticTask?.id == taskID {
             diagnosticTask?.metadata["graphics_applied"] = .string(mode.rawValue)
             diagnosticTask?.observations["Graphics apply"] = .passed
@@ -617,7 +635,7 @@ final class AppState: ObservableObject {
             dashboardDetail = .network
             selection = .dashboard
         } else if scenario == "network-ipv4" || scenario == "network-ipv6" {
-            graphicsChoice = .dx11
+            jeGraphicsPreference = .init(dxmtRequested: true, source: .userSelected)
             hostNetwork.configureProbeFixture(ipv6Only: scenario == "network-ipv6")
             selection = .dashboard
         } else if scenario == "dx11-migration" {
@@ -1024,12 +1042,10 @@ final class AppState: ObservableObject {
         guard let profile = environmentProfile(at: runtimeRoot),
               let record = fxSelection.configuredEnvironment(for: runtimeRoot, profileID: profile.id,
                 currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:)),
-              let mode = GraphicsMode(rawValue: record.mode), steamTool == nil else { return }
+              steamTool == nil else { return }
+        // A verified receipt may suggest the compatible tool. Its backend
+        // is configuration history, not consent to change the JE preference.
         previewProtonFX = record.tool == GuestService.protonFX
-        // The FX receipt's fixed DX11 is not a saved Proton-JE preference.
-        if !previewProtonFX, UserDefaults.standard.object(forKey: "DXMTRequested") == nil {
-            graphicsChoice = mode
-        }
     }
     func selectFX(_ path: String, userInitiated: Bool = false) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
@@ -1909,11 +1925,21 @@ final class AppState: ObservableObject {
                                                        connectionRequest: credentialQuery, connection: connection)
                     if result.applied && selection == .protonFX {
                         self.rememberEnvironment(result.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
-                    } else if result.applied, let tool = self.environmentWorkflow.evidence["tool"]?.text {
-                        self.rememberEnvironment(result.connection.binding, root: root, tool: tool, mode: .dx12)
-                        // JE selection restores the Vulkan environment. Show
-                        // that readback, but don't replace a saved JE target.
-                        self.graphicsConfigured = .dx12
+                    } else if result.applied {
+                        let tool = self.environmentWorkflow.evidence["tool"]?.text
+                        let confirmedVulkan = self.environmentWorkflow.evidence["je_configured_mode"]?.text == GraphicsMode.dx12.rawValue
+                        let mode: GraphicsMode?
+                        if let tool, self.savedToolIDs(.protonJE).contains(tool), confirmedVulkan {
+                            mode = .dx12
+                            self.rememberEnvironment(result.connection.binding, root: root, tool: tool, mode: .dx12)
+                        } else {
+                            mode = nil
+                        }
+                        self.graphicsConfigured = mode
+                        // A successful tool handoff is not a second mode
+                        // mutation. Keep the saved JE target pending unless
+                        // the existing workflow confirmed that exact mode.
+                        self.restoredJEModePending = self.compatibilityTool == .protonJE && mode != requestedMode
                     }
                     return
                 }
@@ -2613,6 +2639,7 @@ final class AppState: ObservableObject {
         graphicsError = nil
         graphicsTarget = nil
         graphicsConfigured = nil
+        restoredJEModePending = false
         resetGraphicsObservation()
         clearNetworkState()
         gameRuntime = .unobserved

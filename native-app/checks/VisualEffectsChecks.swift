@@ -35,7 +35,7 @@ extension EnvironmentValues {
             let region = TacticalEffectProfile.particleRegion(in: size)
             assert(region.minX == 0 && region.width == size.width)
             assert(region.minY > 0 && region.maxY < size.height)
-            assert(region.height <= 224 && region.height <= size.height * 0.42)
+            assert(region.height <= 160 && region.height <= size.height * 0.32)
         }
         assert(TacticalEffectProfile.particleRegion(in: .zero) == .zero)
         assert(TacticalEffectProfile.particleRegion(in: CGSize(width: 100, height: 0)) == .zero)

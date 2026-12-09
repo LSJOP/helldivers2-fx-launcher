@@ -897,6 +897,13 @@ enum GraphicsModeService {
                 }
             }
             if !launch, previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
+            // Return configuration evidence already observed on this bound
+            // session. A JE mapping change alone does not prove a backend;
+            // DX11 needs the separate managed graphics verification path.
+            if compatibleAction == "je_select", value["state"]?.text == "configured",
+               session.plan["graphics"]?.text == "vulkan" {
+                value["je_configured_mode"] = .string(GraphicsMode.dx12.rawValue)
+            }
             return try scopedResult(value)
         }
         let previousTool = try GuestService.compatibilityReport(transport, context: request.context)["tool"]

@@ -25,7 +25,7 @@ enum TacticalEffectProfile {
     static let borderCycle: TimeInterval = 8
     static let borderFrameInterval: TimeInterval = 1 / 20.0
     static let particleFrameRate = 16
-    static let particleBirthRate = 1.65
+    static let particleBirthRate = 1.5
     static let particleLifetime: TimeInterval = 9
     static let meanParticleCount = particleBirthRate * particleLifetime
 
@@ -38,8 +38,8 @@ enum TacticalEffectProfile {
               size.width > 0, size.height > 0 else { return .zero }
         // Cover the lower header and first operational cards. SwiftUI proposes
         // this size to Vortex's actual Canvas, not to a full-pane masked canvas.
-        return CGRect(x: 0, y: min(168, size.height * 0.25), width: size.width,
-                      height: min(224, size.height * 0.42))
+        return CGRect(x: 0, y: min(220, size.height * 0.31), width: size.width,
+                      height: min(160, size.height * 0.32))
     }
 }
 

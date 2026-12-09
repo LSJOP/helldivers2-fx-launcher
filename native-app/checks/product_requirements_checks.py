@@ -90,8 +90,16 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("modeChange: requested", choice)
         je_switch = block(store, "if let selection = compatibilitySelection", "if launchGame {")
         self.assertNotIn("saveGraphicsChoice(.dx12)", je_switch)
+        self.assertIn('self.environmentWorkflow.evidence["je_configured_mode"]?.text', je_switch)
+        self.assertIn('self.savedToolIDs(.protonJE).contains(tool), confirmedVulkan', je_switch)
+        service = source("Core/GraphicsModeService.swift")
+        self.assertIn('session.plan["graphics"]?.text == "vulkan" {\n                value["je_configured_mode"]', service)
         restoration = block(store, "private func restoreRememberedGraphicsUI", "func selectFX")
-        self.assertIn('!previewProtonFX, UserDefaults.standard.object(forKey: "DXMTRequested") == nil', restoration)
+        self.assertNotIn("graphicsChoice =", restoration)
+        self.assertNotIn("jeGraphicsPreference =", restoration)
+        self.assertIn("JEGraphicsPreference.saveExplicit", store)
+        self.assertIn("JEGraphicsPreference.read", store)
+        self.assertIn("graphicsConfigurationStatus.tone == .pending", choice)
 
     def test_graphics_recovery_does_not_repeat_the_primary_message(self):
         feedback = block(source("Views/DashboardView.swift"), "private var graphicsSwitchFeedback", "private var hero")

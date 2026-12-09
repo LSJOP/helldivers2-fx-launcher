@@ -112,6 +112,33 @@ import Foundation
         try check(configuration(true, false, renderer: .vkd3d), .success, "ui.graphics.session.dx12", "A live VKD3D observation is not relabeled from preferences")
         try check(configuration(false, renderer: .dxmt), .success, "ui.graphics.session.dx11", "A live DXMT observation remains distinct from preference")
         try check(configuration(nil, true), .unknown, "ui.graphics.toolUnverified", "An external compatibility tool does not inherit old configuration")
+        let preferenceSuite = "HD2-graphics-preference-test.\(UUID())"
+        guard let defaults = UserDefaults(suiteName: preferenceSuite) else {
+            throw ErrorState("ASSERTION_FAILED", method: "temporary graphics preferences suite")
+        }
+        defer { defaults.removePersistentDomain(forName: preferenceSuite) }
+        func preference() -> JEGraphicsPreference {
+            JEGraphicsPreference.read(defaults, domain: preferenceSuite)
+        }
+        func expectPreference(_ requested: Bool, _ source: JEGraphicsPreference.Source, _ name: String) throws {
+            guard preference().dxmtRequested == requested, preference().source == source else {
+                throw ErrorState("ASSERTION_FAILED", method: name)
+            }
+            count += 1; print("PASS \(name)")
+        }
+        try expectPreference(true, .defaultDX11, "Fresh or reset graphics preference is DirectX 11")
+        defaults.register(defaults: [JEGraphicsPreference.legacyKey: false])
+        try expectPreference(true, .defaultDX11, "Known automatic old register-only DX12 is not a user choice")
+        defaults.set(false, forKey: JEGraphicsPreference.legacyKey)
+        try expectPreference(false, .legacyStored, "Unattributed stored old DX12 is preserved")
+        JEGraphicsPreference.saveExplicit(true, in: defaults)
+        try expectPreference(true, .userSelected, "An explicit DX11 selection is recognized on the next read")
+        JEGraphicsPreference.saveExplicit(false, in: defaults)
+        try expectPreference(false, .userSelected, "An explicit DX12 selection survives restart")
+        defaults.set(true, forKey: JEGraphicsPreference.legacyKey)
+        try expectPreference(true, .legacyStored, "A stale provenance record cannot supersede a different legacy preference")
+        JEGraphicsPreference.reset(in: defaults)
+        try expectPreference(true, .defaultDX11, "Reset ignores any inherited register-only DX12 default")
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

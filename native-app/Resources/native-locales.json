@@ -771,7 +771,7 @@
     "ui.credentials.fxDisabled": "请在 FX 的「设置 → 高级」中启用 SSH，再启动或重启 FX。",
     "ui.credentials.openSettings": "前往设置",
     "ui.graphics.title": "图形运行模式",
-    "ui.graphics.tool": "兼容性工具",
+    "ui.graphics.tool": "兼容工具",
     "ui.graphics.steamTool": "Steam 当前工具",
     "ui.graphics.toolVersion": "运行时版本",
     "ui.graphics.toolMissing": "未安装",
