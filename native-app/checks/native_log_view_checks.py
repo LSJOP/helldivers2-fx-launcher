@@ -294,7 +294,12 @@ fixture = r"""
 with tempfile.TemporaryDirectory(prefix="hd2-native-logs-") as directory:
     tmp = Path(directory)
     checks = tmp / "NativeLogsChecks.swift"
-    checks.write_text("import SwiftUI\nimport AppKit\nimport CoreText\n" + severity + timestamp + line + native + fixture)
+    # This extracted Log/TextKit executable is not an application distribution.
+    # Keep the normal Release branch of TacticalColors compilable without linking
+    # the entire launcher; production identity comes from CoreSupport in the App.
+    non_beta_identity = "enum LauncherDistribution { static let isBeta = false }\n"
+    checks.write_text("import SwiftUI\nimport AppKit\nimport CoreText\n" +
+                      non_beta_identity + severity + timestamp + line + native + fixture)
     binary = tmp / "native-log-checks"
     subprocess.run(["/usr/bin/xcrun", "swiftc", "-parse-as-library", str(checks),
                     str(app / "App/DesignSystem/TacticalColors.swift"), "-o", str(binary)], check=True)
