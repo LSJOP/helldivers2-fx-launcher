@@ -36,6 +36,14 @@ M4 Pro 24 GiB，原 FX、镜像与 Steam，自动 8 vCPU / 12 GiB，FX 实报 GP
 
 **FX 官方 SteamMac DXMT（x86-64）**：相同 8 vCPU / 12 GiB / 6 GiB，Steam 映射及实进程确认为 `steamac_dxmt_x86_64`，实际 stock Proton `10.0-4b`、Wine 10.0、Steam Linux Runtime 3.0（sniper）+ FEX，官方包装器及 `--use-d3d11`，与 Thin JE 的 Runtime 4 本来就不同。现有 JE Prefix 以同盘原子移动保护，测试只生成 AppID 553850 的必要兼容数据。EAC 连接 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未出现游戏主进程与舰桥，不能测 FPS，不能归因 DXMT 渲染性能或断言 Proton-JE 普遍必需。未禁用或改动 EAC、Proton、DXMT、WineMetal、FEX。关闭窗口未奏效，仅结束本轮已按 AppID、路径与进程起点核对的失败引导进程。已验证回滚原 JE 映射、选项和原 Prefix inode、游戏配置哈希；Steam 启动验证。临时官方兼容数据隔离保留。
 
+**10 GiB 复验（本地 2026121006 / `7582aa8`）**：同机、同镜像、同 Build、原 JE v1.0.0 / DX11；FX 实报自动 8 vCPU、10240 MiB、GPU 预算 8192 MiB。已验证相同舰桥静止视角，两个完整 30 s 平均 86.0 / 87.1 FPS，等长均值 86.55 FPS；窗口 1% Low 67.2 / 66.1 FPS，最长帧 90 / 20 ms，首窗 1 次 >50 ms、无 >150 ms，未遇持续冻结。游戏音频流两路运行，未做主观听音。移动、菜单、游戏内正常退出（包装器 0）与控件恢复。FX 进程合计 RSS 窗内中位 5.12 GiB，CPU 约 643% 单核口径，整机 GPU 93–100%，宿主压缩 10.50–10.73 GiB，Guest 起始舰桥可用 3.74 GiB、游戏 RSS/PSS 约 3.53 / 3.43 GiB。宿主 Swap 此轮起点 2.15 GiB、退出约 4.84 GiB，增加 2.69 GiB；全程新增 Swap In 约 0.17 GiB，Swap Out 2.86 GiB（16 KiB 页，系统累计差）。12 GiB 前序起点为零，资源状态不同；不把差异只归因于 RAM。
+
+**8 GiB 复验（同一 1006 候选）**：FX 实报自动 8 vCPU、8192 MiB、GPU 预算 10240 MiB。两个完整 30 s 为 87.4 / 88.1 FPS，均值 87.75 FPS；窗口 1% Low 66.1 / 69.6，最长均 20 ms、无 >50 ms。两个窗口之后可移动，随后呈现停滞、菜单与关闭无响应，FX 报 Guest 存活而 GPU 空闲；定向结束本轮已验证的游戏主进程后，Steam 移出运行列表，启动和内存回收控件恢复。不是正常退出，也未证明停滞由 Guest RAM、着色器或任一组件单独引起。无本轮 Guest OOM 日志证据。短窗 FX RSS 中位 5.35 GiB、CPU 677% 单核、整机 GPU 97–99%、宿主压缩 10.21–10.31 GiB；静止舰桥 Guest 可用约 2.03 GiB、游戏 RSS/PSS 3.51 / 3.43 GiB、Guest Swap 约 238 MiB。宿主 Swap 开场约 4.83 GiB、异常结束后约 5.17 GiB，本轮新增约 0.20 GiB Swap In、0.54 GiB Swap Out。资源状态与 GPU 预算不同，短窗帧率不代表稳定性。
+
+**原配置恢复复核。** CPU/RAM 恢复自动，FX 重启动后读回 8 vCPU、12288 MiB、GPU 预算 6144 MiB，确认同一物理镜像和 Thin JE/DX11。1006 冷启动经实际游戏画面进入舰桥，菜单响应、游戏内正常退出，启动、切换和内存回收控件恢复。此时已累积较高宿主 Swap，出现过场短停但能继续；独立复核两窗为 84.1/76.0 FPS，不能与从零 Swap 开始的 92.75 FPS 合并。未强清 Swap。
+
+**本机建议：保留自动 12 GiB。** 12 GiB 的有效样本更快、Guest 余量更充足且正常退出；10 GiB 可作为特定条件的备用，不值得常驻改动；8 GiB 未通过退出，不推荐。仅针对上述 24 GiB M4 Pro、同一镜像、此游戏 Build 和短时单人舰桥。不强清 Swap、不改 CPU/GPU 或其他画质设置。
+
 ### 历史帧率样本（不混入当前对比）
 
 | 日期、组合与证据 | 值和口径 | 条件与边界 |

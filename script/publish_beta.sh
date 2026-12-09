@@ -84,10 +84,10 @@ sha256sum "${files[@]}" > SHA256SUMS.txt
 sha256sum --check --strict SHA256SUMS.txt
 cat > notes.md <<NOTES
 这是独立安装的 Apple Silicon Beta 测试版，不覆盖 Stable。本包通过云端编译、测试及 DMG 挂载检查。具体本地验证范围见下方版本说明。
-此 Beta 的应用为 ad-hoc 签名，未经 Apple 公证；更新资源另经独立 Beta Ed25519 签名。Beta.4 和更早版本没有该公钥，需用 DMG 手动升级一次；之后的受信任 Beta 可检查并安装同通道的更高版本。不影响 Stable。
+此 Beta 的应用为 ad-hoc 签名，未经 Apple 公证；更新资源另经独立 Beta Ed25519 签名。没有内置 Beta 公钥的旧构建需用 DMG 手动升级一次；已内置该公钥的 Beta 可检查并安装同通道的更高版本。不影响 Stable。
 
 Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixtures and DMG mounting were checked. See the release notes below for the scope of any local verification.
-The App is ad-hoc signed and not Apple notarized. Update assets use an independent Beta Ed25519 signature. Beta.4 and earlier need a one-time manual DMG install to establish trust; a trusted Beta can install newer compatible Beta updates only. The Stable feed is unchanged.
+The App is ad-hoc signed and not Apple notarized. Update assets use an independent Beta Ed25519 signature. Older builds without the pinned Beta public key need a one-time manual DMG install. Builds with the key can check for and install newer compatible Beta updates. The Stable feed is unchanged.
 
 $(cat "$tmp/changes.md")
 

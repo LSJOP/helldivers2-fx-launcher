@@ -45,7 +45,7 @@ Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不
 | 1.9.16 | 发布说明证实音频行为变化；本项目完整游戏未证实 | 未证实 | [上游 1.9.16](https://github.com/fxgl/steamac/releases/tag/v1.9.16)；不借用 1.9.17 验收。 |
 | 1.9.17 | Legacy 历史实机进入舰桥、W/Esc、冷启动，游戏音频独立有证据 | 基础 JE 为历史路线；不能依据恢复/映射或 upstream 查询池修复认定本组合完整接受 | [v1.2.0 基准](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)、[图形组件来源](environment/ENVIRONMENT_COMPONENT_MANIFEST.md#v120-兼容组件审计)。GE-Proton 的预图形异常是另一组合。 |
 | 1.10.1 历史隔离盘 | Thin JE：舰桥、移动/菜单、正常退出与双向切换历史通过 | Proton-JE/Vulkan：同隔离盘舰桥、移动/菜单及正常退出历史通过 | [Beta.5 后续实机](reports/v1.6.0-beta.5-AUDIT.md#m4-pro-follow-up-isolate-the-dormant-dx11-prefix-without-altering-it)、[Beta.8](reports/v1.6.0-beta.8-AUDIT.md)；Beta.5 后续源码包括 `17986be`，不是本轮原盘。 |
-| 1.10.1 当前原盘 | Thin JE，已见真实 DXMT、D3D11 FL12.1、WineMetal/WMTR、舰桥、移动与菜单；当轮退出需定向结束测试进程，非正常游戏内退出 | 实际 Vulkan/VKD3D 与 D3D12 被观测；舰船过场卡住，未到可操作舰桥；确切成因未证实。该局观察到旧 JE 注册别名，不算基础 JE 的新验收。 | 本机 Beta.3 arm64 Release 候选 `2026121001`；源码检查点 `a45865d`/后续安全拦截 `5095f76`，M4 Pro 24 GB、同一原 FX 与原镜像；[当前记录](DEVELOPMENT_TASKS.md)。 |
+| 1.10.1 当前原盘 | Thin JE v1.0.0，实认 DXMT、D3D11 FL12.1 与 WineMetal；默认 12 GiB 与 10 GiB 都可舰桥互动、移动、打开菜单、正常退出。8 GiB 进入舰桥但随后呈现停滞，未通过退出。 | 基础 JE 实认 stock ID、Vulkan/Venus、VKD3D 3.1.0，完成移动、菜单、正常退出；旧注册别名过场停滞仅保留为历史。 | M4 Pro 24 GiB、原 FX/原盘、Build 26926980；2026121002 的 DX12 证据、12 GiB 原始采样和 2026121006 后续复验见[舰桥档案](GAME_PERFORMANCE.md)。 |
 | 后续版本 | 按实际能力核查 | 按实际兼容性核查 | 不按版本数字直接套用结论；未知不是失败，也不是自动批准写入。 |
 
 ## Proton-FX 实测矩阵（独立）

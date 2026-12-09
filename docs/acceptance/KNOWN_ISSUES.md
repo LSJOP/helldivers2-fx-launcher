@@ -11,16 +11,16 @@
 | 回归项 / 适用范围 | 实际现象及已确认成因 | 防回归、当前状态或关闭条件 |
 |---|---|---|
 | FX 进程拓扑、实例与镜像证明（Beta.2/3） | UI “进程拓扑不明确”实为 selected_image_unavailable；未证实真实拓扑异常。按路径/固定 Worker 数量不能唯一证明持盘。 | Beta.3 1f089f4 / a45865d 保留实际原因、核对 FX 签名、祖先/持盘 FD 与监听。FXIdentityChecks、FXSelectionChecks 加原镜像验证；不换盘重试。 |
-| 外盘原 FX 冷启动卡在「正在准备 FX」（Beta.3，1002） | 10 GiB 对照前，FX 正常关机后两次未派发启动；真实 macOS 采样在 FX 身份读取的 Foundation `attributesOfItem → getxattr` 阻塞，未证实是 RAM 或 TCC 限制。 | 身份读取改为非跟随末端符号链接的 `lstat`，不请求扩展属性；保留原卷 UUID、inode、创建时间位值及实际开盘、签名和身份守卫。37 项 arm64 夹具通过，仍需新候选从实际外盘冷启动。 |
+| 外盘原 FX 冷启动卡在「正在准备 FX」（Beta.3，1002） | 10 GiB 对照前，FX 正常关机后两次未派发启动；真实 macOS 采样在 FX 身份读取的 Foundation `attributesOfItem → getxattr` 阻塞，未证实是 RAM 或 TCC 限制。 | 身份读取改为非跟随末端符号链接的 `lstat`，不请求扩展属性；保留原卷 UUID、inode、创建时间位值及实际开盘、签名和身份守卫。37 项 arm64 夹具通过。新候选 GPT 子进程仍须取得 macOS 可移动宗卷授权；系统确认旧代码签名要求不匹配，合法授权晚于第一个 5 s 探测，先报 GPT 未验证；未绕过。授权后在原外盘实机以 10 GiB 冷启动成功，JE DX11 可进入舰桥并正常退出。 |
 | SteamOS/Steam 未就绪（v1.5.0+） | SSH 可达不等于 SteamOS 已登录或 Steam 能派发；旧失败日志不足以解释每个失败。 | 已有依启动周期和认证会话的有界等待。steam_readiness_checks.py；Guest、Steam 派发和实际渲染/游戏单列。 |
 | 旧 Steam 映射使 Proton/图形启动漂移（Beta.2/3） | 缺匹配记录时旧 fx_auto 沿用旧映射，能误启 Proton-FX。已配置也不等于实际加载。 | Beta.3 捕获明确启动工具/API，不自动切换/覆盖/部署；beta3_launch_intent_checks.py、LaunchChecks、graphics_mode_checks.py 验错路与失败事务不重放。 |
 | Legacy、Thin、重命名、版本与 Prefix（Beta.3） | 原盘由 FX 恢复到 JE 时留下无活动收据的旧注册 ID；守卫正确拒绝。验证六项已装基础 JE 摘要后，只在 Steam 更正单一映射，Thin DX11 恢复舰桥。历史独立盘另有休眠 Prefix 的不同故障。 | 保留内部 ID、休眠目录、映射/启动项与回滚；按真实能力确认。graphics_mode_checks.py 对应旧证据、守卫和回退；名称版本的 Steam 回读及原 Prefix 复验分开。 |
 | Proton-FX 兼容性与崩溃（FX 1.10.1） | 历史 v0.3.0 在舰桥前报错；v0.3.2 的实际层与签名合约有三项摘要不符，当前原盘已装组合也舰桥前崩溃；校验条件确证，不把摘要当作崩溃调用点。 | 5095f76 启动前拦截，同原盘只读复验；graphics_mode_checks.py、beta3_launch_intent_checks.py。见 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2)，需可信新签名制品及实际舰桥，不绕过。 |
-| JE/DX12 舰船过场停滞（原盘 Beta.3） | 已核实际 D3D12/VKD3D/Vulkan，约 249 s 仍无可操作舰桥。观察到旧 JE 注册别名，不算新版基础 JE 通过；成因未确认。 | 对照 [Beta.5 历史独立盘](../reports/v1.6.0-beta.5-AUDIT.md)的 Build ID、映射、Prefix、启动参数与加载链。不用旧成功、进程存在或更换登记名当作修复。 |
-| 崩溃/异常退出后控件锁（Beta.3） | FX/DX11 崩溃或 JE/DX12 停止推进后，核对本次精确测试进程并定向结束，控件恢复。DX11 本轮游戏内退出确认未完成。 | LaunchChecks、beta3_launch_intent_checks.py 与实际控件恢复观察。仍需原盘正常游戏内退出；断线不能推断退出，不能杀掉无关进程或把定向终止当正常退出。 |
+| JE/DX12 舰船过场停滞（原盘 Beta.3） | 已核实际 D3D12/VKD3D/Vulkan，约 249 s 仍无可操作舰桥。观察到旧 JE 注册别名，不算新版基础 JE 通过；成因未确认。 | 后续基础 JE 明确使用 stock ID 的 DX12 已完成进舰桥、互动和退出；不以旧别名冻结原因已定位收口。持续区别映射、Prefix 与加载链。 |
+| 崩溃/异常退出后控件锁（Beta.3） | FX/DX11 崩溃或 JE/DX12 停止推进后，核对本次精确测试进程并定向结束，控件恢复。后续基础 JE/DX12 与 Thin JE/DX11 都已完成原盘游戏内正常退出及控件恢复。 | LaunchChecks、beta3_launch_intent_checks.py、原盘退出码 0。断线不能推断退出，定向终止不计正常退出。 |
 | 稳定同盘授权错误清除（Beta.5–8+） | 正常进程/端口变化曾误判授权失效；另有旧镜像 FX 标记下发但 Guest 实际拒绝的独立问题。 | CredentialChecks、PersistentCredentialChecks、FXIdentityChecks 与 [Beta.8 独立盘历史冷/热验收](../reports/v1.6.0-beta.8-AUDIT.md)；按物理盘、Host Key、账号隔离，限定拒绝后的单次复取，无密码重置。 |
 | 游戏期后台检查、联机、内存及性能回退 | 多人冻结有用户历史体验但并非每例都有根因；网络状态、代理/隧道变化或整机 Swap 快照不能证明多人行为或 App 资源回收。 | product_requirements_checks.py 与 [网络审计](../audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)、[性能档案](../GAME_PERFORMANCE.md)。用同场景条件验证实际回退；本轮不复测多人。 |
-| 动画开关开启而实窗暂停（Beta.3） | 重开候选不能确认当前 Guest 空闲，未知状态触发保护；已有双主题静态图，不代表持续动效恢复。 | VisualEffectsChecks 与受控测试不替代实际 Release 连续帧；复用既有可信轻量观察。核验窗口可见性、实际启动/运行/退出、独立开关与资源采样。 |
+| 动画开关开启而实窗暂停（Beta.3） | 重开候选不能确认当前 Guest 空闲，未知状态触发保护；静态图不能证明动效恢复；后来同源 Release 重开已确认可信空闲。 | 本地 1005 实窗双主题连续帧、两个开关及最小化恢复验证，并比较 Beta.2 同窗口 CPU。1006 继承同一动效源码及游戏保护；保留 VisualEffectsChecks。 |
 | 更新简介内部标记（Beta.2） | 错误发布路径或旧解析把内部标记作为简介显示。 | 保留本地/签名清单摘要同源和旧客户端兼容；走现有更新/发布签名检查与真实设置页验收。 |
 
 ## 2026-11-05 历史验收（保留原口径）

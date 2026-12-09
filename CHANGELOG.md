@@ -29,6 +29,8 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 - Keep diagnostic report copying while simplifying the Logs page.
 <!-- highlights-en:end -->
 
+The two border effects now move local compositing layers rather than redrawing each SwiftUI gradient on every frame. Vortex settings are unchanged. Manual memory reclaim is disabled while a game is starting, running, exiting, or its state is unverified.
+
 ### v1.6.1-beta.2
 
 <!-- highlights-en:start -->
