@@ -11,15 +11,15 @@
 | 原名称不变（基础 Proton-JE） | `proton-je-11.0-20261014-3` | Steam 选择基础 JE，走 Vulkan/VKD3D；保留原 DX12 Prefix。 |
 | 原名称不变（Proton-FX Compatible） | `proton-fx-compatible-reclaim` | [独立 Proton-FX](https://github.com/LSJOP/Proton-FX/releases) 制品与签名、独立 Prefix 与回滚；不等于 Thin JE 或 Legacy。 |
 
-前两个名称是 Beta.3 的**新版本管理基线**，不是历史发布或改名后验收声明。统一版本定义和显示名生成位于 [Guest worker 的 MANAGED_JE_SERIES](../native-app/Resources/graphics-mode-guest.txt)。已安装受管工具仅在证明归属标记、原名称及安装布局一致后，事务更新登记文件的显示字段；修改前后核对 Steam 映射、回读字段并可恢复原字节。未知、外部或不符合契约的工具保留，截至此记录真实 Steam 标签和改名后重跑仍待验证。两个 JE 路线分别使用语义化版本；PATCH 是兼容补丁，MINOR 是 FX 图形层、基础 Proton 或组件适配更新，MAJOR 是不兼容变更或重大架构调整。仅工具实现、实际有效载荷或有效组件组合变化才递增；纯启动器 UI、FX/GAME 版本数字变化不递增，但需对照组件变更并追加实测。相同工具版本的不同 FX/Game Build ID 不覆盖既有记录；不同组件组合不得静默用相同标签。保留可恢复制品、旧名称与版本的可追溯记录、迁移条件和回读过的回滚结果。基础 Proton、FX 官方工具和 Proton-FX 的发布与命名归各自来源。
+前两个名称是 Beta.3 的**新版本管理基线**，不是历史发布或改名后验收声明。统一版本定义和显示名生成位于 [Guest worker 的 MANAGED_JE_SERIES](../native-app/Resources/graphics-mode-guest.txt)。已安装受管工具仅在证明归属标记、原名称及安装布局一致后，事务更新登记文件的显示字段；修改前后核对 Steam 映射、回读字段并可恢复原字节。未知、外部或不符合契约的工具保留，早期检查点尚未实装；后续原盘结果见下节。两个 JE 路线分别使用语义化版本；PATCH 是兼容补丁，MINOR 是 FX 图形层、基础 Proton 或组件适配更新，MAJOR 是不兼容变更或重大架构调整。仅工具实现、实际有效载荷或有效组件组合变化才递增；纯启动器 UI、FX/GAME 版本数字变化不递增，但需对照组件变更并追加实测。相同工具版本的不同 FX/Game Build ID 不覆盖既有记录；不同组件组合不得静默用相同标签。保留可恢复制品、旧名称与版本的可追溯记录、迁移条件和回读过的回滚结果。基础 Proton、FX 官方工具和 Proton-FX 的发布与命名归各自来源。
 
-启动器仍只有 JE/FX 和 DX11/DX12，不显示内部路线。DX11 先核查选中的签名 FX、物理镜像、Guest 启动周期和真实图形层/工具构建能力，再优先可信 Thin、其后有验证证据才用 Legacy；未知时保留现有配置，给出原因。DX12 目标为基础 JE。显式切到 JE/DX12 的 restore_je_stock 与故障恢复 restore 分开：前者核查已有基础 JE 并仅提交目标游戏的映射；后者在身份和原值匹配后仍恢复精确旧映射。旧历史曾在 Vulkan 下出现 Legacy 注册 ID，不能把该 ID 当作已加载 DXMT。新显式切换路径有夹具，不能替代原盘实机。对于 Proton-FX，先核验独立发布的签名清单、实际层兼容及组件。无论何种路线，选择、待应用、已配置、已观测渲染和达到舰桥都分别记录。检查环境不代表游戏通过；普通启动不重写 Steam 映射、不重放已回滚事务、不偷偷选另一套 Proton 或图形 API。
+启动器仍只有 JE/FX 和 DX11/DX12，不显示内部路线。DX11 先核查选中的签名 FX、物理镜像、Guest 启动周期和真实图形层/工具构建能力，再优先可信 Thin、其后有验证证据才用 Legacy；未知时保留现有配置，给出原因。DX12 目标为基础 JE。显式切到 JE/DX12 的 restore_je_stock 与故障恢复 restore 分开：前者核查已有基础 JE 并仅提交目标游戏的映射；后者在身份和原值匹配后仍恢复精确旧映射。旧历史曾在 Vulkan 下出现 Legacy 注册 ID，不能把该 ID 当作已加载 DXMT。新显式切换路径有夹具及下述原盘实机证据。对于 Proton-FX，先核验独立发布的签名清单、实际层兼容及组件。无论何种路线，选择、待应用、已配置、已观测渲染和达到舰桥都分别记录。检查环境不代表游戏通过；普通启动不重写 Steam 映射、不重放已回滚事务、不偷偷选另一套 Proton 或图形 API。
 
 部署和更新通过现有事务维护受管 Steam AppID 553850 映射、允许的启动参数和 Prefix。先核对并备份必要字段，写入互斥，确认加载实例及原始镜像身份、Guest/用户会话与 Steam 就绪，提交后读回；故障只恢复有身份和原值证明的准备阶段。保留原游戏文件、旧工具、休眠 Prefix、用户存档、无关 Steam 项目和可用资源。重命名不得导致重装组件、迁移 Prefix 或改内部 ID。
 
 ## 当前原盘复验：`8d440e3` / `2026121002`
 
-实际 Steam Build 26926980，仍用 M4 Pro、原 FX 1.10.1 及原镜像。两个 Steam 显示名 Thin/Legacy v1.0.0 已实装核对，双锁改名保留 ID、路径、映射、LaunchOptions 和 Prefix inode；无部署、无重启。显式基础 JE/DX12 证实 stock ID、Vulkan/Venus、VKD3D 3.1.0 与 D3D12；舰桥移动、菜单、游戏内正常长按退出、包装器退出 0、控件恢复。旧别名停滞不是新路径结果。Thin JE/DX11 渲染舰桥后冻结，定向结束后控件恢复，低于有效采样门槛；旧版移动/菜单证据不合并成当前通过。Proton-FX v0.3.2 的层不匹配仍拦截，不重复已知失败。数据见[舰桥档案](GAME_PERFORMANCE.md)。
+实际 Steam Build 26926980，仍用 M4 Pro、原 FX 1.10.1 及原镜像。两个 Steam 显示名 Thin/Legacy v1.0.0 已实装核对，双锁改名保留 ID、路径、映射、LaunchOptions 和 Prefix inode；无部署、无重启。显式基础 JE/DX12 证实 stock ID、Vulkan/Venus、VKD3D 3.1.0 与 D3D12；舰桥移动、菜单、游戏内正常长按退出、包装器退出 0、控件恢复。旧别名停滞不是新路径结果。Thin JE/DX11 首轮渲染后冻结并定向清理；同一构建稀疏 HUD 复测通过移动、菜单、游戏内正常退出（包装器 0）及控件恢复。原盘 stock ↔ Thin 切换保留 Prefix；冻结未重现，原因未证实。最终原 FX 保持已验证的 JE/DX11 空闲。Proton-FX v0.3.2 的层不匹配仍拦截，不重复已知失败。数据见[舰桥档案](GAME_PERFORMANCE.md)。
 
 ## Proton-JE 实测矩阵
 

@@ -45,7 +45,7 @@ extension EnvironmentValues {
         assert(TacticalEffectProfile.headerRegion(in: CGSize(width: 100, height: 0)) == .zero)
         assert(TacticalEffectProfile.sidebarRegion(width: 64, sidebarHeight: 900, artworkHeight: 53) == .zero)
         assert(TacticalEffectProfile.sidebarRegion(width: 240, sidebarHeight: 350, artworkHeight: 85) == .zero)
-        assert(TacticalEffectProfile.particleFrameRate == 12)
+        assert(TacticalEffectProfile.particleFrameRate == 16)
         assert(TacticalEffectProfile.headerParticleBirthRate == 1.5 * 1.5)
         assert(TacticalEffectProfile.headerParticleSpeed / 0.024 >= 1.30 &&
                TacticalEffectProfile.headerParticleSpeed / 0.024 <= 1.50)
