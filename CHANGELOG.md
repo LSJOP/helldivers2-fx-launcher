@@ -20,6 +20,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.1-beta.2
+
+<!-- highlights-en:start -->
+- Restore visible selected-card border motion and Vortex particles.
+- Reduce the cost of decorative animations.
+- Fill shared page headers with the bridge artwork.
+- Make Proton and DirectX choices and status clearer.
+- Show clean, localized software update highlights.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.1
 
 - Independent Apple Silicon Beta; the Stable update channel is unchanged.

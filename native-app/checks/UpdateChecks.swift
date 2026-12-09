@@ -126,6 +126,51 @@ final class ProgressRecorder: @unchecked Sendable {
             do { try await action(); throw NSError(domain: "missing failure: " + name, code: 1) }
             catch let error as NativeUpdateFailure { try check(error == code, name) }
         }
+        let notesBody = """
+        ## 简体中文
+        <!-- highlights-zh-CN:start -->
+        - **边框动效**修复。
+        - 修复 `Vortex` 粒子。
+        - 整理 [软件更新](https://example.test/release) 简介。
+        <!-- highlights-zh-CN:end -->
+        ## English
+        <!-- highlights-en:start -->
+        + Fix **border motion**.
+        * Improve <em>particles</em>. <!-- internal note -->
+        1. Simplify `release notes`.
+        <!-- highlights-en:end -->
+        ## 日本語
+        - 日本語の更新情報。
+        ## Verification
+        - Internal release evidence must not be displayed.
+        """
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "zh-CN") ==
+                    ["边框动效修复。", "修复 Vortex 粒子。", "整理 软件更新 简介。"].joined(separator: "\n"),
+                  "Simplified Chinese highlights strip HTML comments and Markdown")
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "de") ==
+                    ["Fix border motion.", "Improve particles.", "Simplify release notes."].joined(separator: "\n"),
+                  "nonpublished locale falls back to English using normalized unordered and ordered markers")
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "ja") == "日本語の更新情報。",
+                  "explicit supported localization takes precedence over English fallback")
+        try check(NativeUpdateCandidate.localizedNotes("""
+            <!-- hidden multiline
+            - do not leak -->
+            - First public change.
+            - Second public change.
+            <!-- unfinished
+            - do not leak
+            """, language: "en") == "First public change.\nSecond public change.",
+                  "multiline and unfinished release comments never appear")
+        try check(NativeUpdateCandidate.localizedNotes("""
+            [zh-CN]
+            - Plain first line.
+            ```yaml
+            private-technical-marker: true
+            ```
+            - [x] Small fix.
+            """, language: "en") == "Plain first line.\nSmall fix.",
+                  "unstructured historical notes hide standalone language labels, code fences and checklist syntax")
+
         let fxFixture = FixtureTransport()
         let fxAPI = URL(string: "https://api.github.com/repos/LSJOP/Proton-FX/releases/latest")!
         let fxBase = "https://github.com/LSJOP/Proton-FX/releases/download/v0.3.1/"
@@ -377,6 +422,7 @@ final class ProgressRecorder: @unchecked Sendable {
         let manualBeta = try await LauncherManualRelease.latest(beta: true, transport: transport)
         let manualStable = try await LauncherManualRelease.latest(beta: false, transport: transport)
         try check(manualBeta?.tag == "v1.6.0-beta.10", "manual Beta finds the newest valid prerelease numerically")
+        try check(manualBeta?.summary(language: "zh-CN") == ["fixture"], "manual Beta has a bounded release summary")
         try check(try manualBeta?.isNewer(than: "1.6.0-beta.2") == true, "newer Beta requires a higher semantic version")
         try check(try manualBeta?.isNewer(than: "1.6.0-beta.10") == false, "installed Beta is not an update")
         try check(manualStable?.tag == "v1.6.0", "manual Stable cannot select a Beta")
@@ -447,6 +493,20 @@ final class ProgressRecorder: @unchecked Sendable {
         if case .available(let candidate) = try await signedBeta() {
             try check(candidate.signatureVerified && candidate.manifest.schema == 3, "authenticated modular Beta is offered")
         } else { try check(false, "authenticated schema-3 Beta candidate") }
+        betaManifest["releaseHighlights"] = ["zh-CN": ["正式签名摘要。"], "en": ["Signed summary."]]
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.summary(language: "zh-CN") == ["正式签名摘要。"]
+                      && candidate.summary(language: "fr") == ["Signed summary."],
+                      "verified manifest language takes precedence over GitHub body")
+        } else { try check(false, "signed release highlights do not change update availability") }
+        betaManifest["releaseHighlights"] = [42]
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.summary(language: "zh-CN") == ["fixture"],
+                      "malformed optional highlights leave verification intact and fall back to GitHub")
+        } else { try check(false, "invalid display metadata does not block the signed update") }
+        betaManifest.removeValue(forKey: "releaseHighlights")
         let reusedBeta = try betaComponents.plan(currentBuild: 10, fullBytes: 30) { _ in digest }
         try check(reusedBeta?.bytes == 6 && reusedBeta?.downloads.isEmpty == true,
                   "modular Beta can fetch Core only when both shared modules match")

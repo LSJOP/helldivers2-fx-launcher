@@ -22,7 +22,7 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Beta testing channel
 
-Beta installs alongside Stable with separate settings and credentials. [v1.6.1-beta.1 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.1). Beta.4 and earlier need a one-time DMG upgrade; trusted Beta builds can install independently signed updates from Settings → Software Update.
+Beta installs alongside Stable with separate settings and credentials. [v1.6.1-beta.2 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.2). Beta.4 and earlier need a one-time DMG upgrade; trusted Beta builds can install independently signed updates from Settings → Software Update.
 
 Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
 
@@ -144,7 +144,7 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.1 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.9)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
+Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.2 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.2)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 

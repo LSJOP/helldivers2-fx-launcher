@@ -65,6 +65,34 @@ class ProductRequirements(unittest.TestCase):
         policy = block(source("Models/BridgeModels.swift"), "var offersCredentialSettings", "func message")
         self.assertNotIn("CREDENTIAL_SCOPE_CHANGED", policy)
 
+    def test_dashboard_directx_and_proton_use_independent_options(self):
+        dashboard = source("Views/DashboardView.swift")
+        graphics = block(dashboard, "private var compatibilitySegments", "private var hero")
+        self.assertNotIn("Toggle(", graphics)
+        self.assertNotIn("matchedGeometryEffect", graphics)
+        self.assertIn('graphics.directx.', graphics)
+        self.assertIn('graphics.tool.', graphics)
+        self.assertIn("state.canSelectGraphicsMode(mode)", graphics)
+        self.assertIn("state.selectGraphicsMode(mode)", graphics)
+        self.assertIn("state.selectCompatibilityTool(tool)", graphics)
+        self.assertIn("checkmark", graphics)
+        self.assertLess(graphics.index("compatibilitySegments"), graphics.index("directXOptions", graphics.index("private var graphicsDetail")))
+        self.assertLess(graphics.index("directXOptions", graphics.index("private var graphicsDetail")), graphics.index("ui.graphics.toolVersion"))
+        self.assertIn("state.graphicsConfigurationStatus", graphics)
+
+    def test_directx_action_respects_runtime_lock_and_preserves_saved_je_choice(self):
+        store = source("Stores/AppState.swift")
+        choice = block(store, "func canSelectGraphicsMode", "func recoverDX12")
+        self.assertIn("canSelectCompatibilityTool", choice)
+        self.assertIn("case .protonFX: return mode == .dx11", choice)
+        self.assertIn("guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE", choice)
+        self.assertIn("saveGraphicsChoice(requested)", choice)
+        self.assertIn("modeChange: requested", choice)
+        je_switch = block(store, "if let selection = compatibilitySelection", "if launchGame {")
+        self.assertNotIn("saveGraphicsChoice(.dx12)", je_switch)
+        restoration = block(store, "private func restoreRememberedGraphicsUI", "func selectFX")
+        self.assertIn('!previewProtonFX, UserDefaults.standard.object(forKey: "DXMTRequested") == nil', restoration)
+
     def test_graphics_recovery_does_not_repeat_the_primary_message(self):
         feedback = block(source("Views/DashboardView.swift"), "private var graphicsSwitchFeedback", "private var hero")
         self.assertIn("let message = error.message(state.languageCode)", feedback)

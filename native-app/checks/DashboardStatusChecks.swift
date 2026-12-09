@@ -96,6 +96,22 @@ import Foundation
             }
             count += 1
         }
+        func configuration(_ target: Bool?, _ configured: Bool? = nil,
+                           renderer: DashboardStatus.Renderer? = nil, pending: Bool = false) -> DashboardStatus {
+            .graphicsConfiguration(targetDX11: target, configuredDX11: configured,
+                                   renderer: renderer, awaitingTarget: pending)
+        }
+        try check(configuration(true), .unknown, "ui.graphics.toolUnverified", "A DX11 preference alone is not verified")
+        try check(configuration(false), .unknown, "ui.graphics.toolUnverified", "A DX12 preference alone is not verified")
+        try check(configuration(true, pending: true), .pending, "ui.graphics.pending", "Offline DX11 preference waits to be applied")
+        try check(configuration(false, pending: true), .pending, "ui.graphics.pending", "Offline DX12 preference waits to be applied")
+        try check(configuration(true, false), .pending, "ui.graphics.pending", "Existing DX12 configuration does not overwrite the saved DX11 target")
+        try check(configuration(false, true), .pending, "ui.graphics.pending", "Existing DX11 configuration does not verify DX12")
+        try check(configuration(true, true), .unknown, "ui.graphics.configuredDX11", "Applied DX11 is configuration, not runtime")
+        try check(configuration(false, false), .unknown, "ui.graphics.configuredDX12", "Applied DX12 is configuration, not runtime")
+        try check(configuration(true, false, renderer: .vkd3d), .success, "ui.graphics.session.dx12", "A live VKD3D observation is not relabeled from preferences")
+        try check(configuration(false, renderer: .dxmt), .success, "ui.graphics.session.dx11", "A live DXMT observation remains distinct from preference")
+        try check(configuration(nil, true), .unknown, "ui.graphics.toolUnverified", "An external compatibility tool does not inherit old configuration")
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

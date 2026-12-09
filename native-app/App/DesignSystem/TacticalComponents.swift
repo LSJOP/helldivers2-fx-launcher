@@ -536,65 +536,79 @@ struct TacticalNavigationItem: View {
 struct TacticalPageHeader: View {
     @Environment(\.interfaceTheme) private var interfaceTheme
     let title: String
-    private let height: CGFloat = 160
 
     static func artwork(for theme: InterfaceTheme) -> String {
         theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let width = geometry.size.width
-            // The center crop is bounded for broad windows; on narrow windows
-            // fit both sides of the bridge without stretching or removing seats,
-            // flag, console, fleet, or planet. The remaining margins fade to the page.
-            let artWidth = min(width, height * 4.5)
-            let artHeight = artWidth / 3
-            ZStack(alignment: .leading) {
+        TacticalBridgeHeaderLayout {
+            GeometryReader { geometry in
+                let size = geometry.size
+                // Bound each feather in points, so a large window does not lose a
+                // larger slice of the flags/consoles or the planet at the edges.
+                let horizontalFeather = min(0.035, 22 / max(1, size.width))
+                let topFeather = min(0.075, 16 / max(1, size.height))
+                let bottomFeather = min(0.15, 34 / max(1, size.height))
                 Image(Self.artwork(for: interfaceTheme))
                     .resizable()
-                    .scaledToFit()
-                    .frame(width: artWidth, height: artHeight)
-                    .frame(width: artWidth, height: min(height, artHeight))
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
                     .clipped()
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.055),
-                            .init(color: .white, location: 0.945),
+                            .init(color: .white, location: horizontalFeather),
+                            .init(color: .white, location: 1 - horizontalFeather),
                             .init(color: .clear, location: 1)
                         ], startPoint: .leading, endPoint: .trailing)
                     }
                     .mask {
                         LinearGradient(stops: [
                             .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.12),
-                            .init(color: .white, location: 0.73),
+                            .init(color: .white, location: topFeather),
+                            .init(color: .white, location: 1 - bottomFeather),
                             .init(color: .clear, location: 1)
                         ], startPoint: .top, endPoint: .bottom)
                     }
-                    .frame(width: width, height: height)
                     .accessibilityHidden(true)
                     .allowsHitTesting(false)
-                Text(title)
-                    .font(TacticalTypography.page)
-                    .foregroundStyle(.white)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .shadow(color: .black.opacity(0.85), radius: 6, x: 0, y: 1)
-                    .background {
-                        RoundedRectangle(cornerRadius: 13)
-                            .fill(.black.opacity(0.35))
-                            .padding(-7)
-                            .blur(radius: 12)
-                            .accessibilityHidden(true)
+                    .overlay(alignment: .leading) {
+                        Text(title)
+                            .font(TacticalTypography.page)
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .background { titleScrim }
+                            .accessibilityIdentifier("page.title")
+                            .accessibilityAddTraits(.isHeader)
+                            .padding(.horizontal, TacticalSpacing.page)
                     }
-                    .accessibilityIdentifier("page.title")
-                    .accessibilityAddTraits(.isHeader)
-                    .padding(.horizontal, 20)
             }
-            .frame(width: width, height: height, alignment: .leading)
         }
-        .frame(height: height)
+    }
+
+    private var titleScrim: some View {
+        EllipticalGradient(
+            colors: [.black.opacity(0.54), .black.opacity(0.42), .clear],
+            center: .center, startRadiusFraction: 0.32, endRadiusFraction: 0.55
+        )
+        .padding(.horizontal, -45)
+        .padding(.vertical, -22)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct TacticalBridgeHeaderLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = max(1, proposal.width ?? 820)
+        // Both source illustrations are ~3:1. Stay near that proportion from
+        // compact to wide; cap height to keep controls and logs within reach.
+        return CGSize(width: width, height: min(320, max(178, width / 3.65)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
     }
 }
 

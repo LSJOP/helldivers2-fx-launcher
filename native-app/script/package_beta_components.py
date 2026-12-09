@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
+from beta_release_notes import read_highlights, verify_offline_highlights
 from package_component_update import DESTINATIONS, ROOT, asset, inventory, published_asset, zip_app
 
 BETA_ID = 'com.lsjop.helldivers2fx.native.phase1.beta'
@@ -67,6 +68,8 @@ def stage(app, output, previous, minimum_build, verifier=None):
         raise ValueError('Beta App does not match the exact source checkout')
 
     tag = 'v' + version
+    highlights = read_highlights(ROOT, tag)
+    verify_offline_highlights(ROOT, tag, highlights)
     full = output / f'HELLDIVERS2-FX-Launcher-{tag}-arm64-update.zip'
     core_zip = output / f'HELLDIVERS2-FX-Launcher-{tag}-core-arm64.zip'
     target_hash, target_size = inventory(app)
@@ -133,7 +136,7 @@ def stage(app, output, previous, minimum_build, verifier=None):
     manifest = dict(schema=3, bundleID=BETA_ID, channel='beta', platform='macOS', architecture='arm64',
                     minimumSystemVersion=info['LSMinimumSystemVersion'], version=version, build=build,
                     archive=full.name, length=full_artifact['length'], sha256=full_artifact['sha256'],
-                    sourceCommit=commit, components=dict(protocolVersion=1, minimumBaseBuild=minimum_build,
+                    sourceCommit=commit, releaseHighlights=highlights, components=dict(protocolVersion=1, minimumBaseBuild=minimum_build,
                         targetTreeSHA256=target_hash, targetBytes=target_size, core=core_artifact, modules=modules))
     (output / (BETA_STEM + '.json')).write_text(json.dumps(manifest, sort_keys=True, separators=(',', ':')) + '\n')
 

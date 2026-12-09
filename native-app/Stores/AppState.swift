@@ -25,7 +25,6 @@ final class AppState: ObservableObject {
             .flatMap(InterfaceTheme.init(rawValue:)) ?? .superEarth
         return saved.artworkAvailable ? saved : .superEarth
     }()
-    @Published var dashboardVisualSelection: DashboardDetail?
     @Published private(set) var dynamicBorderEnabled = UserDefaults.standard.object(forKey: "NativeDynamicBorderEnabled") as? Bool ?? true
     @Published private(set) var backgroundParticlesEnabled = UserDefaults.standard.object(forKey: "NativeBackgroundParticlesEnabled") as? Bool ?? true
     #if DEBUG
@@ -474,21 +473,50 @@ final class AppState: ObservableObject {
     }
 
     var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.configuredDX11" : "ui.graphics.stable" }
-    var graphicsStatusKey: String {
-        if graphicsConfigured == graphicsChoice {
-            if graphicsChoice == .dx11, graphicsRuntimeVerified { return "ui.graphics.dxmtLastLaunch" }
-            return graphicsChoice == .dx11 ? "ui.graphics.configuredDX11" : "ui.graphics.configuredDX12"
+    var selectedGraphicsMode: GraphicsMode? {
+        switch compatibilityTool {
+        case .protonJE: return graphicsChoice
+        case .protonFX: return .dx11
+        case nil: return nil
         }
-        if graphicsChoice == .dx11 || graphicsHasTransaction {
-            return "ui.graphics.pending"
-        }
-        return "ui.graphics.stable"
     }
 
-    func selectDXMT(_ enabled: Bool) {
-        guard canSelectCompatibilityTool, compatibilityTool == .protonJE else { return }
-        let requested: GraphicsMode = enabled ? .dx11 : .dx12
-        guard requested != graphicsChoice else { return }
+    var graphicsConfigurationStatus: DashboardStatus {
+        let target = selectedGraphicsMode.map { $0 == .dx11 }
+        let renderer = gameRuntime == .running || gameRuntime == .exiting ? dashboardRenderer : nil
+        let configured: Bool?
+        let awaitingTarget: Bool
+        if !stale, selectedFXRunning == true, !graphicsRecoveryRequired, !graphicsPreservedTool,
+           steamCompatibility["unreadable"]?.boolean != true {
+            configured = compatibilityTool == .protonFX
+                ? (steamUsesProtonFX && steamCompatibility["fx_applied"]?.boolean == true ? true : nil)
+                : graphicsConfigured.map { $0 == .dx11 }
+        } else {
+            configured = nil
+        }
+        awaitingTarget = !graphicsRecoveryRequired &&
+            (fxSelection.selected == nil || selectedFXRunning == false
+             || compatibilityTool == .protonFX && !steamUsesProtonFX)
+        return .graphicsConfiguration(targetDX11: target, configuredDX11: configured,
+                                      renderer: renderer, awaitingTarget: awaitingTarget)
+    }
+
+    func canSelectGraphicsMode(_ mode: GraphicsMode) -> Bool {
+        guard canSelectCompatibilityTool else { return false }
+        switch compatibilityTool {
+        case .protonJE: return true
+        case .protonFX: return mode == .dx11
+        case nil: return false
+        }
+    }
+
+    func selectGraphicsMode(_ requested: GraphicsMode) {
+        // Clicking Proton-FX's already selected DX11 is a no-op: it
+        // cannot reapply the fixed mode or write the user's JE preference.
+        guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE else { return }
+        // A saved choice may be pending after returning from Proton-FX:
+        // clicking that selected option still runs the existing JE transaction.
+        guard requested != graphicsChoice || (graphicsConfigured.map { $0 != requested } == true) else { return }
         InterfaceSound.shared.play(.select)
         guard fxSelection.selected != nil else {
             saveGraphicsChoice(requested)
@@ -998,7 +1026,10 @@ final class AppState: ObservableObject {
                 currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:)),
               let mode = GraphicsMode(rawValue: record.mode), steamTool == nil else { return }
         previewProtonFX = record.tool == GuestService.protonFX
-        graphicsChoice = mode
+        // The FX receipt's fixed DX11 is not a saved Proton-JE preference.
+        if !previewProtonFX, UserDefaults.standard.object(forKey: "DXMTRequested") == nil {
+            graphicsChoice = mode
+        }
     }
     func selectFX(_ path: String, userInitiated: Bool = false) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
@@ -1880,7 +1911,9 @@ final class AppState: ObservableObject {
                         self.rememberEnvironment(result.connection.binding, root: root, tool: GuestService.protonFX, mode: .dx11)
                     } else if result.applied, let tool = self.environmentWorkflow.evidence["tool"]?.text {
                         self.rememberEnvironment(result.connection.binding, root: root, tool: tool, mode: .dx12)
-                        self.saveGraphicsChoice(.dx12)
+                        // JE selection restores the Vulkan environment. Show
+                        // that readback, but don't replace a saved JE target.
+                        self.graphicsConfigured = .dx12
                     }
                     return
                 }

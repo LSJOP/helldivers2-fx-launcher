@@ -171,6 +171,19 @@ struct DashboardStatus: Equatable {
         return .init(tone: .unknown, textKey: "ui.368")
     }
 
+    // Configuration is not renderer evidence: only a current game process
+    // can turn the card's readback into an observed mode.
+    static func graphicsConfiguration(targetDX11: Bool?, configuredDX11: Bool?,
+                                      renderer: Renderer?, awaitingTarget: Bool) -> Self {
+        if let renderer { return .init(tone: .success, textKey: renderer.titleKey) }
+        guard let targetDX11 else { return .init(tone: .unknown, textKey: "ui.graphics.toolUnverified") }
+        if awaitingTarget || configuredDX11.map({ $0 != targetDX11 }) == true {
+            return .init(tone: .pending, textKey: "ui.graphics.pending")
+        }
+        guard configuredDX11 != nil else { return .init(tone: .unknown, textKey: "ui.graphics.toolUnverified") }
+        return .init(tone: .unknown, textKey: targetDX11 ? "ui.graphics.configuredDX11" : "ui.graphics.configuredDX12")
+    }
+
     /// Presentation-only target binding: completed workflow evidence must not
     /// follow a later selection to another FX installation.
     static func boundInputs(root: String, session: LaunchSession, workflow: EnvironmentWorkflow,

@@ -259,7 +259,6 @@ import ApplicationServices
         state.selection = .dashboard
         window.makeKeyAndOrderFront(nil)
         state.dashboardDetail = .memory
-        state.dashboardVisualSelection = .memory
         state.setDynamicBorderEnabled(false)
         state.setBackgroundParticlesEnabled(false)
         try await Task.sleep(for: .seconds(2))
@@ -270,7 +269,6 @@ import ApplicationServices
         try mark("on")
         try await Task.sleep(for: .seconds(10))
         state.dashboardDetail = .network
-        state.dashboardVisualSelection = .network
         try mark("selection-network")
         try await Task.sleep(for: .seconds(3))
         state.setDynamicBorderEnabled(false)

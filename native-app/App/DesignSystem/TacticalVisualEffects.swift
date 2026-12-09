@@ -10,14 +10,37 @@ struct TacticalVisualEffectActivity: Equatable {
     var particles = false
 
     init(borderEnabled: Bool = false, particlesEnabled: Bool = false, windowVisible: Bool = false,
-         sceneActive: Bool = false, gameplayBlocked: Bool = false,
+         gameplayBlocked: Bool = false,
          reduceMotion: Bool = false, reduceTransparency: Bool = false) {
-        let eligible = windowVisible && sceneActive && !gameplayBlocked && !reduceMotion
+        let eligible = windowVisible && !gameplayBlocked && !reduceMotion
         border = eligible && borderEnabled
         particles = eligible && particlesEnabled && !reduceTransparency
     }
 
     func flows(onSelectedCard selected: Bool) -> Bool { border && selected }
+}
+
+/// Rendering limits are shared by the native decorations and standalone checks.
+enum TacticalEffectProfile {
+    static let borderCycle: TimeInterval = 8
+    static let borderFrameInterval: TimeInterval = 1 / 20.0
+    static let particleFrameRate = 16
+    static let particleBirthRate = 1.65
+    static let particleLifetime: TimeInterval = 9
+    static let meanParticleCount = particleBirthRate * particleLifetime
+
+    static func borderDegrees(at seconds: TimeInterval) -> Double {
+        seconds.truncatingRemainder(dividingBy: borderCycle) * (360 / borderCycle)
+    }
+
+    static func particleRegion(in size: CGSize) -> CGRect {
+        guard size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0 else { return .zero }
+        // Cover the lower header and first operational cards. SwiftUI proposes
+        // this size to Vortex's actual Canvas, not to a full-pane masked canvas.
+        return CGRect(x: 0, y: min(168, size.height * 0.25), width: size.width,
+                      height: min(224, size.height * 0.42))
+    }
 }
 
 private struct TacticalVisualEffectKey: EnvironmentKey {
@@ -53,12 +76,13 @@ private struct TacticalVisualEffectLifecycle: ViewModifier {
     let externallyVisible: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.scenePhase) private var scenePhase
     @State private var windowVisible = false
 
     func body(content: Content) -> some View {
+        // A visible Mac window can be non-key (for example while using another
+        // window on the same display). Actual window visibility, not focus, gates rendering.
         let activity = TacticalVisualEffectActivity(borderEnabled: borderEnabled, particlesEnabled: particlesEnabled,
-            windowVisible: windowVisible && externallyVisible, sceneActive: scenePhase == .active,
+            windowVisible: windowVisible && externallyVisible,
             gameplayBlocked: gameplayBlocked, reduceMotion: reduceMotion, reduceTransparency: reduceTransparency)
         content
             .environment(\.tacticalVisualActivity, activity)
@@ -176,26 +200,25 @@ private struct TacticalFlowStroke: View {
     let color: Color
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+        TimelineView(.animation(minimumInterval: TacticalEffectProfile.borderFrameInterval)) { timeline in
             let seconds = timeline.date.timeIntervalSinceReferenceDate
-            let degrees = seconds.truncatingRemainder(dividingBy: 8) * 45
+            let degrees = TacticalEffectProfile.borderDegrees(at: seconds)
             let gradient = AngularGradient(stops: [
-                .init(color: .clear, location: 0), .init(color: .clear, location: 0.75),
-                .init(color: color.opacity(0.23), location: 0.80),
-                .init(color: color.opacity(0.88), location: 0.87),
-                .init(color: color.opacity(0.31), location: 0.92),
+                .init(color: .clear, location: 0), .init(color: .clear, location: 0.57),
+                .init(color: color.opacity(0.16), location: 0.68),
+                .init(color: color.opacity(0.54), location: 0.78),
+                .init(color: color.opacity(0.96), location: 0.86),
+                .init(color: color.opacity(0.54), location: 0.90),
                 .init(color: .clear, location: 1)
             ], center: .center, angle: .degrees(degrees))
-            silhouette.strokeBorder(gradient, lineWidth: 2.5)
-                .blur(radius: 2)
-                .opacity(0.38)
-                .overlay(silhouette.strokeBorder(gradient, lineWidth: 1.2))
+            // Separate the moving highlight from the permanent 1.5 pt outline.
+            // The tapered gradient is the glow; no blur or second draw pass.
+            silhouette.inset(by: 1.8).strokeBorder(gradient, lineWidth: 1.8)
         }
     }
 }
 
-/// One decorative canvas for the full window, mounted under all page content.
-/// It is intentionally outside page/card datum identity and ignores interaction.
+/// One bounded decorative canvas owned by the detail pane, not the page.
 struct TacticalParticleBackground: View {
     @Environment(\.tacticalVisualActivity) private var activity
     @Environment(\.interfaceTheme) private var theme
@@ -203,9 +226,17 @@ struct TacticalParticleBackground: View {
     var body: some View {
         Group {
             if activity.particles {
-                TacticalParticleCanvas(theme: theme)
-                    .onAppear { TacticalVisualTrace.record("particles mounted") }
-                    .onDisappear { TacticalVisualTrace.record("particles unmounted") }
+                GeometryReader { proxy in
+                    let region = TacticalEffectProfile.particleRegion(in: proxy.size)
+                    if !region.isEmpty {
+                        TacticalParticleCanvas(theme: theme)
+                            .frame(width: region.width, height: region.height)
+                            .clipped()
+                            .position(x: region.midX, y: region.midY)
+                            .onAppear { TacticalVisualTrace.record("particles mounted") }
+                            .onDisappear { TacticalVisualTrace.record("particles unmounted") }
+                    }
+                }
             }
         }
         .allowsHitTesting(false)
@@ -216,47 +247,33 @@ struct TacticalParticleBackground: View {
 
 private struct TacticalParticleCanvas: View {
     let theme: InterfaceTheme
-    @StateObject private var emitter: Emitter
+    @StateObject private var emitter = Emitter()
 
     private final class Emitter: ObservableObject {
-        let system: VortexSystem
-
-        init(theme: InterfaceTheme) {
-            system = VortexSystem(tags: ["tactical-mote"],
-                shape: .box(width: 1, height: 1), birthRate: 1.9,
-                lifespan: 11, lifespanVariation: 2, speed: 0.014, speedVariation: 0.007,
-                angle: .degrees(28), angleRange: .degrees(40), dampingFactor: 1,
-                colors: TacticalParticleCanvas.ramp(for: theme), size: 0.8, sizeVariation: 0.35,
-                sizeMultiplierAtDeath: 0.55, startTimeOffset: 8)
-        }
-    }
-
-    init(theme: InterfaceTheme) {
-        self.theme = theme
-        // StateObject takes an autoclosure: ordinary window, card or telemetry
-        // updates do not even allocate a replacement emitter.
-        _emitter = StateObject(wrappedValue: Emitter(theme: theme))
+        // Vortex 1.0.6 passes alpha to both its colorMultiply filter and its
+        // draw context. Start with a visible low-alpha band, grow briefly,
+        // then fade softly; the surrounding tactical glass attenuates it again.
+        let system = VortexSystem(tags: ["tactical-mote"],
+            shape: .box(width: 0.93, height: 0.74), birthRate: TacticalEffectProfile.particleBirthRate,
+            lifespan: TacticalEffectProfile.particleLifetime, lifespanVariation: 2,
+            speed: 0.024, speedVariation: 0.009,
+            angle: .degrees(28), angleRange: .degrees(46), dampingFactor: 1,
+            colors: .ramp([1, 1, 1, 0.40], [1, 1, 1, 0.73], [1, 1, 1, 0.55], [1, 1, 1, 0]),
+            size: 1, sizeVariation: 0.26, sizeMultiplierAtDeath: 0.62, startTimeOffset: 6)
     }
 
     var body: some View {
-        VortexView(emitter.system, targetFrameRate: 20) {
+        // Tint the symbols rather than the emitter, so existing particles
+        // recolor immediately without recreating the system on a theme change.
+        let tint = theme == .annihilation
+            ? Color(red: 1, green: 0.41, blue: 0.24)
+            : Color(red: 1, green: 0.80, blue: 0.36)
+        VortexView(emitter.system, targetFrameRate: TacticalEffectProfile.particleFrameRate) {
             Circle()
-                .fill(.white)
-                .frame(width: 3, height: 3)
+                .fill(tint)
+                .frame(width: 4.5, height: 4.5)
                 .tag("tactical-mote")
         }
-        .onChange(of: theme) { _, next in
-            // Recolor new particles without replacing the canvas or emitter.
-            emitter.system.colors = Self.ramp(for: next)
-        }
-    }
-
-    private static func ramp(for theme: InterfaceTheme) -> VortexSystem.ColorMode {
-        let red = theme == .annihilation
-        let green = red ? 0.34 : 0.74
-        let blue = red ? 0.15 : 0.29
-        return .ramp([1, green, blue, 0], [1, green, blue, 0.30],
-                     [1, green, blue, 0.22], [1, green, blue, 0])
     }
 }
 

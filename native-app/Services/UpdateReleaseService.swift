@@ -72,29 +72,117 @@ struct NativeUpdateCandidate {
         return manifest.length
     }
 
-    func notes(language: String) -> String {
-        Self.localizedNotes(release.body, language: language)
+    func summary(language: String) -> [String] {
+        struct DisplayMetadata: Decodable { let releaseHighlights: [String: [String]] }
+        // Read display metadata separately: a missing or malformed optional field
+        // must not change update eligibility or validation of the signed protocol.
+        let signed = signatureVerified
+            ? (try? JSONDecoder().decode(DisplayMetadata.self, from: manifestBytes))?.releaseHighlights : nil
+        return LauncherReleaseSummary.items(release.body, language: language, signed: signed ?? [:])
     }
 
     static func localizedNotes(_ body: String?, language: String) -> String {
-        let titles: [String: [String]] = [
-            "en": ["English"], "zh-CN": ["简体中文", "zh-Hans"], "zh-TW": ["繁體中文", "zh-Hant"],
-            "ja": ["日本語"], "ko": ["한국어"], "ru": ["Русский"], "es": ["Español"],
-            "de": ["Deutsch"], "fr": ["Français"], "pt-BR": ["Português (Brasil)", "Português"]
-        ]
+        LauncherReleaseSummary.items(body, language: language).joined(separator: "\n")
+    }
+}
+
+/// Release summaries are bounded plain text, never rendered HTML, clickable
+/// Markdown, or installation metadata. Older Releases without a signed summary
+/// still honor the existing language headings and highlight annotations.
+enum LauncherReleaseSummary {
+    private static let languageTitles: [String: [String]] = [
+        "en": ["English"], "zh-CN": ["简体中文", "zh-Hans"], "zh-TW": ["繁體中文", "zh-Hant"],
+        "ja": ["日本語"], "ko": ["한국어"], "ru": ["Русский"], "es": ["Español"],
+        "de": ["Deutsch"], "fr": ["Français"], "pt-BR": ["Português (Brasil)", "Português"]
+    ]
+
+    static func items(_ body: String?, language: String, signed: [String: [String]] = [:]) -> [String] {
+        let raw = String((body ?? "").prefix(24_000))
+        let visible = cleanDocument(raw)
+        let sections = localizedSections(visible)
+        var seen: Set<String> = []
+        for locale in [language, "en", "zh-CN"] where seen.insert(locale).inserted && languageTitles[locale] != nil {
+            if let published = signed[locale], (1...5).contains(published.count) {
+                let normalized = published.map { cleanLine(cleanDocument(String($0.prefix(241)))) }
+                if normalized.allSatisfy({ !$0.isEmpty && $0.count <= 240 }) { return normalized }
+            }
+            let opener = "<!-- highlights-\(locale):start -->"
+            let closer = "<!-- highlights-\(locale):end -->"
+            if let start = raw.range(of: opener),
+               let end = raw.range(of: closer, range: start.upperBound..<raw.endIndex) {
+                let annotated = summaries(cleanDocument(String(raw[start.upperBound..<end.lowerBound])))
+                if !annotated.isEmpty { return annotated }
+            }
+            if let section = sections[locale] {
+                let items = summaries(section.joined(separator: "\n"))
+                if !items.isEmpty { return items }
+            }
+        }
+        // A localized publication must never fall back to technical prose or
+        // mix languages from outside the selected section.
+        return sections.isEmpty ? summaries(visible) : []
+    }
+
+    private static func localizedSections(_ text: String) -> [String: [String]] {
         var sections: [String: [String]] = [:]
         var active: String?
-        let text = String((body ?? "").prefix(24_000))
         for line in text.components(separatedBy: .newlines) {
-            if line.hasPrefix("## ") {
-                let title = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
-                active = titles.first { $0.value.contains(title) || $0.key == title }?.key
+            let heading = line.trimmingCharacters(in: .whitespaces)
+            if heading.hasPrefix("## ") || heading.hasPrefix("# ") {
+                active = locale(for: cleanLine(heading))
+                if let active, sections[active] == nil { sections[active] = [] }
             } else if let active {
                 sections[active, default: []].append(line)
             }
         }
-        let fallback = sections.isEmpty ? text : ""
-        return (sections[language]?.joined(separator: "\n") ?? sections["en"]?.joined(separator: "\n") ?? fallback)
+        return sections
+    }
+
+    private static func locale(for label: String) -> String? {
+        let label = label.trimmingCharacters(in: CharacterSet(charactersIn: "[]()：: "))
+        return languageTitles.first { key, aliases in
+            ([key] + aliases).contains { $0.caseInsensitiveCompare(label) == .orderedSame }
+        }?.key
+    }
+
+    private static func cleanDocument(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: #"(?s)<!--.*?(?:-->|$)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?is)<(script|style|details)\b[^>]*>.*?(?:</\1\s*>|$)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?ms)^[ \t]*(?:`{3,}|~{3,})[^\r\n]*(?:\r?\n|$).*?(?:^[ \t]*(?:`{3,}|~{3,})[ \t]*(?:\r?\n|$)|\z)"#,
+                                  with: "", options: .regularExpression)
+    }
+
+    private static func summaries(_ text: String) -> [String] {
+        var bullets: [String] = []
+        var plain: [String] = []
+        let listPrefix = #"^(?:[-*+•][ \t]+|[0-9]+[.)][ \t]+)"#
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("|"), !line.hasPrefix("[^"),
+                  !line.hasPrefix("<!--"), !line.hasPrefix("-->") else { continue }
+            let item = cleanLine(line)
+            guard !item.isEmpty, item.count <= 240, locale(for: item) == nil else { continue }
+            if line.range(of: listPrefix, options: .regularExpression) != nil { bullets.append(item) }
+            else { plain.append(item) }
+        }
+        var seen: Set<String> = []
+        return Array((bullets.isEmpty ? plain : bullets).filter { seen.insert($0).inserted }.prefix(5))
+    }
+
+    private static func cleanLine(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: #"^(?:#{1,6}|[-*+•]|[0-9]+[.)]|>)[ \t]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^\[[ xX]\][ \t]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"!?(?:\[([^\]\r\n]+)\])(?:\([^\r\n]*?\)|\[[^\]\r\n]*\])"#,
+                                  with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"<[^>\r\n]*>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\\([\x60*_~\[\]#\-])"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"(\*{1,3}|_{1,3}|~~)(?=\S)(.+?)(?<=\S)\1"#, with: "$2", options: .regularExpression)
+            .replacingOccurrences(of: #"[\x60]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -1118,6 +1206,11 @@ struct LauncherManualRelease {
     let tag: String
     let notes: URL
     let download: URL
+    var body: String? = nil
+
+    func summary(language: String) -> [String] {
+        LauncherReleaseSummary.items(body, language: language)
+    }
 
     static func latest(beta: Bool, transport: NativeUpdateTransport = NativeUpdateHTTP()) async throws -> Self? {
         let bytes = try await transport.data(from: NativeReleaseService.api, limit: 2_097_152)
@@ -1133,7 +1226,7 @@ struct LauncherManualRelease {
             let assets = release.assets.filter { $0.name == name }
             guard assets.count == 1, let asset = assets.first, asset.size > 0,
                   github(asset.browser_download_url, path: Self.releases + "/download/" + release.tag_name + "/" + name) else { return nil }
-            return (version, Self(tag: release.tag_name, notes: release.html_url, download: asset.browser_download_url))
+            return (version, Self(tag: release.tag_name, notes: release.html_url, download: asset.browser_download_url, body: release.body))
         }
         return matches.max { $0.0 < $1.0 }?.1
     }

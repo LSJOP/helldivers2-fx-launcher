@@ -9,7 +9,6 @@ struct DashboardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var compactOverview = false
     @State private var wideOverview = false
-    @Namespace private var runtimeSelection
     @State private var locatingFX = false
     @State private var checkedEnvironmentPath: String?
     private var c: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
@@ -24,8 +23,7 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, detail: $state.dashboardDetail,
-                           animatedDetail: $state.dashboardVisualSelection, graphics: graphicsCard)
+                           compact: compactOverview, detail: $state.dashboardDetail, graphics: graphicsCard)
             let layout = wideOverview
                 ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
@@ -78,58 +76,70 @@ struct DashboardView: View {
     }
 
     private var compatibilitySegments: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 8) {
             ForEach(AppState.CompatibilityTool.allCases, id: \.self) { tool in
-                let selected = state.compatibilityTool == tool
-                Button {
+                graphicsOption(tool.rawValue, selected: state.compatibilityTool == tool,
+                               enabled: state.canSelectCompatibilityTool, identifier: "graphics.tool.\(tool.rawValue)") {
                     state.selectCompatibilityTool(tool)
-                } label: {
-                    Text(tool.rawValue)
-                        .font(TacticalTypography.body.weight(.semibold))
-                        .foregroundStyle(selected ? c.ink : c.text)
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .background {
-                            if selected {
-                                Capsule().fill(c.yellow)
-                                    .matchedGeometryEffect(id: "runtime", in: runtimeSelection)
-                            }
-                        }
-                        .contentShape(Capsule())
                 }
-                .buttonStyle(DashboardPressStyle())
-                .accessibilityIdentifier("graphics.tool.\(tool.rawValue)")
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(c.secondary, in: Capsule())
-        .disabled(!state.canSelectCompatibilityTool)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(state.t("ui.graphics.tool"))
     }
 
-    private var graphicsDetail: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
-            compatibilitySegments.padding(.bottom, 6)
-            graphicsSwitchFeedback
-            if let tool = state.compatibilityTool {
-                HStack(spacing: 8) {
-                    Text(state.t("ui.dashboard.graphics.field")).foregroundStyle(c.muted)
-                    Spacer(minLength: 2)
-                    Text(tool == .protonFX || state.effectiveDXMT ? "DirectX 11 (DXMT)" : "DirectX 12")
-                        .font(TacticalTypography.body.weight(.medium))
-                    if tool == .protonJE {
-                        Toggle(state.t("ui.graphics.toggle"), isOn: Binding(
-                            get: { state.effectiveDXMT }, set: state.selectDXMT
-                        ))
-                        .labelsHidden().tacticalSwitch(size: .small)
-                        .disabled(!state.canSelectCompatibilityTool)
-                        .accessibilityIdentifier("graphics.dxmt")
-                    }
+    private var directXOptions: some View {
+        HStack(spacing: 8) {
+            ForEach([GraphicsMode.dx11, .dx12], id: \.self) { mode in
+                graphicsOption(mode == .dx11 ? "DirectX 11" : "DirectX 12",
+                               selected: state.selectedGraphicsMode == mode,
+                               enabled: state.canSelectGraphicsMode(mode), identifier: "graphics.directx.\(mode.rawValue)") {
+                    state.selectGraphicsMode(mode)
                 }
-                .frame(minHeight: 26)
-                DashboardDivider()
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(state.t("ui.dashboard.graphics.field"))
+    }
+
+    private func graphicsOption(_ title: String, selected: Bool, enabled: Bool,
+                                identifier: String, action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        return Button(action: action) {
+            Text(verbatim: title)
+                .font(TacticalTypography.body.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, 24)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 34)
+                .overlay(alignment: .leading) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .padding(.leading, 10)
+                        .opacity(selected ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
+                .foregroundStyle(selected ? c.ink : enabled ? c.text : c.muted)
+                .background(selected ? c.yellow : enabled ? c.secondary : c.disabled, in: shape)
+                .overlay { shape.strokeBorder(selected ? c.accent.opacity(0.45) : c.line, lineWidth: 1) }
+                .opacity(selected && !enabled ? 0.84 : 1)
+                .contentShape(shape)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: selected)
+        }
+        .buttonStyle(DashboardPressStyle())
+        .disabled(!enabled)
+        .accessibilityIdentifier(identifier)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var graphicsDetail: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
+                .padding(.bottom, 2)
+            compatibilitySegments
+            directXOptions
+            DashboardDivider()
+            if let tool = state.compatibilityTool {
                 HStack(spacing: 8) {
                     Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
                     Spacer(minLength: 2)
@@ -157,15 +167,10 @@ struct DashboardView: View {
                     }
                 }
                 .frame(minHeight: 26)
-                if tool == .protonFX, let status = state.protonFXUpdateStatus {
-                    Text(status).font(TacticalTypography.caption)
-                        .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .accessibilityIdentifier("graphics.proton-fx-update-status")
-                }
             } else if let steamTool = state.externalSteamTool {
                 TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
             }
+            graphicsSwitchFeedback
             if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
                 Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
                 TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
@@ -176,14 +181,14 @@ struct DashboardView: View {
 
         }
         .modifier(DashboardSurface(fillsHeight: wideOverview))
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.compatibilityTool)
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 
     private var graphicsSwitchFeedback: some View {
         ZStack(alignment: .topLeading) {
-            // Reserve the normal progress height without clipping a localized recovery row.
-            Color.clear.frame(height: 76).accessibilityHidden(true).allowsHitTesting(false)
+            // Reserve routine feedback space, without forcing the much
+            // taller recovery text or localization into a fixed height.
+            Color.clear.frame(height: 46).accessibilityHidden(true).allowsHitTesting(false)
             if state.graphicsSwitching, let target = state.graphicsTarget {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -228,6 +233,20 @@ struct DashboardView: View {
                     }
                 }
                 .accessibilityIdentifier("graphics.switch-error")
+            } else {
+                let status = state.graphicsConfigurationStatus
+                let title = [state.t(status.textKey), status.tone == .success ? state.t("ui.dashboard.dx11.active") : nil]
+                    .compactMap { $0 }.joined(separator: " · ")
+                VStack(alignment: .leading, spacing: 4) {
+                    DashboardStatusPill(title: title, level: status.level)
+                        .accessibilityIdentifier("graphics.configuration-status")
+                    if state.compatibilityTool == .protonFX, let update = state.protonFXUpdateStatus {
+                        Text(update)
+                            .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .accessibilityIdentifier("graphics.proton-fx-update-status")
+                    }
+                }
             }
         }
         .font(TacticalTypography.caption)
@@ -584,7 +603,6 @@ private struct DashboardCards<Graphics: View>: View {
     let language: String
     let compact: Bool
     @Binding var detail: DashboardDetail
-    @Binding var animatedDetail: DashboardDetail?
     let graphics: Graphics
 
     var body: some View {
@@ -651,9 +669,8 @@ private struct DashboardCards<Graphics: View>: View {
     private func detailButton<Card: View>(_ selection: DashboardDetail, @ViewBuilder card: () -> Card) -> some View {
         Button {
             if detail != selection { detail = selection }
-            animatedDetail = selection
         } label: {
-            card().tacticalSelectedCardFlow(isSelected: animatedDetail == selection && detail == selection,
+            card().tacticalSelectedCardFlow(isSelected: detail == selection,
                                             cornerRadius: TacticalControlMetrics.cardRadius + 3,
                                             selectionID: selection == .memory ? "memory" : "network")
         }

@@ -28,10 +28,10 @@ struct SoftwareUpdateView: View {
     var body: some View {
         TacticalPanel(number: "3", title: text(.section), symbol: "arrow.down.circle") {
             let installed = LauncherDistribution.version ?? manager.version
-            TacticalInfoRow(title: text(.currentVersion), value: installed)
             TacticalInfoRow(title: text(.channel), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
-            let highlights = LauncherUpdateHighlights.installed(installed, language: language)
-            if !highlights.isEmpty { summary(highlights) }
+            versionDetails(title: text(.currentVersion), version: installed,
+                           highlights: LauncherUpdateHighlights.installed(installed, language: language))
+                .accessibilityIdentifier("updates.current-version")
             updateControls(installed)
             TacticalDivider()
             TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
@@ -74,10 +74,10 @@ struct SoftwareUpdateView: View {
         if let reminder = manager.reminder {
             reminderDetails(reminder)
         } else if let release = manager.betaRelease, LauncherDistribution.isBeta {
-            TacticalInfoRow(title: text(.available), value: release.tag)
+            versionDetails(title: latestTitle, version: release.tag, highlights: release.summary(language: language))
+                .accessibilityIdentifier("updates.latest-version")
         } else if let candidate = manager.candidate {
-            TacticalInfoRow(title: text(.available), value: candidate.manifest.version + " (" + String(candidate.manifest.build) + ")")
-            summary(LauncherUpdateHighlights.remote(candidate.release.body, language: language))
+            latestDetails(candidate)
         }
 
         LauncherOtherChannelView(language: language) {
@@ -139,28 +139,42 @@ struct SoftwareUpdateView: View {
                      presentation: .secondary)
     }
 
-    private func summary(_ items: [String]) -> some View {
-        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-            Text("• " + item).font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
+    private var latestTitle: String { NativeStrings.text("ui.update.latestVersion", language: language) }
+
+    private func versionDetails(title: String, version: String, highlights: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TacticalInfoRow(title: title, value: version)
+            if !highlights.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(Array(highlights.enumerated()), id: \.offset) { _, item in
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text("•").accessibilityHidden(true)
+                            Text(verbatim: item)
+                                .lineSpacing(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textSelection(.enabled)
+                        }
+                    }
+                }
+                .font(TacticalTypography.caption)
+                .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func latestDetails(_ candidate: NativeUpdateCandidate) -> some View {
+        versionDetails(title: latestTitle,
+                       version: "\(candidate.manifest.version) (\(candidate.manifest.build))",
+                       highlights: candidate.summary(language: language))
+            .accessibilityIdentifier("updates.latest-version")
     }
 
     private func reminderDetails(_ reminder: NativeUpdateCandidate) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            TacticalInfoRow(title: NativeStrings.text("ui.update.latestVersion", language: language),
-                            value: reminder.manifest.version + " (" + String(reminder.manifest.build) + ")")
+            latestDetails(reminder)
             if let bytes = reminder.estimatedDownloadBytes {
                 let size = ByteCountFormatStyle(style: .file).locale(Locale(identifier: language)).format(bytes)
                 TacticalInfoRow(title: NativeStrings.text("ui.update.estimatedSize", language: language), value: size)
-            }
-            let notes = reminder.notes(language: language)
-            if !notes.isEmpty {
-                ScrollView {
-                    Text(notes).font(TacticalTypography.caption)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                }
-                .tacticalHiddenScrollIndicators()
-                .frame(maxHeight: 160)
             }
         }
         .accessibilityIdentifier("updates.reminder")
@@ -313,6 +327,10 @@ enum LauncherUpdateHighlights {
                     "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
         case "1.4.0":
             keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
+        case "1.6.1-beta.2":
+            keys = ["ui.update.highlights.1.6.1-beta.2.1", "ui.update.highlights.1.6.1-beta.2.2",
+                    "ui.update.highlights.1.6.1-beta.2.3", "ui.update.highlights.1.6.1-beta.2.4",
+                    "ui.update.highlights.1.6.1-beta.2.5"]
         case "1.6.1-beta.1":
             keys = ["ui.update.highlights.beta161.1", "ui.update.highlights.beta161.2"]
         case "1.6.0-beta.10":
@@ -336,15 +354,6 @@ enum LauncherUpdateHighlights {
         return keys.map { NativeStrings.text($0, language: language) }
     }
 
-    static func remote(_ body: String?, language: String) -> [String] {
-        let code = language == "zh-CN" ? "zh-CN" : "en"
-        guard let body, let start = body.range(of: "<!-- highlights-\(code):start -->"),
-              let end = body.range(of: "<!-- highlights-\(code):end -->",
-                                   range: start.upperBound..<body.endIndex) else { return [] }
-        let items = body[start.upperBound..<end.lowerBound].split(whereSeparator: \.isNewline)
-            .filter { $0.hasPrefix("- ") }.map { String($0.dropFirst(2)) }
-        return (3...5).contains(items.count) && items.allSatisfy { $0.count <= 240 } ? items : []
-    }
 }
 
 struct UpdateReminderPresenter: View {

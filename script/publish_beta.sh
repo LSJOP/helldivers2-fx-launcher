@@ -39,25 +39,8 @@ build="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' native-app/Config/Updates.xcc
 python3 script/verify_beta_acceptance.py files "$package/$dmg" "$BETA_ACCEPTED_DMG_SHA256"     "$signed/beta-update-manifest.json" "$BETA_ACCEPTED_MANIFEST_SHA256"
 python3 script/verify_beta_publication.py "$signed" "$package" native-app/Config/BetaUpdatePublicKey.txt   "$tag" "$GITHUB_SHA" "$build" >"$tmp/signed-asset-names.txt"
 [[ -s "$package/beta-update-boundary.txt" ]]
-# Derive the public notes from the exact version's reviewed bilingual changelogs.
-python3 - "$tag" "$tmp/changes.md" <<'PYNOTES'
-from pathlib import Path
-import re
-import sys
-
-heading = re.compile(r"(?m)^### " + re.escape(sys.argv[1]) + r"[ \t]*$")
-sections = []
-for filename, title in (("CHANGELOG.zh-CN.md", "简体中文"), ("CHANGELOG.md", "English")):
-    book = Path(filename).read_text(encoding="utf-8")
-    matches = list(heading.finditer(book))
-    if len(matches) != 1:
-        raise SystemExit(f"{filename}: expected exactly one {sys.argv[1]} section")
-    section = re.split(r"(?m)^#{1,3} ", book[matches[0].end():], maxsplit=1)[0].strip()
-    if not section.startswith("- "):
-        raise SystemExit(f"{filename}: empty Beta notes")
-    sections.append(f"## {title}\n\n{section}")
-Path(sys.argv[2]).write_text("\n\n".join(sections) + "\n", encoding="utf-8")
-PYNOTES
+# Use the one reviewed bilingual summary already bound to the verified manifest.
+python3 native-app/script/beta_release_notes.py "$tag" "$signed/beta-update-manifest.json" "$tmp/changes.md"
 publish="$tmp/publish"
 mkdir "$publish"
 cp "$package/$dmg" "$package/SOURCE-COMMIT.txt" "$package/component-size-report.json"    "$package/THIRD_PARTY_NOTICES.md" "$package/proton-je-11.0-20261014-3-corresponding-source.tar.xz"    "$package/component-input-provenance.json" "$publish/"
@@ -103,6 +86,8 @@ Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixture
 The App is ad-hoc signed and not Apple notarized. Update assets use an independent Beta Ed25519 signature. Beta.4 and earlier need a one-time manual DMG install to establish trust; a trusted Beta can install newer compatible Beta updates only. The Stable feed is unchanged.
 
 $(cat "$tmp/changes.md")
+
+完整更新日志：[简体中文](https://github.com/$repo/blob/$GITHUB_SHA/CHANGELOG.zh-CN.md) · [English changelog](https://github.com/$repo/blob/$GITHUB_SHA/CHANGELOG.md)
 
 Source: $GITHUB_SHA
 Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
