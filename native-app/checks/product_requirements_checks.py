@@ -65,6 +65,11 @@ class ProductRequirements(unittest.TestCase):
         policy = block(source("Models/BridgeModels.swift"), "var offersCredentialSettings", "func message")
         self.assertNotIn("CREDENTIAL_SCOPE_CHANGED", policy)
 
+    def test_graphics_recovery_does_not_repeat_the_primary_message(self):
+        feedback = block(source("Views/DashboardView.swift"), "private var graphicsSwitchFeedback", "private var hero")
+        self.assertIn("let message = error.message(state.languageCode)", feedback)
+        self.assertIn("state.graphicsRecoveryRequired && message != unconfirmed", feedback)
+
     def test_graphics_retry_requires_a_confirmed_preoperation_password_rejection(self):
         store = source("Stores/AppState.swift")
         apply = block(store, "private func applyGraphics", "#if DEBUG")

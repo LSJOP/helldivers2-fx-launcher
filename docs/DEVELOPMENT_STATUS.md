@@ -1,5 +1,12 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.0 Beta.8 · 本地候选验收 · 2026-12-09
+
+- 独立测试盘、M4 Pro／FX 1.10.1：候选 App 的冷／热启动、舰桥交互、退出、Proton-JE DX11↔DX12、实际 Prefix 和映射回读已通过。
+- 真实图形故障经过原配置保留、卡片单条提示、Retry、消错和解锁验收。写入后回滚只按工作器夹具单列，不作为实机故障注入。
+- [最终源码审计](reports/v1.6.0-beta.8-AUDIT.md) · [原始及新增要求](reports/beta8-final-scope-matrix.md)。公版发布另由同一冻结 SHA 的签名候选与下载证据证明；Stable Latest 仍为 v1.5.1。
+
+
 ## v1.6.0 Beta.4 · scoped integration
 
 See [the full Beta.4 audit](reports/v1.6.0-beta.4-AUDIT.md) and [persistent requirements ledger](DEVELOPMENT_TASKS.md). Dispatch verifies the physical mirror, recorded Proton/graphics choice, and matching Guest mutation generation. The Host-only startup scan is separate from Guest work. Stop and Restart require an authenticated idle Guest; no forced relaunch is substituted. Public Beta distribution is manual unless independent production Beta signing has been provisioned and proven. A candidate or release does not close the unresolved items.

@@ -22,6 +22,7 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ### v1.6.0-beta.8
 
+- Fixes an authorization error when cold-starting a previously configured Proton-JE DX11 environment. The launcher now starts FX before binding credentials to its live connection.
 - Allows a single official credential refresh after a confirmed password rejection on the same verified FX image and account. It never retries the same rejected password.
 - Follows a verified same-volume FX installation rename when restoring saved configuration history. A copy does not inherit the original image’s configured status.
 - Avoids a redundant macOS memory pressure query and suppresses repeated UI updates when the displayed image path is unchanged.

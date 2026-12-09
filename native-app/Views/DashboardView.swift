@@ -204,16 +204,18 @@ struct DashboardView: View {
                 .accessibilityIdentifier("graphics.switch-progress")
             } else if let error = state.graphicsError, state.graphicsTarget != nil,
                       !state.environmentWorkflow.launchesGame {
+                let message = error.message(state.languageCode)
+                let unconfirmed = state.t("ui.graphics.session.unconfirmed")
                 VStack(alignment: .leading, spacing: 2) {
                     Text([state.graphicsTarget, state.t("ui.graphics.failure")].compactMap { $0 }.joined(separator: " · "))
                         .fontWeight(.semibold)
-                    Text(error.message(state.languageCode)).foregroundStyle(c.muted)
+                    Text(message).foregroundStyle(state.graphicsRecoveryRequired && message == unconfirmed ? c.warning : c.muted)
                         .fixedSize(horizontal: false, vertical: true)
                     TacticalActionRow {
                         if let recovery = error.details["recovery"]?.text {
                             Text(state.t(recovery == "restored" ? "ui.graphics.session.restored" : "ui.graphics.session.unchanged"))
-                        } else if state.graphicsRecoveryRequired {
-                            Text(state.t("ui.graphics.session.unconfirmed")).foregroundStyle(c.warning)
+                        } else if state.graphicsRecoveryRequired && message != unconfirmed {
+                            Text(unconfirmed).foregroundStyle(c.warning)
                         }
                         CredentialRecoveryAction(state: state, error: error)
                         if state.canRetryGraphicsSwitch {

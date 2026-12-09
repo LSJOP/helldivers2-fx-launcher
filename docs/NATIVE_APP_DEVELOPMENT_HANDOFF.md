@@ -1,5 +1,11 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+## Beta.8 · dev/dot → PR #24
+
+- 复用[独立测试盘实机证据](reports/v1.6.0-beta.8-AUDIT.md)和[完整范围核对](reports/beta8-final-scope-matrix.md)。Beta App 仍须独立签名与隔离安装验收；不要以 Debug 代替正式产物。
+- 已暂缓的旧镜像不是发布门槛，不重新认证或重置 FX 共享记录。Proton-FX 与原生内存回收保留各自的上游条件；JE 双向通过不替代它们。
+
+
 ## Beta.3 resource and FX 1.10.x handoff
 
 The Beta work stays on dev/dot. Use the independent Stable branch as directed by the owner. For FX 1.10.x, validate current services and layer capabilities rather than relying on version constraints; the sealed thin JE tool is separate from stock Proton, and the loaded Steam unit owns graphics preparation. Respect the original image and FX sizing preferences on ordinary boot and on transaction replay. See the current development status for actual Mac acceptance. Legacy absent-signature Beta builds retain DMG fallback and do not share Stable trust.

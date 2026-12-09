@@ -1,0 +1,30 @@
+Beta.8 / 2026120901, arm64 Debug, M4 Pro and signed FX 1.10.1.
+Only the approved independent Guest (physical inode 3608119) was started.
+All evidence is from the actual App/Guest unless otherwise labeled.
+
+Set-up: idle existing Proton-JE DX11, saved credentials reused; strict
+publisher, physical disk and loopback listener validation. Readback used the
+production SSH transport and verified the endpoint before and after reads.
+
+Mode / phase | actual Guest renderer | actual Steam tool | live Prefix | held DX12 Prefix | parked DX11 Prefix
+Original DX11 | dxmt | steamac-dxmt-hd2fx-je | 406834 | 437758 | 405258
+After protected failure | dxmt | steamac-dxmt-hd2fx-je | 406834 | 437758 | 405258
+DX12 after clicking Retry | vulkan | proton-je-11.0-20261014-3 | 437758 | absent (now live) | 405258
+DX11 restored via Dashboard | dxmt | steamac-dxmt-hd2fx-je | 406834 | 437758 | 405258
+
+The Guest receipt was byte-identical before and after the protected failure
+and matched the original on the observed DX11 round trip. Its absence in
+DX12 is expected. The deliberately missing receipt was only a test-only
+host-side file, restored byte-for-byte. No Guest files were corrupted.
+The controlled failure protects against a pre-write condition; separate
+guest worker fixtures cover rollback after a write.
+
+Original UI logs: GRAPHICS_RECOVERY_REQUIRED / graphics_host_receipt_missing.
+The old card repeated the same uncertainty sentence twice. Final changed
+App: one occurrence, DX11 toggle remains on, Retry enabled, Launch disabled.
+After returning the exact receipt and clicking Retry on the final App:
+DX12 committed, warning absent, Launch enabled. No multiplayer run.
+The final native readback after the repeat UI regression and back-switch
+again matched the exact original DX11 state, all three Prefixes and Guest receipt.
+Test FX then stopped normally; its disk and loopback listener were released.
+Temporary FX image selection reverted. The shared preference snapshot matched.
