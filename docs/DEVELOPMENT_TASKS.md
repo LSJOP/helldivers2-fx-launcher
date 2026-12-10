@@ -12,7 +12,7 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 
 ## Beta.5 本地专项
 
-- B5-P0 转场：基准已重现 WMTR 长间隔与 FX GPU idle，原因尚未定位，未更改默认图形路线。
+- B5-P0 转场：基准与候选重现 WMTR 长间隔；候选到舰桥画面后又停住约 83 秒，已安全关闭 SteamOS。根因未定位，未更改默认图形路线，热启动验收未通过。
 - B5-P0 缓存 / P1 帧调度：核查实际组件与固定上游版本；保留同版缓存及现有调度，未做无证据调参。
 - B5-P1 Thin JE：补齐逻辑体积和 ABI / 可写模板职责，不创建空版本。
 - B5-本地优化：收紧浅扫范围并保留显式核验；趋势图悬停状态局部化；WMTR 统计口径修正。有界诊断手动触发，不增加 Guest 轮询。
