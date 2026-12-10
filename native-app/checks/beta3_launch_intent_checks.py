@@ -33,9 +33,15 @@ class LaunchIntentChecks(unittest.TestCase):
         route = CORE.split('case "graphics_apply":', 1)[1].split('case "observe_host_fx_only":', 1)[0]
         self.assertIn("GraphicsModeService.run(mode: mode, launch: launch", route)
         self.assertNotIn('runGUI("launch_game"', route)
-        dx12 = GRAPHICS.split('stage("UpdatingDX12Configuration")', 1)[1].split("func verifyDX11()", 1)[0]
-        self.assertEqual(dx12.count("GuestService.launchGame("), 1)
-        self.assertIn("try GuestService.waitForGame(", dx12)
+        dispatch = GRAPHICS.split("func finishDX12(", 1)[1].split("if mode == .dx12, record == nil", 1)[0]
+        self.assertEqual(dispatch.count("GuestService.launchGame("), 1)
+        self.assertIn("try GuestService.waitForGame(", dispatch)
+        self.assertIn('requestedLaunchTools?.contains(stock) != false', dispatch)
+        no_receipt = GRAPHICS.split("if mode == .dx12, record == nil", 1)[1].split("if let compatibleAction", 1)[0]
+        self.assertIn("return try finishDX12(value)", no_receipt)
+        transition = GRAPHICS.split('stage("UpdatingDX12Configuration")', 1)[1].split("func verifyDX11()", 1)[0]
+        self.assertIn("return try finishDX12(restored)", transition)
+        self.assertNotIn("GuestService.launchGame(", transition)
 
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
         self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)

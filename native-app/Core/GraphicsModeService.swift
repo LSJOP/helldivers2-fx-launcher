@@ -818,6 +818,28 @@ enum GraphicsModeService {
                 throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("legacy_graphics_proof_unverified")])
             }
         }
+        func finishDX12(_ restored: [String: JSONValue]) throws -> [String: JSONValue] {
+            guard launch else { return try scopedResult(restored) }
+            try waitForSteam(session)
+            _ = try GuestService.verify(transport, session: session, context: request.context,
+                                        allowDXMT: false, hostIdentity: hostIdentity)
+            let stock = ProtonJERelease.version
+            guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text == stock,
+                  requestedLaunchTools?.contains(stock) != false else {
+                throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+            }
+            var result = restored
+            beforeDispatch(&result)
+            stage("LaunchingGame")
+            request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+            let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
+            let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
+            result["tool"] = .string(stock)
+            result["game_process_detected"] = .bool(count > 0)
+            result["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
+            result["game_process_count"] = .number(Double(count))
+            return try scopedResult(result)
+        }
         if mode == .dx12, record == nil {
             guard runningMode == .dx12 else {
                 throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("graphics_host_receipt_missing")])
@@ -825,7 +847,7 @@ enum GraphicsModeService {
             var value: [String: JSONValue] = ["state": .string("restored")]
             if legacyRecoveryCompleted { value["legacy_graphics_restored"] = .bool(true) }
             if initialGraphicsBoot != session.boot { value["previous_boot"] = .string(initialGraphicsBoot) }
-            return try scopedResult(value)
+            return try finishDX12(value)
         }
         if let compatibleAction {
             guard ["fx_select", "je_select", "fx_auto", "fx_verify", "fx_update", "fx_rollback"].contains(compatibleAction),
@@ -1202,24 +1224,7 @@ enum GraphicsModeService {
                 try FileManager.default.removeItem(at: activeReceipt)
                 completedTransition = true
                 if initialBoot != session.boot { restored["previous_boot"] = .string(initialBoot) }
-                if launch {
-                    try waitForSteam(session)
-                    _ = try GuestService.verify(transport, session: session, context: request.context,
-                                                allowDXMT: false, hostIdentity: hostIdentity)
-                    guard try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text
-                            == ProtonJERelease.version else {
-                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
-                    }
-                    beforeDispatch(&restored)
-                    stage("LaunchingGame")
-                    request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
-                    let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
-                    let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
-                    restored["game_process_detected"] = .bool(count > 0)
-                    restored["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
-                    restored["game_process_count"] = .number(Double(count))
-                }
-                return try scopedResult(restored)
+                return try finishDX12(restored)
             } catch {
                 guard fromDX11 && !completedTransition else { throw error }
                 if let failure = error as? CoreError,
