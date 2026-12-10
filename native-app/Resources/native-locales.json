@@ -596,8 +596,6 @@
     "ui.update.highlights.1.5.0.3": "Removes public IPv6 and HTTP exit checks.",
     "ui.graphics.session.applying": "Applying graphics configuration",
     "ui.network.stun.global": "Global fallback",
-    "ui.network.stun.candidates": "Candidate nodes",
-    "ui.network.stun.unlicensed": "Sustained use unconfirmed",
     "ui.network.stun.custom": "Custom node",
     "ui.network.stun.host": "Hostname or IPv4",
     "ui.network.stun.port": "UDP port",
@@ -607,7 +605,10 @@
     "ui.network.stun.use": "Use this node",
     "ui.update.highlights.1.5.1.1": "Adds nine verified regional STUN targets and a second global bootstrap.",
     "ui.update.highlights.1.5.1.2": "Offers manual region selection and a custom STUN endpoint.",
-    "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
+    "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval.",
+    "ui.update.highlights.1.5.2.1": "English sidebar artwork follows the selected language.",
+    "ui.update.highlights.1.5.2.2": "Network locations use localized names and geographic ordering.",
+    "ui.update.highlights.1.5.2.3": "The probe menu lists enabled regions, global fallback and custom nodes."
   },
   "zh-CN": {
     "ui.dashboard.fxLauncher": "FX 启动器",
@@ -1206,8 +1207,6 @@
     "ui.update.highlights.1.5.0.3": "移除 IPv6 公网检测及 HTTP 出口查询。",
     "ui.graphics.session.applying": "正在应用图形配置",
     "ui.network.stun.global": "全球备用节点",
-    "ui.network.stun.candidates": "候选节点",
-    "ui.network.stun.unlicensed": "持续探测许可未确认",
     "ui.network.stun.custom": "自定义节点",
     "ui.network.stun.host": "域名或 IPv4 地址",
     "ui.network.stun.port": "UDP 端口",
@@ -1217,7 +1216,10 @@
     "ui.network.stun.use": "使用此节点",
     "ui.update.highlights.1.5.1.1": "新增九个已验证的区域 STUN 节点和第二个全球引导节点。",
     "ui.update.highlights.1.5.1.2": "支持手动选择地区和使用自定义 STUN 节点。",
-    "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
+    "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。",
+    "ui.update.highlights.1.5.2.1": "侧栏美术随界面语言切换。",
+    "ui.update.highlights.1.5.2.2": "测速节点名称已本地化，按出口地理位置排序。",
+    "ui.update.highlights.1.5.2.3": "测速菜单保留正式地区、全球备用及自定义节点。"
   },
   "ja": {
     "ui.dashboard.fxLauncher": "FX ランチャー",
@@ -1816,8 +1818,6 @@
     "ui.update.highlights.1.5.0.3": "公開 IPv6 と HTTP 出口の確認を廃止しました。",
     "ui.graphics.session.applying": "グラフィック設定を適用中",
     "ui.network.stun.global": "グローバル予備",
-    "ui.network.stun.candidates": "候補ノード",
-    "ui.network.stun.unlicensed": "継続利用の許可未確認",
     "ui.network.stun.custom": "カスタムノード",
     "ui.network.stun.host": "ホスト名または IPv4",
     "ui.network.stun.port": "UDP ポート",
@@ -1827,7 +1827,10 @@
     "ui.network.stun.use": "このノードを使用",
     "ui.update.highlights.1.5.1.1": "検証済みの地域 STUN ノードを 9 件とグローバル接続先を 1 件追加しました。",
     "ui.update.highlights.1.5.1.2": "地域を手動で選択し、カスタム STUN ノードを使用できます。",
-    "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
+    "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。",
+    "ui.update.highlights.1.5.2.1": "サイドバー画像が表示言語に合わせて切り替わります。",
+    "ui.update.highlights.1.5.2.2": "測定先を地域名と地理的な順序で表示します。",
+    "ui.update.highlights.1.5.2.3": "測定先メニューに有効な地域、グローバル予備、カスタムノードを表示します。"
   },
   "ko": {
     "ui.dashboard.fxLauncher": "FX 런처",
@@ -2426,8 +2429,6 @@
     "ui.update.highlights.1.5.0.3": "공용 IPv6 및 HTTP 출구 검사를 제거했습니다.",
     "ui.graphics.session.applying": "그래픽 설정 적용 중",
     "ui.network.stun.global": "글로벌 예비 노드",
-    "ui.network.stun.candidates": "후보 노드",
-    "ui.network.stun.unlicensed": "지속 사용 허가 미확인",
     "ui.network.stun.custom": "사용자 지정 노드",
     "ui.network.stun.host": "호스트 이름 또는 IPv4",
     "ui.network.stun.port": "UDP 포트",
@@ -2437,7 +2438,10 @@
     "ui.network.stun.use": "이 노드 사용",
     "ui.update.highlights.1.5.1.1": "검증된 지역 STUN 노드 9개와 두 번째 글로벌 노드를 추가합니다.",
     "ui.update.highlights.1.5.1.2": "지역을 직접 선택하거나 사용자 지정 STUN 노드를 사용할 수 있습니다.",
-    "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
+    "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다.",
+    "ui.update.highlights.1.5.2.1": "사이드바 이미지가 인터페이스 언어에 따라 바뀝니다.",
+    "ui.update.highlights.1.5.2.2": "측정 지역의 현지화된 이름과 거리 순서를 표시합니다.",
+    "ui.update.highlights.1.5.2.3": "측정 메뉴에 사용 가능한 지역, 글로벌 예비, 사용자 지정 노드가 표시됩니다."
   },
   "ru": {
     "ui.dashboard.fxLauncher": "ЛАУНЧЕР FX",
@@ -3036,8 +3040,6 @@
     "ui.update.highlights.1.5.0.3": "Удалены проверки публичного IPv6 и выхода HTTP.",
     "ui.graphics.session.applying": "Применение настроек графики",
     "ui.network.stun.global": "Глобальный резерв",
-    "ui.network.stun.candidates": "Узлы-кандидаты",
-    "ui.network.stun.unlicensed": "Разрешение на постоянные проверки не подтверждено",
     "ui.network.stun.custom": "Свой узел",
     "ui.network.stun.host": "Имя хоста или IPv4",
     "ui.network.stun.port": "Порт UDP",
@@ -3047,7 +3049,10 @@
     "ui.network.stun.use": "Использовать узел",
     "ui.update.highlights.1.5.1.1": "Добавлены девять региональных узлов STUN и второй глобальный узел.",
     "ui.update.highlights.1.5.1.2": "Доступны ручной выбор региона и собственный узел STUN.",
-    "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
+    "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла.",
+    "ui.update.highlights.1.5.2.1": "Оформление боковой панели зависит от языка.",
+    "ui.update.highlights.1.5.2.2": "Названия узлов локализованы, порядок учитывает расстояние.",
+    "ui.update.highlights.1.5.2.3": "Меню показывает доступные регионы, глобальный резерв и свои узлы."
   },
   "es": {
     "ui.dashboard.fxLauncher": "LANZADOR FX",
@@ -3646,8 +3651,6 @@
     "ui.update.highlights.1.5.0.3": "Elimina las comprobaciones de IPv6 público y de salida HTTP.",
     "ui.graphics.session.applying": "Aplicando la configuración gráfica",
     "ui.network.stun.global": "Reserva global",
-    "ui.network.stun.candidates": "Nodos candidatos",
-    "ui.network.stun.unlicensed": "Permiso de uso continuo sin confirmar",
     "ui.network.stun.custom": "Nodo personalizado",
     "ui.network.stun.host": "Nombre del host o IPv4",
     "ui.network.stun.port": "Puerto UDP",
@@ -3657,7 +3660,10 @@
     "ui.network.stun.use": "Usar este nodo",
     "ui.update.highlights.1.5.1.1": "Añade nueve nodos STUN regionales verificados y un segundo nodo global.",
     "ui.update.highlights.1.5.1.2": "Permite elegir la región o usar un nodo STUN personalizado.",
-    "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
+    "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo.",
+    "ui.update.highlights.1.5.2.1": "Las imágenes de la barra lateral siguen el idioma elegido.",
+    "ui.update.highlights.1.5.2.2": "Los lugares se muestran con sus nombres localizados y en orden geográfico.",
+    "ui.update.highlights.1.5.2.3": "El menú muestra regiones habilitadas, reserva global y nodos personalizados."
   },
   "de": {
     "ui.dashboard.fxLauncher": "FX LAUNCHER",
@@ -4256,8 +4262,6 @@
     "ui.update.highlights.1.5.0.3": "Öffentliche IPv6- und HTTP-Ausgangsprüfungen entfallen.",
     "ui.graphics.session.applying": "Grafikeinstellungen werden angewendet",
     "ui.network.stun.global": "Globaler Ersatz",
-    "ui.network.stun.candidates": "Kandidaten",
-    "ui.network.stun.unlicensed": "Erlaubnis für Dauernutzung ungeklärt",
     "ui.network.stun.custom": "Eigener Knoten",
     "ui.network.stun.host": "Hostname oder IPv4",
     "ui.network.stun.port": "UDP-Port",
@@ -4267,7 +4271,10 @@
     "ui.network.stun.use": "Diesen Knoten verwenden",
     "ui.update.highlights.1.5.1.1": "Neun geprüfte regionale STUN-Knoten und ein zweiter globaler Startknoten.",
     "ui.update.highlights.1.5.1.2": "Regionen und eigene STUN-Knoten sind manuell auswählbar.",
-    "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
+    "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten.",
+    "ui.update.highlights.1.5.2.1": "Die Seitenleiste passt ihre Grafiken der Sprache an.",
+    "ui.update.highlights.1.5.2.2": "Messorte haben lokalisierte Namen und eine geografische Reihenfolge.",
+    "ui.update.highlights.1.5.2.3": "Das Menü zeigt aktive Regionen, globale Ersatzknoten und eigene Knoten."
   },
   "fr": {
     "ui.dashboard.fxLauncher": "LANCEUR FX",
@@ -4866,8 +4873,6 @@
     "ui.update.highlights.1.5.0.3": "Supprime les vérifications IPv6 publiques et de sortie HTTP.",
     "ui.graphics.session.applying": "Application des paramètres graphiques",
     "ui.network.stun.global": "Secours mondial",
-    "ui.network.stun.candidates": "Nœuds candidats",
-    "ui.network.stun.unlicensed": "Autorisation de sondage régulier non confirmée",
     "ui.network.stun.custom": "Nœud personnalisé",
     "ui.network.stun.host": "Nom d’hôte ou IPv4",
     "ui.network.stun.port": "Port UDP",
@@ -4877,7 +4882,10 @@
     "ui.network.stun.use": "Utiliser ce nœud",
     "ui.update.highlights.1.5.1.1": "Ajoute neuf nœuds STUN régionaux vérifiés et un second nœud mondial.",
     "ui.update.highlights.1.5.1.2": "Propose la sélection manuelle de la région et un nœud STUN personnalisé.",
-    "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
+    "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud.",
+    "ui.update.highlights.1.5.2.1": "Les illustrations latérales suivent la langue choisie.",
+    "ui.update.highlights.1.5.2.2": "Les lieux sont localisés et classés selon la distance.",
+    "ui.update.highlights.1.5.2.3": "Le menu présente les régions actives, le secours mondial et les nœuds personnalisés."
   },
   "pt-BR": {
     "ui.dashboard.fxLauncher": "INICIALIZADOR FX",
@@ -5476,8 +5484,6 @@
     "ui.update.highlights.1.5.0.3": "Remove as verificações de IPv6 público e de saída HTTP.",
     "ui.graphics.session.applying": "Aplicando as configurações gráficas",
     "ui.network.stun.global": "Reserva global",
-    "ui.network.stun.candidates": "Nós candidatos",
-    "ui.network.stun.unlicensed": "Permissão de uso contínuo não confirmada",
     "ui.network.stun.custom": "Nó personalizado",
     "ui.network.stun.host": "Nome do host ou IPv4",
     "ui.network.stun.port": "Porta UDP",
@@ -5487,7 +5493,10 @@
     "ui.network.stun.use": "Usar este nó",
     "ui.update.highlights.1.5.1.1": "Adiciona nove nós STUN regionais verificados e um segundo nó global.",
     "ui.update.highlights.1.5.1.2": "Permite escolher a região ou usar um nó STUN personalizado.",
-    "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
+    "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó.",
+    "ui.update.highlights.1.5.2.1": "A arte da barra lateral acompanha o idioma selecionado.",
+    "ui.update.highlights.1.5.2.2": "Os locais são exibidos com nomes localizados e em ordem geográfica.",
+    "ui.update.highlights.1.5.2.3": "O menu mostra regiões ativas, reserva global e nós personalizados."
   },
   "zh-TW": {
     "ui.dashboard.fxLauncher": "FX 啟動器",
@@ -6086,8 +6095,6 @@
     "ui.update.highlights.1.5.0.3": "移除 IPv6 公網偵測及 HTTP 出口查詢。",
     "ui.graphics.session.applying": "正在套用圖形設定",
     "ui.network.stun.global": "全球備用節點",
-    "ui.network.stun.candidates": "候選節點",
-    "ui.network.stun.unlicensed": "持續探測許可未確認",
     "ui.network.stun.custom": "自訂節點",
     "ui.network.stun.host": "網域或 IPv4 位址",
     "ui.network.stun.port": "UDP 連接埠",
@@ -6097,6 +6104,9 @@
     "ui.network.stun.use": "使用此節點",
     "ui.update.highlights.1.5.1.1": "新增九個已驗證的區域 STUN 節點和第二個全球引導節點。",
     "ui.update.highlights.1.5.1.2": "支援手動選擇地區和使用自訂 STUN 節點。",
-    "ui.update.highlights.1.5.1.3": "依節點遵守最短探測間隔。"
+    "ui.update.highlights.1.5.1.3": "依節點遵守最短探測間隔。",
+    "ui.update.highlights.1.5.2.1": "側欄美術隨介面語言切換。",
+    "ui.update.highlights.1.5.2.2": "測速節點名稱已在地化，按出口地理位置排序。",
+    "ui.update.highlights.1.5.2.3": "測速選單保留正式地區、全球備援及自訂節點。"
   }
 }

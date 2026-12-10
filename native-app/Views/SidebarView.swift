@@ -8,6 +8,8 @@ struct SidebarView: View, Equatable {
 
     @FocusState private var focusedPage: Page?
 
+    private var chineseArtwork: Bool { language.hasPrefix("zh") }
+
     private let colors = TacticalColors(scheme: .dark)
     private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
 
@@ -86,11 +88,17 @@ struct SidebarView: View, Equatable {
 
     private var brand: some View {
         VStack(spacing: 6) {
-            VStack(spacing: 0) {
-                Image("SidebarHelldiversLogo").resizable().scaledToFit()
-                    .frame(maxWidth: 195).accessibilityHidden(true)
-                Image("SidebarFXBadge").resizable().scaledToFit()
-                    .frame(maxWidth: 114)
+            if chineseArtwork {
+                VStack(spacing: 0) {
+                    Image("SidebarHelldiversLogo").resizable().scaledToFit()
+                        .frame(maxWidth: 195).accessibilityHidden(true)
+                    Image("SidebarFXBadge").resizable().scaledToFit()
+                        .frame(maxWidth: 114)
+                        .accessibilityLabel(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
+                }
+            } else {
+                Image("SidebarLauncherLogoEnglish").resizable().scaledToFit()
+                    .frame(width: 195, height: 195 * 130 / 475 + 114 * 80 / 325)
                     .accessibilityLabel(NativeStrings.text("ui.dashboard.fxLauncher", language: language))
             }
             Text(NativeStrings.text("ui.brand.name", language: language))
@@ -117,25 +125,41 @@ struct SidebarView: View, Equatable {
             let width = geometry.size.width
             let height = geometry.size.height
             ZStack(alignment: .bottom) {
-                Image("SidebarSoldiers").resizable().scaledToFill()
-                    .frame(width: width, height: height, alignment: .center)
-                    .clipped()
-                    .offset(y: -height * 0.065)
-                    .mask {
-                        LinearGradient(stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .white, location: 0.21),
-                            .init(color: .white, location: 0.54),
-                            .init(color: .white.opacity(0.20), location: 0.84),
-                            .init(color: .clear, location: 1)
-                        ], startPoint: .top, endPoint: .bottom)
-                    }
-                Image("SidebarSuperEarthWordmark").resizable().scaledToFit()
-                    .frame(maxWidth: width * 0.86, maxHeight: height * 0.33)
-                    .padding(.bottom, min(20, height * 0.07))
+                if chineseArtwork {
+                    chineseSidebar(width: width, height: height)
+                } else {
+                    Image("SidebarArtworkEnglish").resizable().scaledToFill()
+                        .frame(width: width, height: height, alignment: .bottom)
+                        .clipped()
+                        .mask {
+                            LinearGradient(stops: [.init(color: .clear, location: 0),
+                                                   .init(color: .white, location: 0.21)],
+                                           startPoint: .top, endPoint: .bottom)
+                        }
+                }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func chineseSidebar(width: CGFloat, height: CGFloat) -> some View {
+        Image("SidebarSoldiers").resizable().scaledToFill()
+            .frame(width: width, height: height, alignment: .center)
+            .clipped()
+            .offset(y: -height * 0.065)
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .white, location: 0.21),
+                    .init(color: .white, location: 0.54),
+                    .init(color: .white.opacity(0.20), location: 0.84),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom)
+            }
+        Image("SidebarSuperEarthWordmark").resizable().scaledToFit()
+            .frame(maxWidth: width * 0.86, maxHeight: height * 0.33)
+            .padding(.bottom, min(20, height * 0.07))
     }
 }

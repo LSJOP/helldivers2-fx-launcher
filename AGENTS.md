@@ -1,6 +1,6 @@
 # HELLDIVERS 2 FX Launcher development rules
 
-Updated **2026-12-05**
+Updated **2026-12-10**
 
 ## Source and delivery
 
@@ -36,12 +36,14 @@ Updated **2026-12-05**
 
 - Bundle the complete filtered official STUN candidate catalog separately from approved runtime endpoints. Preserve candidate records across transient failures and retain the last valid upstream snapshot on refresh errors. Record source, real geography, protocol, usage terms and minimum probe interval. A successful maintenance run reports actual coverage. It never grants permission. Do not add persistent probes when expanding the catalog. Keep custom endpoints opt-in and outside automatic selection.
 
+- Prioritize Mainland China and Hong Kong. Published terms, official documentation or other reliable usage evidence are sufficient when they cover the intended probe cadence. Keep policy-unclear nodes in the internal candidate catalog. Do not display candidate records in player menus. Include Chinese and English place names for all catalog additions. Use sourced city coordinates where available and country-level distance estimates otherwise. Reuse existing successful endpoint validation on maintenance runs.
+
 ## UI, tests and documentation
 
 - Follow the [UI guide](docs/UI_DESIGN_GUIDELINES.md). Keep the five unnumbered pages, their icons, native window controls and shortcuts. Anchor the sidebar independently of page and telemetry changes, fade both artwork edges into the sidebar and keep navigation visible at minimum width. Use the existing black-and-gold tactical artwork, shared accessible controls, responsive Bento cards, themes and hidden scrollbars. Use HELLDIVERS 2 FX Launcher and 绝地潜兵2 FX启动器 for player-facing names and HELLDIVERS 2 FX Launcher for the Xcode project, target, scheme, bundle and executable. Use HELLDIVERS2FXLauncher for the Swift module. Keep Xcode product and version values in native-app/Config/Updates.xcconfig. Preserve historical identifiers required by updates, data and signatures.
 - Dashboard summaries are Memory, Graphics Mode, Network and Multiplayer. Graphics Mode displays observed renderer evidence independently of the configuration card. Put configuration beside the selected detail at wide widths and stack the cards on narrow windows. Memory Management and Network Status are independent, mutually exclusive cards. Default to Memory and switch from the top cards only. Their yellow outline indicates selection. Keep the licensed hero and group FX controls below the launch action. SteamOS IPv6 belongs to Network, and credentials belong to Settings. Keep one player-facing launch action and one evidence-driven progress display.
 - Use reference images for visual composition. Bind measurements, versions, states, trends and controls to real evidence and behavior. Use macOS memory pressure, show insufficient samples explicitly, and identify network metrics as probe results. Retain technical diagnostics in Logs. Reuse bounded history, existing observation, approved artwork, controls and native Reduce Motion-aware transitions. Keep idle resource use low and verify affected behavior with existing evidence and scoped checks. Keep manual gameplay acceptance in development records.
-- Maintain all ten locale catalogs and review changed copy and layout in English and Simplified Chinese. Use actual App captures for material changes. Keep interaction animations brief and respect Reduce Motion. Synchronize English and Simplified Chinese release highlights with the App’s offline copy and keep the GitHub project link in About. Label controlled states and record provenance after reviewing the image.
+- Supply Chinese and English variants for artwork that includes language-specific text. Bind artwork to the current language and preserve the sidebar geometry. Maintain all ten locale catalogs and review changed copy and layout in English and Simplified Chinese. Use actual App captures for material changes. Keep interaction animations brief and respect Reduce Motion. Synchronize English and Simplified Chinese release highlights with the App’s offline copy and keep the GitHub project link in About. Label controlled states and record provenance after reviewing the image.
 
 - For either Proton, pause environment integrity checks, nonessential SSH and disk work, automatic repairs, deployment and update checks from game dispatch through confirmed exit. Keep lightweight process, renderer and host status observation. Resume maintenance on demand and discard skipped work. Normal Proton and graphics mode changes execute directly, with progress and failure shown in the card.
 

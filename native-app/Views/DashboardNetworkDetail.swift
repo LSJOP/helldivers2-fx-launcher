@@ -140,13 +140,11 @@ struct DashboardNetworkDetail: View {
     private func region(_ snapshot: HostNetworkSnapshot) -> some View {
         let active = monitor.nodes.first { $0.id == snapshot.probeNode }
         let choice = monitor.selectedRegion
-        let selected = monitor.regions.first { $0.region == choice }
+        let choices = monitor.orderedRegions()
+        let selected = choices.first { $0.region == choice }
         let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) }
             ?? (choice == STUNNode.customSelection ? monitor.custom?.host : nil)
             ?? state.t("ui.dashboard.notMeasured")
-        let choices = monitor.regions.sorted {
-            monitor.regionTitle($0, locale: locale).localizedStandardCompare(monitor.regionTitle($1, locale: locale)) == .orderedAscending
-        }
         return VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(state.t("ui.network.stun.node")).foregroundStyle(colors.muted)
@@ -160,17 +158,6 @@ struct DashboardNetworkDetail: View {
                     if !monitor.globalNodes.isEmpty {
                         Divider()
                         nodeChoice(state.t("ui.network.stun.global"), region: STUNNode.globalSelection)
-                    }
-                    if !monitor.candidates.isEmpty {
-                        Menu(state.t("ui.network.stun.candidates")) {
-                            ForEach(candidateGroups, id: \.key) { group in
-                                Menu(group.key) {
-                                    ForEach(group.value, id: \.id) { node in
-                                        Text(node.host + ":" + String(node.port) + " · " + candidateStatus(node))
-                                    }
-                                }
-                            }
-                        }
                     }
                     Divider()
                     if let custom = monitor.custom {
@@ -186,25 +173,10 @@ struct DashboardNetworkDetail: View {
                 .accessibilityIdentifier("dashboard.network.node")
                 .popover(isPresented: $editingNode, arrowEdge: .bottom) { customNodeEditor }
             }
-            metric("ui.network.stun.exit", snapshot.exitCountry.flatMap { locale.localizedString(forRegionCode: $0) })
+            metric("ui.network.stun.exit", snapshot.exitCountry.map { monitor.countryTitle($0, locale: locale) })
         }
         .font(TacticalTypography.caption)
         .help(state.t("ui.network.stun.scope"))
-    }
-
-    private var candidateGroups: [(key: String, value: [STUNNode])] {
-        Dictionary(grouping: monitor.candidates) { node in
-            if let country = node.country { return locale.localizedString(forRegionCode: country) ?? country }
-            return node.city ?? state.t("ui.network.stun.global")
-        }.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
-    }
-
-    private func candidateStatus(_ node: STUNNode) -> String {
-        switch node.catalogStatus {
-        case "permission_unknown": state.t("ui.network.stun.unlicensed")
-        case "unavailable": state.t("ui.dashboard.unavailable")
-        default: state.t("ui.hostNet.status.unverified")
-        }
     }
 
     private func nodeChoice(_ title: String, region: String?) -> some View {

@@ -219,7 +219,6 @@ final class HostNetworkMonitor: ObservableObject {
     private(set) var routeRevision = 0
     private(set) var history = NetworkHistory()
     private let enabledNodes = STUNNode.bundled()
-    let candidates = STUNNode.bundledCatalog("stun-candidates-v1").filter { $0.catalogStatus != "enabled" }
     var nodes: [STUNNode] { enabledNodes + (custom.map { [$0.node] } ?? []) }
     var globalNodes: [STUNNode] { enabledNodes.filter { $0.region == nil } }
     @Published private(set) var custom = UserDefaults.standard.data(forKey: "DashboardSTUNCustom")
@@ -238,10 +237,17 @@ final class HostNetworkMonitor: ObservableObject {
     private var backoffSeconds = 15
     private var lastWorkingNode: STUNNode?
 
-    var regions: [STUNNode] {
+    private var regions: [STUNNode] {
         var seen: Set<String> = []
         return enabledNodes.sorted { ($0.role == "backup" ? 1 : 0, $0.id) < ($1.role == "backup" ? 1 : 0, $1.id) }
             .filter { node in node.region.map { seen.insert($0).inserted } ?? false }
+    }
+
+    func orderedRegions() -> [STUNNode] {
+        guard let location = cachedLocation?.result else {
+            return regions.sorted { ($0.country ?? "", $0.city ?? "", $0.id) < ($1.country ?? "", $1.city ?? "", $1.id) }
+        }
+        return STUNNode.order(regions, region: nil, location: location, countryCenters: geoIP?.centers ?? [:])
     }
 
     func selectRegion(_ region: String?) {
@@ -290,10 +296,31 @@ final class HostNetworkMonitor: ObservableObject {
             nextEndpointStarts[endpointKey(node)] ?? now)
     }
 
+    private static let chineseCities: [String: String] = {
+        guard let url = Bundle.main.url(forResource: "stun-place-names", withExtension: "json"),
+              let data = try? Data(contentsOf: url) else { return [:] }
+        return (try? JSONDecoder().decode([String: String].self, from: data)) ?? [:]
+    }()
+
+    func countryTitle(_ country: String, locale: Locale) -> String {
+        let chinese = locale.identifier.hasPrefix("zh")
+        switch country {
+        case "CN": return chinese ? "中国大陆" : (locale.identifier.hasPrefix("en") ? "Mainland China" : locale.localizedString(forRegionCode: country) ?? country)
+        case "HK": return chinese ? "中国香港" : (locale.identifier.hasPrefix("en") ? "Hong Kong" : locale.localizedString(forRegionCode: country) ?? country)
+        case "TW": return chinese ? "中国台湾" : (locale.identifier.hasPrefix("en") ? "Taiwan" : locale.localizedString(forRegionCode: country) ?? country)
+        default: return locale.localizedString(forRegionCode: country) ?? country
+        }
+    }
+
     func regionTitle(_ node: STUNNode, locale: Locale) -> String {
-        guard let country = node.country else { return node.provider }
-        let area = locale.localizedString(forRegionCode: country) ?? country
-        return node.city.map { area + " · " + $0 } ?? area
+        let chinese = locale.identifier.hasPrefix("zh")
+        let provider = chinese ? (["Alibaba Cloud": "阿里云", "Xiaomi": "小米", "Tencent": "腾讯",
+                                  "Bilibili": "哔哩哔哩", "Douyu": "斗鱼", "Mango TV": "芒果TV"][node.provider] ?? node.provider) : node.provider
+        let city = node.city.map { chinese ? (Self.chineseCities[$0] ?? $0) : $0 }
+        guard let country = node.country else { return city ?? provider }
+        let area = countryTitle(country, locale: locale)
+        guard let city, city != area, !["HK", "SG"].contains(country) else { return area }
+        return area + " · " + city
     }
     private var manualRound: Task<Void, Never>?
     private var activeRound: UUID?
@@ -536,6 +563,7 @@ final class HostNetworkMonitor: ObservableObject {
             result = .reply(rtt)
             udpRoute = route
             updated.ipv4.record(.passed(), kind: .ipv4, now: now, date: started)
+            let previousLocation = cachedLocation?.result
             let isNewExit = cachedLocation?.address != route.address
             if isNewExit || cachedLocation.map({ $0.expires <= now }) != false {
                 let location = geoIP?.lookup(route.address)
@@ -548,9 +576,9 @@ final class HostNetworkMonitor: ObservableObject {
             lastWorkingNode = node
             triedNodes.removeAll()
             if selectedRegion == nil, let location = cachedLocation?.result,
-               (node.region == nil || routeChanged),
-               let nearest = STUNNode.order(nodes, region: nil, location: location, countryCenters: geoIP?.centers ?? [:]).first, nearest != node,
-               isNewExit {
+               previousLocation?.country != location.country,
+               let nearest = STUNNode.order(nodes, region: nil, location: location, countryCenters: geoIP?.centers ?? [:]).first, nearest != node {
+                logger.info("STUN exit region \(location.country, privacy: .public) selected \(nearest.id, privacy: .public)")
                 publish(updated)
                 useNode(nearest)
                 return
@@ -584,6 +612,7 @@ final class HostNetworkMonitor: ObservableObject {
         let order = STUNNode.order(nodes, region: selectedRegion, location: cachedLocation?.result,
                                    countryCenters: geoIP?.centers ?? [:])
         if let next = STUNNode.fallback(after: node, tried: triedNodes, order: order) {
+            logger.info("STUN node \(node.id, privacy: .public) failed repeatedly. Trying \(next.id, privacy: .public)")
             useNode(next)
         } else {
             triedNodes.removeAll()

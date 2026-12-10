@@ -149,6 +149,14 @@ import Network
         precondition(STUNNode.fallback(after: east, tried: [east.id], order: auto) == backup)
         precondition(STUNNode.fallback(after: backup, tried: [east.id, backup.id], order: auto) == south)
         precondition(STUNNode.fallback(after: south, tried: [south.id], order: [south]) == nil)
+        let otherGlobal = node("global-backup", nil, nil, nil, role: "backup")
+        precondition(STUNNode.fallback(after: global, tried: [global.id], order: auto + [otherGlobal]) == east)
+        let mainland = UDPExitLocation(country: "CN", latitude: 36.617, longitude: 103.806)
+        let tokyo = node("tokyo", "tokyo", 35.6764, 139.65)
+        let mumbai = node("mumbai", "mumbai", 19.076, 72.8777)
+        let singapore = node("singapore", "singapore", 1.3521, 103.8198)
+        precondition(STUNNode.order([mumbai, singapore, tokyo], region: nil, location: mainland) == [tokyo, mumbai, singapore])
+
     }
 
     static func checkGeoIP() {

@@ -10,6 +10,16 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Releases
 
+### v1.5.2 — 2026-12-10
+
+<!-- highlights-en:start -->
+- English sidebar artwork follows the selected language.
+- Network locations use localized names and geographic ordering.
+- The probe menu lists enabled regions, global fallback and custom nodes.
+<!-- highlights-en:end -->
+
+- Mainland China and Hong Kong endpoints remain in the internal catalog pending confirmation of service policy.
+
 ### v1.5.1 — 2026-12-05
 
 <!-- highlights-en:start -->

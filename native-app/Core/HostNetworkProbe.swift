@@ -107,8 +107,9 @@ struct STUNNode: Decodable, Equatable, Sendable {
         return regional + global
     }
     static func fallback(after node: Self, tried: Set<String>, order: [Self]) -> Self? {
-        order.first { $0.region == node.region && !tried.contains($0.id) } ??
-            order.first { !tried.contains($0.id) }
+        if let region = node.region,
+           let local = order.first(where: { $0.region == region && !tried.contains($0.id) }) { return local }
+        return order.first { !tried.contains($0.id) }
     }
 
 }

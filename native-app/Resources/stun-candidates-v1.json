@@ -138,8 +138,8 @@
     "region": "ashburn",
     "country": "US",
     "city": "Ashburn",
-    "latitude": null,
-    "longitude": null,
+    "latitude": 39.03,
+    "longitude": -77.471111,
     "host": "ashburn.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -149,7 +149,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "bilibili",
@@ -2689,8 +2690,8 @@
     "region": "frankfurt",
     "country": "DE",
     "city": "Frankfurt",
-    "latitude": null,
-    "longitude": null,
+    "latitude": 50.1109,
+    "longitude": 8.6821,
     "host": "frankfurt.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2700,7 +2701,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-jp1",
@@ -2727,8 +2729,8 @@
     "region": "mumbai",
     "country": "IN",
     "city": "Mumbai",
-    "latitude": null,
-    "longitude": null,
+    "latitude": 19.076,
+    "longitude": 72.8777,
     "host": "mumbai.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2738,7 +2740,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-sao-paulo",
@@ -2746,8 +2749,8 @@
     "region": "sao-paulo",
     "country": "BR",
     "city": "São Paulo",
-    "latitude": null,
-    "longitude": null,
+    "latitude": -23.55,
+    "longitude": -46.633333,
     "host": "sao-paulo.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2757,7 +2760,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-sg1",
@@ -2784,8 +2788,8 @@
     "region": "singapore",
     "country": "SG",
     "city": "Singapore",
-    "latitude": null,
-    "longitude": null,
+    "latitude": 1.3521,
+    "longitude": 103.8198,
     "host": "singapore.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2795,7 +2799,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-sydney",
@@ -2803,8 +2808,8 @@
     "region": "sydney",
     "country": "AU",
     "city": "Sydney",
-    "latitude": null,
-    "longitude": null,
+    "latitude": -33.867778,
+    "longitude": 151.21,
     "host": "sydney.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2814,7 +2819,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-tokyo",
@@ -2822,8 +2828,8 @@
     "region": "tokyo",
     "country": "JP",
     "city": "Tokyo",
-    "latitude": null,
-    "longitude": null,
+    "latitude": 35.6764,
+    "longitude": 139.65,
     "host": "tokyo.stun.twilio.com",
     "port": 3478,
     "ipv4": true,
@@ -2833,7 +2839,8 @@
     "permission": "https://www.twilio.com/en-us/stun-turn",
     "available": false,
     "minimumIntervalSeconds": 5,
-    "catalogStatus": "enabled"
+    "catalogStatus": "enabled",
+    "coordinateSource": "https://controlplane.tailscale.com/derpmap/default"
   },
   {
     "id": "twilio-umatilla",

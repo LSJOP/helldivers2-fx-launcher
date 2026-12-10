@@ -1,0 +1,12 @@
+{
+  "images": [
+    {
+      "filename": "launcher_logo_en.png",
+      "idiom": "universal"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

@@ -166,6 +166,10 @@ def main():
     check_catalog(approved, stable)
     if CANDIDATES.exists():
         check_candidates(json.loads(CANDIDATES.read_text()), approved, stable)
+    places = json.loads(CATALOG.with_name("stun-place-names.json").read_text())
+    for node in stable + json.loads(CANDIDATES.read_text()):
+        if node.get("city") and node["city"] not in places:
+            raise ValueError(f"Missing Chinese place name for {node['city']}")
     print(f"Validated {len(stable)} formal STUN nodes")
     if args.maintenance_output:
         output = args.maintenance_output
@@ -182,8 +186,13 @@ def main():
             raw_count = None
             source_available = False
             print(f"Retained last DERP snapshot after {type(error).__name__}")
-        # One Binding per explicitly reviewed endpoint, only on the maintenance lane.
-        results = {} if args.metadata_only else {node["id"]: probe(node) for node in approved}
+        # Existing positive evidence stays tied to its approved endpoint. A
+        # pending approval can be verified without re-probing the Stable fleet.
+        stable_ids = {node["id"] for node in stable}
+        results = {} if args.metadata_only else {
+            node["id"]: probe(node) for node in approved
+            if node["id"] not in stable_ids and node.get("permission") and node.get("ipv4") and node.get("stun")
+        }
         candidates = build_candidates(approved, stable, derp, results)
         check_candidates(candidates, approved, stable)
         for path, value in ((CATALOG, stable), (CANDIDATES, candidates)):
@@ -194,6 +203,14 @@ def main():
                       regionCoverage=collections.Counter(n["region"] or "global" for n in candidates),
                       enabledCoverage=collections.Counter(n["region"] or "global" for n in stable),
                       notEnabled={n["id"]: n["catalogStatus"] for n in candidates if n["catalogStatus"] != "enabled"},
+                      priorityCoverage={country: {
+                          "enabled": [node["id"] for node in stable if node["country"] == country],
+                          "candidates": {node["id"]: node["catalogStatus"] for node in candidates
+                                         if node["country"] == country and node["id"] not in stable_ids}
+                      } for country in ("CN", "HK", "TW", "KR")},
+                      newlyVerified=[node_id for node_id, outcome in results.items() if outcome == "binding_passed"],
+                      minimumIntervals={node["id"]: node.get("minimumIntervalSeconds", 5) for node in stable},
+                      reusedValidation={node["id"]: node["validation"] for node in stable},
                       probes=results)
         (output / "stun-maintenance.json").write_text(json.dumps(report, indent=2) + "\n")
         print(json.dumps({key: report[key] for key in ("rawDERPNodeCount", "candidates", "enabled", "probes")}))
