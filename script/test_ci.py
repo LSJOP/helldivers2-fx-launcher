@@ -4,7 +4,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import beta_candidate_scope, beta_stage_only, scope
+from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
@@ -12,6 +12,8 @@ from sync_stable_release import release_for, REPO
 class CIScopeTests(unittest.TestCase):
     def test_docs_skip_macos_and_ui_skips_full_fixtures(self):
         self.assertEqual(scope(["docs/NATIVE_UPDATES.md", "native-app/README.md"]), ("none", True))
+        self.assertEqual(scope(["README.md", "docs/images/bridge.png", "CHANGELOG.zh-CN.md"]), ("none", True))
+        self.assertEqual(scope(["native-app/Assets.xcassets/Bridge.imageset/Contents.json"]), ("ui", False))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift"]), ("ui", False))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift", "native-app/Core/Model.swift"]), ("full", False))
 
@@ -29,6 +31,14 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
 
+
+    def test_same_repo_maintenance_pr_keeps_docs_checks_without_building_the_app(self):
+        paths = sorted(ACTIONS_MAINTENANCE_PATHS)
+        self.assertEqual(scope(paths, actions_maintenance_pr=True), ("none", True))
+        self.assertEqual(scope(paths), ("full", True))
+        for extra in ["native-app/Core/Model.swift", "script/ci_package.sh",
+                      ".github/workflows/native-release-check.yml", ".github/workflows/tools.yml"]:
+            self.assertEqual(scope(paths + [extra], actions_maintenance_pr=True), ("full", True), extra)
 
     @patch("ci_scope.subprocess.run")
     @patch("ci_scope.subprocess.check_output", side_effect=[
