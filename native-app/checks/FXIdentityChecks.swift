@@ -26,6 +26,15 @@ struct FXIdentityChecks {
         ok(parsed[55802]?.command == fxExe, "parser full path with spaces")
         ok(parsed[55804]?.command.hasSuffix("gvproxy-eim") == true, "parser gvproxy path")
 
+        let external = "/Volumes/Unopened/My FX.app"
+        let externalExe = external + "/Contents/MacOS/CustomFX"
+        ok(LaunchService.rememberedBundleHasProcess(external, rows: [90: row(90, 1, externalExe)]),
+           "external FX running hint is path-only and supports renamed executables")
+        ok(!LaunchService.rememberedBundleHasProcess(external, rows: [90: row(90, 1, externalExe + "/Nested")]),
+           "external FX hint rejects nested command lookalikes")
+        ok(!LaunchService.rememberedBundleHasProcess(external, rows: [90: row(90, 1, fxExe)]),
+           "external FX hint never matches a different installation")
+
         // 2. fxSupervisorPID: single process.
         let single = [1: row(1, 99, fxExe)]
         ok((try? LaunchService.fxSupervisorPID(rows: single, executable: fxExe)) == 1, "supervisor: single process")

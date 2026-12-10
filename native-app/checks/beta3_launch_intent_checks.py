@@ -36,6 +36,28 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue', APP)
         self.assertIn('if applyingPendingTool { self.setPendingTool(nil, scope: scope) }', APP)
 
+    def test_aliased_disk_launch_uses_bound_physical_intent_and_history(self):
+        workflow = APP.split("func startEnvironmentWorkflow(", 1)[1].split(
+            "private func dispatchAlreadyConfigured(", 1
+        )[0]
+        before_boot = workflow.split('try await self.bindFXAction(captured)', 1)[1].split(
+            "var startArmedFX = false", 1
+        )[0]
+        self.assertIn("pendingToolByEnvironment[capturedScope]", before_boot)
+        self.assertIn("pendingJEModeByEnvironment[capturedScope]", before_boot)
+        self.assertIn("compatibilityTool(for: capturedScope", before_boot)
+        self.assertIn("image: bound.imageIdentity", before_boot)
+        self.assertNotIn("self.pendingCompatibilityTool", before_boot)
+        self.assertNotIn("self.pendingJEMode.flatMap", before_boot)
+        self.assertNotIn("image: nil", before_boot)
+        after_connect = workflow.split('verifiedChoiceScope = self.graphicsChoiceScope', 1)[1].split(
+            "input.merge(connection.parameters)", 1
+        )[0]
+        self.assertIn("guard verifiedChoiceScope == capturedScope", after_connect)
+        self.assertIn('connection.binding["ssh_image_identity"]?.text == bound.imageIdentity', after_connect)
+        self.assertLess(after_connect.index("guard verifiedChoiceScope == capturedScope"),
+                        after_connect.index("self.launchToolAnchor[scope] = requestedTool"))
+
     def test_fx_launch_uses_verify_without_install_or_backend_restart(self):
         self.assertIn('applyCompatible("fx_verify", launch: true', APP)
         self.assertIn('!launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX]', GRAPHICS)

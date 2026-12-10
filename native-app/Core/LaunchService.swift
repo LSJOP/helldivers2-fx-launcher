@@ -80,6 +80,19 @@ enum LaunchService {
         return rows
     }
 
+    /// A positive process-table hint can suspend optional work for an
+    /// out-of-scope remembered bundle. It opens no path and authorizes nothing.
+    static func rememberedBundleHasProcess(_ path: String, rows: [Int: ProcessRow]) -> Bool {
+        guard path.hasPrefix("/"), path.lowercased().hasSuffix(".app"),
+              path.count <= 4096, !path.contains("\0") else { return false }
+        let prefix = path + "/Contents/MacOS/"
+        return rows.values.contains { row in
+            guard row.command.hasPrefix(prefix) else { return false }
+            let leaf = row.command.dropFirst(prefix.count)
+            return !leaf.isEmpty && !leaf.contains("/")
+        }
+    }
+
     /// Canonical executable path: resolves symlinks and standardizes, so the same FX
     /// bundle reached through a symlink or App Translocation is not misread as foreign.
     static func normalizedExecutable(_ fx: URL) -> String {

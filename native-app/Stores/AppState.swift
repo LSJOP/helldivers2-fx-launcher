@@ -330,9 +330,14 @@ final class AppState: ObservableObject {
     }
 
     var compatibilityTool: CompatibilityTool? {
-        if let raw = pendingCompatibilityTool ?? visibleGraphicsChoiceScope.flatMap({ selectedToolByEnvironment[$0] }),
+        compatibilityTool(for: visibleGraphicsChoiceScope)
+    }
+
+    private func compatibilityTool(for scope: String?, useObservedTool: Bool = true) -> CompatibilityTool? {
+        if let scope, let raw = pendingToolByEnvironment[scope] ?? selectedToolByEnvironment[scope],
            let selected = CompatibilityTool(rawValue: raw) { return selected }
-        if let scope = visibleGraphicsChoiceScope, let captured = launchToolAnchor[scope] { return captured }
+        if let scope, let captured = launchToolAnchor[scope] { return captured }
+        guard useObservedTool else { return .protonJE }
         if previewProtonFX || steamUsesProtonFX { return .protonFX }
         return externalSteamTool == nil ? .protonJE : nil
     }
@@ -1146,6 +1151,7 @@ final class AppState: ObservableObject {
             }
             guard let self, self.acceptsStartupGameObservation(root: root),
                   self.selectedFXRunning == true,
+                  FXDiscoveryService.isShallowApp(root, in: FXDiscoveryService.applicationsDirectories()),
                   self.dynamicBorderEnabled || self.backgroundParticlesEnabled,
                   self.startupGameObservation?.take(selectedRoot: self.fxSelection.selectedPath,
                       selectedFile: self.fxSelection.instanceIdentity(for: root)) == true,
@@ -1254,8 +1260,7 @@ final class AppState: ObservableObject {
                 self.scanningFX = false
                 self.fxDiscovery = nil
                 self.fxDiscoveryCompletion = nil
-                if self.connectionMonitor == nil, let path = self.fxSelection.selectedPath,
-                   FXDiscoveryService.isShallowApp(path, in: FXDiscoveryService.applicationsDirectories()) {
+                if self.connectionMonitor == nil, let path = self.fxSelection.selectedPath {
                     let host = try? await self.core.request("observe_host_fx_only", timeout: 8,
                         params: self.fxSelection.launchParameters(runtimeRoot: path), background: true)
                     if self.fxSelection.selectedPath == path,
@@ -1399,7 +1404,7 @@ final class AppState: ObservableObject {
         tasks.start { [weak self] in
             guard let self else { return }
             do {
-                let bound = try await self.bindFXAction(captured)
+                let bound = try await self.bindFXAction(captured).parameters
                 guard let scope = self.graphicsChoiceScope(fx: bound["expected_fx_file"]?.text,
                                                              stamp: bound["expected_disk_stamp"]?.text) else {
                     throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
@@ -1412,7 +1417,8 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func bindFXAction(_ captured: [String: JSONValue]) async throws -> [String: JSONValue] {
+    private func bindFXAction(_ captured: [String: JSONValue]) async throws
+        -> (parameters: [String: JSONValue], imageIdentity: String) {
         guard let path = captured["fx_path"]?.text, !path.isEmpty else { throw ErrorState("FX_UNAVAILABLE") }
         guard captured["expected_fx_file"]?.text != nil else { throw ErrorState("FX_IDENTITY_UNVERIFIED") }
         var probe = captured
@@ -1424,7 +1430,7 @@ final class AppState: ObservableObject {
         guard let disk = evidence["disk_file_identity"]?.text else {
             throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
         }
-        guard evidence["disk_guid"]?.text != nil else {
+        guard evidence["disk_guid"]?.text != nil, let imageIdentity = evidence["ssh_image_identity"]?.text else {
             throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_gpt_unverified")])
         }
         if let currentPath = evidence["disk"]?.text, let stamp = evidence["disk_stamp"]?.text {
@@ -1437,8 +1443,8 @@ final class AppState: ObservableObject {
         var bound = captured
         bound["expected_disk_file"] = .string(disk)
         if let currentPath = evidence["disk"]?.text { bound["expected_disk_path"] = .string(currentPath) }
-        if let stamp = evidence["disk_stamp"]?.text { bound["expected_disk_stamp"] = .string(stamp) }
-        return bound
+        bound["expected_disk_stamp"] = evidence["disk_stamp"]
+        return (bound, imageIdentity)
     }
 
     func runOperation(_ method: String, params: [String: JSONValue] = [:], audibleResult: Bool = false) {
@@ -1467,7 +1473,7 @@ final class AppState: ObservableObject {
             guard let self else { return }
             do {
                 var input = params.filter { !["password","passphrase","sudo_password"].contains($0.key) }
-                let launchParameters = try await (requiresBoundFX ? self.bindFXAction(queuedLaunchParameters) : queuedLaunchParameters)
+                let launchParameters = try await (requiresBoundFX ? self.bindFXAction(queuedLaunchParameters).parameters : queuedLaunchParameters)
                 if !selectedRoot.isEmpty { input["runtime_root"] = .string(selectedRoot) }
                 if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "stop_fx", "restart_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
@@ -2031,15 +2037,29 @@ final class AppState: ObservableObject {
             var requestedMode = modeChange ?? self.graphicsChoice
             var pendingMode: GraphicsMode?
             do {
-                let launch = try await self.bindFXAction(captured)
-                let requestedTool = compatibilitySelection ?? self.compatibilityTool
-                requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? self.graphicsChoice)
-                let capturedScope = self.graphicsChoiceScope(fx: launch["expected_fx_file"]?.text, stamp: launch["expected_disk_stamp"]?.text)
-                let pendingTool = launchGame ? self.pendingCompatibilityTool.flatMap(CompatibilityTool.init(rawValue:)) : nil
-                pendingMode = launchGame && requestedTool == .protonJE ? self.pendingJEMode.flatMap(GraphicsMode.init(rawValue:)) : nil
+                let bound = try await self.bindFXAction(captured)
+                let launch = bound.parameters
+                // A disk preference can be an alias. Use this preflight's proof,
+                // never the UI's path-derived scope, to select or replay intent.
+                guard let capturedScope = self.graphicsChoiceScope(fx: launch["expected_fx_file"]?.text,
+                                                                    stamp: launch["expected_disk_stamp"]?.text) else {
+                    throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+                }
                 let profile = self.environmentProfile(at: root)
+                let sameObservedImage = self.observedEnvironmentImage == bound.imageIdentity
+                let verifiedFXPreview = self.previewProtonFX && profile.flatMap {
+                    self.configuredRecord(for: root, image: bound.imageIdentity, profile: $0, tool: .protonFX, mode: .dx11)
+                } != nil
+                let requestedTool = compatibilitySelection ?? self.compatibilityTool(for: capturedScope,
+                    useObservedTool: sameObservedImage || verifiedFXPreview)
+                let scopedMode = self.pendingJEModeByEnvironment[capturedScope].flatMap(GraphicsMode.init(rawValue:))
+                requestedMode = requestedTool == .protonFX ? .dx11
+                    : (modeChange ?? scopedMode ?? (self.jeGraphicsPreference.dxmtRequested ? .dx11 : .dx12))
+                let pendingTool = launchGame
+                    ? self.pendingToolByEnvironment[capturedScope].flatMap(CompatibilityTool.init(rawValue:)) : nil
+                pendingMode = launchGame && requestedTool == .protonJE ? scopedMode : nil
                 let rememberedBeforeBoot = launchGame && !restoreTool && pendingTool == nil && pendingMode == nil
-                    ? profile.flatMap { self.configuredRecord(for: root, image: nil, profile: $0,
+                    ? profile.flatMap { self.configuredRecord(for: root, image: bound.imageIdentity, profile: $0,
                                                         tool: requestedTool, mode: requestedMode) } : nil
                 var startArmedFX = false
                 if rememberedBeforeBoot == nil {
@@ -2091,13 +2111,12 @@ final class AppState: ObservableObject {
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 verifiedChoiceScope = self.graphicsChoiceScope(fx: captured["expected_fx_file"]?.text,
                                                                 stamp: connection.binding["disk_stamp"]?.text)
-                if launchGame, let scope = verifiedChoiceScope, let requestedTool {
-                    self.launchToolAnchor[scope] = requestedTool
-                }
-                if pendingTool != nil || pendingMode != nil {
-                    guard let capturedScope, verifiedChoiceScope == capturedScope else {
+                if launchGame {
+                    guard verifiedChoiceScope == capturedScope,
+                          connection.binding["ssh_image_identity"]?.text == bound.imageIdentity else {
                         throw ErrorState("TARGET_CHANGED", details: ["reason": .string("selected_image_file_changed")])
                     }
+                    if let scope = verifiedChoiceScope, let requestedTool { self.launchToolAnchor[scope] = requestedTool }
                 }
                 if launchGame, requestedTool == .protonJE, let scope = verifiedChoiceScope,
                    self.rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue {

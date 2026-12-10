@@ -400,12 +400,20 @@ actor NativeCoreService {
             }
             return result
         case "observe_host_fx_only":
-            guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path),
-                  identity.valid else { throw CoreError("FX_UNAVAILABLE") }
+            guard let path = params["fx_path"]?.text else { throw CoreError("FX_UNAVAILABLE") }
             let rows = try LaunchService.processTable(context: context)
+            if !FXDiscoveryService.isShallowApp(path, in: FXDiscoveryService.applicationsDirectories()) {
+                // An unverified remembered path may only report a positive
+                // activity hint. An absent match is not proof of guest idle.
+                return ["fx_host_running": LaunchService.rememberedBundleHasProcess(path, rows: rows) ? .bool(true) : .null,
+                        "scope": .string("process_table_hint_only")]
+            }
+            guard let identity = FXDiscoveryService.identity(of: path), identity.valid else {
+                throw CoreError("FX_UNAVAILABLE")
+            }
             let fx = URL(fileURLWithPath: identity.path)
             let executable = LaunchService.normalizedExecutable(fx)
-            let matches = rows.values.contains { LaunchService.normalizedCommand($0.command) == executable }
+            let matches = rows.values.contains { $0.command == executable }
             return ["fx_host_running": .bool(matches), "scope": .string("host_metadata_only")]
         case "check_fx_state":
             let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
