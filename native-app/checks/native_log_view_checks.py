@@ -297,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix="hd2-native-logs-") as directory:
     # This extracted Log/TextKit executable is not an application distribution.
     # Keep the normal Release branch of TacticalColors compilable without linking
     # the entire launcher; production identity comes from CoreSupport in the App.
-    non_beta_identity = "enum LauncherDistribution { static let isBeta = false }\n"
+    non_beta_identity = "enum LauncherDistribution { static let stableID = \"com.lsjop.helldivers2fx.native.phase1\"; static let isBeta = false }\n"
     checks.write_text("import SwiftUI\nimport AppKit\nimport CoreText\n" +
                       non_beta_identity + severity + timestamp + line + native + fixture)
     binary = tmp / "native-log-checks"
