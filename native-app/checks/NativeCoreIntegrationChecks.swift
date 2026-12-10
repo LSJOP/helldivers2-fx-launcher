@@ -195,7 +195,7 @@ struct NativeCoreIntegrationChecks {
         let node = depRows.first { $0["id"]?.text == "node" }
         ok(node?["state"]?.text == "not_required", "Node not required")
 
-        // Discovery/version regression uses a synthetic bundle, independent of installed FX.
+        // This synthetic external bundle is intentionally outside shallow launch discovery.
         let fixture = root.appendingPathComponent("Fixture FX.app")
         let executable = fixture.appendingPathComponent("Contents/MacOS/steamac-vm")
         try! FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -205,8 +205,9 @@ struct NativeCoreIntegrationChecks {
         try! PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: fixture.appendingPathComponent("Contents/Info.plist"))
         let scan = run("list_fx_versions", ["selected_paths": .array([.string(fixture.path)])])
         ok(scan.result["candidates"] != nil && scan.result["scan_incomplete"]?.boolean != nil, "fx scan contract")
-        let realFX = (scan.result["candidates"]?.array ?? []).contains { $0.object["version"]?.text == "1.9.8" }
-        ok(realFX, "fixture FX 1.9.8 discovered")
+        let outOfScope = (scan.result["candidates"]?.array ?? []).contains { $0.object["path"]?.text == fixture.path }
+        ok(!outOfScope && scan.result["scope"]?.text == "shallow_application_directories_no_image_access"
+           && scan.result["known_disk_metadata"] == nil, "passive scan excludes remembered external FX and its image metadata")
 
         func binding(configuredDisk: URL) -> [String: JSONValue] {
             try! NativeCoreService.credentialTarget(["fx_path": .string(fixture.path)],
@@ -288,6 +289,7 @@ struct NativeCoreIntegrationChecks {
         let target = run("inspect_launch_target", ["fx_path": .string(fixture.path)])
         ok(target.result["archive_files_match"]?.boolean == true, "inspect_launch_target resources match")
         ok(target.result["fx_executable_present"]?.boolean == true, "inspect_launch_target executable present")
+        ok(target.result["fx_version"]?.text == "1.9.8", "explicit target inspection still recognizes the selected external FX")
 
         print("TOTAL \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)
