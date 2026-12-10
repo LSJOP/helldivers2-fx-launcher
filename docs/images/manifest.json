@@ -100,7 +100,7 @@
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
-  "reviewed_ui_source_sha256": "546bb565e73f934965557d5b8a427ee18ffc63757898573f68afe9f43ce90c65",
+  "reviewed_ui_source_sha256": "75dff3f50e4ff177548c7c274e289b2b6823b3d6541794be5820390f874766da",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1620,6 +1620,176 @@
       "configuration": "Debug",
       "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v152",
       "visual_review": "PASS"
+    },
+    {
+      "path": "docs/images/en/v1.6.1/dashboard-fps-network.jpg",
+      "language": "en",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:36:47+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "4bf564dc08aeed375425bad59c12235520ec182d333431e21a219df17725f2e7",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/en/v1.6.1/dashboard.jpg",
+      "language": "en",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:36:46+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "ada4ff0bcba9fa180e9e867350f35b497847f70e40afdffd4535ba0f122bcf16",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/en/v1.6.1/logs.jpg",
+      "language": "en",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:46+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "e88c8cbf3b4ccf3931e859735e941a8adce6af732d35de0d9f06a478a9d8429c",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/en/v1.6.1/performance.jpg",
+      "language": "en",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:45+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "7ff67c1679097e056310ea709a72259fac755052a1a96724eb971915df30813b",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/en/v1.6.1/settings.jpg",
+      "language": "en",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:47+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "4d5b55849542a7dce5d43fcbe70cec30552eed62a46f5835e746abee0b50bede",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.1/dashboard-fps-network.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:51+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "135b21deca9c184125d8296f6a5e53b4d8132f8c2ef5cc0120998c0c85b19d2d",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.1/dashboard.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:50+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "11c544416a3c39e10f76e1b0bf7ec8f6334fc50294be2daa7d8b790014b7935d",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.1/logs.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:53+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "c431954b833727b6b639b5cf28bdc1bb70f66b4d0f30d57c2fa80ee04828e6c9",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.1/performance.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:52+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "be47a4a5813532c5ee3e6d36a40029f99b0166948b94dbe96ab249d3353b1150",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.1/settings.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.1",
+      "app_build": "2026121013",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "47972382470c4ff0956283079673697d480addc0",
+      "captured_at": "2026-12-11T02:34:54+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2518,
+        1690
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "d272af0c87f6b31dd24de52ae869207f804c20ff94221c3303bea8574a655381",
+      "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
     }
   ],
   "proton_fx_standalone_selector_review": {

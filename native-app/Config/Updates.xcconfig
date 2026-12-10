@@ -12,11 +12,11 @@ HD2_BETA_RELEASE_VERSION = 1.6.1-beta.5
 // Staging source can be reviewed without creating a signed release candidate.
 HD2_BETA_STAGE_ONLY = YES
 
-// Stable Ed25519 public key is pinned; enable only after signed service and install/recovery acceptance.
-HD2_UPDATE_ENABLED = NO
+// Stable retains its existing feed and pinned Ed25519 trust root.
+HD2_UPDATE_ENABLED = YES
 HD2_UPDATE_CHANNEL = stable
 HD2_UPDATE_FEED_URL = https:/$()/api.github.com/repos/LSJOP/helldivers2-fx-launcher/releases?per_page=100&page=1
 HD2_UPDATE_PUBLIC_KEY = JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=
-HD2_UPDATE_DISTRIBUTION_READY = NO
+HD2_UPDATE_DISTRIBUTION_READY = YES
 HD2_UPDATE_PREVIEW_READY = NO
 #include? "UpdateSigning.local.xcconfig"

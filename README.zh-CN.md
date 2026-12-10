@@ -18,103 +18,39 @@
 
 ## 简体中文
 
-绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
+绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### Beta 测试通道
+### v1.6.1 新功能
 
-Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.5 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)。已内置 Beta 公钥的版本（包括公开的 v1.6.1-beta.3）可在「设置 → 软件更新」检查独立签名更新；未内置公钥的旧版本需要用 DMG 手动升级一次。
+- **一键启动**。首次运行自动配置支持的环境，发现可验证的问题时按需修复，环境就绪后快速启动。FX 重新连接时，启动器可在核对原镜像后继续原任务。
+- **Proton-JE 与 DX11** 为默认选项。支持的 FX 优先使用 Thin Proton-JE v1.0.0，保留已有的兼容工具和图形模式选择。
+- **湮灭之翼**为默认主题，可切换为超级地球。边框流光和 Vortex 粒子可以独立开关。
+- **四页导航**。总览集中管理启动与环境检查，左右详情可以独立切换并记住各自的选择。
+- **FX 官方帧率记录**在退出后读取，游戏运行期间没有新增采样。启动器保留最近一次有效结果。界面跟随 macOS 语言偏好，支持十种语言。
 
-Beta.5 是启动器功能修复预览版，取消历史移动卷宗扫描，并按已核验的镜像恢复图形配置。舰桥卡顿以及 Thin JE + DX11 偶发无响应仍存在，尚未证实游戏 FPS 或转场提速。
+### 启动器总览
 
-在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
+![图形运行模式与内存管理](docs/images/zh-CN/v1.6.1/dashboard.jpg)
 
-[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+![FX 官方帧率记录与网络详情](docs/images/zh-CN/v1.6.1/dashboard-fps-network.jpg)
 
-#### v1.6.1 Beta 界面
+截图帧率来自一次真实 FX 会话，统计范围包含舰桥之外的时段。
 
-透明原生标题栏、双主题舰桥页头及自然渐隐覆盖全部页面；总览保留原战场美术和布局。半透明战术面板不降低控件可读性。总览「界面主题」中可分别关闭**动态边框流光**与 **Vortex 粒子动画**，窗口不可见或游戏期间会暂停装饰动画。
+| 游戏性能配置 | 日志 | 设置 |
+| --- | --- | --- |
+| [![游戏性能配置](docs/images/zh-CN/v1.6.1/performance.jpg)](docs/images/zh-CN/v1.6.1/performance.jpg) | [![日志](docs/images/zh-CN/v1.6.1/logs.jpg)](docs/images/zh-CN/v1.6.1/logs.jpg) | [![设置](docs/images/zh-CN/v1.6.1/settings.jpg)](docs/images/zh-CN/v1.6.1/settings.jpg) |
 
-![湮灭之翼总览（中文）](docs/images/zh-CN/beta161-annihilation-dashboard.png)
-![超级地球舰桥及首次配置（中文）](docs/images/zh-CN/beta161-super-earth-bridge.png)
+### 安装或更新
 
-### 软件总览
+1. 使用运行 macOS 14 或更新系统的 Apple Silicon Mac。安装 [FX Steam Launcher]，并在 FX 内的 Steam 安装正版《绝地潜兵 2》。
+2. 打开 DMG，将绝地潜兵2 FX启动器拖入「应用程序」。已安装 Stable 的用户可在「设置 → 软件更新」检查更新。
+3. 在总览选择 FX 实例，点击「启动 HELLDIVERS 2」。「检查环境」可在游戏未运行时验证或修复环境。无法自动认证时，可在设置中输入凭据。
 
-以下截图来自 v1.3.1。
+下载后请核对 DMG 的 SHA-256。App 使用临时签名（ad-hoc）。如果 macOS 拦截了已核验的下载，可在「系统设置 → 隐私与安全性 → 仍要打开」继续。 [SHA256SUMS.txt](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest/download/SHA256SUMS.txt)
 
-![启动器总览](docs/images/zh-CN/v1.3.1/dashboard.png)
+### 兼容性与已知问题
 
-![网络详情](docs/images/zh-CN/v1.3.1/dashboard-network.png)
-
-### 版本亮点
-
-- 总览可在默认 Proton-JE 和 Proton-FX Compatible 之间切换，并显示所选 FX 实例已安装的运行时版本。Proton-FX 固定使用 DX11（DXMT），按签名独立更新。 [Proton-FX 项目](https://github.com/LSJOP/Proton-FX)
-- 精简后的图形卡片将 DX11 设置和版本放在同一处，启动按钮与上下卡片等宽。
-- 首页一键启动自动启动或复用所选 FX，并在一处报告游戏进程进度。内存卡独立显示宿主内存压力和交换活动。
-- 新用户默认使用 DX11 + DXMT。启动器保留已保存的图形选择，并在 FX 重启后启动游戏时重新核验及恢复 DXMT。
-- 总览的 DX11 卡片显示当前游戏是否已确认使用 DXMT，复用现有会话观察，无独立轮询。
-- 总览网络支持自动选择、九个已验证区域、两个全球引导节点及自定义节点。有效的 IPv4 UDP 样本用于显示延迟、抖动、丢包率和出口地区。SteamOS IPv6 为独立本地设置，网络检查仅供参考。
-- 软件更新自动检查 Stable。可选择周期、稍后提醒或跳过版本，下载和安装由玩家发起。
-- 五页启动器将 FX 选择、一键启动及内存、DX11 和网络详情集中在总览。连接凭据在设置中管理。
-
-### 核心功能
-
-- **一键启动**。从总览自动启动或复用所选 FX，检查环境并通过 Steam 启动《绝地潜兵 2》。
-- **首次运行引导**。检查环境，经你同意后自动配置必要组件。
-- **FX 管理**。识别本机已安装的 FX，选择并打开要使用的实例。
-- **环境检测与修复**。定位缺失或损坏的组件，并修复受支持的配置。
-- **图形与性能设置**。使用 Proton-JE 在 DX11 与 DX12 间切换，或选择固定 DX11（DXMT）的 Proton-FX Compatible。
-- **SteamOS 密码管理**。密码集中在设置中输入。
-- **软件更新、10 种界面语言、日志与诊断**。在「设置 → 软件更新」中检查更新。
-
-### DX11 与 DX12 性能
-
-![DX12 42 FPS，DX11 + DXMT 98 FPS，舰桥帧率中位数。](docs/assets/bridge-fps-zh-CN.png)
-
-在这次短时舰桥测试中，DX11 + DXMT 的帧率中位数约为 DX12 的 **2.33 倍**。测试环境为 M4 Pro、24 GB 统一内存、FX 1.9.15、1280×800。两组的音频配置和宿主内存压力不同。结果仅适用于这台 Mac 和这个测试场景。实际任务、多人联机及双向语音在此配置下尚未验证。[测试报告和证据索引](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
-
-### 总览 · v1.5.2
-
-![总览网络状态](docs/images/zh-CN/v1.5.2/dashboard-network.png)
-
-### 软件截图 · v1.1.2 归档
-
-| 配置与诊断 | 启动器控制 |
-| --- | --- |
-| 首次运行环境配置 | 游戏性能配置 |
-| ![首次运行环境配置](docs/images/zh-CN/v1.1.2/first-run-setup.png) | ![游戏性能配置](docs/images/zh-CN/v1.1.2/performance.png) |
-| 日志 | 设置 |
-| ![日志](docs/images/zh-CN/v1.1.2/logs.png) | ![设置](docs/images/zh-CN/v1.1.2/settings.png) |
-
-### 系统要求与兼容性
-
-- Apple Silicon Mac（arm64），macOS 14 或更高版本。
-- 安装 [FX Steam Launcher]。自动凭据取决于已安装 FX 的接口、镜像访问权限和密码生效状态。较旧 FX 可使用已保存或手动输入的密码。FX 内须安装 Steam 和正版《绝地潜兵 2》。
-
-| 功能 | 状态 |
-| --- | --- |
-| DX12 备选模式 | v1.1.1 较早候选版在 FX 1.9.15 上已实测进入舰桥 |
-| DX11 + DXMT（默认） |推荐以 FX 1.9.17 为 DX11 测试基线。v1.2.0 实测进入舰桥并移动，在 SteamOS 双工配置中同时采到播放与 DualSense 实体麦克风输入。 |
-| 实际任务、公开联机和双向语音 | 本轮实机验收范围未覆盖 |
-| 全新 SteamOS 安装和正式更新失败恢复 | 本轮未做实机验收 |
-| Intel Mac 和低于 macOS 14 的系统 | 不支持 |
-
-### 快速安装与使用
-
-1. 安装 [FX Steam Launcher]。
-2. 在 FX 中安装《绝地潜兵 2》。
-3. 点击上方 DMG 按钮，打开磁盘映像，将启动器拖入「应用程序」。
-4. 打开启动器，在「设置」中填写 SteamOS 密码。
-5. 点击「启动 HELLDIVERS 2」。如有首次配置提示，先确认拟执行的操作。
-
-#### 安装安全
-
-运行 `shasum -a 256 <下载的 DMG>`，与 [SHA256SUMS.txt](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest/download/SHA256SUMS.txt) 比对。App 采用 ad hoc 签名，未经过 Apple 公证。如果 Gatekeeper 阻止打开已校验的 App，请使用「系统设置 → 隐私与安全性 → 仍要打开」。
-
-### 常见问题与已知限制
-
-- **为什么 DX11 需要确认？** DXMT 可能扩大受信任 SteamOS 虚拟机对 Mac 的访问范围。首次启用时，请阅读提示并在信任所选虚拟机时确认。启动器会在受支持的 FX 中配置 SteamOS 双工音频。游戏可能显示驱动版本提示。
-- **如何切回 DX12？** 退出游戏，在「游戏性能配置」关闭 DX11 或选择「恢复 DX12」。
-- **游戏进不了舰桥怎么办？** 记录卡住的位置和声音是否继续。条件允许时检查 DX12 能否进入舰桥，再从日志复制脱敏诊断报告。[已知问题](docs/acceptance/KNOWN_ISSUES.md)
+FX 1.10.1 与 Thin JE／DX11 已在同一原有镜像完成冷、热启动、舰桥移动、菜单操作和正常退出。舰桥转场仍可能停顿，历史版本曾偶发长时间无响应。支持相应能力的环境仍可使用基础 Proton-JE／DX12 和独立签名的 Proton-FX Compatible。 [兼容性说明](docs/COMPATIBILITY.md) · [已知问题](docs/acceptance/KNOWN_ISSUES.md)
 
 ### 更新日志
 
@@ -122,22 +58,12 @@ Beta.5 是启动器功能修复预览版，取消历史移动卷宗扫描，并�
 构建 `2026121001` · [发布提交 `936e1f1`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/936e1f1107c92051842f578b9f8516f6ddef086e)
 <!-- stable-build:end -->
 
-[正式发布说明](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [完整更新日志](CHANGELOG.zh-CN.md)
+[发布说明](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [完整更新日志](CHANGELOG.zh-CN.md)
 
-### 用户反馈
+### Beta 通道与项目链接
 
-可报告启动、配置、更新或界面问题，也可提出功能建议。请提供 Mac 型号、macOS 和 FX 版本，以及适用的脱敏诊断报告。[选择反馈模板](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
+Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。 [Beta.5 发布页](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)
 
-### 作者与鸣谢
-
-由 [LSJOP](https://github.com/LSJOP) 维护。首次运行和启动插画由 **MOTR7** 创作，经授权使用。感谢 FX 和第三方声明中列出的上游兼容项目。
-
-### 第三方许可及免责声明
-
-本项目是独立社区项目，与《绝地潜兵 2》制作方没有隶属关系。游戏名称和商标归各自权利人所有。[第三方许可、源代码与插画声明](THIRD_PARTY_NOTICES.md)
-
-### 开发者文档
-
-[文档索引](docs/README.md) · [开发指南](docs/NATIVE_DEVELOPMENT.md) · [历史截图归档](docs/images/README.md)
+项目由 LSJOP 维护。启动器美术由 **MOTR7** 提供并授权使用。游戏名称与标志归权利人所有。 [第三方许可](THIRD_PARTY_NOTICES.md) · [文档](docs/README.md) · [问题反馈](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 
 [FX Steam Launcher]: https://github.com/fxgl/steamac/releases

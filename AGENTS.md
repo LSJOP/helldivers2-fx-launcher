@@ -24,6 +24,8 @@ Updated **2026-12-10**
 - Keep the four long-term comparison routes (official FX DXMT, Thin JE/DX11, stock JE/DX12, independent Proton-FX); Legacy remains in historical compatibility. When an explicitly authorized RAM-only study is relevant, change only the supported FX Guest RAM setting, log its automatically coupled GPU budget, preserve the original boot/settings/Prefix, and restore exact prior settings. No automatic tuning, independent GPU override, or conclusion beyond the measured environment. See [the current performance protocol](docs/GAME_PERFORMANCE.md#fx-v1101--单设置内存实验).
 - Use native SwiftUI/AppKit patterns and applicable SwiftUI, concurrency/performance skills without changing confirmed UI. Keep scoped regression coverage in existing Native CI/local suites, and update [known issues](docs/acceptance/KNOWN_ISSUES.md), compatibility/performance, architecture, product/UI, handoff/feature-index/ledger and guide by responsibility, not by duplicating history. For changed UI verify real Release behavior; deliver at most one high-resolution Simplified Chinese dual-theme summary image, reuse unchanged captures and omit extra videos/technical reports. Continuous frames and actual resource sampling are required to accept changed animation.
 
+- Run release compilation, automation, packaging and integrity checks through the existing GitHub Actions workflows first. Preserve DerivedData and verified component caches. Serialize any necessary local compilation, defer it during FX or gameplay, and check that workers started by the task have exited.
+
 ## Permanent Stable and Beta release roles
 
 ## FX, components and network

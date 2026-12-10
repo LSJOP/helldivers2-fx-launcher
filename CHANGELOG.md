@@ -8,11 +8,7 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
-- Adds Super Earth and Annihilation themes, border flow, Vortex particles and V3 interface audio.
-- Retains verified FX and image choices, improves external FX detection, and avoids passive access to remembered external volumes.
-- Supports Thin Proton-JE v1.0.0, stock Proton-JE for DX12, and separately verified Proton-FX. Keeps game controls locked until exit is confirmed.
-- Keeps 19 configured STUN endpoints with sequential failover, local-time logs, and GitHub rate-limit handling.
-- The known Thin JE/DX11 bridge hang still requires Stable gameplay acceptance.
+No pending changes.
 
 ## Beta releases
 
@@ -143,6 +139,18 @@ The two border effects now move local compositing layers rather than redrawing e
 - First separately installed Beta build, with FX instance recall and distinct update targets.
 
 ## Releases
+
+### v1.6.1 — 2026-12-11
+
+<!-- highlights-en:start -->
+- Launch or repair supported FX environments from the Dashboard. Compatible FX versions use Thin Proton-JE with DX11 by default.
+- Use the four-page interface with Wings of Annihilation by default, independent Dashboard details and system language matching.
+- Read the last verified FX frame rate record after game exit. The bridge transition can still pause.
+<!-- highlights-en:end -->
+
+- Keeps saved FX, image and graphics choices. Older FX can continue with the managed Legacy JE route, and stock JE/DX12 remains available.
+- Cold and warm Thin JE/DX11 runs on FX 1.10.1 completed bridge interaction and normal exit. Earlier runs sometimes became unresponsive. These runs do not establish a performance improvement.
+- FX still owns automatic memory reclaim. The launcher does not actively reclaim macOS Swap.
 
 ### v1.5.2 — 2026-12-10
 
