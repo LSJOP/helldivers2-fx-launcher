@@ -1,13 +1,12 @@
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case setup, dashboard, performance, logs, settings
-    static let navigationPages: [Page] = [.setup, .dashboard, .performance, .logs, .settings]
+    case dashboard, performance, logs, settings
+    static let navigationPages = allCases
     var id: String { rawValue }
     var menuTitle: String { title("en") }
     var symbol: String {
         switch self {
-        case .setup: return "checklist"
         case .dashboard: return "square.grid.2x2"
         case .performance: return "speedometer"
         case .logs: return "doc.text"
@@ -17,7 +16,6 @@ enum Page: String, CaseIterable, Identifiable {
     func title(_ zh: Bool) -> String { title(zh ? "zh-CN" : "en") }
     func title(_ language: String) -> String {
         switch self {
-        case .setup: return NativeStrings.text("ui.setup.title", language: language)
         case .dashboard: return NativeStrings.text("ui.092", language: language)
         case .performance: return NativeStrings.text("ui.134", language: language)
         case .logs: return NativeStrings.text("ui.187", language: language)
@@ -74,11 +72,52 @@ struct NativeOperation: Identifiable {
         #endif
     }
     static let languages: [(String, String)] = [("zh-CN","简体中文"),("en","English"),("ja","日本語"),("ko","한국어"),("ru","Русский"),("es","Español"),("de","Deutsch"),("fr","Français"),("pt-BR","Português (Brasil)"),("zh-TW","繁體中文")]
+    static let systemLanguage = "system"
+
+    static var savedLanguage: String {
+        guard let saved = UserDefaults.standard.string(forKey: "NativeLanguage"),
+              languages.contains(where: { $0.0 == saved }) else { return systemLanguage }
+        return saved
+    }
+
+    static func saveLanguage(_ choice: String) {
+        guard !isolatedUXSmoke else { return }
+        let defaults = UserDefaults.standard
+        defaults.set(choice, forKey: "NativeLanguage")
+        if choice == systemLanguage {
+            // Older builds wrote an app-local AppleLanguages override. Remove
+            // it from this app only when following the system is selected.
+            defaults.removeObject(forKey: "AppleLanguages")
+        }
+    }
+
+    static func preferredLanguage(_ choice: String) -> String {
+        if languages.contains(where: { $0.0 == choice }) { return choice }
+        let system = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String]
+        return matchSystemLanguages(system ?? Locale.preferredLanguages)
+    }
+
+    static func matchSystemLanguages(_ preferences: [String]) -> String {
+        for preferred in preferences {
+            let parts = preferred.lowercased().split { $0 == "-" || $0 == "_" }
+            guard let base = parts.first else { continue }
+            switch base {
+            case "zh", "yue":
+                if parts.contains("hans") { return "zh-CN" }
+                if parts.contains("hant") || parts.dropFirst().contains(where: { ["hk", "mo", "tw"].contains($0) }) || base == "yue" {
+                    return "zh-TW"
+                }
+                return "zh-CN"
+            case "pt": return "pt-BR"
+            default:
+                if let supported = languages.first(where: { $0.0 == base }) { return supported.0 }
+            }
+        }
+        return "en"
+    }
+
     static var initialLanguage: String {
         if isolatedUXSmoke && !ProcessInfo.processInfo.arguments.contains("--readme-screenshots") { return "en" }
-        if let saved = UserDefaults.standard.string(forKey: "NativeLanguage"), languages.contains(where: { $0.0 == saved }) { return saved }
-        let value = Locale.preferredLanguages.first ?? "en"
-        if value.hasPrefix("zh") { return value.contains("Hant") || value.contains("TW") ? "zh-TW" : "zh-CN" }
-        return languages.first(where: { value.hasPrefix($0.0) })?.0 ?? "en"
+        return preferredLanguage(savedLanguage)
     }
 }

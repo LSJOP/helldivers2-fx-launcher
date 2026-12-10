@@ -21,6 +21,81 @@ import Foundation
     }
 
     static let line = "[steamac-vm] game frames: 30 s 93.4 FPS avg, p50 94.1, 1% low 67.1, hitches>50ms 2, long>150ms 1, longest 183 ms"
+
+    static func completedSessionChecks(home: URL, ended: Date) throws {
+        let log = FXGamePerformance.logURL(in: home)
+        let ledger = FXGamePerformance.storeURL(in: home)
+        for url in [log, ledger] {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        let past = "old unrelated rows\n"
+        try Data(past.utf8).write(to: log)
+        var info = stat()
+        precondition(lstat(log.path, &info) == 0)
+        let session = "4DA89C80-5B06-4EE6-8A30-D170A77A298E"
+        let boot = "CA2D6446-AD23-40D3-8C02-F3CD56271304"
+        let attempt = FXGamePerformance.Attempt(
+            fxPath: "/Applications/FX.app", fxVersion: "1.10.1", diskIdentity: "16777231:31",
+            supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: "dxmt", tool: "steamac-dxmt-hd2fx-je",
+            started: ended.addingTimeInterval(-84).timeIntervalSince1970,
+            logDevice: String(info.st_dev), logInode: String(info.st_ino), logOffset: String(info.st_size)
+        )!
+        precondition(attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: boot))
+        precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:32", supervisor: "284|Wed Dec 9", guestBoot: boot))
+        precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: nil))
+
+        let range = ended.addingTimeInterval(-4)...ended.addingTimeInterval(6)
+        let start = "[steamac-vm] game stats: 553850 started (first focus)\n"
+        let end = "[steamac-vm] game stats: 553850 ended (exit): ran 80 s, played 66 s, window yes, 92.8 FPS avg, 1% low 66.0, host peak 19230 MiB"
+        let body = past + start + line + "\n" + line + "\n"
+        let approvedRow = row().replacingOccurrences(of: "\"sid\":\"must-not-escape\"",
+            with: "\"sid\":\"\(session)\",\"launcher\":\"1.10.1\"")
+        try store(approvedRow).write(to: ledger, options: .atomic)
+        func record() throws -> FXGamePerformance.Record? {
+            try FXGamePerformance.completedRecord(for: attempt, ended: range, home: home)
+        }
+        func checkNoRecord() throws {
+            let result = try record()
+            precondition(result == nil)
+        }
+        try Data((body + end).utf8).write(to: log)
+        try checkNoRecord() // unfinished line
+        try Data((body + end + "\n").utf8).write(to: log)
+        let valid = try record()
+        precondition(valid?.average == 92.75 && valid?.low1 == 66 && valid?.renderer == .dxmt)
+        precondition(valid?.runSeconds == 80 && valid?.focusedSurface == "1816x1022" && valid?.protonVersion == "11.0-100")
+        precondition(valid?.longFrameCount == 1 && valid?.longFrameWindowSeconds == 30)
+        let persisted = valid!.encoded()!
+        precondition(FXGamePerformance.Record.restore(from: persisted) == valid)
+        let persistedText = String(decoding: persisted, as: UTF8.self)
+        precondition(!persistedText.contains(session) && !persistedText.contains("private") && !persistedText.contains("16777231"))
+        let tampered = persistedText.replacingOccurrences(of: "\"longFrameWindowSeconds\":30", with: "\"longFrameWindowSeconds\":81")
+        precondition(FXGamePerformance.Record.restore(from: Data(tampered.utf8)) == nil)
+        precondition(FXGamePerformance.Record.restore(from: Data("partial".utf8)) == nil)
+
+        try Data((body + start + end + "\n").utf8).write(to: log)
+        try checkNoRecord() // second matching session
+        try Data((body + "[steamac-vm] booting another FX\n" + end + "\n").utf8).write(to: log)
+        try checkNoRecord()
+        try Data((past + "[steamac-vm] game stats: 42 started\n" + start + end + "\n").utf8).write(to: log)
+        try checkNoRecord()
+        try Data((body + end + "\n").utf8).write(to: log)
+        try store(approvedRow + "," + approvedRow).write(to: ledger, options: .atomic)
+        try checkNoRecord()
+        try store(approvedRow.replacingOccurrences(of: "\"launcher\":\"1.10.1\"", with: "\"launcher\":\"1.10.2\"")).write(to: ledger)
+        try checkNoRecord()
+        try store(approvedRow.replacingOccurrences(of: "\"avg\":92.75", with: "\"avg\":11.0")).write(to: ledger)
+        try checkNoRecord()
+        try store(approvedRow.replacingOccurrences(of: "\"end\":\"exit\"", with: "\"end\":\"shutdown\"")).write(to: ledger)
+        try Data((body + end.replacingOccurrences(of: "(exit)", with: "(shutdown)") + "\n").utf8).write(to: log)
+        let shutdown = try record()
+        precondition(shutdown == valid, "A verified shutdown record is usable without claiming a normal exit")
+
+        try Data((body + end + "\n").utf8).write(to: log, options: .atomic)
+        do { _ = try record(); preconditionFailure("Must reject a rotated FX log") }
+        catch FXGamePerformance.ReadError.discontinuity {}
+    }
+
     static func main() throws {
         let iso = ISO8601DateFormatter()
         let end = iso.date(from:stamp)!
@@ -81,6 +156,7 @@ import Foundation
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
+        try completedSessionChecks(home: dir, ended: end)
         let log = dir.appendingPathComponent("fx.log")
         try Data("previous run\n".utf8).write(to: log)
         let anchor = try FXGamePerformance.captureLog(log)
@@ -101,6 +177,6 @@ import Foundation
         precondition(mkfifo(fifo.path, 0o600) == 0)
         do { _ = try FXGamePerformance.captureLog(fifo); preconditionFailure("Must never wait on or read a FIFO") }
         catch {}
-        print("FXGamePerformance: privacy projection, strict match, window continuity, restricted log reads passed")
+        print("FXGamePerformance: bounded exit attribution, latest-record persistence projection, strict matches and restricted log reads passed")
     }
 }

@@ -73,6 +73,11 @@ import Foundation
             try check(false, "foreign target rejected")
         } catch { try check(rebootManager.isEmpty, "foreign reboot target clears credentials") }
         let staleEndpoint = ErrorState("CREDENTIAL_SCOPE_CHANGED", details: ["reason": .string(CredentialEndpointRebind.preDispatchReason)])
+        let staleBoot = ErrorState("CREDENTIAL_SCOPE_CHANGED", details: ["reason": .string(CredentialEndpointRebind.preDispatchBootReason)])
+        var rebootBudget = CredentialPreDispatchRecovery()
+        try check(rebootBudget.next(method: "first_run_detect", failure: staleBoot) == .rebindBoot &&
+                  rebootBudget.next(method: "first_run_detect", failure: staleEndpoint) == nil,
+                  "an attested pre-dispatch boot refresh consumes the one rebind opportunity")
         let cachedRejected = ErrorState("SSH_AUTH_FAILED", details: [
             "reason": .string("password_rejected_before_operation"), "password_challenged": .bool(true)])
         typealias Retry = CredentialPreDispatchRecovery.Action
@@ -136,6 +141,11 @@ import Foundation
         try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: nil), "same attested disk and account allow a fresh listener")
         try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: fixtureBoot), "original boot is required when already bound")
         try check(!CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: UUID().uuidString), "same disk does not rebind a boot-scoped operation across reboot")
+        let priorBoot = UUID().uuidString
+        try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: priorBoot, bootChanged: true),
+                  "pre-dispatch boot rebind allows the same independently attested environment")
+        try check(!CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: fixtureBoot, bootChanged: true),
+                  "explicit boot rebind rejects a conflicting observation")
         for field in ["disk_guid", "disk_file_identity", "ssh_image_identity", "persistence_identity",
                       "official_account_key", "ssh_user", "revision"] {
             var foreign = fresh; foreign[field] = .string("changed")

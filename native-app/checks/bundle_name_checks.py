@@ -46,8 +46,6 @@ def check_in_app_names():
     for language, entries in catalog.items():
         locale = {'zh-CN': 'zh-Hans', 'zh-TW': 'zh-Hant'}.get(language, language)
         assert entries.get('ui.brand.name') == NAMES[locale], language
-        assert NAMES[locale] in entries.get('ui.art.welcomeTitle', ''), language
-        assert 'HD2FXNative' not in entries['ui.art.welcomeTitle'], language
     assert len(catalog) == len(NAMES)
     print(f'PASS: {len(catalog)} in-app brand names match bundle translations')
 

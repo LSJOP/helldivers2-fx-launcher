@@ -1,7 +1,7 @@
 import Foundation
 
 @main struct DashboardStatusChecks {
-    static func main() throws {
+    @MainActor static func main() throws {
         var count = 0
         let cards: [(String, LaunchStage?)] = [("fx_host_running", .startingFX), ("ssh_connected", .waitingForGuest), ("steam_running", .startingSteam), ("eac", .checkingEAC), ("multiplayer", nil)]
         func check(_ actual: DashboardStatus, _ tone: DashboardStatus.Tone, _ label: String, _ name: String) throws {
@@ -139,6 +139,23 @@ import Foundation
         try expectPreference(true, .legacyStored, "A stale provenance record cannot supersede a different legacy preference")
         JEGraphicsPreference.reset(in: defaults)
         try expectPreference(true, .defaultDX11, "Reset ignores any inherited register-only DX12 default")
+        let languageCases: [([String], String)] = [
+            (["ar", "fr-CA", "zh-TW"], "fr"), (["zh-Hans-HK"], "zh-CN"),
+            (["zh-Hant-CN"], "zh-TW"), (["zh-HK"], "zh-TW"), (["zh_MO"], "zh-TW"),
+            (["zh-TW"], "zh-TW"), (["zh-SG"], "zh-CN"), (["zh-CN"], "zh-CN"),
+            (["pt-PT", "en"], "pt-BR"), (["pt-BR"], "pt-BR"), (["ar", "pl"], "en"),
+            ([], "en")
+        ]
+        for (preferences, expected) in languageCases {
+            guard NativeLocalization.matchSystemLanguages(preferences) == expected else {
+                throw ErrorState("ASSERTION_FAILED", method: "system languages " + preferences.joined(separator: ", "))
+            }
+            count += 1
+        }
+        guard Page.navigationPages == [.dashboard, .performance, .logs, .settings] else {
+            throw ErrorState("ASSERTION_FAILED", method: "four-page Dashboard-first navigation")
+        }
+        count += 1
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")
     }
 }

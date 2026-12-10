@@ -258,7 +258,7 @@ import ApplicationServices
         }
         state.selection = .dashboard
         window.makeKeyAndOrderFront(nil)
-        state.dashboardDetail = .memory
+        UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
         state.setDynamicBorderEnabled(false)
         state.setBackgroundParticlesEnabled(false)
         try await Task.sleep(for: .seconds(2))
@@ -268,7 +268,7 @@ import ApplicationServices
         state.setBackgroundParticlesEnabled(true)
         try mark("on")
         try await Task.sleep(for: .seconds(10))
-        state.dashboardDetail = .network
+        UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
         try mark("selection-network")
         try await Task.sleep(for: .seconds(3))
         state.setDynamicBorderEnabled(false)
@@ -340,7 +340,7 @@ import ApplicationServices
             guard state.operationError == nil else { throw ErrorState("PERFORMANCE_READ_FAILED") }
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
-            let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
+            let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings")]
             let capturePages: [(Page, String)]
             if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
                 guard let theme = InterfaceTheme(rawValue: args[themeValue + 1]), theme.artworkAvailable else {
@@ -354,11 +354,11 @@ import ApplicationServices
                 capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
             } else if args.contains("--dashboard-network") {
                 capturePages = [(.dashboard, "dashboard-network")]
-                state.dashboardDetail = .network
+                UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
             } else if args.contains("--fx-only") {
                 capturePages = [(.dashboard, "dashboard-fx")]
             } else if args.contains("--credentials-only") {
-                capturePages = pages.filter { $0.0 == .settings || $0.0 == .setup }
+                capturePages = pages.filter { $0.0 == .settings }
             } else {
                 capturePages = pages
             }
@@ -462,7 +462,7 @@ import ApplicationServices
                         measurements.append(measurement)
                     }
                     scrollAudit[name] = measurements
-                    if [.setup, .settings].contains(page),
+                    if page == .settings,
                        let scroll = views.filter({ $0.bounds.width > 300 }).max(by: { $0.bounds.width < $1.bounds.width }),
                        let document = scroll.documentView {
                         let clip = scroll.contentView
@@ -552,7 +552,7 @@ import ApplicationServices
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try await waitForTask(state)
-            guard state.hasLoaded, state.error == nil, Page.navigationPages.count == 6 else { throw ErrorState("SNAPSHOT_FAILED") }
+            guard state.hasLoaded, state.error == nil, Page.navigationPages.count == 4 else { throw ErrorState("SNAPSHOT_FAILED") }
             state.runtimeRoot = "" // Never start/connect a real target during UI acceptance.
             state.chinese = true; state.appearance = .dark
             state.runOperation("read_performance"); try await waitForTask(state)

@@ -57,6 +57,7 @@ struct DashboardNetworkDetail: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
+    var active = true
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
@@ -79,7 +80,7 @@ struct DashboardNetworkDetail: View {
     var body: some View {
         let snapshot = monitor.snapshot
         let end = snapshot.probeAt ?? Date()
-        let history = visible ? monitor.history.samples(endingAt: end, minutes: range) : []
+        let history = active && visible ? monitor.history.samples(endingAt: end, minutes: range) : []
         let points = history.compactMap { sample -> DashboardTrendPoint? in
             guard let latency = sample.udp.latency else { return nil }
             return DashboardTrendPoint(at: sample.at, value: latency, series: sample.boundary, index: sample.cycle)

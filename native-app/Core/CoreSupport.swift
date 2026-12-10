@@ -49,6 +49,40 @@ enum CoreClock {
     static var monotonic: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
 
+/// Host-only metadata captured at the already verified dispatch boundary.
+/// The FPS store and log contents are read by the App after exit.
+enum FXFrameRateDispatch {
+    static func event(fx: URL, disk: String?, boot: String, renderer: String?, tool: String?,
+                      context: CoreContext) -> [String: JSONValue] {
+        var event: [String: JSONValue] = ["kind": .string("game_dispatch")]
+        guard let disk, !disk.isEmpty, let renderer, ["dxmt", "vulkan"].contains(renderer),
+              UUID(uuidString: boot) != nil else { return event }
+        // Use the same existing host identity checks as launch, without any
+        // Guest reads or repeated process scans while the game is running.
+        guard let rows = try? LaunchService.processTable(context: context) else { return event }
+        let executable = LaunchService.normalizedExecutable(fx)
+        guard LaunchService.foreignProcesses(rows: rows, executable: executable).isEmpty,
+              let supervisor = try? LaunchService.credentialSupervisor(rows: rows, executable: executable)
+        else { return event }
+        let url = CoreFS.home().appendingPathComponent("Library/Logs/es.fxgam.steamac/steamac-vm.log")
+        var info = stat()
+        guard CoreFS.noSymlink(url), lstat(url.path, &info) == 0,
+              info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_nlink == 1, info.st_size > 0 else { return event }
+        var evidence: [String: JSONValue] = [
+            "fx_path": .string(fx.path), "fx_version": .string(LaunchService.fxVersion(fx)),
+            "disk_file_identity": .string(disk), "fx_supervisor": .string(supervisor),
+            "guest_boot": .string(boot), "renderer": .string(renderer),
+            "started": .number(Date().timeIntervalSince1970),
+            "log_device": .string(String(info.st_dev)), "log_inode": .string(String(info.st_ino)),
+            "log_offset": .string(String(info.st_size)),
+        ]
+        if let tool { evidence["tool"] = .string(tool) }
+        event["frame_rate_dispatch"] = .object(evidence)
+        return event
+    }
+}
+
 /// Cooperative cancellation plus a hard deadline for blocking subprocess work.
 final class CoreContext: @unchecked Sendable {
     private let lock = NSLock()

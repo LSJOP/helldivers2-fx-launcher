@@ -29,17 +29,24 @@ enum CredentialSource: String {
 enum CredentialEndpointRebind {
     static let preDispatchReason = "credential_host_binding_changed_before_dispatch"
 
+    static let preDispatchBootReason = "credential_guest_boot_changed_before_dispatch"
+
     static func permits(_ previous: [String: JSONValue], _ fresh: [String: JSONValue],
-                        expectedBoot: String?) -> Bool {
+                        expectedBoot: String?, bootChanged: Bool = false) -> Bool {
         guard previous["fx_running"]?.boolean == true, fresh["fx_running"]?.boolean == true,
               let oldIdentity = previous["identity"]?.text, !oldIdentity.isEmpty,
-              let newIdentity = fresh["identity"]?.text, !newIdentity.isEmpty, newIdentity != oldIdentity,
+              let newIdentity = fresh["identity"]?.text, !newIdentity.isEmpty, bootChanged || newIdentity != oldIdentity,
               let guid = previous["disk_guid"]?.text, UUID(uuidString: guid) != nil else { return false }
         for field in ["disk_guid", "disk_file_identity", "ssh_image_identity", "persistence_identity",
                       "official_account_key", "ssh_user", "revision"] {
             guard let old = previous[field]?.text, !old.isEmpty, fresh[field]?.text == old else { return false }
         }
-        if let expectedBoot {
+        if bootChanged {
+            guard let expectedBoot, UUID(uuidString: expectedBoot) != nil else { return false }
+            if let freshBoot = fresh["guest_boot"]?.text {
+                guard UUID(uuidString: freshBoot) != nil, freshBoot != expectedBoot else { return false }
+            }
+        } else if let expectedBoot {
             guard UUID(uuidString: expectedBoot) != nil, fresh["guest_boot"]?.text == expectedBoot else { return false }
         }
         guard var oldSSH = previous["effective_ssh"]?.object, var newSSH = fresh["effective_ssh"]?.object,
@@ -54,7 +61,7 @@ enum CredentialEndpointRebind {
 /// At most one retry per independently verified pre-dispatch failure, in either
 /// order. No failure after an operation may have run can enter this budget.
 struct CredentialPreDispatchRecovery {
-    enum Action: Equatable { case rebindEndpoint, refreshRejectedPassword }
+    enum Action: Equatable { case rebindEndpoint, rebindBoot, refreshRejectedPassword }
     private var reboundEndpoint = false
     private var refreshedPassword = false
 
@@ -69,11 +76,11 @@ struct CredentialPreDispatchRecovery {
     mutating func next(method: String, failure: ErrorState) -> Action? {
         let reason = failure.details["reason"]?.text
         if !reboundEndpoint, failure.code == "CREDENTIAL_SCOPE_CHANGED",
-           reason == CredentialEndpointRebind.preDispatchReason {
+           reason == CredentialEndpointRebind.preDispatchReason || reason == CredentialEndpointRebind.preDispatchBootReason {
             reboundEndpoint = true
-            return .rebindEndpoint
+            return reason == CredentialEndpointRebind.preDispatchBootReason ? .rebindBoot : .rebindEndpoint
         }
-        if !refreshedPassword, ["launch_game", "graphics_apply", "compatible_apply"].contains(method),
+        if !refreshedPassword, ["launch_game", "graphics_apply", "compatible_apply", "first_run_detect"].contains(method),
            failure.code == "SSH_AUTH_FAILED", failure.details["password_challenged"]?.boolean == true,
            reason == "password_rejected_before_operation" {
             refreshedPassword = true

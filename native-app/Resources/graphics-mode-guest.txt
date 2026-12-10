@@ -1301,7 +1301,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     if action == "je_dx11_capability":
         if thin_dxmt:
             selected = (compat["mappings"](conf.read_text()).get(GAME) or {}).get("name")
-            if selected in (None, "", BASE, THIN_TOOL) or restore_tool:
+            if selected in (None, "", BASE, TOOL, THIN_TOOL) or restore_tool:
                 builder = thin_je_builder(FX / "steam-dxmt-tool", steam)
                 try:
                     builder[0]["payload_files"](builder[1], payload)

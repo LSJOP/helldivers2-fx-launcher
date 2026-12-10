@@ -112,6 +112,7 @@ struct DashboardMemoryCard: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
+    var active = true
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
@@ -202,7 +203,7 @@ struct DashboardMemoryCard: View {
     }
 
     private var trend: some View {
-        let history = monitor.usageHistory
+        let history = active ? monitor.usageHistory : []
         let end = history.last?.at ?? Date()
         let start = end.addingTimeInterval(-300)
         let points = history.enumerated().compactMap { index, sample -> DashboardTrendPoint? in

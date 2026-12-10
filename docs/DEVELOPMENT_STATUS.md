@@ -2,13 +2,16 @@
 
 ## v1.6.1 · dev/core 集成与候选验收
 
+- 本轮仅在 `dev/core` 本地开发，沿用候选构建号。默认 Proton-JE／DX11（支持时使用 Thin JE v1.0.0）、湮灭之翼和系统语言。启动或检查按需重验同一镜像并复用现有修复事务。总览改为独立双详情，游戏退出后才读取可归属的 FX 官方统计。
+- 主要实机验收路线为原盘 Thin JE／DX11。DX12 继续保留，冷启动、热启动或退出缺口不构成独立发布门槛。Stable 真实迁移、签名更新安装及默认路线严重稳定性问题仍按实测结果验收。
+
 - Stable 升级基线为 v1.5.2／2026121001（`936e1f1`）。合并基准为 GitHub 已发布的 v1.6.1-beta.5／2026121009（`03a7e9e`）。保留两个父提交和 v1.5.2 的英文超级地球侧栏、STUN 地名及城市坐标。
 - 开发候选为 2026121013。沿用 Stable 安装身份、数据位置、更新源和公钥。内部构建保留现有发布开关，完成 Stable 配置迁移和签名更新安装验收后再启用。公开版本和安装链接以 GitHub Latest 为准。
 - Stable 打包复用已批准的六份主题资源和 V3 音效。沿用 Beta.5 的 19 项节点和故障转移，其中 8 项使用运行时准入、服务方持续探测授权未确认；目录检查不会主动探测这 8 项。
 - 原盘实测发现 DX12 图形切换已启动游戏，旧外层路径随后重复启动并报 `GAME_RUNNING`。统一 DX12 图形切换和无待恢复记录的 Vulkan 路径，各自只派发一次，保留基础 JE 映射校验、运行结果和锁。
 - 原盘 Beta.5／2026121009 在 FX 1.10.1 上完成基础 JE／DX12 与 Thin JE v1.0.0／DX11 的舰桥、移动、菜单和游戏内退出。DX12 外层误报已定位，DX11 一次实测仍见转场停顿。单次通过无法排除历史长时间无响应。
 - [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48521358851) 的 Stable 身份候选 2026121012（`b6b9705`）通过 arm64 测试、DMG、ZIP 和 SHA-256。本机深度验签并核对 Stable 身份、公钥、主题、V3 音效、Vortex。原盘冷启动成功且只派发一次，游戏 01.008.001/19724 进入舰桥、移动和打开菜单。尝试退出时 FX 记录 GPU 空闲 31.2 秒且 Guest 存活，之后通过 FX 正常关闭 SteamOS。此前游戏为 01.008.000/19645，且本次 Swap 约 25 GiB，根因和热启动仍未验证。复原同一镜像的 JE／DX11 并核验 Revision 3；恢复 Stable 用户测试前的偏好并正常关闭 FX。候选中英文双主题实窗及缓存清理文案已核对。
-- 正式发布保持关闭。最新源码还补齐了无图形恢复记录时的已配置 Vulkan 派发，由 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48564123043) 验证。正式环境仍需通过 DX12 冷热启动和正常退出、Thin JE 间歇无响应、Stable 真实迁移及签名更新安装。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
+- 正式发布保持关闭。最新源码还补齐了无图形恢复记录时的已配置 Vulkan 派发，对应的 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48564123043) 已取消。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
 - Beta 基准证据：[发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) · [同源码构建与签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48506347779) · [制品发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48511085429)。
 
 ## v1.6.1-beta.5 · Thin JE 转场本地审核

@@ -1,3 +1,4 @@
+import CryptoKit
 import Darwin
 import Foundation
 
@@ -9,7 +10,7 @@ enum FXGamePerformance {
     static let maximumStoreBytes = 2 * 1024 * 1024
     static let maximumWindowBytes = 2 * 1024 * 1024
 
-    enum Renderer: String, Codable { case dxmt, vulkan }
+    enum Renderer: String, Codable, Sendable { case dxmt, vulkan }
     enum ReadError: Error { case unreadable, unexpectedFile, discontinuity, oversize }
 
     struct FPS: Codable {
@@ -61,6 +62,78 @@ enum FXGamePerformance {
         fileprivate let trailingBytes: Data
     }
 
+    struct Attempt: Sendable {
+        let fxPath, fxVersion, diskIdentity, supervisor, guestBoot: String
+        let renderer: Renderer
+        let tool: String?
+        let started: Date
+        fileprivate let device: dev_t
+        fileprivate let inode: ino_t
+        fileprivate let offset: off_t
+
+        init?(fxPath: String, fxVersion: String, diskIdentity: String, supervisor: String,
+              guestBoot: String, renderer: String, tool: String?, started: Double,
+              logDevice: String, logInode: String, logOffset: String) {
+            guard fxPath.hasPrefix("/"), safeVersion(fxVersion) != nil,
+                  !diskIdentity.isEmpty, !supervisor.isEmpty, UUID(uuidString: guestBoot) != nil,
+                  let renderer = Renderer(rawValue: renderer),
+                  (86_400...100_000_000_000).contains(started),
+                  let device = dev_t(logDevice), let inode = ino_t(logInode), inode > 0,
+                  let offset = off_t(logOffset), offset > 0 else { return nil }
+            self.fxPath = fxPath
+            self.fxVersion = fxVersion
+            self.diskIdentity = diskIdentity
+            self.supervisor = supervisor
+            self.guestBoot = guestBoot.lowercased()
+            self.renderer = renderer
+            self.tool = safeVersion(tool)
+            self.started = Date(timeIntervalSince1970: started)
+            self.device = device
+            self.inode = inode
+            self.offset = offset
+        }
+
+        func matches(fxPath: String?, diskIdentity: String?, supervisor: String?, guestBoot: String?) -> Bool {
+            self.fxPath == fxPath && self.diskIdentity == diskIdentity && self.supervisor == supervisor
+                && guestBoot?.lowercased() == self.guestBoot
+        }
+    }
+
+    /// Only display fields are persisted. The raw upstream session, host and
+    /// installation identifiers never enter the launcher preference domain.
+    struct Record: Codable, Equatable, Sendable, Identifiable {
+        let id: String
+        let ended: Date
+        let renderer: Renderer
+        let average: Double
+        let median, low1: Double?
+        let runSeconds: Int?
+        let focusedSurface, protonVersion: String?
+        /// Sum over complete, attributed WMTR windows. Never a session total.
+        let longFrameCount, longFrameWindowSeconds: Int?
+
+        func encoded() -> Data? { try? JSONEncoder().encode(self) }
+
+        static func restore(from data: Data?) -> Record? {
+            guard let data, data.count <= 4_096,
+                  let record = try? JSONDecoder().decode(Record.self, from: data),
+                  record.id.range(of: #"^[a-f0-9]{16}$"#, options: .regularExpression) != nil,
+                  (86_400...100_000_000_000).contains(record.ended.timeIntervalSince1970),
+                  (0.1...100_000).contains(record.average),
+                  [record.median, record.low1].compactMap({ $0 }).allSatisfy({ (0.1...100_000).contains($0) }),
+                  record.runSeconds.map({ (0...31_536_000).contains($0) }) != false,
+                  record.focusedSurface == safeSurface(record.focusedSurface),
+                  record.protonVersion == safeVersion(record.protonVersion) else { return nil }
+            switch (record.longFrameCount, record.longFrameWindowSeconds) {
+            case (nil, nil): break
+            case let (count?, seconds?) where record.renderer == .dxmt && count >= 0 && seconds >= 30
+                && (record.runSeconds.map { seconds <= $0 } ?? false): break
+            default: return nil
+            }
+            return record
+        }
+    }
+
     private struct Store: Decodable {
         let games: [Game]
         struct Game: Decodable { let appid: Int; let sessions: [Entry] }
@@ -68,6 +141,7 @@ enum FXGamePerformance {
         struct Report: Decodable {
             let v, appid: Int
             let gfx: String?
+            let sid, launcher, end: String?
             let launched: Bool
             let fps: FPS?
             let mem: Memory?
@@ -85,15 +159,22 @@ enum FXGamePerformance {
     }
 
     static func localSession(_ file: URL, ended: ClosedRange<Date>, renderer: Renderer) throws -> Session? {
-        try readRegular(file) { fd, info in
-            guard info.st_size >= 0, info.st_size <= maximumStoreBytes else { throw ReadError.oversize }
-            let bytes = try read(fd, from: 0, count: Int(info.st_size))
-            return session(in: bytes, ended: ended, renderer: renderer)
-        }
+        session(in: try readStore(file), ended: ended, renderer: renderer)
     }
 
     /// A timestamp corroboration, not disk identity. Never guess a latest row.
     static func session(in data: Data, ended: ClosedRange<Date>, renderer: Renderer) -> Session? {
+        entry(in: data, ended: ended, renderer: renderer).map { projection($0, renderer: renderer) }
+    }
+
+    private static func readStore(_ file: URL) throws -> Data {
+        try readRegular(file) { fd, info in
+            guard info.st_size >= 0, info.st_size <= maximumStoreBytes else { throw ReadError.oversize }
+            return try read(fd, from: 0, count: Int(info.st_size))
+        }
+    }
+
+    private static func entry(in data: Data, ended: ClosedRange<Date>, renderer: Renderer) -> Store.Entry? {
         guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= 30 else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -103,6 +184,10 @@ enum FXGamePerformance {
         let entries = game.sessions.filter { ended.contains($0.ended) }
         guard entries.count == 1, let entry = entries.first, entry.report.v == 2,
               entry.report.appid == appID, entry.report.launched, entry.report.gfx == renderer.rawValue else { return nil }
+        return entry
+    }
+
+    private static func projection(_ entry: Store.Entry, renderer: Renderer) -> Session {
         let row = entry.report
         let fps = row.fps.flatMap { value -> FPS? in
             let fields = [value.average, value.median, value.low1, value.hitchesPerMinute]
@@ -115,9 +200,13 @@ enum FXGamePerformance {
         return Session(ended: entry.ended, renderer: renderer, fps: fps, peakMemory: mem,
                        runSeconds: saneDuration(row.run_s), playSeconds: saneDuration(row.play_s),
                        firstWindowSeconds: saneDuration(row.first_window_s), focusedSurface: safeSurface(row.res),
-                       protonVersion: row.proton.flatMap { v in
-                           v.range(of: #"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"#, options: .regularExpression) != nil ? v : nil
-                       })
+                       protonVersion: safeVersion(row.proton))
+    }
+
+    private static func safeVersion(_ text: String?) -> String? {
+        guard let text,
+              text.range(of: #"^[A-Za-z0-9][A-Za-z0-9+._-]{0,63}$"#, options: .regularExpression) != nil else { return nil }
+        return text
     }
 
     private static func saneDuration(_ value: Double?) -> Int? {
@@ -132,6 +221,94 @@ enum FXGamePerformance {
             n.utf8.allSatisfy { (48...57).contains($0) } && Int(n).map { (1...32768).contains($0) } == true
         }) else { return nil }
         return text
+    }
+
+    /// Called once the launcher has positively observed this launch finish,
+    /// or the verified FX host has exited after playing it. A host log end
+    /// and the newly ended store row must corroborate each other.
+    static func completedRecord(for attempt: Attempt, ended: ClosedRange<Date>, home: URL) throws -> Record? {
+        let log = try readRegular(logURL(in: home)) { fd, info in
+            guard info.st_dev == attempt.device, info.st_ino == attempt.inode,
+                  info.st_size >= attempt.offset else { throw ReadError.discontinuity }
+            let count = info.st_size - attempt.offset
+            guard count <= maximumWindowBytes else { throw ReadError.oversize }
+            return try read(fd, from: attempt.offset - 1, count: Int(count) + 1)
+        }
+        guard let completed = completedLog(log),
+              let entry = entry(in: try readStore(storeURL(in: home)), ended: ended, renderer: attempt.renderer),
+              entry.report.launcher == attempt.fxVersion,
+              entry.report.end == completed.reason, entry.report.run_s == Double(completed.run),
+              entry.report.play_s == Double(completed.play),
+              let rawID = entry.report.sid, let sessionID = UUID(uuidString: rawID),
+              entry.ended.timeIntervalSince(attempt.started) >= Double(completed.run) - 2
+        else { return nil }
+        let session = projection(entry, renderer: attempt.renderer)
+        guard let average = session.fps?.average, average >= 0.1,
+              abs(average - completed.average) <= 0.051,
+              let low = session.fps?.low1, abs(low - completed.low1) <= 0.051 else { return nil }
+
+        let windows = attempt.renderer == .dxmt ? completed.windows : []
+        let sampledSeconds = windows.reduce(0) { $0 + $1.seconds }
+        let boundedWindows = sampledSeconds > 0 && sampledSeconds <= completed.run
+        let id = SHA256.hash(data: Data(sessionID.uuidString.utf8)).prefix(8)
+            .map { String(format: "%02x", $0) }.joined()
+        return Record(id: id, ended: session.ended, renderer: session.renderer, average: average,
+                      median: session.fps?.median.flatMap { $0 >= 0.1 ? $0 : nil },
+                      low1: low >= 0.1 ? low : nil, runSeconds: session.runSeconds,
+                      focusedSurface: session.focusedSurface, protonVersion: session.protonVersion,
+                      longFrameCount: boundedWindows ? windows.reduce(0) { $0 + $1.longFrames150To2000ms } : nil,
+                      longFrameWindowSeconds: boundedWindows ? sampledSeconds : nil)
+    }
+
+    private struct CompletedLog {
+        let reason: String
+        let run, play: Int
+        let average, low1: Double
+        let windows: [Window]
+    }
+
+    private static func completedLog(_ data: Data) -> CompletedLog? {
+        let prefix = "[steamac-vm] game stats: "
+        let opening = prefix + String(appID) + " started"
+        let ending = #"^\[steamac-vm\] game stats: 553850 ended \((exit|shutdown|session)\): ran ([0-9]{1,8}) s, played ([0-9]{1,8}) s, window yes, ([0-9]{1,6}\.[0-9]) FPS avg, 1% low ([0-9]{1,6}\.[0-9])(?:, host peak [0-9]{1,8} MiB)?$"#
+        guard let regex = try? NSRegularExpression(pattern: ending) else { return nil }
+        // The first byte is just before the dispatch bookmark. Skip its line,
+        // and never accept a line the FX process is still writing.
+        var lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.count >= 3 else { return nil }
+        lines.removeFirst()
+        lines.removeLast()
+        var started = false
+        var samples = Data()
+        var match: CompletedLog?
+        for line in lines {
+            if line.hasPrefix("---- ") && line.contains("FX Steam Launcher started") || line.hasPrefix("[steamac-vm] booting ") {
+                // A new FX may boot before a delayed read. Its report belongs
+                // elsewhere, so refuse the whole ambiguous observation.
+                return nil
+            }
+            if line.hasPrefix(prefix) {
+                guard match == nil else { return nil }
+                if line == opening || line == opening + " (first focus)" {
+                    guard !started else { return nil }
+                    started = true
+                    continue
+                }
+                let text = String(line) as NSString
+                guard started, let matchResult = regex.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)),
+                      let run = Int(text.substring(with: matchResult.range(at: 2))), (1...31_536_000).contains(run),
+                      let play = Int(text.substring(with: matchResult.range(at: 3))), play <= run + 1,
+                      let average = Double(text.substring(with: matchResult.range(at: 4))),
+                      let low = Double(text.substring(with: matchResult.range(at: 5))) else { return nil }
+                match = CompletedLog(reason: text.substring(with: matchResult.range(at: 1)),
+                                     run: run, play: play, average: average, low1: low,
+                                     windows: completeBridgeWindows(samples))
+            } else if started, match == nil, line.hasPrefix("[steamac-vm] game frames: ") {
+                samples.append(contentsOf: line.utf8)
+                samples.append(10)
+            }
+        }
+        return match
     }
 
     /// WMTR emits anonymous 30-second aggregates. Caller marks a stable,
@@ -155,7 +332,7 @@ enum FXGamePerformance {
                   let med = Double(ns.substring(with: match.range(at: 3))),
                   let low = Double(ns.substring(with: match.range(at: 4))),
                   let hitches = Int(ns.substring(with: match.range(at: 5))),
-                  let long = Int(ns.substring(with: match.range(at: 6))),
+                  let long = Int(ns.substring(with: match.range(at: 6))), (0...200).contains(long),
                   let longest = Int(ns.substring(with: match.range(at: 7))),
                   [avg,med,low].allSatisfy({ (0.1...10_000).contains($0) }) else { return [] }
             // FX's histogram ignores intervals >1000 ms. Its separate long-frame
@@ -253,7 +430,7 @@ enum FXGamePerformance {
         defer { close(fd) }
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_uid == getuid(),
-              (info.st_mode & S_IFMT) == S_IFREG else { throw ReadError.unexpectedFile }
+              info.st_nlink == 1, (info.st_mode & S_IFMT) == S_IFREG else { throw ReadError.unexpectedFile }
         return try body(fd, info)
     }
 

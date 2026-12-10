@@ -85,7 +85,6 @@ struct SidebarView: View, Equatable {
 
     private func symbol(for page: Page) -> String {
         switch page {
-        case .setup: "cube"
         case .performance: "slider.horizontal.3"
         default: page.symbol
         }

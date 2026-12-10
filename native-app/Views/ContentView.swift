@@ -87,7 +87,6 @@ struct ContentView: View {
 
     @ViewBuilder private var currentPage: some View {
         switch page {
-        case .setup: FirstRunSetupView(state: state, tasks: tasks)
         case .dashboard: DashboardView(state: state, tasks: tasks)
         case .performance: GamePerformanceView(state: state)
         case .logs: EmptyView() // logs owns its scrolling text viewport

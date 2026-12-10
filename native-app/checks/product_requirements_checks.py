@@ -61,7 +61,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn('!state.environmentWorkflow.launchesGame', graphics)
         self.assertIn('.frame(height:', graphics)
         self.assertIn("CredentialRecoveryAction", block(dashboard, "private var launchControls", "private var launchButton"))
-        self.assertIn("CredentialRecoveryAction", source("Views/FirstRunSetupView.swift"))
+        self.assertIn('dashboard.fx-check-environment.error', dashboard)
         policy = block(source("Models/BridgeModels.swift"), "var offersCredentialSettings", "func message")
         self.assertNotIn("CREDENTIAL_SCOPE_CHANGED", policy)
 
@@ -133,7 +133,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
 
     def test_armed_graphics_launch_binds_credentials_after_fx_boot(self):
-        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered, let generation")
+        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered {")
         self.assertIn('bootInput["resume_armed_graphics"] = .bool(true)', workflow)
         self.assertLess(workflow.index('core.request("start_fx"'), workflow.index("self.credentialInput(credentialQuery)"))
         self.assertIn('if resumeGraphics && !startArmedFX', workflow)

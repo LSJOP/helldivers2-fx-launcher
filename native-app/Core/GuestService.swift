@@ -504,7 +504,7 @@ enum GuestService {
                 guard UUID(uuidString: observed) != nil, expected == nil || observed == expected,
                       try verifyEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
                 return (result.status == 0, observed)
-            case 11: throw CoreError("TARGET_CHANGED")
+            case 11: throw CoreError("TARGET_CHANGED", ["reason": .string("guest_boot_changed")])
             case 12: throw CoreError("STEAMOS_START_FAILED", ["reason": .string("steamos_boot_unavailable")])
             case 13: throw CoreError("GAME_RUNNING")
             case 255:

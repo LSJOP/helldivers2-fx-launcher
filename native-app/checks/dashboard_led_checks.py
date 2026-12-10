@@ -11,5 +11,6 @@ with tempfile.TemporaryDirectory(prefix='hd2-dashboard-matrix-') as directory:
     subprocess.run(['xcrun', 'swiftc', '-swift-version', '5', '-target', 'arm64-apple-macos14.0',
                     '-sdk', sdk, '-module-cache-path', str(root / 'build/ModuleCache'),
                     str(root / 'Models/BridgeModels.swift'), str(root / 'Models/LaunchSession.swift'),
+                    str(root / 'Models/Navigation.swift'),
                     str(root / 'checks/DashboardStatusChecks.swift'), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

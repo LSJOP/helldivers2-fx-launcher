@@ -711,33 +711,44 @@ extension NativeCoreService {
             fx: fx, gvproxy: gvproxy, transport: existing, context: context) {
                 emit("INFO", "Waiting for SteamOS SSH", ["graphics_stage": .string("StartingSteamOS")])
             } : nil
-        let reuseMaster = existing.masterPID(context: context) != nil
+        let reuseMaster = params["fresh_ssh"]?.boolean != true && existing.masterPID(context: context) != nil
         let transport: SSHTransport
         if reuseMaster {
             _ = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: existing, context: context)
             context.record("ssh_master_reused")
             transport = existing
         } else {
-            transport = try SSHTransport.connectIsolatedSetup(
-                request.configuration, password: request.password, passphrase: request.passphrase,
-                context: context, endpointIdentity: { candidate in
-                let endpoint = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: candidate, context: context)
-                guard initialEndpoint == nil || endpoint == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
-                return endpoint
-            }, onRetry: { code, attempt in
-                emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
-            })
+            do {
+                transport = try SSHTransport.connectIsolatedSetup(
+                    request.configuration, password: request.password, passphrase: request.passphrase,
+                    context: context, endpointIdentity: { candidate in
+                        let endpoint = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: candidate, context: context)
+                        guard initialEndpoint == nil || endpoint == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
+                        return endpoint
+                    }, onRetry: { code, attempt in
+                        emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt)),
+                            "graphics_stage": .string("RecoveringConnection")])
+                    })
+            } catch let error as CoreError where method == "first_run_detect" && error.code == "SSH_AUTH_FAILED" &&
+                     error.details["password_challenged"]?.boolean == true {
+                throw CoreError(error.code, error.details.merging(["reason": .string("password_rejected_before_operation")]) { _, value in value })
+            }
         }
         var keepMaster = reuseMaster
         defer { if !keepMaster { transport.closeMaster() } }
         var readyBoot = params["credential_guest_boot"]?.text
         if waitsForLogin {
-            readyBoot = try GuestService.waitForUserSession(transport, boot: params["credential_guest_boot"]?.text,
-                                                    context: context, verifyEndpoint: {
-                try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
-                                               context: context, requireCDP: false, allowPublisherNetwork: true)
-            }, requireIdle: true) {
-                emit("INFO", "Waiting for SteamOS login", ["graphics_stage": .string("WaitingForSteamOSLogin")])
+            do {
+                readyBoot = try GuestService.waitForUserSession(transport, boot: readyBoot,
+                    context: context, verifyEndpoint: {
+                        try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                                       context: context, requireCDP: false, allowPublisherNetwork: true)
+                    }, requireIdle: true) {
+                        emit("INFO", "Waiting for SteamOS login", ["graphics_stage": .string("WaitingForSteamOSLogin")])
+                    }
+            } catch let error as CoreError where method == "first_run_detect" && error.code == "TARGET_CHANGED" &&
+                     error.details["reason"]?.text == "guest_boot_changed" {
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_guest_boot_changed_before_dispatch")])
             }
         }
         let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: context, revision: ConfigurationService.read().revision)

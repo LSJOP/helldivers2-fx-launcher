@@ -86,7 +86,7 @@ actor NativeCoreService {
         "credential_guest_boot", "credential_host_identity", "credential_revision", "await_launch_ssh",
         "expected_fx_file", "expected_disk_file", "expected_disk_path", "expected_disk_stamp", "strict_action_disk",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
-        "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
+        "observe_dxmt", "observe_game_boot", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
         "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
@@ -801,7 +801,7 @@ actor NativeCoreService {
             guard (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint else { return nil }
             var value = binding
             for key in ["steam_compatibility", "game_running", "game_renderer_processes",
-                        "dashboard_dx12_process", "guest_graphics_backend", "compatible_dxmt_process"] { value.removeValue(forKey: key) }
+                        "dashboard_dx12_process", "guest_graphics_backend", "compatible_dxmt_process", "observed_game_boot"] { value.removeValue(forKey: key) }
             value.merge(observation) { _, observed in observed }
             return value
         }
@@ -826,7 +826,8 @@ actor NativeCoreService {
         let observeRenderer = params["observe_dashboard_renderer"]?.boolean == true
         let observeCompatibleRenderer = params["observe_compatible_renderer"]?.boolean == true
         let observeDXMT = params["observe_dxmt"]?.boolean == true
-        let observeIdentity = observeDXMT || observeRenderer || observeCompatibleRenderer || params["track_dashboard_renderer"]?.boolean == true
+        let observeBoot = params["observe_game_boot"]?.boolean == true
+        let observeIdentity = observeBoot || observeDXMT || observeRenderer || observeCompatibleRenderer || params["track_dashboard_renderer"]?.boolean == true
         let gameProbe = observeIdentity
             ? "hd2_observe_renderer=\(observeRenderer ? 1 : 0)\nhd2_observe_fx=\(observeCompatibleRenderer ? 1 : 0)\n" + Self.gameObservationScript
             : GuestScripts.gameProcess
@@ -835,6 +836,10 @@ actor NativeCoreService {
         value["game_running"] = .bool(game.status == 0)
         if observeIdentity {
             let lines = game.stdout.split(separator: "\n").map(String.init)
+            if let line = lines.first(where: { $0.hasPrefix("hd2.boot=") }) {
+                let boot = String(line.dropFirst("hd2.boot=".count))
+                if UUID(uuidString: boot) != nil { value["observed_game_boot"] = .string(boot) }
+            }
             let liveProcesses = lines.filter { $0.contains(":") && !$0.contains("=") }
             value["game_renderer_processes"] = .array(liveProcesses.map(JSONValue.string))
             if let dx12 = lines.first(where: { $0.hasPrefix("hd2.dx12=") })?.dropFirst("hd2.dx12=".count),
@@ -859,8 +864,9 @@ actor NativeCoreService {
                 case "$arg" in steamac.gfx=*) printf '%s\n' "$arg"; break ;; esac
             done
         fi
-        pids=$(hd2_live_game_pids) || exit "$?"
         read -r boot < /proc/sys/kernel/random/boot_id || exit 3
+        printf 'hd2.boot=%s\n' "$boot"
+        pids=$(hd2_live_game_pids) || exit "$?"
         for pid in $pids; do
             read -r stat < "/proc/$pid/stat" 2>/dev/null || continue
             set -- ${stat##*) }
@@ -1214,7 +1220,7 @@ actor NativeCoreService {
                     configuredLease = lease
                     if configuredImage != nil,
                        try lease.generation() != params["configured_mutation_generation"]?.text {
-                        throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED")
+                        throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("mutation_generation_changed")])
                     }
                 }
             } else if method == "launch_game" {
@@ -1240,7 +1246,10 @@ actor NativeCoreService {
                 // this explicit challenge rejection qualifies for a safe retry.
                 throw CoreError(failure.code, failure.details.merging(["reason": .string("password_rejected_before_operation")]) { _, new in new })
             }
-            if let expected = params["credential_guest_boot"]?.text, expected != session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            if let expected = params["credential_guest_boot"]?.text, expected != session.boot {
+                let reason = method == "launch_game" ? ["reason": JSONValue.string("credential_guest_boot_changed_before_dispatch")] : [:]
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED", reason)
+            }
             if ["start_steam", "launch_game"].contains(method), let gvproxy = LaunchResources.gvproxyBinary {
                 _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: context,
                                                         verifyEndpoint: {
@@ -1307,13 +1316,19 @@ actor NativeCoreService {
                           configuredDXMT || configuredTool == ProtonJERelease.version else {
                         throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
                     }
+                    if configuredDXMT, configuredTool == GuestService.protonJE,
+                       try GraphicsModeService.thinJERequired(fx: fx, session: session, transport: transport, context: context) {
+                        throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("managed_thin_je_required")])
+                    }
                     if configuredTool == GuestService.protonFX {
                         try GraphicsModeService.verifyProtonFXLaunchLayer(fx, session: session,
                                                                            transport: transport, context: context)
                         guard try verifyHost() == session.identitySignature else { throw CoreError("TARGET_CHANGED") }
                     }
                     stageEmit("LaunchingGame", "running")
-                    emit("INFO", "Dispatching configured game", ["kind": .string("game_dispatch")])
+                    emit("INFO", "Dispatching configured game", FXFrameRateDispatch.event(
+                        fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
+                        renderer: session.plan["graphics"]?.text, tool: configuredTool, context: context))
                     let dispatch = try GuestService.launchGame(transport, session: session, context: context)
                     stageEmit("WaitingForGame", "running")
                     let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
@@ -1325,8 +1340,14 @@ actor NativeCoreService {
                     value["configured_fast_path"] = .bool(true)
                     return value
                 }
+                var evidence = connected
+                if let configuredLease, let disk = context.verifiedSSHDiskFile,
+                   let generation = try? configuredLease.generation() {
+                    evidence["guest_mutation_disk"] = .string(disk)
+                    evidence["guest_mutation_generation"] = .string(generation)
+                }
                 return try launchGame(request, fx: fx, transport: transport, session: session, state: state,
-                                      connected: connected, context: context, emit: emit, stage: &stage,
+                                      connected: evidence, context: context, emit: emit, stage: &stage,
                                       requestedTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                       requestedGraphics: params["requested_launch_graphics"]?.text)
             case "observe_launch":
@@ -1473,18 +1494,26 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         guard dispatchSnapshot.facts["fex_fingerprint"] == fexSnapshot.facts["fex_fingerprint"] else { throw CoreError("FEX_CHANGED") }
         // Steam sign-in may have refreshed the effective mapping. Confirm the
         // captured choice at the dispatch boundary rather than silently using it.
+        var verifiedTool: String?
         if let requestedTools {
             let actual = try GuestService.compatibilityReport(transport, context: context)["tool"]?.text
             guard let actual, requestedTools.contains(actual),
                   requestedGraphics != GraphicsMode.dx12.rawValue || actual == ProtonJERelease.version else {
                 throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
             }
+            verifiedTool = actual
+        }
+        if requestedGraphics == GraphicsMode.dx11.rawValue, fexSnapshot.values["tool"] == GuestService.protonJE,
+           try GraphicsModeService.thinJERequired(fx: fx, session: session, transport: transport, context: context) {
+            throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("managed_thin_je_required")])
         }
         if let requestedGraphics,
            session.plan["graphics"]?.text != (requestedGraphics == GraphicsMode.dx11.rawValue ? "dxmt" : "vulkan") {
             throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
         }
-        emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+        emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
+            fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
+            renderer: session.plan["graphics"]?.text, tool: verifiedTool, context: context))
         let launch = try GuestService.launchGame(transport, session: session, context: context)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),
                                                 "command_succeeded": .bool(launch["started"]?.boolean == true)])
@@ -1496,6 +1525,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         advance("WaitingForGame", "done")
         var value = connected
         value["game_launch_command_succeeded"] = .bool(launch["started"]?.boolean == true)
+        if let verifiedTool { value["tool"] = .string(verifiedTool) }
         value["game_process_detected"] = .bool(true)
         value["game_process_count"] = .number(Double(count))
         value["main_menu"] = .string("unverified")

@@ -93,9 +93,7 @@ class Beta9Interface(unittest.TestCase):
         self.assertNotIn('interfaceTheme.hero', header)
         self.assertNotIn('strokeBorder', header)
         self.assertNotIn('SuperEarthSpaceHeader', header)
-        setup = self.read("Views/FirstRunSetupView.swift")
-        self.assertIn('TacticalFlowArtwork(asset: "MOTR7Democracy")', setup)
-        for path in ["FirstRunSetupView", "GamePerformanceView", "LogsView", "SettingsView"]:
+        for path in ["GamePerformanceView", "LogsView", "SettingsView"]:
             self.assertIn("TacticalPageHeader(title:", self.read(f"Views/{path}.swift"))
         trend = self.read("Views/DashboardTrend.swift")
         self.assertIn("theme: interfaceTheme", trend)

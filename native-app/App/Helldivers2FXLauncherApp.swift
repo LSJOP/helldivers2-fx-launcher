@@ -317,8 +317,6 @@ struct NavigationCommands: Commands {
                         Group {
                             if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
                                 EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
-                            } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
-                                FirstRunSetupView(state: state, tasks: state.tasks)
                             } else {
                                 DashboardView(state: state, tasks: state.tasks)
                             }

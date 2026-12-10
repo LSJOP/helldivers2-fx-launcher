@@ -11,6 +11,8 @@ struct DashboardView: View {
     @State private var wideOverview = false
     @State private var locatingFX = false
     @State private var checkedEnvironmentPath: String?
+    @AppStorage("DashboardLeftDetail") private var leftDetail: DashboardLeftDetail = .graphics
+    @AppStorage(DashboardRightDetail.preferenceKey) private var rightDetail: DashboardRightDetail = .memory
     private var c: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
     var body: some View {
         overview
@@ -23,13 +25,24 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, detail: $state.dashboardDetail, graphics: graphicsCard)
+                           compact: compactOverview, left: $leftDetail, right: $rightDetail,
+                           graphicsStatus: state.graphicsDashboardStatus, frameRate: state.lastFrameRateRecord)
             let layout = wideOverview
                 ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
-                graphicsDetail
-                detailCard
+                DashboardDetailPanel(showFirst: leftDetail == .graphics) {
+                    graphicsDetail
+                } second: {
+                    DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode, fillsHeight: wideOverview)
+                }
+                DashboardDetailPanel(showFirst: rightDetail == .network) {
+                    DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks,
+                                           fillsHeight: wideOverview, active: rightDetail == .network)
+                } second: {
+                    DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks,
+                                        fillsHeight: wideOverview, active: rightDetail == .memory)
+                }
             }
             launchControls
             fxControl
@@ -48,31 +61,6 @@ struct DashboardView: View {
             compactOverview = width < TacticalAdaptiveLayout.compactWidth
             wideOverview = width >= 850
         }
-    }
-
-    private var detailCard: some View {
-        Group {
-            switch state.dashboardDetail {
-            case .memory:
-                DashboardMemoryCard(monitor: state.hostMemory, state: state, tasks: tasks, fillsHeight: wideOverview)
-                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
-            case .network:
-                DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks, fillsHeight: wideOverview)
-                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
-            }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state.dashboardDetail)
-    }
-
-    private var graphicsCard: some View {
-        let status = state.graphicsDashboardStatus
-        return DashboardSummary(title: state.t("ui.graphics.title"), symbol: "display", compact: compactOverview, statusBelowTitle: true) {
-            EmptyView()
-        } status: {
-            DashboardStatusPill(title: state.t(status.textKey), level: status.level)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("dashboard.graphics-status")
     }
 
     private var compatibilitySegments: some View {
@@ -366,8 +354,13 @@ struct DashboardView: View {
             }
             .accessibilityIdentifier("dashboard.fx-actions")
             if state.checkingFXEnvironment {
-                ProgressView(value: state.environmentWorkflow.fraction)
-                    .accessibilityLabel(state.t(state.environmentWorkflow.phase.titleKey))
+                let stage = state.t(state.environmentCheckProgressKey ?? state.environmentWorkflow.phase.titleKey)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(stage).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    ProgressView(value: state.environmentWorkflow.fraction)
+                        .accessibilityLabel(stage)
+                }
+                .accessibilityIdentifier("dashboard.fx-check-environment.progress")
             } else if let error = checkEnvironmentFailure {
                 TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.fx-check-environment.error")
@@ -614,36 +607,88 @@ private struct FXCandidateStyle: ButtonStyle {
     }
 }
 
-enum DashboardDetail {
-    case memory, network
+enum DashboardLeftDetail: String {
+    case graphics, frameRate
 }
 
-private struct DashboardCards<Graphics: View>: View {
+enum DashboardRightDetail: String {
+    case network, memory
+
+    static let preferenceKey = "DashboardRightDetail"
+}
+
+/// Both cards contribute their natural height so selecting a different one
+/// does not move the launch action. Only the visible card can be interacted with.
+private struct DashboardDetailPanel<First: View, Second: View>: View {
+    let showFirst: Bool
+    @ViewBuilder let first: () -> First
+    @ViewBuilder let second: () -> Second
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            first()
+                .opacity(showFirst ? 1 : 0)
+                .allowsHitTesting(showFirst)
+                .disabled(!showFirst)
+                .accessibilityHidden(!showFirst)
+            second()
+                .opacity(showFirst ? 0 : 1)
+                .allowsHitTesting(!showFirst)
+                .disabled(showFirst)
+                .accessibilityHidden(showFirst)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: showFirst)
+    }
+}
+
+private struct DashboardCards: View {
     @ObservedObject var network: HostNetworkMonitor
     @ObservedObject var memory: HostMemoryMonitor
     let language: String
     let compact: Bool
-    @Binding var detail: DashboardDetail
-    let graphics: Graphics
+    @Binding var left: DashboardLeftDetail
+    @Binding var right: DashboardRightDetail
+    let graphicsStatus: DashboardStatus
+    let frameRate: FXGamePerformance.Record?
 
     var body: some View {
         let snapshot = network.snapshot
         let display = memory.display
         let locale = Locale(identifier: language)
-        TacticalAdaptiveLayout(minimumWidth: 162, maximumColumns: 4, fillsPartialRows: false, compactColumns: 2) {
-            detailButton(.memory) {
-                DashboardSummary(title: t("ui.memory.short"), symbol: "memorychip", compact: compact,
-                                 selected: detail == .memory) {
-                    DashboardMemoryReading(display: display, language: language, prominent: false)
+        TacticalAdaptiveLayout(minimumWidth: 162, maximumColumns: 4, fillsPartialRows: false) {
+            detailButton($left, .graphics, id: "graphics") {
+                DashboardSummary(title: t("ui.graphics.title"), symbol: "display", compact: compact,
+                                 selected: left == .graphics, statusBelowTitle: true) {
+                    EmptyView()
                 } status: {
-                    DashboardStatusPill(title: t(display.pressure.dashboardPressureKey), level: display.pressure)
+                    DashboardStatusPill(title: t(graphicsStatus.textKey), level: graphicsStatus.level)
                 }
             }
-            .accessibilityIdentifier("dashboard.memory-card")
-            graphics
-            detailButton(.network) {
+            .accessibilityIdentifier("dashboard.graphics-status")
+
+            detailButton($left, .frameRate, id: "frame-rate") {
+                DashboardSummary(title: t("ui.fps.title"), symbol: "speedometer", compact: compact,
+                                 selected: left == .frameRate, statusBelowTitle: true) {
+                    DashboardValue(number: frameRate.map { formatFPS($0.average, language: language) },
+                                   unit: "FPS", fallback: t("ui.fps.empty"), size: 16)
+                } status: {
+                    if let frameRate {
+                        if let low = frameRate.low1 {
+                            Text(t("ui.fps.low") + " " + formatFPS(low, language: language)).monospacedDigit()
+                                .lineLimit(1).minimumScaleFactor(0.75)
+                        }
+                        Text(verbatim: frameRate.id).lineLimit(1).truncationMode(.middle)
+                            .accessibilityLabel(t("ui.fps.record") + " " + frameRate.id)
+                    }
+                }
+                .font(TacticalTypography.caption)
+            }
+            .accessibilityIdentifier("dashboard.frame-rate")
+
+            detailButton($right, .network, id: "network") {
                 DashboardSummary(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
-                                 selected: detail == .network) {
+                                 selected: right == .network) {
                     let latency = DashboardValue(number: snapshot.latency.map { networkNumber($0, language: language) },
                                                  unit: "ms", fallback: t("ui.dashboard.notMeasured"), size: 16)
                     let measuredLoss = snapshot.dashboardLoss.map {
@@ -662,44 +707,110 @@ private struct DashboardCards<Graphics: View>: View {
                             loss.fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         DashboardNetworkLight(title: "IPv4", status: snapshot.dashboardIPv4, language: language)
                         DashboardNetworkLight(title: "UDP", status: snapshot.udp.status, language: language)
+                        Spacer(minLength: 0)
+                        Text(t(snapshot.dashboardQuality.key)).font(TacticalTypography.caption)
+                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
                     }
                 } status: {
-                    DashboardStatusPill(title: t(snapshot.dashboardQuality.key), level: snapshot.dashboardQuality.level)
+                    DashboardMultiplayerLight(status: snapshot.multiplayer, language: language)
                 }
             }
             .accessibilityIdentifier("dashboard.host-network")
 
-            let multiplayer = snapshot.multiplayer
-            DashboardSummary(title: t("ui.191"), symbol: "person.2", compact: compact, statusBelowTitle: true) {
-                if multiplayer.badgeKey != multiplayer.textKey {
-                    Text(t(multiplayer.textKey)).font(TacticalTypography.caption.weight(.medium))
-                        .lineLimit(2).minimumScaleFactor(0.8)
+            detailButton($right, .memory, id: "memory") {
+                DashboardSummary(title: t("ui.memory.short"), symbol: "memorychip", compact: compact,
+                                 selected: right == .memory) {
+                    DashboardMemoryReading(display: display, language: language, prominent: false)
+                } status: {
+                    DashboardStatusPill(title: t(display.pressure.dashboardPressureKey), level: display.pressure)
                 }
-            } status: {
-                DashboardStatusPill(title: t(multiplayer.badgeKey), level: multiplayer.level)
             }
-            .help(t("ui.hostNet.scope"))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("dashboard.multiplayer")
+            .accessibilityIdentifier("dashboard.memory-card")
         }
     }
 
-    private func detailButton<Card: View>(_ selection: DashboardDetail, @ViewBuilder card: () -> Card) -> some View {
-        Button {
-            if detail != selection { detail = selection }
+    private func detailButton<Selection: Equatable, Card: View>(_ binding: Binding<Selection>, _ selection: Selection,
+                                                               id: String, @ViewBuilder card: () -> Card) -> some View {
+        let selected = binding.wrappedValue == selection
+        return Button {
+            if !selected { binding.wrappedValue = selection }
         } label: {
-            card().tacticalSelectedCardFlow(isSelected: detail == selection,
-                                            cornerRadius: TacticalControlMetrics.cardRadius + 3,
-                                            selectionID: selection == .memory ? "memory" : "network")
+            card().tacticalSelectedCardFlow(isSelected: selected, cornerRadius: TacticalControlMetrics.cardRadius + 3,
+                                            selectionID: id)
         }
         .buttonStyle(DashboardPressStyle())
-        .accessibilityAddTraits(detail == selection ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
+}
+
+private func formatFPS(_ value: Double, language: String) -> String {
+    value.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: language)))
+}
+
+private struct DashboardFrameRateDetail: View {
+    let record: FXGamePerformance.Record?
+    let language: String
+    let fillsHeight: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
+            if let record {
+                Text(t("ui.fps.official")).font(TacticalTypography.caption).foregroundStyle(.secondary)
+                TacticalInfoRow(title: t("ui.fps.average"), value: fps(record.average))
+                if let median = record.median { TacticalInfoRow(title: t("ui.fps.median"), value: fps(median)) }
+                if let low = record.low1 { TacticalInfoRow(title: t("ui.fps.low"), value: fps(low)) }
+                if let count = record.longFrameCount, let seconds = record.longFrameWindowSeconds {
+                    TacticalInfoRow(title: t("ui.fps.longFrames"), value: String(count) + " / " + duration(seconds))
+                }
+                if let run = record.runSeconds { TacticalInfoRow(title: t("ui.fps.runTime"), value: duration(run)) }
+                if let proton = record.protonVersion { TacticalInfoRow(title: t("ui.graphics.toolVersion"), value: proton) }
+                TacticalInfoRow(title: t("ui.graphics.title"), value: record.renderer == .dxmt ? "DX11 · DXMT" : "Vulkan")
+                if let surface = record.focusedSurface { TacticalInfoRow(title: t("ui.fps.guestSurface"), value: surface) }
+                let date = record.ended.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: language)))
+                TacticalInfoRow(title: t("ui.fps.ended"), value: date)
+                TacticalInfoRow(title: t("ui.fps.record"), value: record.id)
+            } else {
+                Text(t("ui.fps.empty")).foregroundStyle(.secondary)
+            }
+        }
+        .modifier(DashboardSurface(fillsHeight: fillsHeight))
+        .accessibilityIdentifier("dashboard.frame-rate-detail")
+    }
+
+    private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
+    private func fps(_ value: Double) -> String { formatFPS(value, language: language) + " FPS" }
+    private func duration(_ seconds: Int) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)
+            .locale(Locale(identifier: language)))
+    }
+}
+
+private struct DashboardMultiplayerLight: View {
+    let status: HostNetworkSnapshot.Multiplayer
+    let language: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let description = NativeStrings.text(status.textKey, language: language)
+        Group {
+            if status == .checking && !reduceMotion {
+                ProgressView().controlSize(.mini)
+            } else {
+                DashboardMetricLight(level: status.level)
+            }
+        }
+        .frame(width: 14, height: 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(description)
+        .accessibilityIdentifier("dashboard.multiplayer")
+        .help(description + " · " + NativeStrings.text("ui.hostNet.scope", language: language))
+    }
 }
 
 private struct DashboardSummary<Content: View, Status: View>: View {
@@ -762,18 +873,9 @@ private extension HostNetworkSnapshot.Multiplayer {
     var level: HostMemoryLevel {
         switch self {
         case .available: .normal
-        case .limited, .checking: .warning
-        case .unavailable: .critical
+        case .checking: .warning
+        case .limited, .unavailable: .critical
         case .unverified: .unknown
-        }
-    }
-
-    var badgeKey: String {
-        switch self {
-        case .available: "ui.dashboard.available"
-        case .limited: "ui.dashboard.limited"
-        case .unavailable: "ui.dashboard.unavailable"
-        case .checking, .unverified: textKey
         }
     }
 

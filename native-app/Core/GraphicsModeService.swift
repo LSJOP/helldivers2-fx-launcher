@@ -506,6 +506,20 @@ enum GraphicsModeService {
         guard evidence["state"]?.text == "fx_launch_layer_checked" else { throw CoreError("GRAPHICS_TRANSACTION_FAILED") }
     }
 
+    static func thinJERequired(fx: URL, session: GuestSession, transport: SSHTransport,
+                               context: CoreContext) throws -> Bool {
+        guard let disk = context.verifiedSSHDiskFile,
+              let revision = try EnvironmentProfile.bundled(forFXVersion: LaunchService.fxVersion(fx)).dx11ConfigurationRevision else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED")
+        }
+        // The capability action is read-only. It selects the signed FX layer
+        // layout and validates the Thin builder against the installed base JE.
+        let scope = CoreHash.sha256(Data((fx.path + "|" + disk).utf8))
+        let result = try worker("je_dx11_capability", boot: session.boot, scope: scope,
+                                configurationRevision: revision, transport: transport, context: context)
+        return result["dxmt_implementation"]?.text == "thin_je"
+    }
+
     private static func worker(_ operation: String, boot: String, record: Transaction, configurationRevision: Int, transport: SSHTransport, context: CoreContext, restoreTool: Bool = false,
                                onProgress: ((String) -> Void)? = nil) throws -> [String: JSONValue] {
         let scope = CoreHash.sha256(Data((record.fxPath + "|" + record.diskIdentity + "|" + record.machine).utf8))
@@ -662,10 +676,12 @@ enum GraphicsModeService {
             try transport.connectWhileGuestStarts(context: request.context, endpointIdentity: {
                 guard try endpoint() == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
                 return initialEndpoint
-            })
+            }, onRetry: { _, _ in stage("RecoveringConnection") })
             let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
                                                    context: request.context, allowDXMT: true, hostIdentity: hostIdentity)
-            if let expectedBoot, session.boot != expectedBoot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            if let expectedBoot, session.boot != expectedBoot {
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_guest_boot_changed_before_dispatch")])
+            }
             let result = try transport.run("cat /etc/machine-id", timeout: 10, context: request.context)
             let machine = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
             guard result.status == 0, machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
@@ -743,9 +759,11 @@ enum GraphicsModeService {
         try proveMutationTarget()
         let initialGraphicsBoot = session.boot
         var legacyRecoveryCompleted = false
-        // Configuration requests may resume a proven legacy Guest restore. Do not
-        // add this maintenance branch to a normal launch from a configured image.
-        if !launch && compatibleAction == nil {
+        // Only this maintenance transaction inspects a legacy transition during launch.
+        // Configured launches use the read-only fast path in NativeCoreService.
+        let mappedBeforeRecovery = mode == .dx11 && launch && compatibleAction == nil
+            ? try GuestService.compatibilityReport(transport, context: request.context)["tool"]?.text : nil
+        if compatibleAction == nil && (!launch || mappedBeforeRecovery == GuestService.protonJE) {
             let path = try observedDisk(fx, context: request.context)
             let scope = CoreHash.sha256(Data((fx.path + "|" + mutationDisk + "|" + machine).utf8))
             func legacyWorker(_ action: String) throws -> [String: JSONValue] {
@@ -831,7 +849,8 @@ enum GraphicsModeService {
             var result = restored
             beforeDispatch(&result)
             stage("LaunchingGame")
-            request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+            request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
+                fx: fx, disk: mutationDisk, boot: session.boot, renderer: "vulkan", tool: stock, context: request.context))
             let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
             let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
             result["tool"] = .string(stock)
@@ -1013,7 +1032,9 @@ enum GraphicsModeService {
                 if previousBoot != session.boot { value["previous_boot"] = .string(previousBoot) }
                 beforeDispatch(&value)
                 stage("LaunchingGame")
-                request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+                request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
+                    fx: fx, disk: mutationDisk, boot: session.boot, renderer: "dxmt",
+                    tool: GuestService.protonFX, context: request.context))
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
                 value["game_process_detected"] = .bool(count > 0)
@@ -1288,7 +1309,9 @@ enum GraphicsModeService {
                                         hostIdentity: hostIdentity)
             beforeDispatch(&result)
             stage("LaunchingGame")
-            request.emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
+            request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
+                fx: fx, disk: mutationDisk, boot: session.boot, renderer: "dxmt",
+                tool: result["tool"]?.text, context: request.context))
             let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
             // Steam can run prerequisite installers before the first launch in a new DX11 prefix.
             let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context) {}

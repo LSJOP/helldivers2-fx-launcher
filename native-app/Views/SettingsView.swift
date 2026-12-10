@@ -7,14 +7,13 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             TacticalPageHeader(title: state.t("ui.308"))
             TacticalPanel(number: "1", title: state.t("ui.166"), symbol: "slider.horizontal.3") {
-                Picker(state.t("ui.170"), selection: $state.languageCode) {
+                Picker(state.t("ui.170"), selection: $state.languagePreference) {
+                    Text(state.t("ui.328")).tag(NativeLocalization.systemLanguage)
                     ForEach(NativeLocalization.languages, id: \.0) { code, title in Text(title).tag(code) }
                 }.tacticalMenuPicker().accessibilityIdentifier("settings.language")
                 Picker(state.t("ui.020"), selection: $state.appearance) {
                     ForEach(Appearance.allCases, id: \.self) { item in Text(item.title(state.languageCode)).tag(item) }
                 }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
-                Text(UpdateString.languageRestart.text(state.languageCode))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
                 TacticalDivider()
                 Toggle(state.t("ui.audio.enabled"), isOn: Binding(
                     get: { state.interfaceSounds }, set: state.setInterfaceSounds))
