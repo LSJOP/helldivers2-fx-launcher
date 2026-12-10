@@ -100,7 +100,7 @@
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
-  "reviewed_ui_source_sha256": "124a60af417f06a4bfa6ff95dcff52b517d0be95f8502bf2c7dee1cf4445ed59",
+  "reviewed_ui_source_sha256": "052d2d03cea9c06a62e960de6ad2f98f8c161ee91a3fa6737ba38a3af6a8475a",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1392,6 +1392,34 @@
       "configuration": "Debug",
       "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v151",
       "visual_review": "PASS"
+    },
+    {
+      "path": "docs/images/en/v1.5.2/dashboard-network.png",
+      "language": "en",
+      "sha256": "b1ee25ce7bf58ac35c9d66cda87ad20b8f6facde11e964a238ed10f22f215939",
+      "width": 2480,
+      "height": 1780,
+      "captured_at": "2026-12-10T09:21:26Z",
+      "source_base_commit": "936e1f1107c92051842f578b9f8516f6ddef086e",
+      "app_version": "1.5.2",
+      "app_build": "2026121001",
+      "configuration": "Debug",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v152",
+      "visual_review": "PASS"
+    },
+    {
+      "path": "docs/images/zh-CN/v1.5.2/dashboard-network.png",
+      "language": "zh-CN",
+      "sha256": "7e490acbabef082c7c58682f98d2e28ec3a3b98bc9e19160520fa9fa29d137a9",
+      "width": 2480,
+      "height": 1780,
+      "captured_at": "2026-12-10T09:21:23Z",
+      "source_base_commit": "936e1f1107c92051842f578b9f8516f6ddef086e",
+      "app_version": "1.5.2",
+      "app_build": "2026121001",
+      "configuration": "Debug",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.readme.v152",
+      "visual_review": "PASS"
     }
   ],
   "proton_fx_standalone_selector_review": {
@@ -1569,5 +1597,6 @@
     }
   },
   "v150_stable_screenshot_review": "Visually reviewed both idle Dashboard Network captures from the isolated Debug copy of the tagged source. The network shows unmeasured values before a reply. The progress bar was reviewed separately with labelled fixture states. Historical images retain their original attribution.",
-  "v151_stable_screenshot_review": "Reviewed the localized Dashboard network windows from the isolated Debug copy of the candidate source. Menu interaction separately confirmed Tokyo selection across restart and custom endpoint save and removal."
+  "v151_stable_screenshot_review": "Reviewed the localized Dashboard network windows from the isolated Debug copy of the candidate source. Menu interaction separately confirmed Tokyo selection across restart and custom endpoint save and removal.",
+  "v152_stable_screenshot_review": "Reviewed en and zh-CN dark Dashboard captures from the exact v1.5.2 source. Isolated Debug App with 1240 × 890 pt window, Network detail selected, no FX or game activity. The English capture switched from Simplified Chinese with the App still running."
 }
