@@ -111,6 +111,9 @@ enum FXGamePerformance {
         let focusedSurface, protonVersion: String?
         /// Sum over complete, attributed WMTR windows. Never a session total.
         let longFrameCount, longFrameWindowSeconds: Int?
+        /// Measured by the same complete WMTR windows, not the whole session.
+        /// Optional to preserve records persisted before these fields were shown.
+        let hitchCountOver50ms, longestFrameMs: Int?
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
@@ -128,6 +131,13 @@ enum FXGamePerformance {
             case (nil, nil): break
             case let (count?, seconds?) where record.renderer == .dxmt && count >= 0 && seconds >= 30
                 && (record.runSeconds.map { seconds <= $0 } ?? false): break
+            default: return nil
+            }
+            switch (record.hitchCountOver50ms, record.longestFrameMs) {
+            case (nil, nil): break
+            case let (count?, longest?) where record.renderer == .dxmt
+                && (record.longFrameWindowSeconds.map { (0...10_000 * ($0 / 30)).contains(count) } ?? false)
+                && (record.runSeconds.map { (1...max(1, $0 * 1_000)).contains(longest) } ?? false): break
             default: return nil
             }
             return record
@@ -250,6 +260,8 @@ enum FXGamePerformance {
         let windows = attempt.renderer == .dxmt ? completed.windows : []
         let sampledSeconds = windows.reduce(0) { $0 + $1.seconds }
         let boundedWindows = sampledSeconds > 0 && sampledSeconds <= completed.run
+        let longest = windows.map(\.longestMs).max()
+        let validHitchStats = boundedWindows && (longest.map { (1...completed.run * 1_000).contains($0) } ?? false)
         let id = SHA256.hash(data: Data(sessionID.uuidString.utf8)).prefix(8)
             .map { String(format: "%02x", $0) }.joined()
         return Record(id: id, ended: session.ended, renderer: session.renderer, average: average,
@@ -257,7 +269,9 @@ enum FXGamePerformance {
                       low1: low >= 0.1 ? low : nil, runSeconds: session.runSeconds,
                       focusedSurface: session.focusedSurface, protonVersion: session.protonVersion,
                       longFrameCount: boundedWindows ? windows.reduce(0) { $0 + $1.longFrames150To2000ms } : nil,
-                      longFrameWindowSeconds: boundedWindows ? sampledSeconds : nil)
+                      longFrameWindowSeconds: boundedWindows ? sampledSeconds : nil,
+                      hitchCountOver50ms: validHitchStats ? windows.reduce(0) { $0 + $1.hitchesOver50ms } : nil,
+                      longestFrameMs: validHitchStats ? longest : nil)
     }
 
     private struct CompletedLog {
@@ -331,7 +345,7 @@ enum FXGamePerformance {
                   let avg = Double(ns.substring(with: match.range(at: 2))),
                   let med = Double(ns.substring(with: match.range(at: 3))),
                   let low = Double(ns.substring(with: match.range(at: 4))),
-                  let hitches = Int(ns.substring(with: match.range(at: 5))),
+                  let hitches = Int(ns.substring(with: match.range(at: 5))), (0...10_000).contains(hitches),
                   let long = Int(ns.substring(with: match.range(at: 6))), (0...200).contains(long),
                   let longest = Int(ns.substring(with: match.range(at: 7))),
                   [avg,med,low].allSatisfy({ (0.1...10_000).contains($0) }) else { return [] }

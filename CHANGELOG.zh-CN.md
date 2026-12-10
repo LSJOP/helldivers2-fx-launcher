@@ -12,6 +12,16 @@ v1.0.4（2026111601）于 2026-11-16 正式发布；真实跨版本应用内升�
 
 ## Beta 测试版
 
+### v1.6.1-beta.6
+
+<!-- highlights-zh-CN:start -->
+- 游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。
+- 在界面主题卡片中调节流光和 Vortex 粒子，支持即时预览、自动保存和恢复默认。
+- 仍只在游戏退出后读取 FX 官方帧率记录，不增加游戏运行中的采样。
+<!-- highlights-zh-CN:end -->
+
+湮灭之翼实窗截图（已验收的 Mac UI 候选，帧率为测试夹具数据）：[游戏表现](docs/images/reviews/v1.6.1-beta.6/wings-game-performance.jpg) · [主题设置](docs/images/reviews/v1.6.1-beta.6/wings-theme-controls.jpg)。本轮不重复启动游戏或测试帧率。
+
 ### v1.6.1-beta.5
 
 <!-- highlights-zh-CN:start -->

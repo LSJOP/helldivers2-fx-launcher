@@ -340,9 +340,29 @@ import ApplicationServices
             guard state.operationError == nil else { throw ErrorState("PERFORMANCE_READ_FAILED") }
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
+            let interactiveBeta = args.contains("--beta-ui-interactive")
+            if interactiveBeta {
+                guard args.contains("--beta-ui-review"), NativeLocalization.isolatedBetaUITuningPersistence
+                else { throw ErrorState("BETA_UI_INTERACTIVE_GUARD") }
+            }
+            let initialTuning = state.visualEffectTuning.preferences
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings")]
             let capturePages: [(Page, String)]
-            if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
+            if args.contains("--beta-ui-review") {
+                // Fixture drives an actual isolated App window, not a live game or saved statistic.
+                let review: [String: Any] = [
+                    "id": "fa00000000000001", "ended": 818_200_800,
+                    "renderer": "dxmt", "average": 92.75, "median": 93.1, "low1": 67.2,
+                    "runSeconds": 255, "focusedSurface": "1920x1080", "protonVersion": "1.0.0",
+                    "longFrameCount": 0, "longFrameWindowSeconds": 60,
+                    "hitchCountOver50ms": 0, "longestFrameMs": 21
+                ]
+                guard state.setFrameRateReviewFixture(try JSONSerialization.data(withJSONObject: review))
+                else { throw ErrorState("PERFORMANCE_REVIEW_GUARD") }
+                UserDefaults.standard.set(DashboardLeftDetail.frameRate.rawValue, forKey: "DashboardLeftDetail")
+                UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                capturePages = [(.dashboard, "dashboard-game-performance")]
+            } else if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
                 guard let theme = InterfaceTheme(rawValue: args[themeValue + 1]), theme.artworkAvailable else {
                     throw ErrorState("THEME_ARTWORK_UNAVAILABLE")
                 }
@@ -410,7 +430,7 @@ import ApplicationServices
                 window.contentView?.layoutSubtreeIfNeeded()
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
-                if args.contains("--interface-theme-shot"),
+                if (args.contains("--interface-theme-shot") || args.contains("--beta-ui-review")),
                    let root = window.contentView,
                    let scroll = scrollViews(root).filter({ $0.bounds.width > 480 }).max(by: { $0.bounds.width < $1.bounds.width }),
                    let document = scroll.documentView {
@@ -498,7 +518,7 @@ import ApplicationServices
                     guard try await capture(window, name: detail, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                     files.append(detail)
                 }
-                if page == .performance || page == .settings {
+                if !args.contains("--beta-ui-review"), page == .performance || page == .settings {
                     if let root = window.contentView,
                        let scroll = scrollViews(root).filter({ $0.bounds.width > 600 }).max(by: { $0.bounds.width < $1.bounds.width }),
                        let document = scroll.documentView {
@@ -512,6 +532,23 @@ import ApplicationServices
                         files.append(detail)
                     }
                 }
+            }
+            if interactiveBeta {
+                let ready = directory.appendingPathComponent("beta-ui-input-ready.json")
+                let done = directory.appendingPathComponent("beta-ui-input-complete")
+                guard files.contains("dashboard-theme-controls.png"),
+                      !FileManager.default.fileExists(atPath: done.path) else { throw ErrorState("BETA_UI_CONTROL_VIEWPORT") }
+                let info: [String: Any] = [
+                    "pid": ProcessInfo.processInfo.processIdentifier, "window": window.windowNumber,
+                    "initial": initialTuning
+                ]
+                try JSONSerialization.data(withJSONObject: info, options: [.sortedKeys])
+                    .write(to: ready, options: .atomic)
+                let deadline = ContinuousClock.now + .seconds(65)
+                while !FileManager.default.fileExists(atPath: done.path) && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                guard FileManager.default.fileExists(atPath: done.path) else { throw ErrorState("BETA_UI_INPUT_TIMEOUT") }
             }
             var themeMemory: [UInt64] = []
             if args.contains("--theme-cycle-footprint") {
@@ -540,7 +577,10 @@ import ApplicationServices
                       "production_app_preferences":"unchanged", "capture_bundle_identifier":Bundle.main.bundleIdentifier ?? "unknown", "interactive_clicks":"NOT_TESTED",
                       "scroll_audit": scrollAudit,
                       "theme_footprint_every_four_switches_bytes": themeMemory,
-                      "runtime_version_fixture":args.contains("--runtime-version-fixture")]
+                      "runtime_version_fixture":args.contains("--runtime-version-fixture"),
+                      "beta_ui_record_fixture": args.contains("--beta-ui-review"),
+                      "beta_ui_tuning_initial": interactiveBeta ? initialTuning : [:],
+                      "beta_ui_tuning_final": interactiveBeta ? state.visualEffectTuning.preferences : [:]]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "README_CAPTURE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject:result, options:[.prettyPrinted,.sortedKeys]) {
             try? data.write(to:directory.appendingPathComponent("readme-capture.json"))

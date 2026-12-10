@@ -71,6 +71,20 @@ struct NativeOperation: Identifiable {
         return false
         #endif
     }
+    /// The opt-in acceptance process may persist only visual tuning in its
+    /// throwaway bundle domain; no production defaults are opened.
+    static var isolatedBetaUITuningPersistence: Bool {
+        #if DEBUG
+        return isolatedUXSmoke
+            && ProcessInfo.processInfo.arguments.contains("--beta-ui-interactive")
+            && (Bundle.main.bundleIdentifier ?? "").hasPrefix("com.lsjop.helldivers2fx.native.readme.beta-final-")
+            && Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+            && UserDefaults.standard.bool(forKey: "NativeCredentialAutoLoadDisabled")
+            && (UserDefaults.standard.string(forKey: "NativeRememberedRuntimeRoot") ?? "").isEmpty
+        #else
+        return false
+        #endif
+    }
     static let languages: [(String, String)] = [("zh-CN","简体中文"),("en","English"),("ja","日本語"),("ko","한국어"),("ru","Русский"),("es","Español"),("de","Deutsch"),("fr","Français"),("pt-BR","Português (Brasil)"),("zh-TW","繁體中文")]
     static let systemLanguage = "system"
 

@@ -227,24 +227,88 @@ struct InterfaceThemeCard: View {
                 }
             }
             DashboardDivider()
-            Label(state.t("ui.theme.effects.title"), systemImage: "sparkles")
-                .font(TacticalTypography.caption.weight(.semibold))
-                .foregroundStyle(TacticalColors(scheme: scheme, theme: theme).muted)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 16) {
-                    borderFlowToggle.fixedSize(horizontal: true, vertical: false)
-                    particlesToggle.fixedSize(horizontal: true, vertical: false)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    borderFlowToggle
-                    particlesToggle
-                }
-            }
-            .font(TacticalTypography.caption)
+            effectControls
         }
         .modifier(DashboardSurface(inset: 14))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.interfaceTheme")
+    }
+
+    private typealias Control = TacticalVisualEffectTuning.Control
+
+    private var effectControls: some View {
+        let colors = TacticalColors(scheme: scheme, theme: theme)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Label(state.t("ui.theme.effects.title"), systemImage: "sparkles")
+                    .font(TacticalTypography.caption.weight(.semibold))
+                    .foregroundStyle(colors.muted)
+                Spacer(minLength: 0)
+                Button(state.t("ui.theme.effects.reset"), action: state.resetVisualEffectTuning)
+                    .buttonStyle(.borderless)
+                    .disabled(state.visualEffectTuning == .defaults)
+                    .accessibilityIdentifier("settings.visualEffects.reset")
+            }
+            HStack(alignment: .top, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    borderFlowToggle
+                    VStack(spacing: 4) {
+                        tuningSlider(.borderBrightness)
+                        tuningSlider(.borderSpeed)
+                    }
+                    .disabled(!state.dynamicBorderEnabled)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 6) {
+                    particlesToggle
+                    VStack(spacing: 4) {
+                        tuningSlider(.particleDensity)
+                        tuningSlider(.particleSpeed)
+                        tuningSlider(.particleSize)
+                    }
+                    .disabled(!state.backgroundParticlesEnabled)
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .font(TacticalTypography.caption)
+        .tint(colors.accent)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("dashboard.visualEffects")
+    }
+
+    private func tuningTitle(_ control: Control) -> String {
+        switch control {
+        case .borderBrightness: return state.t("ui.theme.effects.borderBrightness")
+        case .borderSpeed: return state.t("ui.theme.effects.borderSpeed")
+        case .particleDensity: return state.t("ui.theme.effects.particleDensity")
+        case .particleSpeed: return state.t("ui.theme.effects.particleSpeed")
+        case .particleSize: return state.t("ui.theme.effects.particleSize")
+        }
+    }
+
+    private func tuningSlider(_ control: Control) -> some View {
+        let title = tuningTitle(control)
+        return VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4) {
+                Text(title)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                Text(state.visualEffectTuning[control], format: .percent.precision(.fractionLength(0)))
+                    .monospacedDigit()
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            }
+            Slider(value: Binding(get: { state.visualEffectTuning[control] },
+                                  set: { state.setVisualEffectTuning(control, value: $0) }),
+                   in: control.range, step: 0.05) {
+                Text(title)
+            }
+            .labelsHidden()
+            .controlSize(.small)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier("settings.visualEffects." + control.rawValue)
+        }
     }
 
     private var borderFlowToggle: some View {

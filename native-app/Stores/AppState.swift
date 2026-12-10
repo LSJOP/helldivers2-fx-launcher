@@ -26,6 +26,28 @@ final class AppState: ObservableObject {
     }()
     @Published private(set) var dynamicBorderEnabled = UserDefaults.standard.object(forKey: "NativeDynamicBorderEnabled") as? Bool ?? true
     @Published private(set) var backgroundParticlesEnabled = UserDefaults.standard.object(forKey: "NativeBackgroundParticlesEnabled") as? Bool ?? true
+    @Published private(set) var visualEffectTuning = TacticalVisualEffectTuning(
+        saved: NativeLocalization.isolatedUXSmoke && !NativeLocalization.isolatedBetaUITuningPersistence ? [:]
+            : UserDefaults.standard.dictionary(forKey: TacticalVisualEffectTuning.preferenceKey) ?? [:])
+
+    func setVisualEffectTuning(_ control: TacticalVisualEffectTuning.Control, value: Double) {
+        var tuning = visualEffectTuning
+        tuning.set(control, to: value)
+        saveVisualEffectTuning(tuning)
+    }
+
+    func resetVisualEffectTuning() {
+        saveVisualEffectTuning(.defaults)
+    }
+
+    private func saveVisualEffectTuning(_ tuning: TacticalVisualEffectTuning) {
+        guard tuning != visualEffectTuning else { return }
+        visualEffectTuning = tuning
+        if !NativeLocalization.isolatedUXSmoke || NativeLocalization.isolatedBetaUITuningPersistence {
+            UserDefaults.standard.set(tuning.preferences, forKey: TacticalVisualEffectTuning.preferenceKey)
+        }
+    }
+
     #if DEBUG
     @Published private var visualFixtureGameplayBlocked = false
     func setVisualFixtureGameplayBlocked(_ blocked: Bool) {
@@ -116,6 +138,19 @@ final class AppState: ObservableObject {
     private static let frameRateRecordKey = "NativeLastOfficialFrameRateRecordV1"
     @Published private(set) var lastFrameRateRecord = FXGamePerformance.Record.restore(
         from: NativeLocalization.isolatedUXSmoke ? nil : UserDefaults.standard.data(forKey: AppState.frameRateRecordKey))
+    #if DEBUG
+    func setFrameRateReviewFixture(_ data: Data) -> Bool {
+        guard NativeLocalization.isolatedUXSmoke,
+              Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+              runtimeRoot.isEmpty,
+              UserDefaults.standard.bool(forKey: "NativeCredentialAutoLoadDisabled"),
+              let record = FXGamePerformance.Record.restore(from: data) else { return false }
+        lastFrameRateRecord = record
+        return true
+    }
+    #endif
+
     private var frameRateAttempt: (attempt: FXGamePerformance.Attempt, lastSeen: Date?)?
     private var frameRateRead: Task<Void, Never>?
 

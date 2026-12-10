@@ -66,7 +66,7 @@ struct ContentView: View {
 
         }
         .tacticalVisualEffects(borderEnabled: state.dynamicBorderEnabled, particlesEnabled: state.backgroundParticlesEnabled,
-                               gameplayBlocked: state.visualEffectsGameplayBlocked)
+                               gameplayBlocked: state.visualEffectsGameplayBlocked, tuning: state.visualEffectTuning)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: interfaceTheme)
         .onGeometryChange(for: Bool.self) { $0.size.width < 1040 } action: { compact in
             if compactSidebar != compact { compactSidebar = compact }

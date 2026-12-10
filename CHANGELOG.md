@@ -12,6 +12,16 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.6
+
+<!-- highlights-en:start -->
+- Game Performance shows the last session’s average FPS at a glance, with a larger gauge and detailed metrics when expanded.
+- Adjust border glow and Vortex particles in the Interface Theme card. Changes preview live, are saved automatically, and can be reset.
+- FPS is still read from official FX records after the game exits. No in-game sampling was added.
+<!-- highlights-en:end -->
+
+Wings of Annihilation, captured in the approved Mac review build with fixture statistics: [Game Performance](docs/images/reviews/v1.6.1-beta.6/wings-game-performance.jpg) · [Theme controls](docs/images/reviews/v1.6.1-beta.6/wings-theme-controls.jpg). No new gameplay or FPS comparison was run.
+
 ### v1.6.1-beta.5
 
 <!-- highlights-en:start -->

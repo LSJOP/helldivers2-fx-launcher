@@ -22,6 +22,46 @@ struct TacticalVisualEffectActivity: Equatable {
     func flows(onLaunchButtonEnabled enabled: Bool) -> Bool { border && enabled }
 }
 
+/// Multipliers preserve the established v1.6.1 appearance at 100%.
+struct TacticalVisualEffectTuning: Equatable {
+    enum Control: String, CaseIterable, Identifiable {
+        case borderBrightness, borderSpeed, particleDensity, particleSpeed, particleSize
+
+        var id: String { rawValue }
+        var range: ClosedRange<Double> {
+            switch self {
+            case .borderBrightness: return 0.25...1.5
+            case .borderSpeed, .particleSpeed: return 0.5...1.75
+            case .particleDensity, .particleSize: return 0.5...1.5
+            }
+        }
+    }
+
+    static let defaults = Self()
+    static let preferenceKey = "NativeVisualEffectTuning"
+    private var values: [Control: Double] = [:]
+
+    init(saved: [String: Any] = [:]) {
+        for control in Control.allCases {
+            if let number = saved[control.rawValue] as? Double {
+                set(control, to: number)
+            }
+        }
+    }
+
+    subscript(control: Control) -> Double { values[control] ?? 1 }
+    var preferences: [String: Double] {
+        Dictionary(uniqueKeysWithValues: Control.allCases.map { ($0.rawValue, self[$0]) })
+    }
+
+    mutating func set(_ control: Control, to value: Double) {
+        let range = control.range
+        let clamped = value.isFinite ? min(range.upperBound, max(range.lowerBound, value)) : 1
+        if abs(clamped - 1) < 0.001 { values.removeValue(forKey: control) }
+        else { values[control] = clamped }
+    }
+}
+
 /// Rendering limits are shared by the native decorations and standalone checks.
 enum TacticalEffectProfile {
     static let borderCycle: TimeInterval = 8
@@ -30,6 +70,16 @@ enum TacticalEffectProfile {
     static let launchFrameInterval: TimeInterval = 1 / 16.0
     static let particleFrameRate = 16
     static let headerParticleBirthRate = 2.25
+    static let sidebarParticleBirthRate = 1.2
+    static let sidebarParticleSpeed = 0.105
+    static let sidebarParticleSpeedVariation = 0.033
+    static let headerLifetimeVariation = 2.7
+    static let sidebarParticleLifetime: TimeInterval = 8
+    static let sidebarLifetimeVariation = 2.0
+    // Pinned Vortex exposes a lifetime emission limit, not a live-count API.
+    // Bound birth rate × maximum lifespan, with margin for a normal update.
+    static let headerParticleBudget = 40
+    static let sidebarParticleBudget = 20
     static let headerParticleSpeed = 0.034
     static let headerParticleSpeedVariation = 0.014
     static let particleLifetime: TimeInterval = 9
@@ -41,6 +91,14 @@ enum TacticalEffectProfile {
 
     static func launchSweep(at seconds: TimeInterval) -> Double {
         seconds.truncatingRemainder(dividingBy: launchCycle) / launchCycle
+    }
+
+    static func particleBirthRate(header: Bool, tuning: TacticalVisualEffectTuning) -> Double {
+        let base = header ? headerParticleBirthRate : sidebarParticleBirthRate
+        let longestLife = header ? particleLifetime + headerLifetimeVariation
+            : sidebarParticleLifetime + sidebarLifetimeVariation
+        let budget = header ? headerParticleBudget : sidebarParticleBudget
+        return min(base * tuning[.particleDensity], Double(budget - 1) / longestLife)
     }
 
     static func headerSpeedScale(for height: CGFloat) -> Double {
@@ -68,7 +126,16 @@ private struct TacticalVisualEffectKey: EnvironmentKey {
     static let defaultValue = TacticalVisualEffectActivity()
 }
 
+private struct TacticalVisualTuningKey: EnvironmentKey {
+    static let defaultValue = TacticalVisualEffectTuning.defaults
+}
+
 private extension EnvironmentValues {
+    var tacticalVisualTuning: TacticalVisualEffectTuning {
+        get { self[TacticalVisualTuningKey.self] }
+        set { self[TacticalVisualTuningKey.self] = newValue }
+    }
+
     var tacticalVisualActivity: TacticalVisualEffectActivity {
         get { self[TacticalVisualEffectKey.self] }
         set { self[TacticalVisualEffectKey.self] = newValue }
@@ -78,9 +145,10 @@ private extension EnvironmentValues {
 extension View {
     /// Install once at the window root. Includes decorations already applied to content.
     func tacticalVisualEffects(borderEnabled: Bool, particlesEnabled: Bool, gameplayBlocked: Bool,
-                               windowVisible: Bool = true) -> some View {
+                               windowVisible: Bool = true, tuning: TacticalVisualEffectTuning = .defaults) -> some View {
         modifier(TacticalVisualEffectLifecycle(borderEnabled: borderEnabled, particlesEnabled: particlesEnabled,
                                                gameplayBlocked: gameplayBlocked, externallyVisible: windowVisible))
+            .environment(\.tacticalVisualTuning, tuning)
     }
 
     /// This button owns its own flow; card selection and hover are not inputs.
@@ -321,14 +389,15 @@ private struct TacticalCompositedFlow: NSViewRepresentable {
     let kind: Kind
     let cornerRadius: CGFloat
     let theme: InterfaceTheme
+    @Environment(\.tacticalVisualTuning) private var tuning
 
     func makeNSView(context: Context) -> Surface {
         let surface = Surface(kind: kind)
-        surface.configure(radius: cornerRadius, theme: theme)
+        surface.configure(radius: cornerRadius, theme: theme, tuning: tuning)
         return surface
     }
 
-    func updateNSView(_ surface: Surface, context: Context) { surface.configure(radius: cornerRadius, theme: theme) }
+    func updateNSView(_ surface: Surface, context: Context) { surface.configure(radius: cornerRadius, theme: theme, tuning: tuning) }
 
     static func dismantleNSView(_ surface: Surface, coordinator: Void) {
         TacticalDecorationClock.shared.detach(surface)
@@ -340,6 +409,10 @@ private struct TacticalCompositedFlow: NSViewRepresentable {
         private let outline = CAShapeLayer()
         private var radius: CGFloat = 0
         private var theme: InterfaceTheme?
+        private var brightness = 1.0
+        private var speed = 1.0
+        private var timeAnchor: TimeInterval = 0
+        private var phaseAnchor: TimeInterval = 0
         private var sized: CGSize = .zero
 
         init(kind: Kind) {
@@ -361,11 +434,25 @@ private struct TacticalCompositedFlow: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override var isFlipped: Bool { true }
 
-        func configure(radius: CGFloat, theme: InterfaceTheme) {
+        func configure(radius: CGFloat, theme: InterfaceTheme, tuning: TacticalVisualEffectTuning) {
+            let now = ProcessInfo.processInfo.systemUptime
+            #if DEBUG
+            if NativeLocalization.isolatedBetaUITuningPersistence,
+               brightness != tuning[.borderBrightness] || speed != tuning[.borderSpeed] {
+                TacticalVisualTrace.record("review border brightness=\(tuning[.borderBrightness]) speed=\(tuning[.borderSpeed])")
+            }
+            #endif
+            if speed != tuning[.borderSpeed] {
+                // Keep the current phase continuous when dragging the speed slider.
+                phaseAnchor = phaseTime(at: now)
+                timeAnchor = now
+                speed = tuning[.borderSpeed]
+            }
             let changedRadius = self.radius != radius
             self.radius = radius
-            if self.theme != theme {
+            if self.theme != theme || brightness != tuning[.borderBrightness] {
                 self.theme = theme
+                brightness = tuning[.borderBrightness]
                 let tint: NSColor
                 switch kind {
                 case .card:
@@ -379,10 +466,10 @@ private struct TacticalCompositedFlow: NSViewRepresentable {
                 CATransaction.setDisableActions(true)
                 if kind == .card {
                     gradient.locations = [0, 0.57, 0.68, 0.78, 0.86, 0.90, 1]
-                    gradient.colors = [0, 0, 0.16, 0.54, 0.96, 0.54, 0].map { tint.withAlphaComponent($0).cgColor }
+                    gradient.colors = [0, 0, 0.16, 0.54, 0.96, 0.54, 0].map { tint.withAlphaComponent(min(1, $0 * brightness)).cgColor }
                 } else {
                     gradient.locations = [0, 0.5, 1]
-                    gradient.colors = [0, 0.98, 0].map { tint.withAlphaComponent($0).cgColor }
+                    gradient.colors = [0, 0.98, 0].map { tint.withAlphaComponent(min(1, $0 * brightness)).cgColor }
                 }
                 CATransaction.commit()
             }
@@ -427,14 +514,19 @@ private struct TacticalCompositedFlow: NSViewRepresentable {
             CATransaction.commit()
         }
 
+        private func phaseTime(at now: TimeInterval) -> TimeInterval {
+            phaseAnchor + (now - timeAnchor) * speed
+        }
+
         private func render(_ now: TimeInterval) {
             guard sized.width > 0 else { return }
+            let seconds = phaseTime(at: now)
             if kind == .card {
-                let angle = TacticalEffectProfile.borderDegrees(at: now) * .pi / 180
+                let angle = TacticalEffectProfile.borderDegrees(at: seconds) * .pi / 180
                 gradient.setAffineTransform(CGAffineTransform(rotationAngle: angle))
             } else {
                 let band = gradient.bounds.width
-                gradient.position.x = (sized.width + band) * TacticalEffectProfile.launchSweep(at: now) - band / 2
+                gradient.position.x = (sized.width + band) * TacticalEffectProfile.launchSweep(at: seconds) - band / 2
             }
         }
     }
@@ -448,12 +540,26 @@ struct TacticalParticleBackground: View {
     let canvasHeight: CGFloat
     @Environment(\.tacticalVisualActivity) private var activity
     @Environment(\.interfaceTheme) private var theme
+    @Environment(\.tacticalVisualTuning) private var tuning
+
+    // Vortex speed and birth rate apply only to newly spawned particles.
+    // Restart its existing warm-start emitter only for those two discrete changes;
+    // size/tint changes rerender symbols without replacing the simulation.
+    private struct EmitterKey: Hashable { let speed: Double; let density: Double }
 
     var body: some View {
         Group {
             if activity.particles {
-                TacticalParticleCanvas(theme: theme, region: region, canvasHeight: canvasHeight)
+                TacticalParticleCanvas(theme: theme, region: region, canvasHeight: canvasHeight, tuning: tuning)
+                    .id(EmitterKey(speed: tuning[.particleSpeed], density: tuning[.particleDensity]))
                     .onAppear { TacticalVisualTrace.record("particles mounted region=\(region)") }
+                    #if DEBUG
+                    .onChange(of: tuning, initial: true) { _, value in
+                        if NativeLocalization.isolatedBetaUITuningPersistence {
+                            TacticalVisualTrace.record("review particles region=\(region) density=\(value[.particleDensity]) speed=\(value[.particleSpeed]) size=\(value[.particleSize])")
+                        }
+                    }
+                    #endif
                     .onDisappear { TacticalVisualTrace.record("particles unmounted region=\(region)") }
             }
         }
@@ -467,28 +573,33 @@ private struct TacticalParticleCanvas: View {
     let theme: InterfaceTheme
     let region: TacticalParticleBackground.Region
     let canvasHeight: CGFloat
+    let tuning: TacticalVisualEffectTuning
     @StateObject private var emitter: Emitter
 
-    init(theme: InterfaceTheme, region: TacticalParticleBackground.Region, canvasHeight: CGFloat) {
+    init(theme: InterfaceTheme, region: TacticalParticleBackground.Region, canvasHeight: CGFloat,
+         tuning: TacticalVisualEffectTuning) {
         self.theme = theme
         self.region = region
         self.canvasHeight = canvasHeight
-        _emitter = StateObject(wrappedValue: Emitter(region: region, canvasHeight: canvasHeight))
+        self.tuning = tuning
+        _emitter = StateObject(wrappedValue: Emitter(region: region, canvasHeight: canvasHeight, tuning: tuning))
     }
 
     private final class Emitter: ObservableObject {
         let system: VortexSystem
 
-        init(region: TacticalParticleBackground.Region, canvasHeight: CGFloat) {
+        init(region: TacticalParticleBackground.Region, canvasHeight: CGFloat, tuning: TacticalVisualEffectTuning) {
+            let speed = tuning[.particleSpeed]
+            let birthRate = TacticalEffectProfile.particleBirthRate(header: region == .header, tuning: tuning)
             if region == .header {
                 let scale = TacticalEffectProfile.headerSpeedScale(for: canvasHeight)
                 // Let birth locations include the seam under the translucent
                 // titlebar and both sides; not a notch around the old header.
                 system = VortexSystem(tags: ["tactical-mote", "tactical-mote-dim"],
-                    shape: .box(width: 0.98, height: 0.98), birthRate: TacticalEffectProfile.headerParticleBirthRate,
-                    lifespan: TacticalEffectProfile.particleLifetime, lifespanVariation: 2.7,
-                    speed: TacticalEffectProfile.headerParticleSpeed * scale,
-                    speedVariation: TacticalEffectProfile.headerParticleSpeedVariation * scale,
+                    shape: .box(width: 0.98, height: 0.98), birthRate: birthRate,
+                    lifespan: TacticalEffectProfile.particleLifetime, lifespanVariation: TacticalEffectProfile.headerLifetimeVariation,
+                    speed: TacticalEffectProfile.headerParticleSpeed * scale * speed,
+                    speedVariation: TacticalEffectProfile.headerParticleSpeedVariation * scale * speed,
                     angle: .degrees(24), angleRange: .degrees(78), dampingFactor: 1,
                     colors: .ramp([1, 1, 1, 0.30], [1, 1, 1, 0.80], [1, 1, 1, 0.47], [1, 1, 1, 0]),
                     size: 1, sizeVariation: 0.46, sizeMultiplierAtDeath: 0.51, startTimeOffset: 6)
@@ -496,9 +607,11 @@ private struct TacticalParticleCanvas: View {
                 // Vortex uses zero degrees for directly up. Spawn close to the
                 // bottom, and let the spatial fade attenuate rising sparks.
                 system = VortexSystem(tags: ["tactical-mote", "tactical-mote-dim"], position: SIMD2(0.5, 0.93),
-                    shape: .box(width: 0.88, height: 0.11), birthRate: 1.2,
-                    lifespan: 8, lifespanVariation: 2,
-                    speed: 0.105, speedVariation: 0.033,
+                    shape: .box(width: 0.88, height: 0.11), birthRate: birthRate,
+                    lifespan: TacticalEffectProfile.sidebarParticleLifetime,
+                    lifespanVariation: TacticalEffectProfile.sidebarLifetimeVariation,
+                    speed: TacticalEffectProfile.sidebarParticleSpeed * speed,
+                    speedVariation: TacticalEffectProfile.sidebarParticleSpeedVariation * speed,
                     angle: .degrees(-8), angleRange: .degrees(32), dampingFactor: 0.15,
                     colors: .ramp([1, 1, 1, 0.26], [1, 1, 1, 0.84], [1, 1, 1, 0.50], [1, 1, 1, 0]),
                     size: 1, sizeVariation: 0.53, sizeMultiplierAtDeath: 0.56, startTimeOffset: 5)
@@ -511,7 +624,7 @@ private struct TacticalParticleCanvas: View {
         let tint = theme == .annihilation
             ? Color(red: 1, green: 0.41, blue: 0.24)
             : Color(red: 1, green: 0.80, blue: 0.36)
-        let diameter: CGFloat = region == .header ? 4.5 : 3.5
+        let diameter: CGFloat = (region == .header ? 4.5 : 3.5) * CGFloat(tuning[.particleSize])
         VortexView(emitter.system, targetFrameRate: TacticalEffectProfile.particleFrameRate) {
             Circle().fill(tint).frame(width: diameter, height: diameter)
                 .tag("tactical-mote")
@@ -521,8 +634,8 @@ private struct TacticalParticleCanvas: View {
         .onChange(of: canvasHeight) { _, height in
             guard region == .header else { return }
             let scale = TacticalEffectProfile.headerSpeedScale(for: height)
-            emitter.system.speed = TacticalEffectProfile.headerParticleSpeed * scale
-            emitter.system.speedVariation = TacticalEffectProfile.headerParticleSpeedVariation * scale
+            emitter.system.speed = TacticalEffectProfile.headerParticleSpeed * scale * tuning[.particleSpeed]
+            emitter.system.speedVariation = TacticalEffectProfile.headerParticleSpeedVariation * scale * tuning[.particleSpeed]
         }
         .mask {
             if region == .sidebar {

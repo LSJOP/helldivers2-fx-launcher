@@ -56,6 +56,30 @@ extension EnvironmentValues {
         assert(TacticalEffectProfile.borderDegrees(at: 0) == 0)
         assert(TacticalEffectProfile.borderDegrees(at: TacticalEffectProfile.borderCycle) == 0)
         assert(abs(TacticalEffectProfile.borderDegrees(at: TacticalEffectProfile.borderCycle / 2) - 180) < 0.01)
+        var tuning = TacticalVisualEffectTuning.defaults
+        assert(TacticalVisualEffectTuning.Control.allCases.count == 5)
+        for control in TacticalVisualEffectTuning.Control.allCases {
+            assert(tuning[control] == 1)
+            tuning.set(control, to: -100)
+            assert(tuning[control] == control.range.lowerBound)
+            tuning.set(control, to: 100)
+            assert(tuning[control] == control.range.upperBound)
+            tuning.set(control, to: .nan)
+            assert(tuning[control] == 1)
+            tuning.set(control, to: 1.25)
+        }
+        assert(TacticalVisualEffectTuning(saved: tuning.preferences) == tuning)
+        assert(TacticalVisualEffectTuning(saved: ["particleSize": "invalid", "particleDensity": Double.infinity]) == .defaults)
+        assert(TacticalEffectProfile.particleBirthRate(header: true, tuning: .defaults) == 2.25)
+        assert(TacticalEffectProfile.particleBirthRate(header: false, tuning: .defaults) == 1.2)
+        tuning.set(.particleDensity, to: 100)
+        assert(TacticalEffectProfile.particleBirthRate(header: true, tuning: tuning) *
+            (TacticalEffectProfile.particleLifetime + TacticalEffectProfile.headerLifetimeVariation)
+            < Double(TacticalEffectProfile.headerParticleBudget))
+        assert(TacticalEffectProfile.particleBirthRate(header: false, tuning: tuning) *
+            (TacticalEffectProfile.sidebarParticleLifetime + TacticalEffectProfile.sidebarLifetimeVariation)
+            < Double(TacticalEffectProfile.sidebarParticleBudget))
+        print("PASS visual effect defaults, range clamps, persistence round-trip and emitter budgets")
         print("PASS 64 lifecycle combinations, 192 selection/gate combinations, bounded Vortex region/density and border cycle")
     }
 }

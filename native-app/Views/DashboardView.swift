@@ -671,15 +671,11 @@ private struct DashboardCards: View {
                 DashboardSummary(title: t("ui.fps.title"), symbol: "speedometer", compact: compact,
                                  selected: left == .frameRate, statusBelowTitle: true) {
                     DashboardValue(number: frameRate.map { formatFPS($0.average, language: language) },
-                                   unit: "FPS", fallback: t("ui.fps.empty"), size: 16)
+                                   unit: "FPS", fallback: t("ui.fps.empty"), size: compact ? 22 : 24)
                 } status: {
-                    if let frameRate {
-                        if let low = frameRate.low1 {
-                            Text(t("ui.fps.low") + " " + formatFPS(low, language: language)).monospacedDigit()
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                        }
-                        Text(verbatim: frameRate.id).lineLimit(1).truncationMode(.middle)
-                            .accessibilityLabel(t("ui.fps.record") + " " + frameRate.id)
+                    if frameRate != nil {
+                        Text(t("ui.fps.lastGame")).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.75)
                     }
                 }
                 .font(TacticalTypography.caption)
@@ -756,25 +752,20 @@ private struct DashboardFrameRateDetail: View {
     let record: FXGamePerformance.Record?
     let language: String
     let fillsHeight: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.interfaceTheme) private var interfaceTheme
+
+    private var c: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
+    private var locale: Locale { Locale(identifier: language) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
             if let record {
-                Text(t("ui.fps.official")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-                TacticalInfoRow(title: t("ui.fps.average"), value: fps(record.average))
-                if let median = record.median { TacticalInfoRow(title: t("ui.fps.median"), value: fps(median)) }
-                if let low = record.low1 { TacticalInfoRow(title: t("ui.fps.low"), value: fps(low)) }
-                if let count = record.longFrameCount, let seconds = record.longFrameWindowSeconds {
-                    TacticalInfoRow(title: t("ui.fps.longFrames"), value: String(count) + " / " + duration(seconds))
-                }
-                if let run = record.runSeconds { TacticalInfoRow(title: t("ui.fps.runTime"), value: duration(run)) }
-                if let proton = record.protonVersion { TacticalInfoRow(title: t("ui.graphics.toolVersion"), value: proton) }
-                TacticalInfoRow(title: t("ui.graphics.title"), value: record.renderer == .dxmt ? "DX11 · DXMT" : "Vulkan")
-                if let surface = record.focusedSurface { TacticalInfoRow(title: t("ui.fps.guestSurface"), value: surface) }
-                let date = record.ended.formatted(.dateTime.year().month().day().hour().minute().locale(Locale(identifier: language)))
-                TacticalInfoRow(title: t("ui.fps.ended"), value: date)
-                TacticalInfoRow(title: t("ui.fps.record"), value: record.id)
+                readings(record)
+                Divider().overlay(c.line.opacity(0.35))
+                sessionMetrics(record)
+                footer(record)
             } else {
                 Text(t("ui.fps.empty")).foregroundStyle(.secondary)
             }
@@ -783,11 +774,151 @@ private struct DashboardFrameRateDetail: View {
         .accessibilityIdentifier("dashboard.frame-rate-detail")
     }
 
+    private func readings(_ record: FXGamePerformance.Record) -> some View {
+        let ceiling = ([120.0, record.average] + [record.median, record.low1].compactMap { $0 }).max() ?? 120
+        let scale = (ceiling / 30).rounded(.up) * 30
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                averageDial(record.average, scale: scale)
+                comparison(record, scale: scale).frame(minWidth: 130)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                averageDial(record.average, scale: scale).frame(maxWidth: .infinity)
+                comparison(record, scale: scale)
+            }
+        }
+    }
+
+    private func averageDial(_ average: Double, scale: Double) -> some View {
+        ZStack {
+            Circle().stroke(c.line.opacity(0.6), lineWidth: 7)
+            Circle()
+                .trim(from: 0, to: CGFloat(min(1, max(0, average / scale))))
+                .stroke(c.accent, style: StrokeStyle(lineWidth: 7, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: 2) {
+                Text(formatFPS(average, language: language))
+                    .font(.system(size: 35, weight: .semibold, design: .rounded))
+                    .monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+                Text(t("ui.fps.average"))
+                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    .minimumScaleFactor(0.7).lineLimit(1)
+            }.padding(.horizontal, 11)
+        }
+        .frame(width: 122, height: 122)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(t("ui.fps.average"))
+        .accessibilityValue(formatFPS(average, language: language) + " FPS")
+    }
+
+    private func comparison(_ record: FXGamePerformance.Record, scale: Double) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            metricBar("ui.fps.median", value: record.median, scale: scale)
+            metricBar("ui.fps.low", value: record.low1, scale: scale)
+        }
+    }
+
+    private func metricBar(_ key: String, value: Double?, scale: Double) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Text(t(key)).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                Spacer(minLength: 0)
+                Text(value.map { formatFPS($0, language: language) } ?? "—")
+                    .font(.system(size: 17, weight: .semibold)).monospacedDigit().fixedSize()
+            }
+            GeometryReader { geometry in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(c.line.opacity(0.6))
+                    if let value {
+                        Capsule().fill(c.accent)
+                            .frame(width: geometry.size.width * CGFloat(min(1, max(0, value / scale))))
+                    }
+                }
+            }.frame(height: 4).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func sessionMetrics(_ record: FXGamePerformance.Record) -> some View {
+        TacticalAdaptiveLayout(minimumWidth: 85, maximumColumns: 3, fillsPartialRows: false) {
+            sessionMetric("ui.fps.hitches", symbol: "waveform.path",
+                          value: record.hitchCountOver50ms.map { $0.formatted(.number.locale(locale)) },
+                          scope: record.hitchCountOver50ms == nil ? nil : measuredScope(record, hitches: true))
+            sessionMetric("ui.fps.longest", symbol: "hourglass",
+                          value: record.longestFrameMs.map { $0.formatted(.number.locale(locale)) + " ms" },
+                          scope: record.longestFrameMs == nil ? nil : measuredScope(record, hitches: false))
+            sessionMetric("ui.fps.runTime", symbol: "clock", value: record.runSeconds.map(duration))
+        }
+    }
+
+    private func measuredScope(_ record: FXGamePerformance.Record, hitches: Bool) -> String? {
+        guard let seconds = record.longFrameWindowSeconds else { return nil }
+        let scope = t("ui.fps.longFrames") + " · " + duration(seconds)
+        return hitches ? t("ui.fps.hitchScope") + "\n" + scope : scope
+    }
+
+    private func sessionMetric(_ key: String, symbol: String, value: String?, scope: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(TacticalTypography.caption).foregroundStyle(c.accent)
+                    .accessibilityHidden(true)
+                Text(value ?? "—").font(TacticalTypography.body.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.65)
+            }
+            Text(t(key))
+                .font(TacticalTypography.caption).foregroundStyle(c.muted)
+                .lineLimit(2).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .help(scope ?? "")
+        .accessibilityHint(scope ?? "")
+    }
+
+    private func footer(_ record: FXGamePerformance.Record) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                tags(record)
+                Spacer(minLength: 0)
+                sourceLabel.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                tags(record)
+                sourceLabel
+            }
+        }
+    }
+
+    private func tags(_ record: FXGamePerformance.Record) -> some View {
+        HStack(spacing: 6) {
+            // FX reports the Guest Prefix version, not the Thin JE wrapper version.
+            if let proton = record.protonVersion {
+                tag("Proton " + proton).help(t("ui.fps.protonSource"))
+                    .accessibilityHint(t("ui.fps.protonSource"))
+            }
+            tag(record.renderer == .dxmt ? "DX11 · DXMT" : "DX12 · Vulkan")
+        }
+    }
+
+    private func tag(_ text: String) -> some View {
+        Text(verbatim: text).font(TacticalTypography.caption.weight(.semibold))
+            .foregroundStyle(c.accent).lineLimit(1).truncationMode(.middle).minimumScaleFactor(0.75)
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .background(c.accent.opacity(0.10), in: Capsule())
+            .overlay { Capsule().strokeBorder(c.accent.opacity(0.35)) }
+    }
+
+    private var sourceLabel: some View {
+        Label(t("ui.fps.official"), systemImage: "checkmark.seal")
+            .font(TacticalTypography.caption).foregroundStyle(c.muted)
+            .lineLimit(1).minimumScaleFactor(0.75)
+    }
+
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
-    private func fps(_ value: Double) -> String { formatFPS(value, language: language) + " FPS" }
     private func duration(_ seconds: Int) -> String {
         Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)
-            .locale(Locale(identifier: language)))
+            .locale(locale))
     }
 }
 

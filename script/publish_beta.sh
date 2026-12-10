@@ -53,6 +53,14 @@ while IFS= read -r name; do
     cp "$signed/$name" "$publish/"
 done <"$tmp/signed-asset-names.txt"
 cp "$signed/BETA-UPDATE-SHA256SUMS.txt" "$publish/"
+# Optional, reviewed screenshots from the exact release commit. Keep these
+# independent from the OTA payload and identify fixture statistics explicitly.
+shots_dir="docs/images/reviews/$tag"
+screenshots=""
+if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-controls.jpg" ]]; then
+    cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
+    screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
+fi
 cd "$publish"
 python3 - <<'PYREPORT'
 from pathlib import Path
@@ -90,6 +98,8 @@ Independent Apple Silicon Beta; it does not replace Stable. Cloud build, fixture
 The App is ad-hoc signed and not Apple notarized. Update assets use an independent Beta Ed25519 signature. Older builds without the pinned Beta public key need a one-time manual DMG install. Builds with the key can check for and install newer compatible Beta updates. The Stable feed is unchanged.
 
 $(cat "$tmp/changes.md")
+
+$screenshots
 
 完整更新日志：[简体中文](https://github.com/$repo/blob/$GITHUB_SHA/CHANGELOG.zh-CN.md) · [English changelog](https://github.com/$repo/blob/$GITHUB_SHA/CHANGELOG.md)
 

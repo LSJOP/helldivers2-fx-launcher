@@ -1,5 +1,11 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.6 · dev/dot UI 发布候选
+
+- 版本 v1.6.1-beta.6／2026121101，基于 v1.6.1 Stable 同步点。只改游戏表现和主题动效界面，不改 FX、游戏运行链路或 Stable 更新信任配置。
+- 用户已通过独立 Mac 窗口 UI 验收。[湮灭之翼游戏表现](images/reviews/v1.6.1-beta.6/wings-game-performance.jpg)和[主题调节](images/reviews/v1.6.1-beta.6/wings-theme-controls.jpg)为真实候选窗口，帧率使用夹具。实际拖动亮度及粒子密度、即时预览、重开保留及五项恢复默认通过；未重复启动游戏。
+- 正式候选仍由原 Native CI 构建及签名；仅在独立 Beta 的制品验收完成后通过同一冻结提交发布。不合并 main。
+
 ## v1.6.1 · dev/core 集成与候选验收
 
 - Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离副本通过 v1.5.2 安装器验证、交换、重启和设置及加密凭据保留。

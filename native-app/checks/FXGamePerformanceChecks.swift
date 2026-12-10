@@ -65,10 +65,31 @@ import Foundation
         precondition(valid?.average == 92.75 && valid?.low1 == 66 && valid?.renderer == .dxmt)
         precondition(valid?.runSeconds == 80 && valid?.focusedSurface == "1816x1022" && valid?.protonVersion == "11.0-100")
         precondition(valid?.longFrameCount == 1 && valid?.longFrameWindowSeconds == 30)
+        precondition(valid?.hitchCountOver50ms == 2 && valid?.longestFrameMs == 183)
+        // Only the attributed windows after the first aggregate are counted;
+        // the longest frame is measured, not inferred from average FPS.
+        let additional = line.replacingOccurrences(of: "hitches>50ms 2", with: "hitches>50ms 7")
+            .replacingOccurrences(of: "longest 183 ms", with: "longest 712 ms")
+        try Data((body + additional + "\n" + end + "\n").utf8).write(to: log)
+        let two = try record()
+        precondition(two?.hitchCountOver50ms == 9 && two?.longestFrameMs == 712 && two?.longFrameWindowSeconds == 60)
+        try Data((past + start + line + "\n" + end + "\n").utf8).write(to: log)
+        let one = try record()
+        precondition(one != nil && one?.hitchCountOver50ms == nil && one?.longestFrameMs == nil)
+
         let persisted = valid!.encoded()!
         precondition(FXGamePerformance.Record.restore(from: persisted) == valid)
         let persistedText = String(decoding: persisted, as: UTF8.self)
         precondition(!persistedText.contains(session) && !persistedText.contains("private") && !persistedText.contains("16777231"))
+        var older = try JSONSerialization.jsonObject(with: persisted) as! [String: Any]
+        older.removeValue(forKey: "hitchCountOver50ms")
+        older.removeValue(forKey: "longestFrameMs")
+        let restoredOlder = FXGamePerformance.Record.restore(from: try JSONSerialization.data(withJSONObject: older))
+        precondition(restoredOlder?.average == valid?.average && restoredOlder?.longFrameCount == 1
+                     && restoredOlder?.hitchCountOver50ms == nil && restoredOlder?.longestFrameMs == nil)
+        older["hitchCountOver50ms"] = 8
+        let brokenOlder = try JSONSerialization.data(withJSONObject: older)
+        precondition(FXGamePerformance.Record.restore(from: brokenOlder) == nil)
         let tampered = persistedText.replacingOccurrences(of: "\"longFrameWindowSeconds\":30", with: "\"longFrameWindowSeconds\":81")
         precondition(FXGamePerformance.Record.restore(from: Data(tampered.utf8)) == nil)
         precondition(FXGamePerformance.Record.restore(from: Data("partial".utf8)) == nil)
@@ -122,6 +143,9 @@ import Foundation
         precondition(FXGamePerformance.completeBridgeWindows(Data((line+"\n[steamac-vm] booting FX\n"+line+"\n"+line+"\n").utf8)).isEmpty)
         precondition(FXGamePerformance.completeBridgeWindows(Data((line+"\n"+line.replacingOccurrences(of:"30 s",with:"29 s")+"\n").utf8)).isEmpty)
         precondition(FXGamePerformance.completeBridgeWindows(Data(("steam overlay: "+line+"\n"+line+"\n").utf8)).isEmpty)
+        let excessiveHitches = line.replacingOccurrences(of: "hitches>50ms 2", with: "hitches>50ms 9223372036854775807")
+        precondition(FXGamePerformance.completeBridgeWindows(Data((line+"\n"+excessiveHitches+"\n").utf8)).isEmpty)
+
         let lengthySummary = line.replacingOccurrences(of: "hitches>50ms 2", with: "hitches>50ms 0")
             .replacingOccurrences(of: "longest 183 ms", with: "longest 1846 ms")
         let validLong = FXGamePerformance.completeBridgeWindows(Data((line+"\n"+lengthySummary+"\n").utf8))
