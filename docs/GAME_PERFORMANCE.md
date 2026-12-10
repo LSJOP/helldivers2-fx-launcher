@@ -8,6 +8,10 @@
 
 固定 FX 1.10.1 中 [WMTR DXMT 缓存](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_store.m#L1-L19)接入已有统一着色器存储，未接通时回退到 DXMT SQLite。全 worker 命中、写入、清退和损坏计数不是 HD2 专属命中率；Vulkan 编译监控不是 DXMT PSO 监控，不能证明转场是否集中编译。 [DXMT 提前提交](https://github.com/fxgl/steamac/blob/v1.10.1/host/dxmt/patches/0020-d3d11-submit-the-frame-s-commands-before-recording-t.patch)默认打开；[宿主窗口呈现](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_host.m#L1684-L1700)默认使用两个 drawable，VR 队列选项不用于普通舰桥。保留所有有效缓存，不引入 60 FPS 限定，不修改设置或表现；无帧调度收益主张。
 
+实际提取的签名 FX 层 `d3d11.dll`（SHA-256 前缀 `a1687994`）反汇编确认 shader cache 构造器读取 `DXMT_SHADER_CACHE`、`DXMT_SHADER_CACHE_PATH`，两套 swapchain 构造器读取 `d3d11.preferredMaxFrameRate`。固定 fork 的[缓存构造](https://github.com/StonkGuy/dxmt/blob/17896accb64afa6b06bf1bdbc6183f6d00a35667/src/dxmt/dxmt_shader_cache.cpp#L21-L34)显示只有值 `0` 关闭初始化，绝对路径可覆盖默认值；FX 宿主用传入路径参与缓存键，改路径可能引起冷缓存，并不证明宿主目录被迁移。[帧速率实现](https://github.com/StonkGuy/dxmt/blob/17896accb64afa6b06bf1bdbc6183f6d00a35667/src/d3d11/d3d11_swapchain.cpp#L778-L805)默认 0，正数影响最小呈现间隔，不是队列深度、更不等于实际刷新率。源码/制品支持不代表实机变更生效；本轮保持默认。
+
+本地候选 `46d0eb7`／`2026121008` 已通过 arm64 Release 构建和本地签名校验，Core 234 项、FX 选择 52 项、启动意图 8 项及 WMTR 定向测试通过。未完成 Beta.5 原盘冷／热对照及 TCC 空闲启动回归，不宣称卡顿修复。
+
 启动器趋势图将悬停状态局限于悬停层，不改变图表与动画，保留 Beta.4 宿主采样频率及游戏门控。内存回收按钮仅释放启动器自身就绪计划缓存，不能清理 FX、macOS 或 Swap。此次基准静置舰桥 20.16 秒启动器为 5.84% 单核／116.84 MiB RSS 中位数（全机 GPU 97–99%，非启动器独占），只能与同条件口径的候选测量相比。
 
 ## 舰桥性能档案与后续采样
