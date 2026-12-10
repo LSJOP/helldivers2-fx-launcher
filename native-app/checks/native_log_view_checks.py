@@ -266,6 +266,24 @@ fixture = r"""
             delayed.setFrameSize(NSSize(width: width, height: 380))
             delayed.tile()
             delayed.layoutSubtreeIfNeeded()
+            // Wait for the actual deferred viewport update on a hosted Mac.
+            // A fixed 50 ms can expire before AppKit and the main queue reflow.
+            let deadline = ProcessInfo.processInfo.systemUptime + 2
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                let widthChanged = abs((lateText.textContainer?.containerSize.width ?? 0) - (width - 20)) < 32
+                if widthChanged, (lateText.textStorage?.length ?? 0) > 0 {
+                    let layout = lateText.layoutManager as! SessionLogLayoutManager
+                    let storage = lateText.textStorage!
+                    var trailingEdge: CGFloat?
+                    storage.enumerateAttribute(SessionLogLayoutManager.badge, in: NSRange(location: 0, length: storage.length)) { value, range, stop in
+                        guard value != nil else { return }
+                        trailingEdge = layout.badgeBounds(glyphs: layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil))?.maxX
+                        stop.pointee = true
+                    }
+                    if let trailingEdge, abs(trailingEdge - (width - 25)) < 30 { break }
+                }
+                RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            }
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
             let storage = lateText.textStorage!
             let layout = lateText.layoutManager!
