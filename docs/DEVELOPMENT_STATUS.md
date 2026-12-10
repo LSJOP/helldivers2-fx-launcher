@@ -1,5 +1,12 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.5.2 Stable · 2026-12-10
+
+- Stable / Latest 构建 2026121001，标签源码 `936e1f1`。arm64 DMG、兼容更新 ZIP、Ed25519 签名和 SHA-256 已通过发布校验。[正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.2) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48513353416) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48517029104)
+- 中文保留现有品牌与插画，英文使用独立 Logo 和插画。隔离 App 验证运行中切换到英文。中英文菜单显示正式区域、全球备用和自定义入口，两种语言均实际选过东京并恢复自动。十套界面语言目录通过检查。[中文总览](images/zh-CN/v1.5.2/dashboard-network.png) · [英文总览](images/en/v1.5.2/dashboard-network.png)
+- 目录共 118 项，正式启用 11 个，内部候选 107 个。已复用 11 个正式端点的 Binding 证据。大陆五个域名和香港三个域名均解析出 IPv4。大陆服务商没有找到允许持续探测的可靠公开依据。Tailscale 官方目录确认香港节点，公开资料未确认本用法的许可。台湾与韩国在当前目录暂无候选。[节点维护报告](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48513353377)
+- 用大陆 GeoIP 坐标重现了旧排序。印度国家质心比日本质心更近。改用有出处的城市坐标后，该样本先选东京，故障时再按顺序回退。历史日志不足以确认东京或新加坡当时是否探测超时。默认单常驻任务、单复用 UDP Socket、五秒一轮，各节点最短间隔继续独立限制。跨区域公网故障转移未实测。
+
 ## v1.5.1 Stable · 2026-12-05
 
 - Stable / Latest 构建 2026120505，标签源码 `20f7951`。arm64 DMG、兼容更新 ZIP、两套 Ed25519 更新签名和 SHA-256 清单已通过验证。 [正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.1) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47486772811) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47488072144)
