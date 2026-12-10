@@ -34,11 +34,13 @@ class Beta9Interface(unittest.TestCase):
                             "ui.audio.enabled", "ui.audio.volume", "ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"):
                     self.assertTrue(strings.get(key))
 
-    def test_final_brand_and_images_only_change_red_theme(self):
+    def test_final_red_brand_and_localized_super_earth_art(self):
         sidebar = self.read("Views/SidebarView.swift")
         self.assertIn('else { RedBadgeOutline().fill(red) }', sidebar)
         self.assertIn('nativeRedWordmark', sidebar)
-        self.assertIn('alignment: theme == .annihilation ? .bottom : .center', sidebar)
+        self.assertIn('alignment: theme == .annihilation || englishSuperEarth ? .bottom : .center', sidebar)
+        self.assertIn('Image("SidebarLauncherLogoEnglish")', sidebar)
+        self.assertIn('if englishSuperEarth { Image("SidebarArtworkEnglish")', sidebar)
         native = self.read("App/DesignSystem/TacticalTheme.swift")
         self.assertIn('1672 / 941 : 2172 / 724', native)
         footer = self.read("Views/DashboardView.swift")
@@ -61,8 +63,8 @@ class Beta9Interface(unittest.TestCase):
         self.assertIn("com.lsjop.helldivers2fx.native.readme.", theme)
         self.assertIn('object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"', theme)
         self.assertIn('directoryName = "HD2LocalThemeArtworkV2"', theme)
-        self.assertIn('guard LauncherDistribution.isBeta', theme)
-        self.assertIn('object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta"', theme)
+        self.assertIn('Bundle.main.bundleIdentifier == LauncherDistribution.stableID && channel == "stable"', theme)
+        self.assertIn('guard stable || (LauncherDistribution.isBeta && channel == "beta")', theme)
         self.assertIn('directoryName = "BetaThemeArtworkV1"', theme)
         self.assertIn('"super_earth.png" : "annihilation.png"', theme)
         overlay = self.read("App/DesignSystem/TacticalTheme.swift")
