@@ -1,5 +1,89 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1 · dev/core 集成与候选验收
+
+- Stable 升级基线为 v1.5.2／2026121001（`936e1f1`）。合并基准为 GitHub 已发布的 v1.6.1-beta.5／2026121009（`03a7e9e`）。保留两个父提交和 v1.5.2 的英文超级地球侧栏、STUN 地名及城市坐标。
+- 开发候选为 2026121010。沿用 Stable 安装身份、数据位置和更新公钥；同一版本仍需完成 Stable 配置实迁移和签名更新安装。公开版本和安装链接以 GitHub Latest 为准。
+- Stable 打包复用已批准的六份主题资源和 V3 音效。沿用 Beta.5 的 19 项节点和故障转移，其中 8 项使用运行时准入、服务方持续探测授权未确认；目录检查不会主动探测这 8 项。
+- P0 尚未通过。优先在当前候选验证基础 JE/DX12 的冷、热启动，以及移动、菜单、正常退出和控件恢复。随后以最小变量查 Thin JE/DX11 停止呈现。历史成功运行和 Beta.5 预览发布均不能替代本次验收。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
+- Beta 基准证据：[发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) · [同源码构建与签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48506347779) · [制品发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48511085429)。
+
+## v1.6.1-beta.5 · Thin JE 转场本地审核
+
+本地候选保留 Thin JE v1.0.0、DX11 及 FX 自动资源配置。启动发现不再扫描历史移动卷宗或读取镜像元数据；按需校验当前目标。修复 WMTR 较长区间被误拒问题，加入手动起止的本地长帧诊断；未更改 DXMT 缓存、渲染或帧调度默认值。续测原盘冷启动时，空闲打开无移动卷宗请求，显式访问才提示；DXMT 出现舰桥但随后停止呈现约 83 秒，SteamOS 已有序关闭。转场 P0 未解决，不能据此宣称性能改善，不推送或发布。见[性能档案](GAME_PERFORMANCE.md#beta5-转场与缓存)及[已知问题](acceptance/KNOWN_ISSUES.md)。
+
+复验本地候选 `2026121009 / ef4ef13`，已绑定待应用配置的物理镜像身份并保留外置 FX 的只读宿主运行提示。原 Beta.4 和新候选都复现长期停止呈现，未证实是 Beta.5 新回归；舰桥可操作与正常退出的整套验收未通过。保留两份旧产物。新版 arm64 Release、签名与定向检查（身份 40、启动意图 9、产品约束 14）通过，未推送、发布或更改原配置。
+
+## v1.6.1-beta.4 · 本地审核专项
+
+基于已公开 [Beta.3 / 2026121006](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.3)。本轮只允许本机源码、arm64 构建、原盘实机验收及审核报告，不允许对外推送、发布、更新或改动 Stable。动效及页面保持不变；新增本地 FX 性能数据复用并减少宿主内存采样。
+
+本地候选运行源码 b632b4e / 2026121007，arm64 校验通过，候选与实机测试 App 可执行文件相同。原盘 90 秒 WMTR 舰桥、正常退出、官方自动回收、退出后 180 秒样本及双动效恢复均已完成。四态短测不能证明空闲 CPU 改善，确证收益为更低探测次数；详见[实机和对照采样](GAME_PERFORMANCE.md)。
+
+## v1.6.1-beta.3 · 当前工作与发布阻塞
+
+**本轮范围更新（阶段基线 `f9a13aa`）。** 历史 `2026121001` / `2026121002` 保留，不替代新 JE DX11 采样；基础 JE DX12 复用已有效的实机结果。必须完成 FX 官方 x86-64 DXMT 的对照并记录真实结果，但它不兼容不阻止发布。Proton-FX 暂停研发，由用户自行安排，不测试、不交接、不改仓库；原 Issue #2、安全拦截与 UI 保留，不再阻塞本轮 Beta。另须完成现有动效性能验收及 12/10/8 GiB 单设置对照（或记录真实安全阻塞），之后再冻结及走同件候选发布；不把史料记为本轮成果。
+
+- 已公开 Beta.2，Stable v1.5.1。本轮沿用 `dev/dot` 与草稿 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24)。本机证据基线 `5095f76` / `2026121001` 是 arm64 Release 验证候选，不是已发布 DMG 或签名更新。
+- 原 FX 1.10.1 与原镜像：Thin JE DX11 真正进入舰桥、可移动和打开菜单；上轮游戏内退出确认未完成。JE DX12 真实加载 Vulkan/D3D12 但舰船过场卡住。已装 Proton-FX v0.3.2 在舰桥前崩溃且当前 FX 层三项不匹配；候选只读拦截已观察，栈级原因仍待确认。保持原机器与可用 JE/DX11 配置。
+- 重开候选时尚不能确认 Guest 空闲，保护性暂停不能当作动效通过。顶部背景上延及日志页精简已有双主题静态实窗证据；动态连续帧、重开/退出恢复与资源验收分开。
+- 先看[兼容档案](COMPATIBILITY.md)、[性能档案](GAME_PERFORMANCE.md)、[已知问题](acceptance/KNOWN_ISSUES.md)及[任务台账](DEVELOPMENT_TASKS.md)。Dashi HD2-6 管理当前阻塞；仓库管长期事实。该阶段按旧三路线门槛未发布；当前门槛以上方范围更新为准。
+
+本地 Release `8d440e3` / `2026121002` 新证据：原盘基础 JE/DX12、真实 Vulkan/Venus/VKD3D 3.1.0/D3D12、舰桥移动、菜单、正常退出（包装器 0）及控件恢复通过，F2 平滑 HUD 均值 16.900 FPS；同构建 Thin JE/DX11 首轮冻结，稀疏复测通过实际移动、菜单、正常退出（包装器 0）及控件恢复，同场景均值 74.787 FPS。现有 FX 与原盘已恢复到验证可用的 JE/DX11 空闲。Proton-FX v0.3.2 仍因实际层不匹配拦截。两个 Steam 新显示名核对通过，双锁内只改标签，无部署或重启。双主题 Release 严格受信 SSH 重开确认空闲、连续帧、静止关闭区、最小化和重显恢复已实测；同视口关闭/开启动画分别耗单核 2.60% / 23.28%，中位 RSS 增 0.75 MiB。后续合成优化仍待实测，未推送或发布。
+
+本轮原盘 JE DX11 已重新采样：8 vCPU / 12 GiB / FX GPU 6144 MiB，两个完整舰桥窗口均值 92.75 FPS，正常退出。官方 FX DXMT `steamac_dxmt_x86_64` 在 EAC 210 停止，已恢复原 Prefix、游戏配置和 Steam 映射；该结果不是 Beta.3 阻塞。[口径与采样](GAME_PERFORMANCE.md)。本轮发现手动内存回收按钮没有服从游戏保护，现已让入口和按钮复用游戏运行／就绪守卫，8 项源级回归通过，候选实窗另验。
+
+动效采用保留原 Vortex 的双流光局部合成方案：相同 1378×891 红色总览，FX 停止的同口径短测，已安装 Beta.2 / 1002 / 1005 全开 23.55% / 27.62% / 15.09% 单核，RSS 中位 257.00 / 254.83 / 251.25 MiB；1005 全关/仅流光/仅粒子 1.78% / 2.28% / 10.55%，中位 RSS 224.25 / 251.33 / 224.39 MiB。有双主题连续帧、两个开关、导航与同窗最小化恢复证据；整机 GPU 波动 18–65%，未以整机数据给启动器归因。1006 继承相同动效源码和门控，额外把身份探测改为不读取扩展属性，保留物理身份位值和写保护。厂商启动对照与临时内存配置见性能档案。
+
+已完成原盘内存对照：12 / 10 / 8 GiB 的两窗平均 92.75 / 86.55 / 87.75 FPS。8 GiB 在样本之后停滞，不能认为通过退出；定向结束后启动与内存回收控件自动恢复。原 FX 已恢复自动 12 GiB、自动 8 vCPU、GPU 预算 6 GiB，1006 在原物理镜像再次冷启动到舰桥，经菜单正常退出及恢复控件。保留 8 GiB 与过场短时停顿的证据，不作长时间稳定性保证。源码冻结后才进入独立 Beta 签名/产物验收，公开发布状态仍由 GitHub Release 和签名清单核实。
+
+## 历史进度索引
+
+- 2026121003 是本机动效性能试验，不作为暂存源码的运行基线。相同红色总览的短测仍有实际动效，但热态全开约占单核 24.45%（全关 1.74%），未证明比 2026121002 全开 23.28% 改善；RSS 样本不证明因果。该试验重新启动时也未建立已验证的候选专属 SSH 会话，不能判定空闲恢复。保留已通过两条 JE 舰桥路径和双主题动效复验的 2026121002 源码，后续继续验证重开条件和动画开销。不把未通过的试验打包或发布。
+
+## v1.6.1-beta.2 · 视觉与图形选项修复
+
+- 更新简介区分当前与最新版本。中英审核摘要同时进入签名清单和 GitHub Release，旧版读取器仍能正确取到各语言要点。
+- 保留双主题原图与布局。非总览复用全宽舰桥页头；流光跟随实际选中卡片，粒子限于可见区域，独立开关及原有游戏／辅助功能门控保持生效。
+- Proton 与 DirectX 分组显示。全新、无历史或重置后回到 DX11，明确或无法归类的旧 DX12 偏好保留。FX 固定 DX11；已选、待应用及真实运行证据分开，不跳过已有验证和回滚。
+- 发布只走 `dev/dot` 的独立 Beta 工作流；使用两套主题的实际 Release 简体中文汇总图，动画需另外通过连续帧验证。
+
+## v1.6.1-beta.1 · 沉浸式视觉升级
+
+- 在 Beta.10 基础上开发：原生透明标题栏、轻渐隐、独立双主题舰桥、共享战术面板、单一卡片流光及 Vortex 粒子。保留 V3 与现有运行机制。
+- 取消 v1.6.0-beta.11 规划；独立 Beta 发布不更改 Stable 更新通道。
+
+## v1.6.0 Beta.10 · 本地候选 · 2026-12-09
+
+- 在本机隔离副本追加 V2 美术审阅与独立 3:1 预览，保留 V3；另有未内置的原创 V4 试听。公版仍保留已清权替代图。
+- 构建 `2026120908` 已验收用户随后发送的独立旗帜顶图与飞碟底图，保留 V3。项目方已补充新增独立美术的来源和分发授权；正式 Beta 继续使用经核验的同一字节，保留第三方品牌归属。
+- 基于已发布的 Beta.9，以本地音效试听与受影响界面验收为准。只提交到本机 `dev/dot`；未推送、正式打包、发布或修改 Stable 更新通道。
+- [Beta.10 专项审计](reports/v1.6.0-beta.10-AUDIT.md)区分本地候选、节点实测与权限、原声研究与试听证据。
+
+## v1.6.0 Beta.9 · 高清主题及 V2 音效候选 · 2026-12-09
+
+- 从已发布的 Beta.8 `9d6f14a` 续作。限定现有 `dev/dot` 和 PR #24。待确认的红黑美术与改色字标改用原创可分发资源；最终包与 Beta.8 更新发现沿用现有签名门槛。
+- [专项接续及证据](reports/v1.6.0-beta.9-AUDIT.md)分列本机、自动化、历史证据及分发限制。
+
+## v1.6.0 Beta.8 · 本地候选验收 · 2026-12-09
+
+- 独立测试盘、M4 Pro／FX 1.10.1：候选 App 的冷／热启动、舰桥交互、退出、Proton-JE DX11↔DX12、实际 Prefix 和映射回读已通过。
+- 真实图形故障经过原配置保留、卡片单条提示、Retry、消错和解锁验收。写入后回滚只按工作器夹具单列，不作为实机故障注入。
+- [最终源码审计](reports/v1.6.0-beta.8-AUDIT.md) · [原始及新增要求](reports/beta8-final-scope-matrix.md)。公版发布另由同一冻结 SHA 的签名候选与下载证据证明；Stable Latest 仍为 v1.5.1。
+
+
+## v1.6.0 Beta.4 · scoped integration
+
+See [the full Beta.4 audit](reports/v1.6.0-beta.4-AUDIT.md) and [persistent requirements ledger](DEVELOPMENT_TASKS.md). Dispatch verifies the physical mirror, recorded Proton/graphics choice, and matching Guest mutation generation. The Host-only startup scan is separate from Guest work. Stop and Restart require an authenticated idle Guest; no forced relaunch is substituted. Public Beta distribution is manual unless independent production Beta signing has been provisioned and proven. A candidate or release does not close the unresolved items.
+
+## v1.6.0 Beta.3 · Mac validation · 2026-12-07
+
+- Work is isolated on `dev/dot`. Stable, `dev/core` and historical Beta releases are unchanged.
+- Local Mac mini (M4 Pro, 24 GiB, arm64, Xcode 27.2): signed FX 1.10.1 booted an APFS CoW copy of an existing test image. The bound forward, publisher-issued SSH authentication and sudo challenge passed. The first App launch reused that instance, reached Steam and dispatched the game under its pre-existing **Proton-FX** mapping. This is not JE or ship-bridge acceptance.
+- A real Proton-FX → JE attempt recovered the original mapping after the old standalone graphics-unit stop failed. The running Guest reports that unit not found and the graphics hook in `steam.service` ExecStartPre. The fix probes installed units and keeps the verified Steam stop before mapping mutation; the verified FX thin-tool path does not require the absent unit.
+- After correcting parent creation for the isolated thin tools directory, the launcher completed the JE/DXMT path and reached the actual HELLDIVERS 2 ship bridge. Live Guest evidence: active mapping `steamac-dxmt-hd2fx-je`, managed WineMetal loaded, approved Proton-JE runtime and Guest graphics `dxmt`. The launch reported a detected game process, no mapping writes, deployments or file repairs. This validation used a local arm64 development build on an isolated clone, not the distribution DMG. An interactive menu/normal in-game exit and post-exit resource reclamation are not asserted.
+- No launcher CPU, RAM or GPU budget argument was present after the observed graphics reboot. Legacy argument replay and preferences restore cover these fields in native fixtures.
+
 ## v1.5.2 Stable · 2026-12-10
 
 - Stable / Latest 构建 2026121001，标签源码 `936e1f1`。arm64 DMG、兼容更新 ZIP、Ed25519 签名和 SHA-256 已通过发布校验。[正式发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.5.2) · [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48513353416) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48517029104)

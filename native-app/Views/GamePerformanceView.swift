@@ -28,11 +28,8 @@ struct GamePerformanceView: View {
         default: return l("ui.integrated.035")
         }
     }
-    private var confirmation: Binding<Bool> { Binding(get: { !state.performancePreview.isEmpty }, set: { if !$0 { state.discardPerformancePreview() } }) }
+    private var reviewing: Bool { !state.performancePreview.isEmpty }
     private var changed: Bool { keys.contains { GamePerformanceInferenceService.differs(current[$0], state.editedPerformance[$0]) == true } }
-    private func integer(_ key: String, fallback: Int) -> Binding<Int> {
-        Binding(get: { state.editedPerformance[key]?.integer ?? fallback }, set: { state.editedPerformance[key] = .number(Double($0)) })
-    }
     private func flag(_ key: String) -> Binding<Bool> {
         Binding(get: { state.editedPerformance[key]?.boolean ?? false }, set: { state.editedPerformance[key] = .bool($0) })
     }
@@ -67,25 +64,18 @@ struct GamePerformanceView: View {
                 }
             }
             TacticalPanel(number: "D", title: l("ui.integrated.001"), symbol: "slider.horizontal.3") {
-                TacticalButton(title: l("ui.integrated.002"), symbol: "arrow.clockwise", disabledReason: state.tasks.busy ? l("ui.224") : nil) {
+                TacticalButton(title: l("ui.integrated.002"), symbol: "arrow.clockwise", disabledReason: state.tasks.busy || reviewing ? l("ui.224") : nil) {
                     state.runOperation("performance_read")
                 }
                 if !configuration.isEmpty {
-                    Stepper(value: integer("cpus", fallback: 8), in: (rules["cpu_min"]?.integer ?? 1)...max(rules["cpu_min"]?.integer ?? 1, rules["cpu_max"]?.integer ?? 1)) {
-                        Text(label("cpus") + ": " + GamePerformanceInferenceService.render(state.editedPerformance["cpus"]))
-                    }
-                    Stepper(value: integer("memMiB", fallback: 8192), in: (rules["memory_min"]?.integer ?? 4096)...max(rules["memory_min"]?.integer ?? 4096, rules["memory_max"]?.integer ?? 4096), step: 256) {
-                        Text(label("memMiB") + ": " + GamePerformanceInferenceService.render(state.editedPerformance["memMiB"]) + " MiB")
-                    }
                     Picker(label("vulkanDriver"), selection: Binding(get: { state.editedPerformance["vulkanDriver"]?.text ?? "" }, set: { state.editedPerformance["vulkanDriver"] = .string($0) })) {
                         ForEach((rules["drivers"]?.array ?? []).compactMap(\.text), id: \.self) { Text($0).tag($0) }
-                    }
-                    Toggle(label("metalHUD"), isOn: flag("metalHUD"))
-                    Toggle(label("superResolution"), isOn: flag("superResolution")).disabled(true)
+                    }.tacticalMenuPicker().disabled(reviewing)
+                    Toggle(label("metalHUD"), isOn: flag("metalHUD")).tacticalSwitch().disabled(reviewing)
+                    Toggle(label("superResolution"), isOn: flag("superResolution")).tacticalSwitch().disabled(true)
                 }
             }
             TacticalPanel(number: "E", title: l("ui.021"), symbol: "arrow.uturn.backward") {
-                TacticalWarningBanner(text: l("ui.integrated.011"))
                 Text(changed ? l("ui.integrated.013") : l("ui.integrated.014"))
                 if let status = configuration["status"]?.text {
                     Text(status == "restored" ? l("ui.integrated.015") : l("ui.integrated.016"))
@@ -96,30 +86,41 @@ struct GamePerformanceView: View {
                         TacticalWarningBanner(text: failureMessage(error.code), isError: true)
                     }
                 }
-                HStack {
-                    TacticalButton(title: l("ui.integrated.019"), symbol: "checkmark", disabledReason: configuration.isEmpty || !changed || state.tasks.busy ? l("ui.integrated.020") : nil) { state.previewPerformance() }
-                    TacticalButton(title: l("ui.integrated.021"), symbol: "arrow.uturn.backward", disabledReason: configuration["can_restore"]?.boolean != true || state.tasks.busy ? l("ui.integrated.022") : nil) { state.previewPerformance(restore: true) }
+                if reviewing {
+                    performanceConfirmation
+                } else {
+                    TacticalActionRow {
+                        TacticalButton(title: l("ui.integrated.019"), symbol: "checkmark", disabledReason: configuration.isEmpty || !changed || state.tasks.busy ? l("ui.integrated.020") : nil) { state.previewPerformance() }
+                        TacticalButton(title: l("ui.integrated.021"), symbol: "arrow.uturn.backward", disabledReason: configuration["can_restore"]?.boolean != true || state.tasks.busy ? l("ui.integrated.022") : nil) { state.previewPerformance(restore: true) }
+                    }
                 }
             }
         }
-        .sheet(isPresented: confirmation) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(l("ui.integrated.023")).font(.title2)
-                ForEach(keys, id: \.self) { key in
-                    if let change = state.performancePreview["changes"]?.object[key]?.object {
-                        Text(label(key) + ": " + GamePerformanceInferenceService.render(change["before"]) + " → " + GamePerformanceInferenceService.render(change["after"]))
-                    }
-                }
-                Text(l("ui.integrated.024"))
-                Text(l("ui.integrated.011"))
-                HStack {
-                    Button(l("ui.037")) { state.discardPerformancePreview() }
-                    Button(l("ui.integrated.025")) { state.confirmPerformance() }.keyboardShortcut(.defaultAction)
-                }
-            }.padding(24).frame(width: 560)
-        }
+        .onDisappear { state.discardPerformancePreview() }
         .task { if snapshot.isEmpty && !state.tasks.busy { state.runOperation("read_performance") } }
     }
+
+    private var performanceConfirmation: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TacticalDivider()
+            Text(l("ui.integrated.023")).font(.headline)
+            ForEach(keys, id: \.self) { key in
+                if let change = state.performancePreview["changes"]?.object[key]?.object {
+                    TacticalInfoRow(title: label(key), value: GamePerformanceInferenceService.render(change["before"]) + " → " + GamePerformanceInferenceService.render(change["after"]))
+                }
+            }
+            Text(l("ui.integrated.024")).font(TacticalTypography.caption)
+            Text(l("ui.integrated.011")).font(TacticalTypography.caption)
+            TacticalActionRow {
+                TacticalButton(title: l("ui.integrated.025"), symbol: "checkmark", primary: true,
+                               disabledReason: state.tasks.busy ? l("ui.224") : nil) { state.confirmPerformance() }
+                TacticalButton(title: l("ui.037"), symbol: "xmark",
+                               disabledReason: state.tasks.busy ? l("ui.224") : nil) { state.discardPerformancePreview() }
+            }
+        }
+        .accessibilityIdentifier("performance.inline-preview")
+    }
+
     private var unknown: String { state.t("ui.367") }
     private func number(_ key: String) -> String { hardware[key]?.integer.map(String.init) ?? unknown }
     private var memory: String { guard let bytes = hardware["memory_bytes"]?.integer else { return unknown }; return String(format: "%g GiB", Double(bytes) / pow(1024, 3)) }

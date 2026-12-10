@@ -1,6 +1,10 @@
 """Offline checks for the format-sensitive graphics transaction boundaries."""
 from pathlib import Path
+from contextlib import contextmanager
 import json
+import hashlib
+import os
+import struct
 import runpy
 import tempfile
 import unittest
@@ -11,6 +15,333 @@ SCOPE = MODULE["audio_card"].__globals__
 
 
 class GraphicsChecks(unittest.TestCase):
+    @contextmanager
+    def legacy_layer_fixture(self, gfx="vulkan"):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / ".local/share/Steam"
+            compatdata = steam / "steamapps/compatdata"
+            compatdata.mkdir(parents=True)
+            (steam / "steamapps/appmanifest_553850.acf").touch()
+            (steam / "steamapps/libraryfolders.vdf").touch()
+            conf = steam / "config/config.vdf"
+            conf.parent.mkdir()
+            local = steam / "userdata/1/config/localconfig.vdf"
+            local.parent.mkdir(parents=True)
+            data = home / ".local/state/HD2FXLauncher/graphics-mode-v1"
+            data.mkdir(parents=True, mode=0o700)
+            (data / "lock").touch()
+            live, saved, parked, archive = [compatdata / "553850", *(data / name for name in
+                                                 ("dx12-prefix", "dx11-prefix", "legacy-dx11-prefix"))]
+            for prefix in (live, saved):
+                (prefix / "pfx").mkdir(parents=True)
+            (live / ".hd2fx-dx11").write_text("1\n")
+            (live / "legacy-owned-data").write_text("old DX11")
+            (saved / "original-owned-data").write_text("original Vulkan")
+            tool = steam / "compatibilitytools.d" / MODULE["TOOL"]
+            tool.mkdir(parents=True)
+            (tool / ".hd2fx-dx11").write_text("1\n")
+            (tool / "compatibilitytool.vdf").write_text(f'"{MODULE["TOOL"]}"')
+            shadow = data / "fx-steam"
+            (shadow / "compatibilitytools.d").mkdir(parents=True)
+            (shadow / "compatibilitytools.d" / MODULE["TOOL"]).symlink_to(tool)
+            (shadow / "steamapps/compatdata/553850").mkdir(parents=True)
+            (shadow / "steamapps/compatdata/553850/pfx").symlink_to(live / "pfx")
+            dropins = []
+            for parent in MODULE["GFX_DROPINS"]:
+                bound = home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf"
+                bound.parent.mkdir(parents=True)
+                bound.write_text('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-steam"\n'
+                    'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
+                    'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
+                dropins.append(bound)
+            boot = "a" * 8 + "-1234-4657-a812-" + "b" * 12
+            machine, old_scope, current_scope = "1" * 32, "2" * 64, "3" * 64
+            baseline = {"name": MODULE["BASE"], "config": ""}
+            old_mapping = {**baseline, "name": MODULE["TOOL"]}
+            key, options, old_options = ("steam", "apps", "553850", "launchoptions"), "%command% --user", "%command% --user --use-d3d11"
+            local.write_text(old_options)
+            conf.write_text(json.dumps(old_mapping))
+            record_path = data / "receipt.json"
+            record = dict(machine=machine, library=str(steam), local=str(local), key=list(key), mapping=baseline,
+                          launch=options, launch_dxmt=old_options, original_prefix=True, phase="armed", preserve_taa=True,
+                          configuration_revision=1, configuration_scope=old_scope,
+                          prefix_binding=hashlib.sha256(f'{old_scope}|{machine}|553850|{MODULE["TOOL"]}'.encode()).hexdigest())
+            record_path.write_text(json.dumps(record))
+            compat = {"mappings": lambda contents: {"553850": json.loads(contents)},
+                      "set_mapping": lambda _, app_id, value: json.dumps(value),
+                      "vdf_entries": lambda _: ({}, {})}
+            title = {"vdf_entries": lambda contents: ({key: [contents]}, {}), "vdf_set": lambda _, path, value: value}
+            read = Path.read_text
+            responses = {"/proc/sys/kernel/random/boot_id": boot, "/proc/cmdline": "steamac.gfx=" + gfx,
+                         "/etc/machine-id": machine}
+            stopped, started = mock.Mock(), mock.Mock()
+
+            def read_text(path, *args, **kwargs):
+                return responses[str(path)] if str(path) in responses else read(path, *args, **kwargs)
+            with mock.patch.object(Path, "home", return_value=home), mock.patch.object(Path, "read_text", read_text), \
+                 mock.patch.dict(os.environ), mock.patch.dict(SCOPE, {
+                     "layer_helpers": lambda: (compat, title, True),
+                     "select_vdf": lambda *_: (local, key, local.read_text()), "stop_services": stopped,
+                     "start_steam": started, "restore_audio": lambda _: "user_audio_preserved", "run": mock.Mock()}):
+                call = lambda action, scope=current_scope: MODULE["main"](action, boot, 1, scope)
+                yield call, record, record_path, conf, local, live, saved, parked, archive, dropins, stopped, started
+
+    def test_legacy_clone_probe_and_explicit_retirement_do_not_reuse_legacy_prefix(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, started = row
+            # A previous safe JE selection already restored the baseline mapping.
+            conf.write_text(json.dumps(record["mapping"]))
+            before = receipt.read_bytes()
+            self.assertEqual(call("legacy_layer_probe")["state"], "legacy_layer_owned")
+            self.assertEqual(receipt.read_bytes(), before)
+            stopped.assert_not_called()
+            self.assertEqual(call("legacy_layer_recover")["state"], "legacy_layer_restored")
+            self.assertEqual(call("legacy_layer_probe")["state"], "not_needed")
+            self.assertEqual((live / "original-owned-data").read_text(), "original Vulkan")
+            self.assertEqual((archive / "legacy-owned-data").read_text(), "old DX11")
+            self.assertFalse(saved.exists() or parked.exists() or receipt.exists())
+            self.assertTrue(all(not dropin.exists() for dropin in dropins))
+            self.assertEqual(local.read_text(), record["launch"])
+            self.assertEqual(json.loads(conf.read_text()), record["mapping"])
+            stopped.assert_called_once()
+            started.assert_called_once_with(nonblocking=True)
+
+    def test_legacy_clone_does_not_touch_conflicting_mount_mapping_or_active_dxmt(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, _ = row
+            conf.write_text('{"name": "user-tool"}')
+            before = receipt.read_bytes()
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover")
+            self.assertEqual(receipt.read_bytes(), before)
+            self.assertEqual(conf.read_text(), '{"name": "user-tool"}')
+            stopped.assert_not_called()
+        with self.legacy_layer_fixture("dxmt") as row:
+            call, *_, stopped, _ = row
+            self.assertEqual(call("legacy_layer_probe")["graphics"], "dxmt")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_restore_requires_vulkan_boot"):
+                call("legacy_layer_recover")
+            stopped.assert_not_called()
+
+    def test_legacy_clone_failed_restore_can_resume_only_same_new_bound_disk_scope(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, _, _ = row
+            write = MODULE["write"]
+            def interrupt_at_first_mapping_write(path, content):
+                if path == conf:
+                    raise OSError("simulated interruption")
+                write(path, content)
+            with mock.patch.dict(SCOPE, {"write": interrupt_at_first_mapping_write}):
+                with self.assertRaises(OSError):
+                    call("legacy_layer_recover")
+            self.assertTrue(parked.exists() and live.exists() and receipt.exists())
+            self.assertEqual(call("legacy_layer_probe")["state"], "legacy_layer_retiring")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover", "4" * 64)
+            self.assertEqual(call("legacy_layer_recover")["state"], "legacy_layer_restored")
+            self.assertTrue(archive.exists() and live.exists())
+
+    def test_legacy_clone_missing_receipt_never_claims_stale_managed_state_is_clean(self):
+        with self.legacy_layer_fixture() as row:
+            call, _, receipt, _, _, _, _, _, _, _, stopped, _ = row
+            receipt.unlink()
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_recover")
+            stopped.assert_not_called()
+
+    def test_dormant_unstamped_prefix_is_left_untouched_for_a_fresh_thin_layout(self):
+        with self.legacy_layer_fixture() as row:
+            call, record, receipt, conf, local, live, saved, parked, archive, dropins, stopped, _ = row
+            live.rename(parked)
+            saved.rename(live)
+            conf.write_text(json.dumps(record["mapping"]))
+            local.write_text(record["launch"])
+            receipt.unlink()
+            for dropin in dropins:
+                dropin.unlink()
+            original = (parked / "legacy-owned-data").read_bytes()
+            self.assertEqual(call("legacy_layer_probe")["state"], "not_needed")
+            thin = parked.parent / "dx11-prefix-thin"
+            self.assertEqual(MODULE["parked_slot"](parked.parent, None, True), thin)
+            self.assertEqual(MODULE["parked_slot"](parked.parent, {"managed_tool": MODULE["THIN_TOOL"],
+                             "parked_slot": thin.name}, True), thin)
+            self.assertEqual((parked / "legacy-owned-data").read_bytes(), original)
+            self.assertFalse(thin.exists() or receipt.exists())
+            self.assertFalse((parked / ".hd2fx-layout").exists())
+            stopped.assert_not_called()
+            # Dormancy is invalidated by any active managed mapping or an uncertain park.
+            conf.write_text(json.dumps({"name": MODULE["TOOL"]}))
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            conf.write_text(json.dumps(record["mapping"]))
+            (parked / ".hd2fx-layout").symlink_to(local)
+            with self.assertRaisesRegex(MODULE["Refused"], "dxmt_legacy_evidence_unverified"):
+                call("legacy_layer_probe")
+            stopped.assert_not_called()
+
+    def test_proton_fx_rejects_signed_layer_mismatch_before_using_vendor_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            payload = Path(directory).resolve()
+            path = payload / "x86_64-unix/winemetal.so"
+            path.parent.mkdir()
+            old, current = b"old signed FX layer", b"current signed FX layer"
+            path.write_bytes(current)
+            key = str(path.relative_to(payload))
+            actual = hashlib.sha256(current).hexdigest()
+            verify = MODULE["verify_compatible_fx_layer"]
+            self.assertIsNone(verify({"fx": {"dxmt_source_sha256": {key: actual}}}, payload))
+            with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                verify({"fx": {"dxmt_source_sha256": {key: hashlib.sha256(old).hexdigest()}}}, payload)
+            with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                verify({"fx": {"dxmt_source_sha256": {"../other.so": actual}}}, payload)
+            self.assertEqual(path.read_bytes(), current)
+
+    def test_installed_proton_fx_layer_gate_uses_pinned_release_contract_without_writes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            payload = Path(directory).resolve()
+            gate = MODULE["verify_installed_proton_fx_layer"]
+            manifest = MODULE["VERIFIED_FX_LAYER_CONTRACTS"]["0.3.2"]
+            expected = manifest["fx"]["dxmt_source_sha256"]
+            self.assertEqual(expected["x86_64-windows/dxgi.dll"],
+                             "3f203e56806e4fceb7228fb145727efac280d093bed0134a707899e965ccd7c5")
+            with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {"1.0.0": {"fx": {
+                    "dxmt_source_sha256": {"x86_64-unix/winemetal.so": hashlib.sha256(b"verified").hexdigest()}
+                }}}):
+                path = payload / "x86_64-unix/winemetal.so"
+                path.parent.mkdir()
+                path.write_bytes(b"verified")
+                self.assertTrue(gate("1.0.0", payload))
+                path.write_bytes(b"wrong")
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                    gate("1.0.0", payload)
+                self.assertEqual(path.read_bytes(), b"wrong")
+                self.assertFalse(gate("8.7.6", payload))  # Not evidence of compatibility.
+
+    def test_je_name_revision_preserves_registration_structure_and_refuses_foreign(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / "Steam"
+            a = steam / "compatibilitytools.d" / MODULE["THIN_TOOL"]
+            b = steam / "compatibilitytools.d" / MODULE["TOOL"]
+            for root, marker, old in [(a, ".hd2fx-thin-je", "Proton-JE 11.0 (DXMT)"),
+                                      (b, ".hd2fx-dx11", MODULE["TOOL"])]:
+                root.mkdir(parents=True)
+                (root / marker).write_text("1\n")
+                (root / "compatibilitytool.vdf").write_text(json.dumps({
+                    "compatibilitytools": {"compat_tools": {root.name: {
+                        "display_name": old, "install_path": "tool" if root == a else ".",
+                    }}}}))
+            def parse(src):
+                return ({("compatibilitytools", "compat_tools", name, k): (v, 0, 0)
+                         for name, settings in json.loads(src)["compatibilitytools"]["compat_tools"].items()
+                         for k, v in settings.items()}, None)
+            def changed(src, key, value):
+                data = json.loads(src)
+                data[key[0]][key[1]][key[2]][key[3]] = value
+                return json.dumps(data)
+            metadata = {"vdf_entries": parse, "vdf_set": changed}
+            probe = MODULE["managed_je_metadata"]
+            with mock.patch.dict(probe.__globals__, {"ensure_idle": mock.Mock()}):
+                self.assertEqual(len(probe(steam, home, metadata, apply=False)["pending"]), 2)
+                self.assertEqual(probe(steam, home, metadata, apply=True)["changed"], 2)
+                self.assertEqual(probe(steam, home, metadata, apply=True)["changed"], 0)
+                self.assertIn("Proton-JE DXMT v1.0.0", (a / "compatibilitytool.vdf").read_text())
+                self.assertIn("Proton-JE DXMT Legacy v1.0.0", (b / "compatibilitytool.vdf").read_text())
+                first = a / "compatibilitytool.vdf"
+                first.write_text(first.read_text().replace("Proton-JE DXMT v1.0.0", "Proton-JE 11.0 (DXMT)"))
+                unchanged = first.read_bytes()
+                racing = mock.Mock(side_effect=[None, MODULE["Refused"]("steam_settings_changed")])
+                with self.assertRaisesRegex(MODULE["Refused"], "steam_settings_changed"):
+                    probe(steam, home, metadata, apply=True, verify_mapping=racing)
+                self.assertEqual(first.read_bytes(), unchanged)
+                (a / ".hd2fx-thin-je").unlink()
+                self.assertIn(MODULE["THIN_TOOL"], probe(steam, home, metadata, apply=True)["unverified"])
+
+    def test_stock_je_dx12_selection_changes_only_managed_alias_and_preserves_mapping_fields(self):
+        stock = MODULE["stock_je_mapping"]
+        for alias in (MODULE["TOOL"], MODULE["THIN_TOOL"], MODULE["BASE"]):
+            self.assertEqual(stock({"name": alias, "config": "custom", "priority": "251"}),
+                             {"name": MODULE["BASE"], "config": "custom", "priority": "251"})
+        self.assertEqual(stock(None)["name"], MODULE["BASE"])
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_compatibility_changed"):
+            stock({"name": "owner-custom"})
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_compatibility_changed"):
+            stock({"name": MODULE["COMPATIBLE"]})
+
+    def test_thin_dxmt_detects_only_publisher_reconciliation_shape(self):
+        with tempfile.TemporaryDirectory() as directory:
+            helper = Path(directory) / "steam-gfx-path"
+            helper.write_text('reconcile() { :; }\nreconcile\nif [[ $mode == dxmt ]]; then\n'
+                              '    "${STEAMAC_DXMT_TOOL:-$(dirname "$0")/steam-dxmt-tool}" || log deferred\nfi\n')
+            self.assertTrue(MODULE["thin_dxmt_reconciliation"](helper))
+            helper.write_text('# existing legacy path\npatch_protons\n')
+            self.assertFalse(MODULE["thin_dxmt_reconciliation"](helper))
+
+    def test_thin_scope_creates_its_own_empty_steam_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            shadow = home / "new-managed-graphics-data" / "fx-steam-thin"
+            MODULE["prepare_graphics_scope"](shadow, home)
+            MODULE["prepare_graphics_scope"](shadow, home)
+            self.assertTrue((shadow / "steamapps/common").is_dir())
+            self.assertEqual(list((shadow / "steamapps/common").iterdir()), [])
+
+    def test_signed_layer_contract_builds_isolated_je_tool(self):
+        # Opt-in exact publisher source supplied offline; don't download in
+        # normal fixture runs or vendor another copy of the helper.
+        helper_path = os.environ.get("HD2_FX101_DXMT_HELPER")
+        if not helper_path:
+            self.skipTest("exact FX 1.10.1 helper not supplied")
+        helper = Path(helper_path).resolve()
+        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),
+                         "bd6272d7fed03f009b191a9dde41413d65f682a1e6aecb25881275afd06553ec")
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory).resolve()
+            steam = home / "steam"
+            base = steam / "compatibilitytools.d" / MODULE["BASE"]
+            destination = base.parent / MODULE["THIN_TOOL"]
+            inputs = {
+                "proton": b"#!/usr/bin/env python3\nCURRENT_PREFIX_VERSION=\"11.0-100\"\ng_proton = Proton(os.path.dirname(sys.argv[0]))\n",
+                "toolmanifest.vdf": b'{"commandline" "/proton %verb%" "require_tool_appid" "4183110"}',
+                "version": b"JE",
+                MODULE["NTDLL"]: b"JE PE ntdll",
+                "files/lib/wine/x86_64-unix/ntdll.so": b"JE UNIX ntdll",
+                "files/lib/wine/dxvk/x86_64-windows/d3d11.dll": b"stock DXVK",
+                "files/share/default_pfx/system.reg": b"private prefix template",
+            }
+            for name, blob in inputs.items():
+                file = base / name
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_bytes(blob)
+            payload = home / "signed-dxmt"
+            (payload / "x86_64-windows").mkdir(parents=True)
+            (payload / "x86_64-unix").mkdir()
+            pe = b"MZ" + bytes(58) + struct.pack("<I", 80) + b"Wine builtin DLL" + b"PE\0\0" + struct.pack("<H", 0x8664)
+            for name in ("d3d11", "dxgi", "d3d10core", "winemetal"):
+                (payload / "x86_64-windows" / (name + ".dll")).write_bytes(pe)
+            elf = b"\x7fELF\x02\x01" + bytes(12) + struct.pack("<H", 62)
+            (payload / "x86_64-unix/winemetal.so").write_bytes(elf)
+            digests = {name: hashlib.sha256(inputs[name]).hexdigest() for name in MODULE["THIN_JE_INPUTS"]}
+            with mock.patch.dict(SCOPE, {"NTDLL_HASH": hashlib.sha256(inputs[MODULE["NTDLL"]]).hexdigest(),
+                                         "THIN_JE_INPUTS": digests}), mock.patch.object(Path, "home", return_value=home):
+                builder = MODULE["thin_je_builder"](helper, steam)
+                self.assertTrue(MODULE["prepare_thin_je"](builder, payload, destination))
+                self.assertTrue(MODULE["thin_je_ready"](builder, payload, destination))
+                self.assertFalse(MODULE["prepare_thin_je"](builder, payload, destination))
+                tool = destination / "tool"
+                for name, original in inputs.items():
+                    self.assertEqual((base / name).read_bytes(), original)
+                self.assertEqual((tool / "proton").resolve(), base / "proton")
+                self.assertFalse((tool / "files/share/default_pfx").is_symlink())
+                self.assertIn(b'"/run %verb%"', (tool / "toolmanifest.vdf").read_bytes())
+                self.assertIn(b'"4183110"', (tool / "toolmanifest.vdf").read_bytes())
+                (tool / "files/lib/wine/dxvk/x86_64-windows/dxgi.dll").write_bytes(b"damaged")
+                self.assertFalse(MODULE["thin_je_ready"](builder, payload, destination))
+                self.assertTrue(MODULE["prepare_thin_je"](builder, payload, destination))
+
     def test_private_compatible_installer_preserves_executable_entry(self):
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory).resolve()
@@ -100,15 +431,39 @@ class GraphicsChecks(unittest.TestCase):
                 with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
                     verify("fx_verify", steam, conf, compat, "boot", "machine", prior)
 
+    def test_fx_110_uses_steam_unit_and_does_not_stop_missing_gfx_unit(self):
+        for state, units in (("not-found", ("steam.service",)),
+                             ("loaded", ("steamac-gfx-path.service", "steam.service"))):
+            with self.subTest(state=state):
+                shell = mock.Mock(side_effect=["loaded\n", state + "\n", "", ""])
+                idle = mock.Mock()
+                with mock.patch.dict(SCOPE, {"run": shell, "ensure_idle": idle}):
+                    MODULE["stop_services"]()
+                self.assertEqual(shell.call_args_list[2],
+                                 mock.call("systemctl", "--user", "stop", *units, reason="steam_service_stop_failed"))
+                self.assertEqual(shell.call_args_list[-1].args[0], "pgrep")
+                self.assertEqual(idle.call_count, 2)
+
+    def test_invalid_unit_probe_and_surviving_steam_process_fail_closed(self):
+        for responses, reason in ((["not-found"], "steam_service_unavailable"),
+                                  (["loaded", ""], "steam_gfx_service_unverified"),
+                                  (["loaded", "not-found", "", "123\n"], "steam_stop_unverified")):
+            with self.subTest(reason=reason):
+                shell = mock.Mock(side_effect=responses)
+                with mock.patch.dict(SCOPE, {"run": shell, "ensure_idle": mock.Mock()}):
+                    with self.assertRaisesRegex(MODULE["Refused"], reason):
+                        MODULE["stop_services"]()
+                self.assertEqual(shell.call_count, len(responses))
+
     def test_failed_steam_start_rolls_back_mapping(self):
         with tempfile.TemporaryDirectory() as directory:
             home, steam, conf, compat, _, _ = self.compatible_fixture(directory)
             prior = {"name": MODULE["BASE"], "config": "kept", "priority": "120"}
             conf.write_text(json.dumps(prior))
-            steam_start = mock.Mock(side_effect=[OSError("start failed"), ""])
+            steam_start = mock.Mock(side_effect=[MODULE["Refused"]("steam_service_start_failed"), ""])
             with mock.patch.object(Path, "home", return_value=home), mock.patch.dict(SCOPE, {
                     "ensure_idle": mock.Mock(), "stop_services": mock.Mock(), "run": steam_start}):
-                with self.assertRaisesRegex(MODULE["Refused"], "restored:graphics_transaction_incomplete"):
+                with self.assertRaisesRegex(MODULE["Refused"], "restored:steam_service_start_failed"):
                     MODULE["compatible_action"]("fx_select", steam, conf, compat, "boot", "machine")
             self.assertEqual(json.loads(conf.read_text()), prior)
             self.assertEqual(steam_start.call_count, 2)
@@ -198,6 +553,46 @@ class GraphicsChecks(unittest.TestCase):
             status(pending, 1, "clone")
         with self.assertRaisesRegex(MODULE["Refused"], "newer_graphics_configuration"):
             status({"configuration_revision": 2}, 1, "original")
+
+    def test_je_dx11_migration_failed_steam_restart_preserves_user_tool_and_can_retry(self):
+        with self.legacy_layer_fixture("dxmt") as row:
+            call, record, receipt, conf, local, live, saved, parked, _, _, stopped, started = row
+            # Exercise the real migration worker on an existing thin-layout receipt
+            # with a user-selected compatibility tool. Only service calls are faulted.
+            record.update(managed_tool=MODULE["THIN_TOOL"], configuration_scope="3" * 64)
+            receipt.write_text(json.dumps(record))
+            mapping = {"name": "user-tool", "config": "keep", "priority": "120"}
+            conf.write_text(json.dumps(mapping))
+            before = b'%command% --user "keep spacing"'
+            local.write_bytes(before)
+            prefix_ids = [path.stat().st_ino for path in (live, saved)]
+            def observe_restart(**_):
+                if started.call_count == 1:
+                    self.assertTrue(MODULE["has_dx11_argument"](local.read_text()))
+                    raise MODULE["Refused"]("steam_service_start_failed")
+                if started.call_count == 2:
+                    self.assertEqual(local.read_bytes(), before)
+
+            started.side_effect = observe_restart
+            with mock.patch.dict(SCOPE, {"ensure_idle": mock.Mock()}):
+                with self.assertRaisesRegex(MODULE["Refused"], "steam_service_start_failed"):
+                    call("migrate")
+                self.assertEqual(local.read_bytes(), before)
+                self.assertEqual(json.loads(conf.read_text()), mapping)
+                self.assertEqual([path.stat().st_ino for path in (live, saved)], prefix_ids)
+                self.assertFalse(parked.exists())
+                self.assertIn("configuration_pending", json.loads(receipt.read_text()))
+                stopped.assert_called_once()
+                self.assertEqual(started.call_count, 2)
+
+                result = call("migrate")
+                self.assertEqual(result["state"], "configured")
+                self.assertEqual(result["tool"], mapping["name"])
+                self.assertTrue(MODULE["has_dx11_argument"](local.read_text()))
+                self.assertIn('"keep spacing"', local.read_text())
+                self.assertEqual(json.loads(conf.read_text()), mapping)
+                self.assertEqual([path.stat().st_ino for path in (live, saved)], prefix_ids)
+                self.assertNotIn("configuration_pending", json.loads(receipt.read_text()))
 
     def test_duplex_rollback_is_scoped_to_observed_profile(self):
         before = {"card": "virtio", "before": "output:stereo-fallback", "after": MODULE["DUPLEX_PROFILE"]}

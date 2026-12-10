@@ -56,7 +56,8 @@ import AppKit
     private static var didConfirmUpdate = false
     static func confirmUpdateStartup() async {
         let arguments = ProcessInfo.processInfo.arguments
-        guard !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
+        guard (!LauncherDistribution.isBeta || UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:]).betaSigningReady),
+              !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
               arguments.indices.contains(index + 1),
               let token = UUID(uuidString: arguments[index + 1]) else { return }
         // The main scene has mounted. Give immediate startup crashes time to surface.
@@ -67,10 +68,11 @@ import AppKit
     }
     private static var checkedInterruptedUpdate = false
     static func recoverInterruptedUpdate() async {
-        guard !checkedInterruptedUpdate else { return }
+        guard (!LauncherDistribution.isBeta || UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:]).betaSigningReady),
+              !checkedInterruptedUpdate, let identifier = Bundle.main.bundleIdentifier else { return }
         checkedInterruptedUpdate = true
         let bundle = Bundle.main.bundleURL.resolvingSymlinksInPath()
-        let directory = bundle.deletingLastPathComponent().appendingPathComponent(".HD2FXNative-update")
+        let directory = bundle.deletingLastPathComponent().appendingPathComponent(NativeReleaseService.transactionName(identifier))
         guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("state.json").path) else { return }
         let deadline = ContinuousClock.now + .seconds(40)
         while ContinuousClock.now < deadline && !Task.isCancelled {
@@ -96,7 +98,7 @@ import AppKit
     static func migrateLegacyName() async {
         let bundle = Bundle.main
         let location = bundle.bundleURL.resolvingSymlinksInPath()
-        guard !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
+        guard !LauncherDistribution.isBeta, !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
               bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
               !ProcessInfo.processInfo.arguments.contains("--skip-legacy-rename") else { return }
         checkedLegacyName = true
@@ -127,7 +129,12 @@ import AppKit
 @main
 struct Helldivers2FXLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var state = AppState()
+    @StateObject private var state: AppState
+
+    init() {
+        LauncherDistribution.importStablePreferencesOnce()
+        _state = StateObject(wrappedValue: AppState())
+    }
     private var initialWindowSize: CGSize {
         let usable = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame.size ?? CGSize(width: 1320, height: 840)
         return CGSize(width: max(850, min(1280, usable.width - 40)),
@@ -135,7 +142,7 @@ struct Helldivers2FXLauncherApp: App {
     }
 
     var body: some Scene {
-        WindowGroup(state.t("ui.brand.name"), id: "main") {
+        WindowGroup(LauncherDistribution.name(state.t("ui.brand.name")), id: "main") {
             Group {
                 #if DEBUG
                 if NativeLocalization.artworkPreviewRequested {
@@ -151,7 +158,9 @@ struct Helldivers2FXLauncherApp: App {
                 regularContent
                 #endif
             }
+            .environment(\.interfaceTheme, state.interfaceTheme)
             .tacticalHiddenScrollIndicators()
+            .modifier(ImmersiveWindowChrome())
             .frame(minWidth: 850, minHeight: 560)
             .preferredColorScheme(state.appearance.scheme)
         }
@@ -163,6 +172,7 @@ struct Helldivers2FXLauncherApp: App {
         }
         Settings {
             ScrollView { SettingsView(state: state).padding(24) }
+                .environment(\.interfaceTheme, state.interfaceTheme)
                 .tacticalHiddenScrollIndicators()
                 .disabled(NativeLocalization.artworkPreviewRequested)
                 .frame(width: 650, height: 700)
@@ -179,6 +189,8 @@ struct Helldivers2FXLauncherApp: App {
                 if !NativeLocalization.isolatedUXSmoke {
                     state.hostNetwork.start()
                 }
+                state.playInterfaceStartup()
+                state.startInitialFXDiscovery()
                 if !state.hasLoaded { state.refresh() }
                 if !NativeLocalization.isolatedUXSmoke { state.updates.start() }
                 Task { await NativeLifecycle.recoverInterruptedUpdate() }
@@ -188,6 +200,50 @@ struct Helldivers2FXLauncherApp: App {
                 await SmokeRunner.runIfRequested(state: state)
                 #endif
             }
+    }
+}
+
+/// Keep the system toolbar (including the sidebar toggle) and AppKit's
+/// drag, resize, minimize and fullscreen behavior. Only remove its painting.
+private struct ImmersiveWindowChrome: ViewModifier {
+    func body(content: Content) -> some View {
+        Group {
+            if #available(macOS 15.0, *) {
+                content
+                    .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .toolbar(removing: .title)
+            } else {
+                content.toolbarBackground(.hidden, for: .windowToolbar)
+            }
+        }
+        .background { ImmersiveWindowAttachment().allowsHitTesting(false).accessibilityHidden(true) }
+    }
+}
+
+private struct ImmersiveWindowAttachment: NSViewRepresentable {
+    func makeNSView(context: Context) -> Attachment { Attachment() }
+
+    func updateNSView(_ nsView: Attachment, context: Context) {
+        nsView.applyChrome()
+    }
+
+    final class Attachment: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            applyChrome()
+        }
+
+        func applyChrome() {
+            guard let window else { return }
+            // Inserting the single layout flag preserves all native styles and
+            // leaves the toolbar's drag area and standard buttons installed.
+            if !window.styleMask.contains(.fullSizeContentView) {
+                window.styleMask.insert(.fullSizeContentView)
+            }
+            if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+            if window.titlebarSeparatorStyle != .none { window.titlebarSeparatorStyle = .none }
+            if #unavailable(macOS 15.0), window.titleVisibility != .hidden { window.titleVisibility = .hidden }
+        }
     }
 }
 
@@ -217,7 +273,7 @@ struct NavigationCommands: Commands {
         }
         CommandMenu(state.t("ui.193")) {
             ForEach(Array(Page.navigationPages.enumerated()), id: \.element.id) { index, page in
-                Button(state.pageTitle(page)) { state.selection = page }
+                Button(state.pageTitle(page)) { state.navigateToPage(page) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
                     .disabled(NativeLocalization.artworkPreviewRequested)
             }
@@ -249,25 +305,31 @@ struct NavigationCommands: Commands {
                 .frame(maxWidth: .infinity)
                 .padding(8)
                 .background(.yellow)
-            HStack(spacing: 0) {
-                SidebarView(selection: state.selection ?? .dashboard, language: state.languageCode, compact: false) { _ in }
-                    .frame(width: 240)
-                ScrollView {
-                    Group {
-                        if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
-                            EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
-                        } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
-                            FirstRunSetupView(state: state, tasks: state.tasks)
-                        } else {
-                            DashboardView(state: state, tasks: state.tasks)
+            if ["switch-login", "switch-download", "switch-auth-failure"].contains(option("--artwork-fixture-preview", fallback: "")) {
+                // The full shell supplies live layout and sidebar appearance. A
+                // dashboard-only preview cannot establish routing or narrow-window evidence.
+                ContentView(state: state, tasks: state.tasks).disabled(true)
+            } else {
+                HStack(spacing: 0) {
+                    SidebarView(selection: state.selection ?? .dashboard, language: state.languageCode, compact: false) { _ in }
+                        .frame(width: 240)
+                    ScrollView {
+                        Group {
+                            if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
+                                EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
+                            } else if option("--artwork-fixture-preview", fallback: "") == "completion" {
+                                FirstRunSetupView(state: state, tasks: state.tasks)
+                            } else {
+                                DashboardView(state: state, tasks: state.tasks)
+                            }
                         }
+                        .padding(TacticalSpacing.page)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-                    .padding(TacticalSpacing.page)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .background(TacticalColors(scheme: state.appearance.scheme ?? .dark).background)
                 }
-                .background(TacticalColors(scheme: state.appearance.scheme ?? .dark).background)
+                .disabled(true)
             }
-            .disabled(true)
         }
         .task {
             guard !configured else { return }

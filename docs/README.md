@@ -1,14 +1,21 @@
 # Documentation / 文档索引
 
-- [Current development status / 当前开发状态](DEVELOPMENT_STATUS.md)
-- [Development handoff / 接续开发交接](NATIVE_APP_DEVELOPMENT_HANDOFF.md)
-- [Native development / 开发指南](NATIVE_DEVELOPMENT.md)
-- [Update integration / 自动更新](NATIVE_UPDATES.md)
-- [Release readiness / 发布状态](acceptance/RELEASE_READINESS_REPORT.md)
-- [Known issues / 已知问题](acceptance/KNOWN_ISSUES.md)
-- [First-run FX runtime failure analysis / 首次配置 FX 运行环境故障分析](environment/FIRST_RUN_FX_RUNTIME_FAILURE_20261122.md)
+GitHub 仓库保存技术事实、规则和验收证据；Dashi 跟踪进度、阻塞及交付。恢复上下文先读当前状态、任务台账及 [AGENTS.md](../AGENTS.md)，再按影响查证据，不重读全部历史。
 
-## Historical reports / 历史报告
+| 唯一职责 | 文档 |
+|---|---|
+| 强制执行、分工、发布门槛与产品约束 | [AGENTS.md](../AGENTS.md) · [Permanent product requirements](../PRODUCT_REQUIREMENTS.md) |
+| FX/Proton 路线、兼容矩阵、实际证据索引 | [Compatibility](COMPATIBILITY.md) · [组件来源与摘要](environment/ENVIRONMENT_COMPONENT_MANIFEST.md) |
+| 舰桥 FPS、帧时间及资源档案 | [Game performance](GAME_PERFORMANCE.md) |
+| 故障、成因可信度、验证及回归入口 | [Known issues](acceptance/KNOWN_ISSUES.md) |
+| 架构和部署策略（不是实机兼容矩阵） | [Architecture](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md) |
+| UI 交互、文案、实拍验收 | [UI design guidelines](UI_DESIGN_GUIDELINES.md) |
+| 当前状态、范围与证据、交接、功能查找 | [Status](DEVELOPMENT_STATUS.md) · [Ledger](DEVELOPMENT_TASKS.md) · [Handoff](NATIVE_APP_DEVELOPMENT_HANDOFF.md) · [Feature registry](FEATURE_REGISTRY.md) |
+| 工程、构建、签名更新和发布 | [Native development](NATIVE_DEVELOPMENT.md) · [Native updates](NATIVE_UPDATES.md) · [Changelog](../CHANGELOG.zh-CN.md) |
+
+补充验收入口：[发布状态](acceptance/RELEASE_READINESS_REPORT.md) · [首次配置 FX 故障分析](environment/FIRST_RUN_FX_RUNTIME_FAILURE_20261122.md)。
+
+## 历史报告
 
 These reports describe their original implementation stage; current support and limitations are documented in the READMEs and acceptance guides.
 

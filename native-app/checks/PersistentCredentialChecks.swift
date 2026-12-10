@@ -33,6 +33,17 @@ private final class RetryStore: SavedCredentialStore {
         do { try action() } catch { try check(true, name); return }
         try check(false, name)
     }
+    var startup = StartupGameObservationAttempt(root: "/selected/FX.app", fxFile: "known-file")
+    try check(!startup.take(selectedRoot: "/foreign/FX.app", selectedFile: "known-file"),
+              "startup reauthentication cannot target a different selected app")
+    try check(!startup.take(selectedRoot: "/selected/FX.app", selectedFile: "replaced-file"),
+              "same app path with a different file identity does not authorize startup observation")
+    try check(startup.take(selectedRoot: "/selected/FX.app", selectedFile: "known-file"),
+              "one startup attempt for the original app identity")
+    try check(!startup.take(selectedRoot: "/selected/FX.app", selectedFile: "known-file"),
+              "startup failure cannot resubmit authentication")
+    try check(!startup.matches(selectedRoot: "/foreign/FX.app", selectedFile: "known-file"),
+              "ignore startup success completed after a selection change")
     let retryStore = RetryStore()
     let retryManager = SessionCredentialManager(store: retryStore)
     await retryManager.prepare(for: "retry-process", savedTarget: "retry-target")
@@ -53,32 +64,67 @@ private final class RetryStore: SavedCredentialStore {
     let modeStore = LocalCredentialStore(root: root.appendingPathComponent("modes"))
     let automatic = SessionCredentialManager(store: modeStore)
     try modeStore.save(fixture + "-manual", scope: "image-with-manual", kind: .ssh)
+    try check(automatic.savedSSHForReadOnlyObservation(scope: "image-with-manual") == fixture + "-manual",
+              "startup observation loads only an encrypted credential from the exact scope")
+    try check(automatic.savedSSHForReadOnlyObservation(scope: "different-image") == nil &&
+              automatic.isEmpty && automatic.source == .none && !automatic.reusable(.ssh),
+              "startup lookup neither inherits a secret nor marks the live credential verified")
     await automatic.prepare(for: "selected-fx-first-boot", savedTarget: "image-with-manual", restoreManual: false)
-    try check(automatic.shouldFetchOfficial(for: "selected-fx-first-boot") &&
-              !automatic.shouldFetchOfficial(for: "selected-fx-first-boot"), "official lookup is attempted once for the same target")
-    automatic.useOfficial(fixture)
-    await automatic.authenticated(.ssh, value: fixture, target: "selected-fx-first-boot")
-    await automatic.authenticated(.sudo, value: fixture, target: "selected-fx-first-boot")
-    try check(try modeStore.load(scope: "image-with-manual", kind: .ssh) == fixture + "-manual", "official authentication leaves persisted manual password untouched")
+    try check(!automatic.shouldFetchOfficial(for: "selected-fx-first-boot") && automatic.password == fixture + "-manual",
+              "automatic mode restores a cached password before attempting the provider")
+    await automatic.authenticated(.ssh, value: fixture + "-manual", target: "selected-fx-first-boot")
     await automatic.prepare(for: "same-disk-new-fx-build", savedTarget: "image-with-manual", restoreManual: false)
-    try check(automatic.source == .official && automatic.password == fixture && !automatic.reusable(.ssh),
+    try check(automatic.password == fixture + "-manual" && !automatic.reusable(.ssh),
               "same disk across FX changes retains the secret but revokes the live authorization")
-    try check(automatic.useSavedPasswordAfterOfficialRejection(), "rejected official candidate allows one distinct manual fallback")
-    try check(!automatic.useSavedPasswordAfterOfficialRejection(), "manual fallback cannot loop")
-    try check(automatic.source == .manual && automatic.password == fixture + "-manual", "rejected official password falls back to the saved manual password")
-    automatic.useOfficial(fixture + "-manual")
-    try check(!automatic.useSavedPasswordAfterOfficialRejection(), "same password is never submitted a second time")
+    try check(!automatic.beginOfficialRefresh(afterRejectionOf: .ssh, for: "wrong-target"), "foreign rejection cannot refresh")
+    try check(automatic.beginOfficialRefresh(afterRejectionOf: .sudo, for: "same-disk-new-fx-build"),
+              "explicit saved sudo rejection permits a single provider refresh")
+    try check(!automatic.useOfficial(fixture + "-manual", for: "same-disk-new-fx-build"),
+              "provider may not resubmit the same rejected password")
+    try check(!automatic.useOfficial(fixture, for: "selected-fx-first-boot"),
+              "stale provider result cannot authorize a different scope")
+    try check(automatic.useOfficial(fixture, for: "same-disk-new-fx-build"), "distinct scoped provider candidate accepted")
+    try check(!automatic.beginOfficialRefresh(afterRejectionOf: .sudo, for: "same-disk-new-fx-build") &&
+              !automatic.useSavedPasswordAfterOfficialRejection(), "refresh and fallback cannot retry in a loop")
+    await automatic.authenticated(.sudo, value: fixture, target: "same-disk-new-fx-build")
     try check(try modeStore.load(scope: "image-with-manual", kind: .ssh) == fixture + "-manual",
-              "a failed automatic attempt does not erase the matching saved password")
+              "sudo-only verification does not overwrite the working SSH record")
+    await automatic.authenticated(.ssh, value: fixture, target: "same-disk-new-fx-build")
+    try check(try modeStore.load(scope: "image-with-manual", kind: .ssh) == fixture,
+              "independent successful SSH verification saves the refreshed candidate")
+    let coldAutomatic = SessionCredentialManager(store: modeStore)
+    await coldAutomatic.prepare(for: "empty-store-fx", savedTarget: "empty-store-image", restoreManual: false)
+    try check(coldAutomatic.shouldFetchOfficial(for: "empty-store-fx") &&
+              !coldAutomatic.shouldFetchOfficial(for: "empty-store-fx"), "missing store permits one provider lookup")
+    try check(coldAutomatic.useOfficial(fixture, for: "empty-store-fx"), "scoped provider result is accepted")
+    try check(try modeStore.load(scope: "empty-store-image", kind: .ssh) == nil, "unverified provider result is not saved")
+    await coldAutomatic.authenticated(.ssh, value: fixture, target: "empty-store-fx")
+    let firstRejection = SessionCredentialManager(store: modeStore)
+    await firstRejection.prepare(for: "first-provider-scope", savedTarget: "first-provider-image")
+    try check(firstRejection.shouldFetchOfficial(for: "first-provider-scope") &&
+              firstRejection.useOfficial(fixture, for: "first-provider-scope"), "first provider result is bound to the verified scope")
+    try check(firstRejection.beginOfficialRefresh(afterRejectionOf: .ssh, for: "first-provider-scope"),
+              "a challenged first official password can refresh once even without a saved credential")
+    try check(!firstRejection.useOfficial(fixture, for: "first-provider-scope"),
+              "an unchanged first official password cannot be submitted a second time")
+    try check(firstRejection.useOfficial(fixture + "-new", for: "first-provider-scope") &&
+              !firstRejection.beginOfficialRefresh(afterRejectionOf: .ssh, for: "first-provider-scope"),
+              "a distinct scoped replacement is accepted but cannot start another refresh")
+    try check(try modeStore.load(scope: "first-provider-image", kind: .ssh) == nil,
+              "the first official replacement is not persisted before successful SSH")
+    let providerRestored = SessionCredentialManager(store: modeStore)
+    await providerRestored.prepare(for: "new-process-for-image", savedTarget: "empty-store-image", restoreManual: false)
+    try check(!providerRestored.shouldFetchOfficial(for: "new-process-for-image") && providerRestored.password == fixture &&
+              !providerRestored.reusable(.ssh), "fresh process uses validated encrypted provider result without inheriting live proof")
     automatic.setMode(.manual)
     await automatic.prepare(for: "next-boot", savedTarget: "image-with-manual")
-    try check(!automatic.shouldFetchOfficial(for: "next-boot") && automatic.password == fixture + "-manual",
-              "manual mode loads only the saved manual credential")
+    try check(!automatic.shouldFetchOfficial(for: "next-boot") && automatic.password == fixture,
+              "manual mode can restore the validated saved password without contacting the provider")
     await automatic.prepare(for: "next-boot-image-changed", savedTarget: "different-image")
     try check(automatic.isEmpty, "different image cannot inherit the current password")
     await automatic.prepare(for: "legacy-boot", savedTarget: "new-image-scope", legacyTarget: "image-with-manual")
-    await automatic.authenticated(.ssh, value: fixture + "-manual", target: "legacy-boot")
-    try check(try modeStore.load(scope: "new-image-scope", kind: .ssh) == fixture + "-manual",
+    await automatic.authenticated(.ssh, value: fixture, target: "legacy-boot")
+    try check(try modeStore.load(scope: "new-image-scope", kind: .ssh) == fixture,
               "a successfully revalidated v1.1.1 password migrates to the image scope")
     let manager = SessionCredentialManager(store:store)
     await manager.prepare(for:"process-a", savedTarget:"target-a")
@@ -137,6 +183,24 @@ private final class RetryStore: SavedCredentialStore {
         p.arguments = [mode, childFolder.path]; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         try p.run(); p.waitUntilExit(); try check(p.terminationStatus == 0, "separate OS process " + mode)
     }
+    try store.save(fixture, scope: "rebind-refresh-a", kind: .ssh)
+    let refreshing = SessionCredentialManager(store: store)
+    await refreshing.prepare(for: "old-endpoint", savedTarget: "rebind-refresh-a")
+    try check(refreshing.beginOfficialRefresh(afterRejectionOf: .ssh, for: "old-endpoint"),
+              "known rejection reserves one official refresh")
+    await refreshing.prepare(for: "new-endpoint", savedTarget: "rebind-refresh-a", restoreManual: false)
+    try check(!refreshing.useOfficial(fixture, for: "new-endpoint"),
+              "attested endpoint rebind does not let the rejected password through")
+    try check(!refreshing.useOfficial(fixture + "-updated", for: "old-endpoint"),
+              "an official response bound to the old endpoint is ignored")
+    try check(refreshing.useOfficial(fixture + "-updated", for: "new-endpoint"),
+              "rebound same-image refresh accepts a different official password")
+    await refreshing.authenticated(.ssh, value: fixture + "-updated", target: "new-endpoint")
+    try check(try store.load(scope: "rebind-refresh-a", kind: .ssh) == fixture + "-updated",
+              "only authenticated rebound replacement is saved")
+    await refreshing.prepare(for: "other-image-endpoint", savedTarget: "rebind-refresh-b", restoreManual: false)
+    try check(!refreshing.useOfficial(fixture + "-updated", for: "other-image-endpoint"),
+              "changing physical image/account cannot carry its refresh reservation")
     let swapRoot = root.appendingPathComponent("scope-swap")
     let swapStore = LocalCredentialStore(root:swapRoot)
     try swapStore.save(fixture, scope:"scope-one", kind:.ssh)

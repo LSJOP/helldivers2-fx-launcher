@@ -172,6 +172,21 @@ final class SSHTransport {
         }
     }
 
+    private func requireExistingImageHostKeys() throws {
+        let file = imageHostKeys
+        guard settings.hostKeyAlias != nil, CoreFS.noSymlink(file.deletingLastPathComponent()) else {
+            throw CoreError("SSH_HOST_KEY_MISMATCH")
+        }
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw CoreError("SSH_HOST_KEY_MISMATCH") }
+        defer { close(fd) }
+        var attributes = stat()
+        guard fstat(fd, &attributes) == 0, attributes.st_mode & S_IFMT == S_IFREG,
+              attributes.st_uid == getuid(), attributes.st_mode & 0o077 == 0, attributes.st_nlink == 1 else {
+            throw CoreError("UNSAFE_PATH")
+        }
+    }
+
     private var authArguments: [String] {
         if settings.auth == "key" {
             var args = ["-o", "PreferredAuthentications=publickey"]
@@ -266,15 +281,23 @@ final class SSHTransport {
         }
     }
 
-    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true,
+    func connectOnce(context: CoreContext? = nil, forwarding: Bool = true, requireKnownHost: Bool = false,
                      verifyChallenge: () throws -> Void = {}) throws {
         if masterPID(context: context) != nil {
             context?.record("ssh_master_reused")
             return
         }
-        try prepareImageHostKeys()
+        if requireKnownHost {
+            try requireExistingImageHostKeys()
+        } else {
+            try prepareImageHostKeys()
+        }
         context?.record("ssh_connection_attempts")
-        var arguments = commandPrefix + authArguments
+        // SSH takes the first value of an option. Strict, image-scoped
+        // known-host checking therefore comes before the normal connect options.
+        let strict = ["-o", "StrictHostKeyChecking=yes", "-o", "GlobalKnownHostsFile=/dev/null",
+                      "-o", "UpdateHostKeys=no", "-o", "ProxyCommand=none", "-o", "ProxyJump=none"]
+        var arguments = (requireKnownHost ? strict : []) + commandPrefix + authArguments
         arguments += ["-M", "-N", "-f", "-o", "ControlMaster=yes", "-o", "ExitOnForwardFailure=yes",
                       "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3"]
         arguments += forwarding ? ["-L", "127.0.0.1:\(settings.cdpLocalPort):127.0.0.1:8080"] : ["-o", "ClearAllForwardings=yes"]
@@ -363,7 +386,7 @@ final class SSHTransport {
         guard process.terminationStatus == 0 else {
             let code = Self.failureCode(text)
             if code == "SSH_AUTH_FAILED" { password = nil; passphrase = nil }
-            throw CoreError(code, ["before_credentials": .bool(!sent)])
+            throw CoreError(code, ["before_credentials": .bool(!sent), "password_challenged": .bool(passwordWasSent)])
         }
         guard masterPID(context: context) != nil else { throw CoreError("SSH_PROTOCOL_ERROR") }
         context?.record("ssh_authentications_succeeded")
@@ -381,7 +404,8 @@ final class SSHTransport {
         let arguments = ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
                          "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
             + imageHostKeyOptions + [settings.host, "sh", "-s"]
-        let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context, onStderrLine: onStderrLine)
+        let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context,
+                                         startedCounter: "ssh_guest_command_processes", onStderrLine: onStderrLine)
         if result.timedOut { throw CoreError("TIMEOUT") }
         if result.status == 255 { throw CoreError(Self.failureCode(result.stderr)) }
         return result
@@ -398,7 +422,7 @@ final class SSHTransport {
                          "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes"]
             + imageHostKeyOptions + [settings.username + "@" + settings.host]
         let result = try CoreProcess.run("/usr/bin/sftp", arguments, input: "put \"\(escaped)\" \"\(remote)\"\n",
-                                         timeout: 180, context: context)
+                                         timeout: 180, context: context, startedCounter: "sftp_upload_processes")
         guard result.status == 0 else { throw CoreError(result.timedOut ? "TIMEOUT" : "COMPONENT_INSTALL_FAILED") }
     }
 

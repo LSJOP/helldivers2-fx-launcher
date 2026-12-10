@@ -1,11 +1,12 @@
 import Foundation
 import CoreFoundation
 
-/// Parameter-scoped FX preference persistence (cpus, memory, Vulkan driver, Metal HUD).
+/// Parameter-scoped FX preference persistence. Native CPU/RAM/GPU are read-only.
 /// CFPreferences is authoritative; writes require a stopped, publisher-verified FX.
 enum PerformanceDomain {
     static let name = "es.fxgam.steamac"
     static let keys = ["cpus", "memMiB", "vulkanDriver", "metalHUD", "superResolution"]
+    static let editable = Set(["vulkanDriver", "metalHUD"])
     static let pinned194 = "0db013e9766b77e1c40f588c5f02ce1bab5937ec88cc17d6a8ade6c53e00b0cb"
 }
 
@@ -34,6 +35,7 @@ struct CFPreferencesStore: PreferencesStore {
     }
 
     func write(_ values: [String: JSONValue?]) throws {
+        guard Set(values.keys).isSubset(of: PerformanceDomain.editable) else { throw CoreError("PERF_PARAMETER") }
         var set: [String: Any] = [:]
         var remove: [String] = []
         for (key, value) in values {
@@ -53,6 +55,7 @@ struct CFPreferencesStore: PreferencesStore {
 struct MemoryPreferencesStore: PreferencesStore {
     final class Box {
         var values: [String: JSONValue]
+        var writtenKeys: [Set<String>] = []
         init(values: [String: JSONValue]) { self.values = values }
     }
     let box: Box
@@ -60,6 +63,7 @@ struct MemoryPreferencesStore: PreferencesStore {
     init(_ values: [String: JSONValue]) { box = Box(values: values) }
     func read() throws -> [String: JSONValue] { box.values }
     func write(_ values: [String: JSONValue?]) throws {
+        box.writtenKeys.append(Set(values.keys))
         for (key, value) in values {
             if case .none = value { box.values.removeValue(forKey: key) }
             else if case .some(.null) = value { box.values.removeValue(forKey: key) }
@@ -70,14 +74,10 @@ struct MemoryPreferencesStore: PreferencesStore {
 
 struct PerformanceRules: Sendable {
     let version: String
-    let cpuMin: Int, cpuMax: Int
-    let memoryMin: Int, memoryMax: Int, memoryStep: Int
     let drivers: [String]
     let writable: Set<String>
     var json: [String: JSONValue] {
-        ["version": .string(version), "cpu_min": .number(Double(cpuMin)), "cpu_max": .number(Double(cpuMax)),
-         "memory_min": .number(Double(memoryMin)), "memory_max": .number(Double(memoryMax)),
-         "memory_step": .number(Double(memoryStep)), "drivers": .array(drivers.map { .string($0) }),
+        ["version": .string(version), "drivers": .array(drivers.map { .string($0) }),
          "writable": .array(writable.sorted().map { .string($0) }),
          "super_resolution_reason": .string("device_support_not_probed"),
          "command_line_overrides": .bool(true)]
@@ -110,19 +110,12 @@ enum PerformanceConfigurationService {
         let trusted = integrity["state"]?.text == "verified"
         let pinned = try? CoreHash.sha256File(identity.executable) == PerformanceDomain.pinned194
         guard trusted || pinned == true else { throw CoreError("PERF_VERSION") }
-        let memoryMiB = (SystemProbe.memoryBytes() ?? 0) / 1_048_576
-        let cores = SystemProbe.physicalCores() ?? 0
-        guard memoryMiB > 0, cores > 0 else { throw CoreError("PERF_VERSION") }
         let osMajor = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         var drivers: [String] = []
         let frameworks = app.appendingPathComponent("Contents/Frameworks")
         if osMajor >= 15, FileManager.default.fileExists(atPath: frameworks.appendingPathComponent("libMoltenVK.dylib").path) { drivers.append("moltenvk") }
         if osMajor >= 26, FileManager.default.fileExists(atPath: frameworks.appendingPathComponent("libvulkan_kosmickrisp.dylib").path) { drivers.append("kosmickrisp") }
-        let maximum = min(16384, max(0, memoryMiB - max(3072, memoryMiB / 4) - 6144) / 256 * 256)
-        return PerformanceRules(version: identity.version,
-                                cpuMin: 1, cpuMax: min(255, cores),
-                                memoryMin: 4096, memoryMax: maximum, memoryStep: 256,
-                                drivers: drivers, writable: ["cpus", "memMiB", "vulkanDriver", "metalHUD"])
+        return PerformanceRules(version: identity.version, drivers: drivers, writable: PerformanceDomain.editable)
     }
 
     static func validate(_ values: [String: JSONValue], rules: PerformanceRules, restore: Bool) throws {
@@ -130,14 +123,11 @@ enum PerformanceConfigurationService {
         for (key, value) in values {
             if restore, case .null = value { continue }
             switch key {
-            case "cpus":
-                guard let number = value.integer, (rules.cpuMin...rules.cpuMax).contains(number) else { throw CoreError("PERF_RANGE") }
-            case "memMiB":
-                guard let number = value.integer, (rules.memoryMin...rules.memoryMax).contains(number),
-                      number % rules.memoryStep == 0 else { throw CoreError("PERF_RANGE") }
+            case "cpus", "memMiB": break // passthrough evidence, never validated as a write
             case "vulkanDriver":
                 guard let text = value.text, rules.drivers.contains(text) else { throw CoreError("PERF_PARAMETER") }
-            case "metalHUD", "superResolution":
+            case "superResolution": break // native read-only
+            case "metalHUD":
                 guard value.boolean != nil else { throw CoreError("PERF_PARAMETER") }
             default:
                 throw CoreError("PERF_PARAMETER")
@@ -188,7 +178,7 @@ enum PerformanceConfigurationService {
     static func snapshot(store: PreferencesStore, rules: PerformanceRules) throws -> [String: JSONValue] {
         let data = try store.read()
         let current = selected(data)
-        guard !current.values.contains(where: { if case .null = $0 { return true }; return false }) else { throw CoreError("PERF_FORMAT") }
+        guard !PerformanceDomain.editable.contains(where: { current[$0] == .null }) else { throw CoreError("PERF_FORMAT") }
         try validate(current, rules: rules, restore: false)
         var backup: [String: JSONValue]?
         if let receipt = try? receipt() { backup = receipt }
@@ -208,21 +198,24 @@ enum PerformanceConfigurationService {
         try probe()
         let current = try snapshot(store: store, rules: rules)
         guard current["revision"]?.text == revision else { throw CoreError("PERF_CONFLICT") }
-        var values = rawValues ?? [:]
+        let observed = current["current"]?.object ?? [:]
+        let writable = PerformanceDomain.editable.intersection(rules.writable)
+        let proposed: [String: JSONValue]
         if restore {
             let receipt = try receipt()
             guard current["can_restore"]?.boolean == true else { throw CoreError("PERF_CONFLICT") }
-            values = receipt["before"]?.object ?? [:]
-        }
-        try validate(values, rules: rules, restore: restore)
-        for key in PerformanceDomain.keys {
-            if !rules.writable.contains(key), values[key] != current["current"]?.object[key], !restore {
-                throw CoreError("PERF_PARAMETER")
+            proposed = receipt["before"]?.object.filter { writable.contains($0.key) } ?? [:]
+        } else {
+            proposed = rawValues ?? [:]
+            for (key, value) in proposed where !writable.contains(key) {
+                guard observed[key] == value else { throw CoreError("PERF_PARAMETER") }
             }
         }
+        let values = observed.merging(proposed.filter { writable.contains($0.key) }) { _, new in new }
+        try validate(values, rules: rules, restore: restore)
         var changes: [String: JSONValue] = [:]
-        for key in PerformanceDomain.keys where values[key] != current["current"]?.object[key] {
-            changes[key] = .object(["before": current["current"]?.object[key] ?? .null, "after": values[key] ?? .null])
+        for key in writable where values[key] != observed[key] {
+            changes[key] = .object(["before": observed[key] ?? .null, "after": values[key] ?? .null])
         }
         if changes.isEmpty { throw CoreError("PERF_UNCHANGED") }
         let plan: [String: JSONValue] = ["before": current["current"] ?? .object([:]),
@@ -241,6 +234,7 @@ enum PerformanceConfigurationService {
             guard preview["token"]?.text == token else { throw CoreError("PERF_CONFLICT") }
             let before = try store.read()
             let after = preview["plan"]?.object["after"]?.object ?? [:]
+            let changed = PerformanceDomain.editable.intersection(preview["changes"]?.object.keys.map { $0 } ?? [])
             emit("backing_up")
             let body: [String: JSONValue] = ["domain": .string(PerformanceDomain.name),
                                              "version": .string(rules.version),
@@ -259,10 +253,10 @@ enum PerformanceConfigurationService {
             emit(restore ? "restoring" : "applying")
             do {
                 var writeValues: [String: JSONValue?] = [:]
-                for key in PerformanceDomain.keys { writeValues[key] = after[key] ?? .null }
+                for key in changed { writeValues[key] = after[key] ?? .null }
                 try store.write(writeValues)
                 var expected = before
-                for key in PerformanceDomain.keys {
+                for key in changed {
                     if case .some(.null) = writeValues[key] { expected.removeValue(forKey: key) }
                     else { expected[key] = after[key] }
                 }
@@ -270,13 +264,13 @@ enum PerformanceConfigurationService {
             } catch {
                 let observed = try store.read()
                 var expected = before
-                for key in PerformanceDomain.keys {
+                for key in changed {
                     if case .some(.null) = after[key] { expected.removeValue(forKey: key) } else { expected[key] = after[key] }
                 }
                 if digest(observed) == digest(expected) {
                     try probe()
                     var owned: [String: JSONValue?] = [:]
-                    for key in PerformanceDomain.keys { owned[key] = before[key] ?? .null }
+                    for key in changed { owned[key] = before[key] ?? .null }
                     try store.write(owned)
                     guard digest(try store.read()) == digest(before) else { throw CoreError("PERF_ROLLBACK") }
                 } else if digest(observed) != digest(before) {

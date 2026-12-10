@@ -72,6 +72,92 @@ import Foundation
             try rebootManager.acceptExpectedReboot(from: observed, to: UUID().uuidString, target: "other-target")
             try check(false, "foreign target rejected")
         } catch { try check(rebootManager.isEmpty, "foreign reboot target clears credentials") }
+        let staleEndpoint = ErrorState("CREDENTIAL_SCOPE_CHANGED", details: ["reason": .string(CredentialEndpointRebind.preDispatchReason)])
+        let cachedRejected = ErrorState("SSH_AUTH_FAILED", details: [
+            "reason": .string("password_rejected_before_operation"), "password_challenged": .bool(true)])
+        typealias Retry = CredentialPreDispatchRecovery.Action
+        let orders: [(ErrorState, Retry, ErrorState, Retry)] = [
+            (staleEndpoint, .rebindEndpoint, cachedRejected, .refreshRejectedPassword),
+            (cachedRejected, .refreshRejectedPassword, staleEndpoint, .rebindEndpoint)
+        ]
+        for (firstFailure, firstAction, nextFailure, nextAction) in orders {
+            var budget = CredentialPreDispatchRecovery()
+            try check(budget.next(method: "graphics_apply", failure: firstFailure) == firstAction, "first independently safe recovery runs")
+            try check(budget.next(method: "graphics_apply", failure: firstFailure) == nil, "same cause cannot repeat")
+            try check(budget.next(method: "graphics_apply", failure: nextFailure) == nextAction, "second safe cause works in either order")
+            try check(budget.next(method: "graphics_apply", failure: nextFailure) == nil, "second cause cannot repeat")
+        }
+        var invalidRecovery = CredentialPreDispatchRecovery()
+        try check(invalidRecovery.next(method: "graphics_apply", failure: ErrorState("SSH_AUTH_FAILED")) == nil,
+                  "failure without pre-dispatch authentication proof cannot replay")
+        try check(invalidRecovery.next(method: "graphics_apply", failure: ErrorState("SSH_CONNECTION_TIMEOUT",
+                         details: cachedRejected.details)) == nil, "timeout cannot replay the operation")
+        let hostKeyFailure = ErrorState("SSH_HOST_KEY_MISMATCH", details: cachedRejected.details)
+        try check(invalidRecovery.next(method: "graphics_apply", failure: hostKeyFailure) == nil &&
+                  !hostKeyFailure.offersCredentialSettings && !hostKeyFailure.resolvedByVerifiedSSHPassword,
+                  "host identity failure never refreshes, prompts for, or clears a password")
+        for language in ["en", "zh-CN"] {
+            try check(hostKeyFailure.message(language) == NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language) &&
+                      hostKeyFailure.message(language) != ErrorState("SSH_CONNECTION_REFUSED").message(language) &&
+                      hostKeyFailure.message(language) != cachedRejected.message(language),
+                      "host identity failure has distinct localized guidance: " + language)
+        }
+        for reason in ["selected_image_path_changed", "selected_image_file_changed"] {
+            let changedImage = ErrorState("TARGET_CHANGED", details: ["reason": .string(reason)])
+            for language in ["en", "zh-CN"] {
+                try check(changedImage.message(language) == NativeStrings.text("ui.fx.imageSelectionChanged", language: language)
+                          && changedImage.message(language) != ErrorState("UNKNOWN_FAILURE").message(language)
+                          && !changedImage.offersCredentialSettings,
+                          "image identity guard explains which selection to check: " + reason + " (" + language + ")")
+            }
+        }
+        let prep = CredentialPreDispatchRecovery.preparationFailure(staleEndpoint)
+        try check(prep.code == "CREDENTIAL_SCOPE_CHANGED" && prep.details["recovery"]?.text == "unchanged",
+                  "failure while preparing a proven pre-dispatch retry preserves the unchanged environment")
+        try check(cachedRejected.resolvedByVerifiedSSHPassword, "verified SSH password resolves its own failure")
+        try check(!ErrorState("SUDO_AUTH_FAILED").resolvedByVerifiedSSHPassword &&
+                  !ErrorState("AUTH_REQUIRED", details: ["credential_kind": .string("sudo_password")]).resolvedByVerifiedSSHPassword,
+                  "verified SSH password never clears a prior sudo failure")
+        try check(!staleEndpoint.resolvedByVerifiedSSHPassword, "password success does not clear unclassified target errors")
+        try check(!ErrorState("SSH_AUTH_FAILED", details: ["password_challenged": .bool(false)]).offersCredentialSettings &&
+                  cachedRejected.offersCredentialSettings, "do not offer password entry when no password was challenged")
+        let image = UUID().uuidString, fixtureBoot = UUID().uuidString
+        let mappedSSH: [String: JSONValue] = ["host": .string("127.0.0.1"), "username": .string("deck"),
+                                               "port": .number(2222), "auth": .string("password")]
+        let oldBinding: [String: JSONValue] = ["fx_running": .bool(true), "identity": .string("old-process-and-endpoint"),
+            "disk_guid": .string(image), "disk_file_identity": .string("same-inode"), "ssh_image_identity": .string("same-open-image"),
+            "persistence_identity": .string("same-image-and-user"), "official_account_key": .string("same-publisher-image"),
+            "ssh_user": .string("deck"), "revision": .string("same-config"), "effective_ssh": .object(mappedSSH)]
+        var fresh = oldBinding
+        fresh["identity"] = .string("new-process-and-endpoint")
+        fresh["guest_boot"] = .string(fixtureBoot)
+        var updatedSSH = mappedSSH; updatedSSH["port"] = .number(2223)
+        fresh["effective_ssh"] = .object(updatedSSH)
+        try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: nil), "same attested disk and account allow a fresh listener")
+        try check(CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: fixtureBoot), "original boot is required when already bound")
+        try check(!CredentialEndpointRebind.permits(oldBinding, fresh, expectedBoot: UUID().uuidString), "same disk does not rebind a boot-scoped operation across reboot")
+        for field in ["disk_guid", "disk_file_identity", "ssh_image_identity", "persistence_identity",
+                      "official_account_key", "ssh_user", "revision"] {
+            var foreign = fresh; foreign[field] = .string("changed")
+            try check(!CredentialEndpointRebind.permits(oldBinding, foreign, expectedBoot: nil), "rebind rejects changed " + field)
+            foreign[field] = nil
+            try check(!CredentialEndpointRebind.permits(oldBinding, foreign, expectedBoot: nil), "rebind rejects missing " + field)
+        }
+        var changedHost = fresh; updatedSSH["host"] = .string("different-host")
+        changedHost["effective_ssh"] = .object(updatedSSH)
+        try check(!CredentialEndpointRebind.permits(oldBinding, changedHost, expectedBoot: nil), "rebind cannot move a secret to another host")
+        var unchanged = fresh; unchanged["identity"] = oldBinding["identity"]
+        try check(!CredentialEndpointRebind.permits(oldBinding, unchanged, expectedBoot: nil), "rebind never retries an unchanged stale proof")
+        let replacement = SessionCredentialManager()
+        await replacement.prepare(for: "old-endpoint", savedTarget: "same-image-and-user")
+        replacement.password = fake
+        try replacement.bindGuest(fixtureBoot)
+        await replacement.authenticated(.ssh, value: fake, target: "old-endpoint")
+        await replacement.authenticated(.sudo, value: fake, target: "old-endpoint")
+        await replacement.prepare(for: "new-endpoint", savedTarget: "same-image-and-user")
+        try check(replacement.password == fake && replacement.guestBoot == nil &&
+                  !replacement.reusable(.ssh) && !replacement.reusable(.sudo),
+                  "new listener keeps same-disk input in memory, but no live authorization")
         let redactor = CredentialRedactor(secrets: [fake])
         try check(!redactor.text(fake + " Authorization: Bearer " + fake).contains(fake), "secret and authorization redacted")
         let nested = redactor.event(["nested": .object(["password": .string(fake)]), "items": .array([.string(fake)])])

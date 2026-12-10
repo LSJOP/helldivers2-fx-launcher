@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import CryptoKit
 import Darwin
 
@@ -20,9 +21,30 @@ enum CoreLimits {
     static let maxScanEntries = 2048
 }
 
+/// The canonical severity contract for the in-app session log and structured
+/// Core events. Legacy/external records map only a recognized explicit level.
+enum SessionLogSeverity: String, CaseIterable, Sendable {
+    case debug = "DEBUG", info = "INFO", success = "SUCCESS"
+    case warning = "WARNING", error = "ERROR", unclassified = "UNCLASSIFIED"
+
+    init(explicit raw: String?) {
+        self = raw.flatMap { Self(rawValue: $0.uppercased()) } ?? .unclassified
+    }
+
+}
+
+struct AppSessionLog: Sendable {
+    let at: String
+    let source: String
+    let message: String
+    let severity: SessionLogSeverity
+}
+
 enum CoreClock {
-    static func stamp(_ date: Date = Date()) -> String {
-        ISO8601DateFormatter().string(from: date)
+    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+        let formatter = ISO8601DateFormatter()
+        if precise { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
+        return formatter.string(from: date)
     }
     static var monotonic: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
@@ -32,8 +54,11 @@ final class CoreContext: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelled = false
     private var counters: [String: Int] = [:]
+    private var milestones: [String: Double] = [:]
     private let started = CoreClock.monotonic
     let deadline: TimeInterval
+    var actionExpectedFXFile: String?
+    var actionExpectedDiskFile: String?
     var verifiedSSHImage: String?
     var verifiedSSHDiskFile: String?
     var verifiedSSHSettings: [String: JSONValue]?
@@ -48,9 +73,15 @@ final class CoreContext: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         counters[event, default: 0] += count
     }
+    /// Record the first observed milestone relative to this Core request, not the UI click.
+    func markElapsed(_ event: String) {
+        lock.lock(); defer { lock.unlock() }
+        if milestones[event] == nil { milestones[event] = (CoreClock.monotonic - started) * 1_000 }
+    }
     var measurements: [String: JSONValue] {
         lock.lock(); defer { lock.unlock() }
         var values = counters.mapValues { JSONValue.number(Double($0)) }
+        for (event, elapsed) in milestones { values[event] = .number(elapsed) }
         values["elapsed_ms"] = .number((CoreClock.monotonic - started) * 1_000)
         return values
     }
@@ -143,6 +174,67 @@ extension FileManager {
     }
 }
 
+enum LauncherDistribution {
+    static let stableID = "com.lsjop.helldivers2fx.native.phase1"
+    static let betaID = stableID + ".beta"
+    static var isBeta: Bool { Bundle.main.bundleIdentifier == betaID }
+    static var version: String? {
+        let numeric = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        guard isBeta, let beta = Bundle.main.object(forInfoDictionaryKey: "HD2BetaReleaseVersion") as? String,
+              let numeric, beta.hasPrefix(numeric + "-beta."),
+              beta.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#, options: .regularExpression) != nil else { return numeric }
+        return beta
+    }
+    static func name(_ stable: String) -> String { isBeta ? stable + " Beta" : stable }
+
+    /// Copy only non-secret presentation and Host discovery preferences. Guest transaction
+    /// records and AES-GCM credentials are not portable proof across installations.
+    static func importStablePreferencesOnce(defaults: UserDefaults = .standard) {
+        guard isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil else { return }
+        importStablePreferences(source: defaults.persistentDomain(forName: stableID) ?? [:],
+                                destination: defaults, destinationDomain: betaID)
+    }
+
+    /// Kept separate from App/channel detection so a private temporary defaults
+    /// suite can verify migration without reading or touching installed Apps.
+    static func importStablePreferences(source: [String: Any], destination: UserDefaults,
+                                        destinationDomain: String) {
+        // A first launch without Stable does not consume the single import.
+        guard !source.isEmpty else { return }
+        func boolean(_ value: Any?) -> Bool? {
+            guard let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+            return number.boolValue
+        }
+        // Existing Beta.1 users already imported presentation preferences.
+        // Import only an explicit Stable choice, never a registered default.
+        let updateChoice = "NativeAutomaticUpdateChecks"
+        let updateImport = "HD2BetaImportedStableUpdateChoiceV1"
+        if !destination.bool(forKey: updateImport) {
+            if destination.persistentDomain(forName: destinationDomain)?[updateChoice] == nil,
+               let explicitlyEnabled = boolean(source[updateChoice]) {
+                destination.set(explicitlyEnabled, forKey: updateChoice)
+            }
+            destination.set(true, forKey: updateImport)
+        }
+        let preferenceImport = "HD2BetaImportedStablePreferencesV1"
+        guard !destination.bool(forKey: preferenceImport) else { return }
+        defer { destination.set(true, forKey: preferenceImport) }
+        let stringKeys = ["NativeLanguage", "NativeAppearance", "NativeDefaultFXPath", "NativeRememberedRuntimeRoot"]
+        let booleanKeys = ["NativeDefaultFXAutomatic", "DXMTRequested", "AutoReclaimMemoryOnGameExit"]
+        for key in stringKeys where destination.object(forKey: key) == nil {
+            if let value = source[key] as? String { destination.set(value, forKey: key) }
+        }
+        for key in booleanKeys where destination.object(forKey: key) == nil {
+            if let value = boolean(source[key]) { destination.set(value, forKey: key) }
+        }
+        let candidates = "NativeRememberedFXCandidatesV1"
+        if destination.object(forKey: candidates) == nil,
+           let data = source[candidates] as? Data, data.count <= 512 * 1024 {
+            destination.set(data, forKey: candidates)
+        }
+    }
+}
+
 enum CoreFS {
     static func home() -> URL { FileManager.default.homeDirectoryForCurrentUser }
     static func appSupport() -> URL {
@@ -152,7 +244,12 @@ enum CoreFS {
         if let root = ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"], !root.isEmpty {
             return URL(fileURLWithPath: root, isDirectory: true)
         }
-        return home().appendingPathComponent("Library/Application Support/Helldivers2FXLauncher", isDirectory: true)
+        let base = stableAppSupport()
+        return LauncherDistribution.isBeta ? base.deletingLastPathComponent()
+            .appendingPathComponent("Helldivers2FXLauncherBeta", isDirectory: true) : base
+    }
+    static func stableAppSupport() -> URL {
+        home().appendingPathComponent("Library/Application Support/Helldivers2FXLauncher", isDirectory: true)
     }
     static func nativeData() -> URL { appSupport().appendingPathComponent("native", isDirectory: true) }
 
@@ -260,7 +357,8 @@ enum CoreProcess {
     /// Runs a fixed absolute binary with an explicit argument vector; never a shell string.
     static func run(_ executable: String, _ arguments: [String], input: String? = nil,
                     timeout: TimeInterval = 10, environment: [String: String]? = nil,
-                    context: CoreContext? = nil, onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
+                    context: CoreContext? = nil, startedCounter: String? = nil,
+                    onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
         try context?.check()
         let process = Process()
         process.executableURL = URL(fileURLWithPath: executable)
@@ -273,6 +371,7 @@ enum CoreProcess {
         process.standardError = errors
         process.standardInput = input == nil ? FileHandle.nullDevice : stdin
         do { try process.run() } catch { throw CoreError("PROCESS_UNAVAILABLE", ["binary": .string(URL(fileURLWithPath: executable).lastPathComponent)]) }
+        if let startedCounter { context?.record(startedCounter) }
         // Large reviewed package manifests must not block cancellation while the peer
         // stops reading. Pump stdin together with stdout/stderr under the same deadline.
         let inputData = input?.data(using: .utf8) ?? Data()
@@ -401,6 +500,16 @@ enum CoreRedaction {
         case .string(let text): return .string(scrub(text))
         default: return value
         }
+    }
+
+    /// Bridge a trusted Core failure into in-process recovery. The generic
+    /// diagnostic scrubber must still drop arbitrary password-named fields.
+    static func operationFailureDetails(_ details: [String: JSONValue]) -> [String: JSONValue] {
+        var safe = container(.object(details)).object
+        if case .bool(let observed)? = details["password_challenged"] {
+            safe["password_challenged"] = .bool(observed)
+        }
+        return safe
     }
 
     static func containsSecret(_ text: String) -> Bool {

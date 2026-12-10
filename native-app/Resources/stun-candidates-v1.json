@@ -162,14 +162,16 @@
     "longitude": null,
     "host": "stun.chat.bilibili.com",
     "port": 3478,
-    "ipv4": false,
-    "stun": false,
+    "ipv4": true,
+    "stun": true,
     "role": "backup",
     "source": "https://ip.skk.moe/stun",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "douyu",
@@ -181,14 +183,16 @@
     "longitude": null,
     "host": "stun.douyucdn.cn",
     "port": 18000,
-    "ipv4": false,
-    "stun": false,
+    "ipv4": true,
+    "stun": true,
     "role": "backup",
     "source": "https://ip.skk.moe/stun",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "hitv",
@@ -200,14 +204,16 @@
     "longitude": null,
     "host": "stun.hitv.com",
     "port": 3478,
-    "ipv4": false,
-    "stun": false,
+    "ipv4": true,
+    "stun": true,
     "role": "backup",
     "source": "https://ip.skk.moe/stun",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "qq",
@@ -219,14 +225,16 @@
     "longitude": null,
     "host": "stun.qq.com",
     "port": 3478,
-    "ipv4": false,
-    "stun": false,
+    "ipv4": true,
+    "stun": true,
     "role": "backup",
     "source": "https://ip.skk.moe/stun",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "miwifi",
@@ -238,14 +246,16 @@
     "longitude": null,
     "host": "stun.miwifi.com",
     "port": 3478,
-    "ipv4": false,
-    "stun": false,
+    "ipv4": true,
+    "stun": true,
     "role": "backup",
     "source": "https://ip.skk.moe/stun",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "tailscale-14b",
@@ -961,7 +971,6 @@
     "port": 3478,
     "ipv4": true,
     "stun": true,
-    "ipv4Address": "103.6.84.152",
     "regionID": 20,
     "regionCode": "hkg",
     "regionName": "Hong Kong",
@@ -972,8 +981,10 @@
     "source": "https://controlplane.tailscale.com/derpmap/default",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "tailscale-20c",
@@ -987,7 +998,6 @@
     "port": 3478,
     "ipv4": true,
     "stun": true,
-    "ipv4Address": "205.147.105.30",
     "regionID": 20,
     "regionCode": "hkg",
     "regionName": "Hong Kong",
@@ -998,8 +1008,10 @@
     "source": "https://controlplane.tailscale.com/derpmap/default",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "tailscale-20d",
@@ -1013,7 +1025,6 @@
     "port": 3478,
     "ipv4": true,
     "stun": true,
-    "ipv4Address": "205.147.105.78",
     "regionID": 20,
     "regionCode": "hkg",
     "regionName": "Hong Kong",
@@ -1024,8 +1035,10 @@
     "source": "https://controlplane.tailscale.com/derpmap/default",
     "permission": null,
     "available": false,
-    "minimumIntervalSeconds": null,
-    "catalogStatus": "permission_unknown"
+    "minimumIntervalSeconds": 5,
+    "catalogStatus": "enabled",
+    "admission": "runtime",
+    "permissionStatus": "unconfirmed"
   },
   {
     "id": "tailscale-27b",

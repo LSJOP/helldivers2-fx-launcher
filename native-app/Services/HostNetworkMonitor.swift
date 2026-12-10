@@ -175,6 +175,46 @@ struct NetworkMetrics: Equatable {
     }
 }
 
+/// At most one quality trial per recognized CN/HK egress observation.
+struct RegionalSTUNQualityTrial {
+    enum Decision: Equatable { case stay, switchTo(STUNNode), restore(STUNNode) }
+
+    private enum Stage { case observing, trial(STUNNode), finished }
+    private var stage = Stage.observing
+    private var poorStreak = 0
+    private var betterStreak = 0
+    private var trialRounds = 0
+
+    mutating func observe(node: STUNNode, alternative: STUNNode?, measured: NetworkQuality?,
+                          failedRounds: Int) -> Decision {
+        switch stage {
+        case .observing:
+            poorStreak = measured == .poor && failedRounds == 0 ? min(poorStreak + 1, 6) : 0
+            guard poorStreak == 6, let alternative else { return .stay }
+            stage = .trial(node)
+            return .switchTo(alternative)
+        case .trial(let original):
+            trialRounds += 1
+            if let measured, measured != .poor, measured != .unknown, failedRounds == 0 {
+                betterStreak += 1
+            } else {
+                betterStreak = 0
+            }
+            if betterStreak >= 3 {
+                stage = .finished
+                return .stay
+            }
+            if failedRounds >= 3 || trialRounds >= 8 {
+                stage = .finished
+                return .restore(original)
+            }
+            return .stay
+        case .finished:
+            return .stay
+        }
+    }
+}
+
 struct HostNetworkSnapshot: Equatable {
     enum Multiplayer: String {
         case available, limited, unavailable, checking, unverified
@@ -191,9 +231,8 @@ struct HostNetworkSnapshot: Equatable {
     var multiplayer: Multiplayer {
         if ipv4.reason == .offline || ipv4.reason == .noRoute { return .unavailable }
         if guest == .failed { return .limited }
-        if guest == .unverified { return .unverified }
-        if guest == .checking { return .checking }
         if ipv4.status == .passed && udp.status == .passed { return .available }
+        if guest == .checking { return .checking }
         if ipv4.status == .checking || udp.status == .checking { return .checking }
         if udp.status == .failed { return .limited }
         return .unverified
@@ -236,12 +275,9 @@ final class HostNetworkMonitor: ObservableObject {
     private var nextAttempt: ContinuousClock.Instant?
     private var backoffSeconds = 15
     private var lastWorkingNode: STUNNode?
+    private var qualityTrial = RegionalSTUNQualityTrial()
 
-    private var regions: [STUNNode] {
-        var seen: Set<String> = []
-        return enabledNodes.sorted { ($0.role == "backup" ? 1 : 0, $0.id) < ($1.role == "backup" ? 1 : 0, $1.id) }
-            .filter { node in node.region.map { seen.insert($0).inserted } ?? false }
-    }
+    var regions: [STUNNode] { STUNNode.menuNodes(enabledNodes) }
 
     func orderedRegions() -> [STUNNode] {
         guard let location = cachedLocation?.result else {
@@ -263,7 +299,7 @@ final class HostNetworkMonitor: ObservableObject {
         case nil: true
         case STUNNode.globalSelection: !globalNodes.isEmpty
         case STUNNode.customSelection: custom != nil
-        default: regions.contains { $0.region == region }
+        default: regions.contains { $0.manualSelection == region || $0.region == region }
         }
     }
 
@@ -313,6 +349,9 @@ final class HostNetworkMonitor: ObservableObject {
     }
 
     func regionTitle(_ node: STUNNode, locale: Locale) -> String {
+        if node.runtimeAdmission {
+            return Self.localizedTitle(node, locale: locale)
+        }
         let chinese = locale.identifier.hasPrefix("zh")
         let provider = chinese ? (["Alibaba Cloud": "阿里云", "Xiaomi": "小米", "Tencent": "腾讯",
                                   "Bilibili": "哔哩哔哩", "Douyu": "斗鱼", "Mango TV": "芒果TV"][node.provider] ?? node.provider) : node.provider
@@ -322,6 +361,45 @@ final class HostNetworkMonitor: ObservableObject {
         guard let city, city != area, !["HK", "SG"].contains(country) else { return area }
         return area + " · " + city
     }
+
+    nonisolated static func localizedTitle(_ node: STUNNode, locale: Locale) -> String {
+        guard let country = node.country else { return node.provider }
+        let area = locale.localizedString(forRegionCode: country) ?? country
+        if node.region == "cn-mainland" || node.region == "derp-hkg", node.runtimeAdmission {
+            return regionalNodeTitle(node, localizedCountry: area, locale: locale)
+        }
+        return node.city.map { city in
+            guard locale.language.languageCode?.identifier == "zh" else { return area + " · " + city }
+            let names: [String: String] = ["Tokyo": "东京", "Singapore": "新加坡", "Mumbai": "孟买",
+                "Frankfurt": "法兰克福", "Dublin": "都柏林", "Ashburn": "阿什本", "Umatilla": "尤马蒂拉",
+                "Sydney": "悉尼", "São Paulo": "圣保罗"]
+            let simplified = names[city] ?? city
+            if locale.language.script?.identifier == "Hant" {
+                let traditional: [String: String] = ["东京": "東京", "孟买": "孟買", "法兰克福": "法蘭克福",
+                    "尤马蒂拉": "尤馬蒂拉", "悉尼": "雪梨", "圣保罗": "聖保羅"]
+                return area + " · " + (traditional[simplified] ?? simplified)
+            }
+            return area + " · " + simplified
+        } ?? area
+    }
+    private nonisolated static func regionalNodeTitle(_ node: STUNNode, localizedCountry: String, locale: Locale) -> String {
+        let language = locale.language.languageCode?.identifier ?? ""
+        if node.region == "derp-hkg" {
+            let region = language == "zh" ? (locale.language.script?.identifier == "Hant" ? "中國香港" : "中国香港") : localizedCountry
+            return region + " · Tailscale " + node.id.dropFirst("tailscale-".count)
+        }
+        let mainlandNames: [String: String] = ["zh": "中国大陆", "en": "Mainland China", "ja": "中国本土",
+            "ko": "중국 본토", "ru": "Материковый Китай", "es": "China continental",
+            "de": "Festlandchina", "fr": "Chine continentale", "pt": "China continental"]
+        let traditional = locale.language.script?.identifier == "Hant"
+        let region = language == "zh" && traditional ? "中國大陸" : mainlandNames[language] ?? localizedCountry
+        let zhProviders = ["miwifi": "小米", "qq": traditional ? "騰訊" : "腾讯",
+            "bilibili": traditional ? "嗶哩嗶哩" : "哔哩哔哩",
+            "douyu": traditional ? "鬥魚" : "斗鱼", "hitv": "芒果 TV"]
+        let provider = language == "zh" ? zhProviders[node.id] ?? node.provider : node.provider
+        return region + " · " + provider
+    }
+
     private var manualRound: Task<Void, Never>?
     private var activeRound: UUID?
     private var lastRoundStart: ContinuousClock.Instant?
@@ -461,6 +539,7 @@ final class HostNetworkMonitor: ObservableObject {
         socket?.close()
         socket = nil
         cachedLocation = nil
+        qualityTrial = .init()
         triedNodes.removeAll()
         consecutiveFailures = 0
         nextAttempt = nil
@@ -565,6 +644,7 @@ final class HostNetworkMonitor: ObservableObject {
             updated.ipv4.record(.passed(), kind: .ipv4, now: now, date: started)
             let previousLocation = cachedLocation?.result
             let isNewExit = cachedLocation?.address != route.address
+            if isNewExit { qualityTrial = .init() }
             if isNewExit || cachedLocation.map({ $0.expires <= now }) != false {
                 let location = geoIP?.lookup(route.address)
                 cachedLocation = (route.address, now + .seconds(3600), location)
@@ -604,9 +684,26 @@ final class HostNetworkMonitor: ObservableObject {
             rating = metrics.rating
         }
         candidateRating = metrics.rating
+        let measured = result.latency != nil && metrics.loss != nil && metrics.jitter != nil ? metrics.rating : nil
         metrics.rating = rating
         updated.metrics = metrics
         publish(updated)
+        if selectedRegion == nil, let location = cachedLocation?.result, ["CN", "HK"].contains(location.country) {
+            let alternative = nodes.first { $0.runtimeAdmission && $0.region == node.region &&
+                                            $0.id != node.id && !triedNodes.contains($0.id) }
+            switch qualityTrial.observe(node: node, alternative: alternative, measured: measured,
+                                        failedRounds: consecutiveFailures) {
+            case .stay:
+                break
+            case .switchTo(let next):
+                useNode(next)
+                return
+            case .restore(let original):
+                lastWorkingNode = original
+                useNode(original)
+                return
+            }
+        }
         guard consecutiveFailures >= 3 else { return }
         triedNodes.insert(node.id)
         let order = STUNNode.order(nodes, region: selectedRegion, location: cachedLocation?.result,

@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 /// App-bundled launch resources. The modified gvproxy build is redistributed under
 /// Apache-2.0 with its license and provenance recorded in THIRD_PARTY_NOTICES.md.
@@ -97,12 +98,14 @@ enum FXDiscoveryService {
         if FileManager.default.isSymbolicLink(atPath: app.path) { return nil }
         let contents = app.appendingPathComponent("Contents", isDirectory: true)
         let macos = contents.appendingPathComponent("MacOS", isDirectory: true)
-        let executable = macos.appendingPathComponent("steamac-vm")
         if FileManager.default.isSymbolicLink(atPath: contents.path) || FileManager.default.isSymbolicLink(atPath: macos.path) { return nil }
-        guard CoreFS.isRegularExecutable(executable) else { return nil }
         let infoURL = contents.appendingPathComponent("Info.plist")
         guard let data = try? Data(contentsOf: infoURL, options: .mappedIfSafe), data.count <= CoreLimits.maxSmallFile,
               let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else { return nil }
+        let entry = plist["CFBundleExecutable"] as? String ?? "steamac-vm"
+        guard !entry.isEmpty, !entry.contains("/"), !entry.contains("\0"), entry != ".", entry != ".." else { return nil }
+        let executable = macos.appendingPathComponent(entry)
+        guard CoreFS.isRegularExecutable(executable) else { return nil }
         let bundleIdentifier = plist["CFBundleIdentifier"] as? String
         let version = (plist["CFBundleShortVersionString"] as? String) ?? "unknown"
         let valid = [officialBundleIdentifier, localTestBundleIdentifier].contains(bundleIdentifier ?? "")
@@ -112,10 +115,51 @@ enum FXDiscoveryService {
                         executable: executable, valid: valid)
     }
 
+    /// Uses filesystem metadata only. Neither a path, an inode alone nor a
+    /// shared GPT GUID identifies a copy. Volume UUID + inode + birth time
+    /// survives a same-volume rename, but not cloning/replacing the object.
+    private static func fileMetadata(at path: String, kind: mode_t) -> String? {
+        guard path.hasPrefix("/"), path.count <= 4096, !path.contains("\0"),
+              kind == S_IFDIR || !path.hasSuffix("/") else { return nil }
+        // A trailing slash can make even lstat follow the final symlink.
+        var item = path
+        while item.count > 1, item.hasSuffix("/") { item.removeLast() }
+        var info = stat()
+        guard lstat(item, &info) == 0, info.st_mode & S_IFMT == kind else { return nil }
+        let birth = info.st_birthtimespec
+        guard birth.tv_nsec >= 0, birth.tv_nsec < 1_000_000_000 else { return nil }
+        // Match Foundation's Date representation exactly. Combining the
+        // nanoseconds with a Unix-epoch value first loses bits and would
+        // invalidate existing image bindings across this update.
+        let reference = Double(birth.tv_sec) - Date.timeIntervalBetween1970AndReferenceDate
+        let time = Date(timeIntervalSinceReferenceDate: reference + Double(birth.tv_nsec) / 1_000_000_000)
+            .timeIntervalSince1970
+        guard time.isFinite, time > 0, time < 100_000_000_000,
+              let values = try? URL(fileURLWithPath: item, isDirectory: kind == S_IFDIR)
+                .resourceValues(forKeys: [.volumeUUIDStringKey]),
+              let volume = values.volumeUUIDString, !volume.isEmpty else { return nil }
+        // Reject replacement while reading volume identity. lstat does not
+        // open the object or fetch xattrs (unlike attributesOfItem).
+        var current = stat()
+        guard lstat(item, &current) == 0, current.st_mode & S_IFMT == kind,
+              current.st_dev == info.st_dev, current.st_ino == info.st_ino,
+              current.st_birthtimespec.tv_sec == birth.tv_sec,
+              current.st_birthtimespec.tv_nsec == birth.tv_nsec else { return nil }
+        return "\(volume.lowercased()):\(info.st_ino):\(time.bitPattern)"
+    }
+
+    static func bundleFileIdentity(at path: String) -> String? {
+        fileMetadata(at: path, kind: S_IFDIR)
+    }
+
+    static func diskMetadata(at path: String) -> String? {
+        fileMetadata(at: path, kind: S_IFREG)
+    }
+
     static func candidate(_ identity: Identity) -> [String: JSONValue] {
         let parent = URL(fileURLWithPath: identity.path).deletingLastPathComponent().path
         let location = parent == "/Applications" ? "/Applications" : parent.hasPrefix(CoreFS.home().path) ? "~/Applications" : parent
-        return ["path": .string(identity.path), "name": .string(identity.name),
+        var row: [String: JSONValue] = ["path": .string(identity.path), "name": .string(identity.name),
                 "version": .string(identity.version),
                 "bundle_identifier": .string(identity.bundleIdentifier),
                 "structure": .string(identity.valid ? "metadata_valid" : "unverified"),
@@ -124,63 +168,65 @@ enum FXDiscoveryService {
                 "location": .string(location),
                 "launch": .string("unverified"), "eac": .string("unverified"),
                 "multiplayer": .string("unverified")]
+        if let file = bundleFileIdentity(at: identity.path) { row["file_identity"] = .string(file) }
+        if let selected = UserDefaults.standard.persistentDomain(forName: identity.bundleIdentifier)?["diskImage"] as? String,
+           !selected.isEmpty, selected.count <= 4096, !selected.contains("\0") {
+            let path = (selected as NSString).expandingTildeInPath
+            // This is a preference string, not file evidence. Resolve it only in an explicit bound action.
+            if path.hasPrefix("/") { row["preferred_disk_path"] = .string(path) }
+        }
+        return row
     }
 
-    static func scan(selectedPaths: [String], runtimeRoot: String?, directories: [URL]? = nil,
-                     preferSelected: Bool = false) -> [String: JSONValue] {
-        if preferSelected, let path = selectedPaths.first, let selected = identity(of: path), selected.valid {
-            return ["candidates": .array([.object(candidate(selected))]),
-                    "scan_incomplete": .bool(true), "issues": .array([]),
-                    "scope": .string("remembered_application_metadata_only"),
-                    "compatibility": .string("unverified"),
-                    "runtime_selection": .string("not_required_bundled_resources")]
+    /// Pure path classification for remembered rows. Do not resolve aliases or look up a volume.
+    static func isShallowApp(_ path: String, in directories: [URL]) -> Bool {
+        directories.contains { directory in
+            let prefix = directory.path + "/"
+            guard path.hasPrefix(prefix) else { return false }
+            let leaf = path.dropFirst(prefix.count)
+            return !leaf.contains("/") && leaf.lowercased().hasSuffix(".app")
         }
+    }
+
+    static func scan(directories: [URL]? = nil) -> [String: JSONValue] {
         var candidates: [[String: JSONValue]] = []
-        var seenInodes = Set<String>()
+        var seenInstances = Set<String>()
         var incomplete = false
         var issues: [JSONValue] = []
+        var scannedDirectories = Set<String>()
         for directory in directories ?? applicationsDirectories() {
+            guard scannedDirectories.insert(directory.path).inserted else { continue }
+            // A symlink at the scan root must not turn the default scan into a
+            // scan of a completely different location (e.g. a removable disk).
+            guard !FileManager.default.isSymbolicLink(atPath: directory.path) else {
+                incomplete = true
+                continue
+            }
             do {
                 let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
                 if entries.count > CoreLimits.maxScanEntries { incomplete = true }
                 for name in entries.prefix(CoreLimits.maxScanEntries) where name.lowercased().hasSuffix(".app") {
-                    let app = directory.appendingPathComponent(name)
+                    let app = directory.appendingPathComponent(name, isDirectory: true)
                     guard let identity = identity(of: app.path), identity.valid else { continue }
-                    let attributes = try? FileManager.default.attributesOfItem(atPath: identity.executable.path)
-                    let inode = [(attributes?[.systemNumber] as? NSNumber)?.stringValue,
-                                 (attributes?[.systemFileNumber] as? NSNumber)?.stringValue].compactMap { $0 }.joined(separator: ":")
-                    if !inode.isEmpty {
-                        if seenInodes.contains(inode) { continue }
-                        seenInodes.insert(inode)
-                    }
-                    candidates.append(candidate(identity))
+                    let row = candidate(identity)
+                    if let file = row["file_identity"]?.text, !seenInstances.insert(file).inserted { continue }
+                    candidates.append(row)
                 }
-            } catch let error as NSError where error.code == NSFileReadNoSuchFileError {
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
                 continue
             } catch {
                 incomplete = true
                 issues.append(.string("DIRECTORY_UNAVAILABLE"))
             }
         }
-        var hints = selectedPaths
-        if let runtimeRoot, !runtimeRoot.isEmpty {
-            hints.append(runtimeRoot + "/performance-stutter-20261027/FX HUD隔离诊断.app")
-        }
-        var seenPaths = Set(candidates.compactMap { $0["path"]?.text })
-        for hint in hints {
-            guard let identity = identity(of: hint), !seenPaths.contains(identity.path) else { continue }
-            seenPaths.insert(identity.path)
-            candidates.append(candidate(identity))
-        }
         return ["candidates": .array(candidates.map { .object($0) }),
                 "scan_incomplete": .bool(incomplete),
                 "issues": .array(issues),
-                "scope": .string("two_shallow_application_directories_metadata_only"),
+                "scope": .string("shallow_application_directories_no_image_access"),
                 "compatibility": .string("unverified"),
                 "runtime_selection": .string("not_required_bundled_resources")]
     }
 
-    /// Exact target inspection: selected bundle metadata + bundled launch resources.
     static func launchTarget(fxPath: String?) -> [String: JSONValue] {
         let resources = LaunchResources.report()
         guard let fxPath, let identity = identity(of: fxPath) else {
@@ -213,10 +259,9 @@ enum FXDiscoveryService {
 
     /// Publisher identity and intact local bundle seals are distinct evidence.
     static func integrity(app: URL, context: CoreContext? = nil) -> [String: JSONValue] {
-        let executable = app.appendingPathComponent("Contents/MacOS/steamac-vm")
         guard let identity = identity(of: app.path), identity.valid,
-              !FileManager.default.isSymbolicLink(atPath: executable.path),
-              let digest = try? CoreHash.sha256File(executable) else {
+              !FileManager.default.isSymbolicLink(atPath: identity.executable.path),
+              let digest = try? CoreHash.sha256File(identity.executable) else {
             return ["fx_path": .string(app.path), "actual_sha256": .null,
                     "state": .string("missing"), "trust": .string("unverified")]
         }
@@ -226,6 +271,7 @@ enum FXDiscoveryService {
         let localSeal = !signature && (try? CoreProcess.run("/usr/bin/codesign",
             ["--verify", "--deep", "--strict", "-R=identifier \"" + identity.bundleIdentifier + "\"", app.path],
             timeout: 20, context: context))?.status == 0
+        let executable = identity.executable
         let fresh = try? CoreHash.sha256File(executable)
         var result: [String: JSONValue] = ["fx_path": .string(app.path),
                                            "actual_path": .string(executable.path),

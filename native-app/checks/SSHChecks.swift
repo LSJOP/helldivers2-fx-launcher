@@ -25,6 +25,42 @@ import Darwin
             if value { passes += 1; print("PASS \(name)") }
             else { failures += 1; print("FAIL \(name)") }
         }
+        let measured = CoreContext(timeout: 5)
+        _ = try CoreProcess.run("/usr/bin/true", [], context: measured, startedCounter: "fixture_processes")
+        _ = try CoreProcess.run("/usr/bin/true", [], context: measured)
+        do { _ = try CoreProcess.run("/nonexistent-fixture-binary", [], context: measured, startedCounter: "fixture_processes") }
+        catch let error as CoreError { check(error.code == "PROCESS_UNAVAILABLE", "failed process start is distinguished") }
+        measured.markElapsed("fixture_first_milestone_ms")
+        let firstMilestone = measured.measurements["fixture_first_milestone_ms"]
+        measured.cancel()
+        measured.markElapsed("fixture_first_milestone_ms")
+        do { _ = try CoreProcess.run("/usr/bin/true", [], context: measured, startedCounter: "fixture_processes") }
+        catch let error as CoreError { check(error.code == "CANCELLED", "cancelled process is not started") }
+        check(measured.measurements["fixture_processes"]?.integer == 1, "counts only requested subprocesses actually started")
+        check(firstMilestone != nil && measured.measurements["fixture_first_milestone_ms"] == firstMilestone,
+              "retains the first milestone in the request")
+        check(LaunchService.openSSHExpectation(fxRunning: true, livePort: nil, enabledForNextBoot: false) == nil &&
+              LaunchService.openSSHExpectation(fxRunning: true, livePort: 2222, enabledForNextBoot: false) == true &&
+              LaunchService.openSSHExpectation(fxRunning: true, livePort: -1, enabledForNextBoot: true) == false &&
+              LaunchService.openSSHExpectation(fxRunning: false, livePort: nil, enabledForNextBoot: false) == false,
+              "next-boot preference never masquerades as a running FX forward")
+        let unavailable = "ssh_listener_not_ready"
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: nil, expectedPort: 2222,
+                                                  timedOut: false) == nil,
+              "running FX can wait for an unopened listener without claiming Guest boot failed")
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: 2222, expectedPort: 2222,
+                                                  timedOut: true)?.code == "SSH_CONNECTION_TIMEOUT",
+              "stable host with expected forward and no listener reports SSH timeout")
+        check(LaunchService.incompleteSSHForward(reason: unavailable, observedPort: -1, expectedPort: 2222,
+                                                  timedOut: false)?.code == "FX_SSH_DISABLED",
+              "upstream -1 disables the live forward and fails without sending credentials")
+        let mismatch = LaunchService.incompleteSSHForward(reason: unavailable, observedPort: 2226, expectedPort: 2222,
+                                                           timedOut: false)
+        check(mismatch?.code == "FX_SSH_PORT_MISMATCH" && mismatch?.details["forwarded_port"]?.integer == 2226,
+              "changed live port gives precise evidence without falling back to an unbound target")
+        check(LaunchService.incompleteSSHForward(reason: "ssh_listener_not_owned_by_fx", observedPort: 2222,
+                                                  expectedPort: 2222, timedOut: true) == nil,
+              "unowned listener remains an identity failure, never a retry")
         check(LaunchService.forwardedSSHPort("/Applications/FX Steam Launcher.app/Contents/Resources/gvproxy -ssh-port 2226 -debug") == 2226,
               "FX's active non-default SSH forward is recognized")
         check(LaunchService.forwardedSSHPort("/fx/gvproxy -ssh-port -1") == -1 &&
@@ -43,6 +79,33 @@ import Darwin
         check(isolatedA.settings.host == transport.settings.host && isolatedA.settings.port == transport.settings.port, "setup retains effective local endpoint")
         check(isolatedA.settings.cdpLocalPort >= 1024 && isolatedA.settings.cdpLocalPort <= 65_535,
               "setup uses a kernel-selected nonprivileged tunnel port")
+        let rejectedDetails: [String: JSONValue] = [
+            "password": .string("fixture-never-bridge"), "password_challenged": .bool(true),
+            "nested": .object(["password_challenged": .bool(true)])]
+        let bridged = CoreRedaction.operationFailureDetails(rejectedDetails)
+        check(bridged["password_challenged"]?.boolean == true, "redacted Core error preserves typed SSH challenge proof for recovery")
+        check(bridged["password"] == nil && bridged["nested"]?.object["password_challenged"] == nil,
+              "Core error does not preserve a secret or nested lookalike")
+        check(CoreRedaction.operationFailureDetails(["password_challenged": .bool(false)])["password_challenged"]?.boolean == false,
+              "explicit absence of challenge survives the bridge")
+        check(CoreRedaction.operationFailureDetails(["password_challenged": .string("fixture-never-bridge")])["password_challenged"] == nil,
+              "a nonboolean challenge lookalike remains redacted")
+        check(CoreRedaction.container(.object(rejectedDetails)).object["password_challenged"] == nil,
+              "general diagnostic filtering remains unchanged")
+        let passwordRejected = CoreError("SSH_AUTH_FAILED", ["password_challenged": .bool(true)])
+        let liveGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: true)
+        let liveFailure = CoreRedaction.operationFailureDetails(liveGraphics.details)
+        check(liveFailure["password_challenged"]?.boolean == true && liveFailure["reason"]?.text == "password_rejected_before_operation" &&
+              liveGraphics.details["recovery"]?.text == "unchanged", "only the initial live graphics SSH challenge is eligible for bounded recovery")
+        let coldGraphics = GraphicsModeService.initialConnectionFailure(passwordRejected, fxWasRunning: false)
+        check(coldGraphics.details["reason"] == nil, "graphics authentication after starting FX cannot replay the operation")
+        let graphicTimeout = GraphicsModeService.initialConnectionFailure(
+            CoreError("SSH_CONNECTION_TIMEOUT", ["password_challenged": .bool(true)]), fxWasRunning: true)
+        check(graphicTimeout.details["reason"] == nil, "transport timeout does not retry credentials even after a challenge")
+        let graphicsNoChallenge = GraphicsModeService.initialConnectionFailure(CoreError("SSH_AUTH_FAILED"), fxWasRunning: true)
+        check(graphicsNoChallenge.details["reason"] == nil, "SSH error with no password challenge does not authorize retry")
+        let graphicWrongImage = GraphicsModeService.initialConnectionFailure(CoreError("TARGET_CHANGED"), fxWasRunning: true)
+        check(graphicWrongImage.details["reason"] == nil, "different graphics target does not authorize retry")
         let binding = try SSHEnvironmentBackend.deploymentBinding("100|[200]|300|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")
         check(binding == (try SSHEnvironmentBackend.deploymentBinding("100|[200]|301|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")), "new authenticated master preserves deployment target")
         check(binding != (try SSHEnvironmentBackend.deploymentBinding("101|[200]|301|127.0.0.1:2222|fixture-start", fxPath: "/fixture/FX.app")), "changed FX process invalidates deployment target")

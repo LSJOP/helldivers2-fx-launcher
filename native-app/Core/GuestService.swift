@@ -7,7 +7,7 @@ enum GuestScripts {
 set -u
 S="$HOME/.local/share/Steam"
 PROTON="$S/compatibilitytools.d/proton-je-11.0-20261014-3"
-hashf(){ if [ -f "$1" ]; then sha256sum "$1" 2>/dev/null | cut -d' ' -f1; else printf ''; fi; }
+hashf(){ if [ "${HD2_SKIP_COMPONENT_HASHES:-0}" = 0 ] && [ -f "$1" ]; then sha256sum "$1" 2>/dev/null | cut -d' ' -f1; else printf ''; fi; }
 json_escape(){ printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
 marker=false; grep -q 'steamac.gfx=vulkan' /proc/cmdline 2>/dev/null && marker=true
@@ -63,7 +63,7 @@ if [ -e "$config" ]; then
   [ -f "$config" ] && [ ! -L "$config" ] && [ "$(wc -c < "$config")" -le 262144 ] || exit 4
   printf 'config='; base64 -w 0 "$config"; printf '\n'
 fi
-for tool in proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
+for tool in steamac-dxmt-hd2fx-je proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
   root="$S/compatibilitytools.d/$tool"
   [ -d "$root" ] || continue
   printf 'installed=%s\n' "$tool"
@@ -119,6 +119,82 @@ case "$svc" in *"LoadState=loaded"*"ActiveState=active"*"SubState=running"*) ser
 printf '{"boot":"%s","marker":%s,"graphics":"%s","ipv6_ok":%s,"ipv6":{"all":"%s","default":"%s","eth0":"%s","lo":"%s"},"proxy":"%s","service":"%s"}\n' "$boot" "$marker" "$graphics" "$ok" "$a" "$d" "$e" "$l" "$proxy" "$service"
 """#
 
+    // Read only the current client's service/process/log timing. Never read
+    // component hashes, dump raw logs, or infer login from a remembered account.
+    static func steamReadiness(boot: String, checks: Int) -> String {
+        #"""
+        export LC_ALL=C
+        uid=$(id -u)
+        runtime="/run/user/$uid"
+        export XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus"
+        check_steam() {
+            [ "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" = "\#(boot)" ] || return 11
+            if pgrep -u "$uid" -x helldivers2.exe >/dev/null 2>&1; then return 13; fi
+            [ -S "$runtime/bus" ] || { printf '%s\n' steam_service_unavailable; return 10; }
+            if [ -e "$runtime/steamac-steam-signin" ]; then printf '%s\n' steam_signin_transition; return 10; fi
+            service=$(systemctl --user show steam.service -p ActiveState -p LoadState 2>/dev/null) ||
+                { printf '%s\n' steam_service_unavailable; return 10; }
+            case "$service" in
+              *ActiveState=activating*|*ActiveState=deactivating*|*ActiveState=reloading*)
+                printf '%s\n' steam_service_starting; return 10 ;;
+              *ActiveState=failed*) printf '%s\n' steam_service_unavailable; return 10 ;;
+            esac
+
+            # The upstream Desktop autostart may run outside steam.service.
+            # In either mode require the same user, Steam installation and PID.
+            ids=$(pgrep -u "$uid" -x steam 2>/dev/null) || { printf '%s\n' steam_process_missing; return 10; }
+            set -- $ids
+            [ "$#" -eq 1 ] || { printf '%s\n' steam_process_ambiguous; return 10; }
+            pid=$1
+            root=$(readlink -f "$HOME/.local/share/Steam") ||
+                { printf '%s\n' steam_probe_unverified; return 10; }
+            exe=$(readlink "/proc/$pid/exe") || { printf '%s\n' steam_process_missing; return 10; }
+            case "$exe" in "$root"/steam|"$root"/*/steam) ;; *) printf '%s\n' steam_probe_unverified; return 10 ;; esac
+            process_start=$(ps -p "$pid" -o lstart= 2>/dev/null) ||
+                { printf '%s\n' steam_process_missing; return 10; }
+            since=$(date -d "$process_start" '+%Y-%m-%d %H:%M:%S' 2>/dev/null) ||
+                { printf '%s\n' steam_probe_unverified; return 10; }
+            log="$root/logs/connection_log.txt"
+            [ -f "$log" ] && [ ! -L "$log" ] || { printf '%s\n' steam_login_not_observed; return 10; }
+            reason=$(tail -c 65536 "$log" 2>/dev/null | tr -d '\000' | awk -v since="$since" '
+              BEGIN { result="steam_login_not_observed" }
+              /^\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\]/ {
+                # State is anchored immediately after the timestamp: a printed
+                # discussion, secondary text, or account data is not evidence.
+                line=substr($0,22); sub(/^[[:space:]]+/, "", line)
+                if (line !~ /^\[(Logged On|Logged Off|Logging On|Connecting|Connected|Disconnected)(,|\])/) next
+                if (substr($0,2,19) < since) {
+                    if (line ~ /^\[Logged On(,|\])/) stale=1
+                    next
+                }
+                if (line ~ /RecvMsgClientLoggedOff|Session Replaced|AsyncDisconnect/ ||
+                    line ~ /^\[(Logged Off|Disconnected)(,|\])/) result="steam_login_in_progress"
+                else if (line ~ /^\[Logged On(,|\])/) result="steam_login_ready"
+                else result="steam_login_in_progress"
+              }
+              END { if (result=="steam_login_not_observed" && stale) result="steam_login_stale"; print result }
+            ')
+            [ "$(ps -p "$pid" -o lstart= 2>/dev/null)" = "$process_start" ] ||
+                { printf '%s\n' steam_process_missing; return 10; }
+            [ "$(pgrep -u "$uid" -x steam 2>/dev/null)" = "$pid" ] ||
+                { printf '%s\n' steam_process_ambiguous; return 10; }
+            [ "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" = "\#(boot)" ] || return 11
+            printf '%s\n' "$reason"
+            [ "$reason" = steam_login_ready ] || return 10
+        }
+        remaining=\#(checks)
+        while [ "$remaining" -gt 0 ]; do
+            output=$(check_steam); status=$?
+            remaining=$((remaining-1))
+            if [ "$status" -ne 10 ] || [ "$remaining" -eq 0 ]; then
+                printf '%s\n' "$output"
+                exit "$status"
+            fi
+            sleep 2
+        done
+        """# + "\n"
+    }
+
     /// Steam is started at most once; the probe never stops it and never retries a transaction.
     static func steam(boot: String) -> String {
         #"""
@@ -156,14 +232,43 @@ DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam 'steam://validate/4183110' >/d
 """#
     }
 
-    static let gameProcess = "command -v pgrep >/dev/null || exit 3; pgrep -x helldivers2.exe"
+    // pgrep alone still finds an unreaped child after a crash. Probe the
+    // actual Linux process state; unreadable status is unknown, not idle.
+    static let liveGameProcessFunction = #"""
+hd2_live_game_pids() {
+    command -v pgrep >/dev/null || return 3
+    hd2_pids=$(pgrep -x helldivers2.exe)
+    hd2_status=$?
+    case "$hd2_status" in 0) ;; 1) return 1 ;; *) return 3 ;; esac
+    hd2_found=1
+    for hd2_pid in $hd2_pids; do
+        case "$hd2_pid" in ''|*[!0-9]*) return 3 ;; esac
+        if ! read -r hd2_stat < "/proc/$hd2_pid/stat" 2>/dev/null; then
+            [ ! -d "/proc/$hd2_pid" ] || return 3
+            continue
+        fi
+        case "${hd2_stat##*) }" in
+            Z\ *|X\ *|x\ *) continue ;;
+            [A-Za-z]\ *) printf '%s\n' "$hd2_pid"; hd2_found=0 ;;
+            *) return 3 ;;
+        esac
+    done
+    return "$hd2_found"
+}
+"""#
+    static let gameProcess = liveGameProcessFunction + "\nhd2_live_game_pids"
 
     static func launchGame(boot: String) -> String {
-        #"""
+        liveGameProcessFunction + "\n" + #"""
 set -u
 boot_now=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
 [ "$boot_now" = "\#(boot)" ] || { printf '{"ok":false,"reason":"guest_identity_changed"}\n'; exit 0; }
-if pgrep -x helldivers2.exe >/dev/null 2>&1; then printf '{"ok":true,"started":false,"reason":"already_running"}\n'; exit 0; fi
+hd2_live_game_pids >/dev/null
+case "$?" in
+    0) printf '{"ok":true,"started":false,"reason":"already_running"}\n'; exit 0 ;;
+    1) ;;
+    *) printf '{"ok":false,"reason":"game_process_probe_failed"}\n'; exit 0 ;;
+esac
 uid=$(id -u)
 DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam -applaunch 553850 >/dev/null 2>&1 || { printf '{"ok":false,"reason":"steam_rejected_launch","steam_exit_code":%s}\n' "$?"; exit 0; }
 printf '{"ok":true,"started":true}\n'
@@ -181,6 +286,7 @@ struct GuestSession {
 
 enum GuestService {
     static let protonJE = ProtonJERelease.version + "-dxmt-local"
+    static let protonJEThin = "steamac-dxmt-hd2fx-je"
     static let protonFX = "proton-fx-compatible-reclaim" // Proton-FX Compatible publication metadata.
 
     static func compatibilityReport(_ transport: SSHTransport, context: CoreContext?) throws -> [String: JSONValue] {
@@ -203,7 +309,7 @@ enum GuestService {
             "tool": .string(try mappedTool(fields["config"]) ?? ""),
             "fx_installed": .bool(installed.contains(protonFX)),
             "fx_rollback_available": .bool(fields["fx_rollback_available"] == "1"),
-            "je_installed": .bool(installed.contains(protonJE)),
+            "je_installed": .bool(installed.contains(protonJE) || installed.contains(protonJEThin)),
             "je_stock_installed": .bool(installed.contains(ProtonJERelease.version))
         ]
         if installed.contains(protonFX), let encoded = fields["fx_receipt"], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
@@ -217,13 +323,22 @@ enum GuestService {
                   (try? NativeVersion(receipt.version)) != nil {
             report["fx_version"] = .string(receipt.version)
         }
-        for (id, key) in [(protonJE, "je_version"), (ProtonJERelease.version, "je_stock_version")] {
+        let currentTool = report["tool"]?.text
+        let managedVersions = [(protonJE, "je_legacy_version"), (protonJEThin, "je_thin_version"),
+                               (ProtonJERelease.version, "je_stock_version")]
+        for (id, key) in managedVersions {
             guard installed.contains(id), let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
                   let source = String(data: bytes, encoding: .utf8),
                   let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),
                   label.utf8.count <= 128, !label.contains(where: \.isNewline),
                   let range = label.range(of: #"[0-9]+\.[0-9]+(?:[.][0-9]+)?(?:-[A-Za-z0-9]+)*"#, options: .regularExpression) else { continue }
             report[key] = .string(String(label[range]))
+            if currentTool == id && id != ProtonJERelease.version { report["je_version"] = report[key] }
+        }
+        // Historical consumers still receive installed managed JE metadata
+        // even when the default (stock) tool is selected.
+        if report["je_version"] == nil {
+            report["je_version"] = report["je_thin_version"] ?? report["je_legacy_version"]
         }
         return report
     }
@@ -262,8 +377,10 @@ enum GuestService {
         return CoreJSON.value(object).object
     }
 
-    static func state(_ transport: SSHTransport, context: CoreContext?, timeout: TimeInterval = 40) throws -> [String: JSONValue] {
-        let result = try transport.run(GuestScripts.state, timeout: timeout, context: context)
+    static func state(_ transport: SSHTransport, context: CoreContext?, timeout: TimeInterval = 40,
+                      includeComponentHashes: Bool = true) throws -> [String: JSONValue] {
+        let command = (includeComponentHashes ? "" : "HD2_SKIP_COMPONENT_HASHES=1\n") + GuestScripts.state
+        let result = try transport.run(command, timeout: timeout, context: context)
         guard result.status == 0 else { throw CoreError("GUEST_INSPECTION_FAILED", ["summary": .string(CoreRedaction.scrub(result.stderr))]) }
         return try parse(result.stdout, expected: "GUEST_INSPECTION_FAILED")
     }
@@ -346,7 +463,7 @@ enum GuestService {
         expected="${1:-\#(expected)}"
         uid=$(id -u)
         check_session() {
-            boot=$(cat /proc/sys/kernel/random/boot_id) || return 12
+            boot=$(cat /proc/sys/kernel/random/boot_id) || return 14
             [ -z "$expected" ] || [ "$expected" = "$boot" ] || return 11
             case "$(systemctl is-system-running 2>/dev/null)" in
                 maintenance|stopping|offline) return 12 ;;
@@ -388,12 +505,13 @@ enum GuestService {
                       try verifyEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
                 return (result.status == 0, observed)
             case 11: throw CoreError("TARGET_CHANGED")
-            case 12: throw CoreError("STEAMOS_START_FAILED")
+            case 12: throw CoreError("STEAMOS_START_FAILED", ["reason": .string("steamos_boot_unavailable")])
             case 13: throw CoreError("GAME_RUNNING")
             case 255:
                 _ = try verifyEndpoint()
                 throw CoreError("SSH_DISCONNECTED")
-            default: throw CoreError("STEAMOS_START_FAILED", ["exit_code": .number(Double(result.status))])
+            default: throw CoreError("STEAMOS_SESSION_UNVERIFIED", ["reason": .string("steamos_session_probe_unverified"),
+                                                                   "exit_code": .number(Double(result.status))])
             }
         }
         try context.check()
@@ -418,6 +536,84 @@ enum GuestService {
         let ready = try run(wait, expected: initial.boot, timeout: 125)
         guard ready.ready else { throw CoreError("STEAMOS_LOGIN_TIMEOUT") }
         return ready.boot
+    }
+
+    enum SteamLoginEvidence: String, Equatable {
+        case ready = "steam_login_ready"
+        case serviceUnavailable = "steam_service_unavailable"
+        case serviceStarting = "steam_service_starting"
+        case noClient = "steam_process_missing"
+        case ambiguousClient = "steam_process_ambiguous"
+        case accountTransition = "steam_signin_transition"
+        case loginMissing = "steam_login_not_observed"
+        case loginPending = "steam_login_in_progress"
+        case staleLogin = "steam_login_stale"
+        case unverified = "steam_probe_unverified"
+        case gameAlreadyRunning = "steam_game_already_running"
+    }
+
+    static func steamLoginEvidence(_ result: CoreProcessResult) throws -> SteamLoginEvidence {
+        if result.timedOut || result.status == 124 {
+            throw CoreError("STEAM_START_FAILED", ["reason": .string(SteamLoginEvidence.unverified.rawValue)])
+        }
+        switch result.status {
+        case 0:
+            let value = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard value == SteamLoginEvidence.ready.rawValue else {
+                throw CoreError("STEAM_START_FAILED", ["reason": .string(SteamLoginEvidence.unverified.rawValue)])
+            }
+            return .ready
+        case 10:
+            let value = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            let evidence = SteamLoginEvidence(rawValue: value) ?? .unverified
+            return evidence == .ready || evidence == .gameAlreadyRunning ? .unverified : evidence
+        case 11: throw CoreError("TARGET_CHANGED")
+        case 13: return .gameAlreadyRunning
+        case 255: throw CoreError("SSH_DISCONNECTED", ["reason": .string("steam_transport_lost")])
+        default: throw CoreError("STEAM_START_FAILED", ["reason": .string(SteamLoginEvidence.unverified.rawValue)])
+        }
+    }
+
+    /// Use one immediate bounded probe and, only if needed, one Guest-side
+    /// wait on the existing master. No successful readiness survives the call.
+    static func waitForSteamLogin(_ transport: SSHTransport, session: GuestSession, context: CoreContext,
+                                  seconds: Int = 100, verifyHost: () throws -> String,
+                                  onWaiting: (SteamLoginEvidence) -> Void = { _ in }) throws -> SteamLoginEvidence {
+        try awaitSteamLogin(boot: session.boot, context: context, seconds: seconds, verifyHost: verifyHost,
+                            onWaiting: onWaiting) { command, timeout in
+            try transport.run(command, timeout: timeout, context: context)
+        }
+    }
+
+    static func awaitSteamLogin(boot: String, context: CoreContext, seconds: Int = 100,
+                                verifyHost: () throws -> String, onWaiting: (SteamLoginEvidence) -> Void,
+                                probe: (String, TimeInterval) throws -> CoreProcessResult) throws -> SteamLoginEvidence {
+        guard UUID(uuidString: boot) != nil, (2...120).contains(seconds) else { throw CoreError("TARGET_CHANGED") }
+        try context.check()
+        let deadline = CoreClock.monotonic + Double(seconds)
+        let endpoint = try verifyHost()
+        func evidence(checks: Int, timeout: Double) throws -> SteamLoginEvidence {
+            try context.check()
+            let result: CoreProcessResult
+            do {
+                result = try probe(GuestScripts.steamReadiness(boot: boot, checks: checks), timeout)
+            } catch let failure as CoreError where failure.code == "TIMEOUT" {
+                try context.check()
+                guard try verifyHost() == endpoint else { throw CoreError("TARGET_CHANGED") }
+                throw CoreError("STEAM_START_FAILED", ["reason": .string(SteamLoginEvidence.unverified.rawValue)])
+            }
+            try context.check()
+            guard try verifyHost() == endpoint else { throw CoreError("TARGET_CHANGED") }
+            return try steamLoginEvidence(result)
+        }
+        let initial = try evidence(checks: 1, timeout: min(8, Double(seconds)))
+        if initial == .ready || initial == .gameAlreadyRunning { return initial }
+        onWaiting(initial)
+        let remaining = deadline - CoreClock.monotonic
+        guard remaining >= 1 else { throw CoreError("STEAM_START_FAILED", ["reason": .string(initial.rawValue)]) }
+        let final = try evidence(checks: max(1, Int((remaining - 1) / 2)), timeout: remaining)
+        if final == .ready || final == .gameAlreadyRunning { return final }
+        throw CoreError("STEAM_START_FAILED", ["reason": .string(final.rawValue)])
     }
 
     static func steam(_ transport: SSHTransport, session: GuestSession, context: CoreContext?) throws -> [String: JSONValue] {
@@ -450,6 +646,7 @@ enum GuestService {
             }
             throw CoreError("GAME_START_FAILED", details)
         }
+        if value["started"]?.boolean == true { context?.markElapsed("steam_launch_acknowledged_ms") }
         return value
     }
 

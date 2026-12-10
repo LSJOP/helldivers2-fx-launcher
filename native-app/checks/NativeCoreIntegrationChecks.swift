@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import Darwin
 
 // SwiftUI <-> Native Core contract and orchestration regression checks.
 // Exercises the real NativeCoreService surface; no FX/Guest/Steam/game is started.
@@ -18,15 +19,112 @@ func run(_ method: String, _ params: [String: JSONValue] = [:]) -> (result: [Str
     }
 }
 
+// Deliberately use the same GPT bytes on different real file objects.
+@MainActor
+func checkSameGPTCredentialIsolation(root: URL) async throws {
+    let fixture = root.appendingPathComponent("Credential FX.app")
+    let executable = fixture.appendingPathComponent("Contents/MacOS/steamac-vm")
+    try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+    let info = ["CFBundleIdentifier": "es.fxgam.steamac", "CFBundleShortVersionString": "1.10.1"]
+    try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+        .write(to: fixture.appendingPathComponent("Contents/Info.plist"))
+    let a = root.appendingPathComponent("first.img"), b = root.appendingPathComponent("second.img")
+    var header = Data(repeating: 0, count: 1024)
+    header.replaceSubrange(512..<520, with: Data("EFI PART".utf8))
+    header.replaceSubrange(568..<584, with: (1...16).map(UInt8.init))
+    try header.write(to: a)
+    let cloned = clonefile(a.path, b.path, 0) == 0
+    if !cloned { try FileManager.default.copyItem(at: a, to: b) }
+    print(cloned ? "INFO APFS physical clone fixture" : "INFO distinct regular-file copy fixture")
+    func target(_ disk: URL) throws -> [String: JSONValue] {
+        try NativeCoreService.credentialTarget(["fx_path": .string(fixture.path)],
+            context: CoreContext(timeout: 5), includeGuest: false, fxSettings: ["diskImage": disk.path])
+    }
+    let tA = try target(a), tB = try target(b)
+    guard let g = tA["disk_guid"]?.text, tB["disk_guid"]?.text == g,
+          let kA = tA["persistence_identity"]?.text, let kB = tB["persistence_identity"]?.text,
+          let liveA = tA["identity"]?.text, let liveB = tB["identity"]?.text else {
+        ok(false, "two offline files have one valid GPT and two real Core bindings")
+        return
+    }
+    ok(kA != kB && tA["disk_file_identity"] != tB["disk_file_identity"] &&
+       tA["ssh_image_identity"] != tB["ssh_image_identity"] && tA["official_account_key"] != tB["official_account_key"],
+       "same-GUID files have independent saved, trust, provider cache and live binding scopes")
+    guard let expectedFX = FXDiscoveryService.bundleFileIdentity(at: fixture.path),
+          let expectedDisk = tA["disk_file_identity"]?.text else {
+        ok(false, "physical action fixtures are bound")
+        return
+    }
+    let intent: [String: JSONValue] = ["fx_path": .string(fixture.path), "expected_fx_file": .string(expectedFX),
+        "expected_disk_file": .string(expectedDisk), "expected_disk_path": .string(a.path)]
+    func validatesIntent(_ path: String, expected: String?) -> Bool {
+        do {
+            _ = try NativeCoreService.credentialTarget(intent, context: CoreContext(timeout: 5), includeGuest: false,
+                                                       fxSettings: ["diskImage": path])
+            return expected == nil
+        } catch let error as CoreError { return error.code == expected } catch { return false }
+    }
+    ok(validatesIntent(a.path, expected: nil), "same verified App and disk permit the action preflight")
+    ok(validatesIntent(b.path, expected: "TARGET_CHANGED"), "pending action cannot follow a changed preference to a same-GPT copy")
+    ok(validatesIntent(root.appendingPathComponent("absent.img").path, expected: "FX_IDENTITY_UNVERIFIED"),
+       "missing explicit disk aborts without searching for a different default")
+    let renamed = root.appendingPathComponent("first-renamed.img")
+    try FileManager.default.moveItem(at: a, to: renamed)
+    let moved = try target(renamed)
+    ok(moved["persistence_identity"]?.text == kA, "same physical image keeps its credential key after rename")
+    let store = LocalCredentialStore(root: root.appendingPathComponent("fixture-secrets"))
+    let manager = SessionCredentialManager(store: store)
+    let first = "test-A-not-a-real-secret"
+    let second = "test-B-not-a-real-secret"
+    await manager.prepare(for: liveA, savedTarget: kA)
+    await manager.acceptSharedPassword(first, target: liveA)
+    await manager.prepare(for: liveB, savedTarget: kB)
+    ok(manager.isEmpty && !manager.reusable(.ssh), "B cannot restore A's encrypted password or verification")
+    await manager.acceptSharedPassword(second, target: liveB)
+    await manager.prepare(for: liveA, savedTarget: kA)
+    ok(manager.password == first && !manager.reusable(.ssh), "A→B→A restores only A's saved password; it must authenticate again")
+    let bSaved = try store.load(scope: kB, kind: .ssh)
+    ok(bSaved == second, "returning to A does not remove or overwrite B's encrypted value")
+    try FileManager.default.copyItem(at: renamed, to: a)
+    let replacement = try target(a)
+    ok(replacement["disk_guid"]?.text == g && replacement["persistence_identity"]?.text != kA,
+       "same path and same GPT do not restore a replaced physical image")
+    ok(validatesIntent(a.path, expected: "TARGET_CHANGED"), "a same-path same-GPT replacement invalidates the frozen action")
+    let snapshotOnly: [String: JSONValue] = ["fx_path": .string(fixture.path), "expected_fx_file": .string(expectedFX),
+        "expected_disk_path": .string(a.path), "expected_disk_stamp": tA["disk_stamp"] ?? .string("fixture-absent")]
+    do {
+        _ = try NativeCoreService.credentialTarget(snapshotOnly, context: CoreContext(timeout: 5), includeGuest: false,
+                                                   fxSettings: ["diskImage": a.path])
+        ok(false, "a replaced disk cannot be captured against the displayed stamp")
+    } catch let error as CoreError {
+        ok(error.code == "TARGET_CHANGED", "displayed disk stamp rejects a replacement even before preflight freezes inode")
+    }
+
+    let movedFX = root.appendingPathComponent("Previous FX.app")
+    try FileManager.default.moveItem(at: fixture, to: movedFX)
+    try FileManager.default.copyItem(at: movedFX, to: fixture)
+    ok(validatesIntent(a.path, expected: "TARGET_CHANGED"), "a same-path FX replacement invalidates the frozen installation")
+
+}
+
 @main
 struct NativeCoreIntegrationChecks {
-    static func main() {
+    @MainActor static func main() async {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-integration-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1)
         let cwd = FileManager.default.currentDirectoryPath
         setenv("HD2FX_LAUNCH_RESOURCES", cwd + "/Resources/launch", 1)
         defer { try? FileManager.default.removeItem(at: root) }
+
+        do { try await checkSameGPTCredentialIsolation(root: root) }
+        catch { ok(false, "same-GPT credential isolation fixture completed") }
+        if CommandLine.arguments.contains("--same-gpt-only") {
+            print("Same-GPT checks: \(passed) passed, \(failed) failed")
+            exit(failed == 0 ? 0 : 1)
+        }
 
         let observation = run("credential_target", [
             "observe_only": .bool(true), "observe_game": .bool(true),
@@ -38,32 +136,24 @@ struct NativeCoreIntegrationChecks {
 
         let compatible = run("compatible_apply", ["compatible_action": .string("fx_select")])
         ok(compatible.error == "CONFIRMATION_REQUIRED", "the Compatible action is admitted to the confirmation gate")
-        let suffix = UUID().uuidString
-        let sourceDomain = "local.hd2fx-check-source." + suffix
-        let destinationDomain = "local.hd2fx-check-dx11." + suffix
-        let sourceStore = CFPreferencesStore(domain: sourceDomain)
-        let destinationStore = CFPreferencesStore(domain: destinationDomain)
-        defer {
-            for domain in [sourceDomain, destinationDomain] {
-                let application = domain as CFString
-                let names = CFPreferencesCopyKeyList(application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-                CFPreferencesSetMultiple(nil, names, application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-                CFPreferencesSynchronize(application, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
-            }
-        }
-        let settings: [String: JSONValue] = ["cpus": .number(6), "memMiB": .number(7168),
-            "windowWidth": .number(1440), "retinaResolution": .bool(false), "network": .bool(true)]
-        try! sourceStore.write(settings.mapValues(Optional.some).merging(
-            ["diskImage": .string("/fixture/original.img"), "sharedFolder": .string("/fixture/share")]) { _, value in value })
-        try! destinationStore.write(["refreshRate": .number(144), "unrelated": .string("preserved")])
-        try! GraphicsModeService.configureProfile(inheriting: sourceDomain, destinationDomain: destinationDomain)
-        let originalPreferences = try! sourceStore.read()
-        let isolatedPreferences = try! destinationStore.read()
-        ok(settings.allSatisfy { isolatedPreferences[$0.key] == $0.value && originalPreferences[$0.key] == $0.value },
-           "isolated graphics profile preserves CPU, memory, display and network preferences")
-        ok(isolatedPreferences["diskImage"] == nil && isolatedPreferences["sharedFolder"] == nil &&
-           isolatedPreferences["refreshRate"] == nil && isolatedPreferences["unrelated"] == .string("preserved"),
-           "isolated graphics profile excludes paths and clears only obsolete inherited preferences")
+        ok(GraphicsModeService.nativeFXPreferenceDomain(nil) == nil &&
+           GraphicsModeService.nativeFXPreferenceDomain(PerformanceDomain.name) == nil,
+           "graphics restart uses the official default FX preference domain")
+        ok(GraphicsModeService.nativeFXPreferenceDomain(GraphicsModeService.profileDomain) == nil &&
+           GraphicsModeService.nativeFXPreferenceDomain("fixture.user.defaults.hd2fx.graphics") == "fixture.user.defaults" &&
+           GraphicsModeService.nativeFXPreferenceDomain("fixture.user.defaults") == "fixture.user.defaults",
+           "legacy receipts resolve to original native domain without writing resource preferences")
+        let legacyArguments = ["--cpus", "8", "--mem", "8192", "--gpu-mib=6144", "--cmdline",
+                               "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--display", "1920x1080",
+                               "--perf-stats", "--no-sound"]
+        ok(GraphicsModeService.resourceNeutralOverrides(legacyArguments) ==
+            ["--display", "1920x1080", "--perf-stats", "--no-sound"],
+            "restart drops historic CPU, RAM and GPU overrides while preserving safe arguments")
+        ok(GraphicsModeService.resourceNeutralOverrides(["--cmdline", "console=hvc0 rootwait"]) ==
+            ["--cmdline", "console=hvc0 rootwait"], "resource-neutral custom command line is preserved")
+        ok(LaunchService.fxBootArguments(driver: "moltenvk", wrapper: "/fixture/gvproxy", port: 2222) ==
+            ["--no-wmtr", "--vulkan-driver", "moltenvk", "--gvproxy", "/fixture/gvproxy", "--ssh-port", "2222", "--perf-stats"],
+            "normal boot delegates resource policy to FX while retaining SSH and selected renderer")
 
         // PROTOCOL_ERROR regression: get_logs contract now matches AppState validation.
         let logs = run("get_logs")
@@ -105,7 +195,7 @@ struct NativeCoreIntegrationChecks {
         let node = depRows.first { $0["id"]?.text == "node" }
         ok(node?["state"]?.text == "not_required", "Node not required")
 
-        // Discovery/version regression uses a synthetic bundle, independent of installed FX.
+        // This synthetic external bundle is intentionally outside shallow launch discovery.
         let fixture = root.appendingPathComponent("Fixture FX.app")
         let executable = fixture.appendingPathComponent("Contents/MacOS/steamac-vm")
         try! FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -115,8 +205,9 @@ struct NativeCoreIntegrationChecks {
         try! PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: fixture.appendingPathComponent("Contents/Info.plist"))
         let scan = run("list_fx_versions", ["selected_paths": .array([.string(fixture.path)])])
         ok(scan.result["candidates"] != nil && scan.result["scan_incomplete"]?.boolean != nil, "fx scan contract")
-        let realFX = (scan.result["candidates"]?.array ?? []).contains { $0.object["version"]?.text == "1.9.8" }
-        ok(realFX, "fixture FX 1.9.8 discovered")
+        let outOfScope = (scan.result["candidates"]?.array ?? []).contains { $0.object["path"]?.text == fixture.path }
+        ok(!outOfScope && scan.result["scope"]?.text == "shallow_application_directories_no_image_access"
+           && scan.result["known_disk_metadata"] == nil, "passive scan excludes remembered external FX and its image metadata")
 
         func binding(configuredDisk: URL) -> [String: JSONValue] {
             try! NativeCoreService.credentialTarget(["fx_path": .string(fixture.path)],
@@ -198,6 +289,7 @@ struct NativeCoreIntegrationChecks {
         let target = run("inspect_launch_target", ["fx_path": .string(fixture.path)])
         ok(target.result["archive_files_match"]?.boolean == true, "inspect_launch_target resources match")
         ok(target.result["fx_executable_present"]?.boolean == true, "inspect_launch_target executable present")
+        ok(target.result["fx_version"]?.text == "1.9.8", "explicit target inspection still recognizes the selected external FX")
 
         print("TOTAL \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)

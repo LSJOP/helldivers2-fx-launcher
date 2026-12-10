@@ -1,0 +1,161 @@
+"""Beta.9 integration guards in addition to the behavioral audio checks."""
+import json
+import pathlib
+import re
+import unittest
+
+APP = pathlib.Path(__file__).resolve().parents[1]
+
+
+class Beta9Interface(unittest.TestCase):
+    def read(self, path):
+        return (APP / path).read_text(encoding="utf-8")
+
+    def test_theme_between_fx_and_footer_and_no_runtime_calls(self):
+        dash = self.read("Views/DashboardView.swift")
+        self.assertRegex(dash, r"(?s)launchControls\s+fxControl\s+InterfaceThemeCard.*?cityBanner")
+        store = self.read("Stores/AppState.swift")
+        selection = store.split("func selectInterfaceTheme(", 1)[1].split("\n    }", 1)[0]
+        for forbidden in ("scanFX", "startEnvironmentWorkflow", "observeFX", "refresh", "selectDXMT"):
+            self.assertNotIn(forbidden, selection)
+
+    def test_semantic_colors_are_not_theme_colors(self):
+        colors = self.read("App/DesignSystem/TacticalColors.swift")
+        for name in ("success", "warning", "error", "unknown"):
+            self.assertRegex(colors, rf"var {name}: Color \{{ adaptive\(0x[0-9A-F]+, 0x[0-9A-F]+\) \}}")
+        self.assertIn("case annihilation", colors)
+        self.assertIn("theme: InterfaceTheme = .superEarth", colors)
+
+    def test_localization_covers_both_themes_and_audio(self):
+        catalogs = json.loads(self.read("Resources/native-locales.json"))
+        for lang, strings in catalogs.items():
+            with self.subTest(lang=lang):
+                for key in ("ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
+                            "ui.audio.enabled", "ui.audio.volume", "ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"):
+                    self.assertTrue(strings.get(key))
+
+    def test_final_brand_and_images_only_change_red_theme(self):
+        sidebar = self.read("Views/SidebarView.swift")
+        self.assertIn('else { RedBadgeOutline().fill(red) }', sidebar)
+        self.assertIn('nativeRedWordmark', sidebar)
+        self.assertIn('alignment: theme == .annihilation ? .bottom : .center', sidebar)
+        native = self.read("App/DesignSystem/TacticalTheme.swift")
+        self.assertIn('1672 / 941 : 2172 / 724', native)
+        footer = self.read("Views/DashboardView.swift")
+        self.assertIn("private func battlefieldFooter", footer)
+        control = self.read("App/DesignSystem/TacticalComponents.swift")
+        self.assertIn("interfaceTheme == .annihilation, primary, enabled", control)
+        self.assertIn("AnyShapeStyle(LinearGradient", control)
+
+    def test_theme_preview_fits_without_cropping(self):
+        view = self.read("App/DesignSystem/TacticalTheme.swift")
+        card = view.split("struct InterfaceThemeCard:", 1)[1].split("struct RedCommandInsignia:", 1)[0]
+        self.assertIn("Image(nsImage: preview).resizable().scaledToFit()", card)
+        self.assertNotIn(".scaledToFill()", card)
+        self.assertIn(".frame(height: 64)", card)
+        self.assertIn('state.t(choice.titleKey)', card)
+        self.assertIn('checkmark.circle.fill', card)
+
+    def test_review_overlay_and_release_bundle_are_independent(self):
+        theme = self.read("App/DesignSystem/TacticalColors.swift")
+        self.assertIn("com.lsjop.helldivers2fx.native.readme.", theme)
+        self.assertIn('object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"', theme)
+        self.assertIn('directoryName = "HD2LocalThemeArtworkV2"', theme)
+        self.assertIn('guard LauncherDistribution.isBeta', theme)
+        self.assertIn('object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta"', theme)
+        self.assertIn('directoryName = "BetaThemeArtworkV1"', theme)
+        self.assertIn('"super_earth.png" : "annihilation.png"', theme)
+        overlay = self.read("App/DesignSystem/TacticalTheme.swift")
+        self.assertIn('content.aspectRatio(3, contentMode: .fit)', overlay)
+        self.assertIn('LocalThemeArtwork.image("hud_grid.svg")', overlay)
+
+    def test_secondary_header_and_trend_use_selected_theme(self):
+        components = self.read("App/DesignSystem/TacticalComponents.swift")
+        header = components.split("struct TacticalPageHeader:", 1)[1].split("// Workflow illustrations", 1)[0]
+        self.assertIn('theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"', header)
+        backdrop = components.split("struct TacticalHeroBackdrop:", 1)[1].split("// Shared secondary-page bridge", 1)[0]
+        self.assertIn('Image(TacticalPageHeader.artwork(for: interfaceTheme))', backdrop)
+        self.assertIn('.scaledToFill()', backdrop)
+        self.assertIn('.frame(width: size.width, height: size.height)', backdrop)
+        self.assertIn('.clipped()', backdrop)
+        self.assertIn('SoldierBackdrop()', backdrop)
+        self.assertIn('TacticalParticleBackground(region: .header,', backdrop)
+        self.assertIn('.tacticalHeroAnchor()', header)
+        self.assertIn('TacticalBridgeHeaderLayout', header)
+        self.assertIn('width / 3.65', header)
+        self.assertIn('Text(title)', header)
+        self.assertIn('titleScrim', header)
+        self.assertNotIn('.scaledToFit()', header)
+        self.assertNotIn('artWidth', header)
+        self.assertNotIn('.shadow(', header)
+        self.assertNotIn('interfaceTheme.hero', header)
+        self.assertNotIn('strokeBorder', header)
+        self.assertNotIn('SuperEarthSpaceHeader', header)
+        setup = self.read("Views/FirstRunSetupView.swift")
+        self.assertIn('TacticalFlowArtwork(asset: "MOTR7Democracy")', setup)
+        for path in ["FirstRunSetupView", "GamePerformanceView", "LogsView", "SettingsView"]:
+            self.assertIn("TacticalPageHeader(title:", self.read(f"Views/{path}.swift"))
+        trend = self.read("Views/DashboardTrend.swift")
+        self.assertIn("theme: interfaceTheme", trend)
+        self.assertIn("TacticalColors(scheme: dark ? .dark : .light, theme: theme)", trend)
+
+    def test_full_bleed_chrome_visual_scope_and_log_disclosure(self):
+        content = self.read("Views/ContentView.swift")
+        self.assertIn(".backgroundPreferenceValue(TacticalHeroAnchorKey.self)", content)
+        self.assertIn(".ignoresSafeArea(.container, edges: .top)", content)
+        dashboard = self.read("Views/DashboardView.swift")
+        self.assertIn(".tacticalHeroAnchor()", dashboard)
+        launch = dashboard.split("private var launchButton:", 1)[1].split("private extension", 1)[0]
+        self.assertIn(".tacticalLaunchFlow(enabled: state.canStartDashboardGame", launch)
+        self.assertIn(".disabled(!state.canStartDashboardGame)", launch)
+        self.assertIn("TacticalParticleBackground(region: .sidebar,", self.read("Views/SidebarView.swift"))
+        logs = self.read("Views/LogsView.swift")
+        self.assertNotIn("DisclosureGroup", logs)
+        self.assertNotIn("LegacyOperationsView", logs)
+        for control in ["refreshButton", "firstRunDiagnosticReport()", "copyButton", "exportButton", "filters"]:
+            self.assertIn(control, logs)
+
+    def test_native_border_clock_preserves_direct_vortex_rendering(self):
+        effects = self.read("App/DesignSystem/TacticalVisualEffects.swift")
+        self.assertNotIn("TimelineView(", effects)
+        self.assertEqual(effects.count("DispatchSource.makeTimerSource(queue: .main)"), 1)
+        self.assertIn("timer?.cancel()", effects)
+        self.assertIn("gradient.type = kind == .card ? .conic : .axial", effects)
+        self.assertIn("TacticalDecorationClock.shared.detach", effects)
+        self.assertNotIn("NSHostingView", effects)
+        self.assertIn("VortexView(emitter.system, targetFrameRate: TacticalEffectProfile.particleFrameRate)", effects)
+
+    def test_restored_animation_waits_for_one_verified_game_observation(self):
+        app = self.read("Stores/AppState.swift")
+        startup = app.split("private func scheduleStartupGameObservation()", 1)[1].split("private func applyFXScan", 1)[0]
+        self.assertIn("startupGameObservation?.take", startup)
+        self.assertIn("savedSSHForReadOnlyObservation", startup)
+        self.assertIn("self.observeGame(running: running, hostRunning: true)", startup)
+        self.assertIn("observeFXConnection(initialDelay:", startup)
+        self.assertGreaterEqual(startup.count("acceptsStartupGameObservation("), 3)
+        self.assertNotIn("test_guest_sudo", startup)
+        self.assertNotIn("refreshAutomaticCredential", startup)
+        self.assertNotIn("clearSessionCredentials", startup)
+        self.assertIn("selectedFXRunning == true && gameRuntime == .unobserved", app)
+        core = self.read("Core/NativeCoreService.swift")
+        reconnect = core.split("func reopenKnownGameObservation(", 1)[1].split("func observeLiveGame(", 1)[0]
+        self.assertEqual(reconnect.count(".connectOnce("), 1)
+        self.assertIn("requireKnownHost: true", reconnect)
+        self.assertIn("disk_file_identity", reconnect)
+        self.assertIn('binding["disk_guid"]', reconnect)
+        self.assertIn("UUID(uuidString: lines[1])", reconnect)
+        self.assertIn("pinnedEndpoint() == endpoint", reconnect)
+        self.assertNotIn("connectWhileGuestStarts", reconnect)
+        self.assertNotIn("officialCredential", reconnect)
+
+    def test_game_mute_uses_runtime_lock_and_not_progress(self):
+        store = self.read("Stores/AppState.swift")
+        self.assertIn("gameRuntime.locked || (selectedFXRunning == true", store)
+        self.assertIn("InterfaceSound.shared.setGameMuted(", store)
+        observation = store.split("private func observeGame(", 1)[1].split("private func suspendGameMaintenance", 1)[0]
+        self.assertNotIn(".play(", observation)
+        self.assertIn("!launchGame || self.environmentWorkflow.phase == .failed", store)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -35,6 +35,26 @@ The archive retains its consolidated `LICENSE` and `LICENSE.OFL`. Proton's top l
 `super_earth_command_emblem.png` is the user-approved AI-generated gold emblem delivered as a transparent PNG attachment. The checked-in image retains the supplied attachment bytes. The original generation filename was unavailable on the Mac.
 
 
+## Beta.9 red theme and original V2 sounds
+
+Beta.9 leaves the previously shipped artwork bytes unchanged. The three new red scenes are independently drawn from vector geometry and color gradients in [the source generator](docs/development/generate-beta9-original-red-art.py), without external footage, game art, official logos or fonts. The red FX badge and silver command insignia use independent SwiftUI geometry, not recolored game marks. Their actual App screenshots and previews are based only on these release resources and the unchanged earlier set. Generated illustrations supplied for private review, unverified logo recolors and their derived captures are excluded.
+
+The owner-directed V2 WAV set contains only original procedural synthesis, with no game recordings or external samples. No original game audio is bundled; the separate V3 research report links to public research only.
+
+## Beta.10 approved art and audio
+
+The project owner confirmed the new standalone illustrations and theme previews were created by the project, including GPT-assisted work, and approved their use in public source, documentation and screenshots, releases, installers and signed updates. The flag scene and fleet city scene are exact bytes from the owner's subsequent attachments; the sidebar and two previews and static grid come from the supplied V2 project pack. Exact source hashes and size are pinned in [the Beta stage gate](native-app/script/stage_beta_theme_artwork.py). No official game art or extracted game audio was acquired for this release.
+
+HELLDIVERS is a registered trademark of Sony Interactive Entertainment LLC and related companies. Related insignia and branding retain their respective third-party rights. The crest and FX wordmark use the existing project-supplied catalog source bytes and a runtime tint in Annihilation; neither a tint nor the project owner's artwork authorization grants any third-party brand ownership or implies official endorsement. The original white sidebar brand asset is unchanged. This remains an unofficial community tool.
+
+The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2b4106d3c75e4566bdce6013e0`) describes eight procedural WAVs with no game samples or external recordings. The Beta.10 candidate uses only those WAVs, validated byte-for-byte. No research audio, archive, generator or preview mix is bundled. Beta.9 is unchanged.
+
 ## UDP egress geolocation
 
 The bundled IPv4 country ranges are adapted from [DB-IP Country Lite, December 2026](https://db-ip.com/db/download/ip-to-country-lite) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input SHA-256 is `903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d`. The build filters to IPv4 and encodes ranges in a memory-mapped binary. Country representative points derive from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:10m country data. The input SHA-256 is `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`. Regenerate with `script/geoip_country.py`.
+
+## Beta 1.6.1 visual layer
+
+[Vortex 1.0.6 by Paul Hudson](https://github.com/twostraws/Vortex/tree/6c01f073c48bc718fed1a97e859eee7bd9914cb8) supplies the SwiftUI particle engine. It is pinned to the exact revision in Package.resolved and its MIT notice is [bundled with the application](native-app/Resources/Vortex-LICENSE.txt). Border flow is implemented with native SwiftUI and does not use a recording, video, or upstream artwork.
+
+The Annihilation bridge is the exact image supplied by the project owner for this upgrade (SHA-256 `2c84f2904349651d16b1929c9c16f0800d6177bed5a08aa7c493c81f76aeb9d5`). The Super Earth bridge was independently produced for this project with GPT-assisted image generation, based on a broad tactical bridge composition but different geometry, unmarked decoration and warm gold/blue-planet colors (SHA-256 `0c2cfef8e056f76db8cb6b40eb525a92e17c94b6b49b5296809a68c239d19695`). No official image is embedded in the new gold bridge. Existing game-related marks retain their original ownership; neither these visuals nor the launcher imply affiliation or endorsement.

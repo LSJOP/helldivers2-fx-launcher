@@ -1,0 +1,13 @@
+Beta.8 Mac arm64 Debug | 2026-12-09 12:42:16 UTC+8
+Source: actual Launcher session log (UI Accessibility) and scoped test FX lifecycle.
+Initial action: one click from Dashboard / Launch HELLDIVERS 2.
+[Workflow] Launch HELLDIVERS 2: Started
+[Workflow] Preparing FX: Started
+[Workflow] Preparing FX: TARGET_CHANGED / selected_image_path_changed (0s)
+[App] environment_workflow: TARGET_CHANGED
+[Workflow] failed: TARGET_CHANGED (0s)
+Original UI: The read failed. Retry or check the app files.
+Actual FX Steam session readiness reported; no game dispatch from this action.
+Requested retry: denied by platform safety review; no second click executed.
+Scoped cleanup: TEST_FX_CLOSED_AND_DISK_RELEASED
+Preferences: DAILY_FX_PREFS_UNCHANGED

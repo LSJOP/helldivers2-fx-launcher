@@ -1,5 +1,46 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+## v1.6.1 · dev/core
+
+继续使用现有 dev/core 工作目录。将 [Beta.5 精确标签](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) 从 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) 接入。按[当前开发状态](DEVELOPMENT_STATUS.md)核对云端候选与正式版门槛。先复用历史 DX12 和 Thin JE 最相关证据，以现有物理盘和原 FX 配置验证受影响路径，维持 Proton-FX 独立保护。
+
+## 当前 v1.6.1-beta.3 · dev/dot / PR #24
+
+- 从[当前状态](DEVELOPMENT_STATUS.md)和[台账 B163](DEVELOPMENT_TASKS.md)恢复上下文，再按影响读取[兼容档案](COMPATIBILITY.md)、[帧率档案](GAME_PERFORMANCE.md)、[故障和回归入口](acceptance/KNOWN_ISSUES.md)。不重做历史成功路径；双方以同一文档为事实基准，Dashi HD2-6 管任务。
+- 维持同一授权原镜像、游戏设置和保留下来的 JE/DX11，不克隆、重装、复测联机或重放已证实崩溃。分开补当前正常退出及性能；DX12 对照已验历史会话与当前过场停滞。Proton-FX 候选需上游签名/ABI 核对且实机成功；不得混用旧 ABI 或替换摘要。
+- 阶段性源码/档案与正式发布分开。仅在可操作舰桥、正常退出、真实采样、实窗动效及产物门禁完成后发布 Beta.3，不碰 Stable，不自行开始 Beta.4。
+
+## Beta.9 · 主题及音效本地验收
+
+[专项审计](reports/v1.6.0-beta.9-AUDIT.md)提供界面、音频验证、体积和素材使用限制。接续沿用同一 `dev/dot`；继续使用现有 Beta 发布流程。八种 V2 原创音效取代 V1；本版公开素材采用独立程序化高清图和原生图形，来源待补件的场景与改色标识仅保留于本地历史。不得把含旧候选宣传图的未推送提交变成远端祖先。不要重复全游戏实机，只验证受修改影响的路径。
+
+## Beta.8 · dev/dot → PR #24
+
+- 复用[独立测试盘实机证据](reports/v1.6.0-beta.8-AUDIT.md)和[完整范围核对](reports/beta8-final-scope-matrix.md)。Beta App 仍须独立签名与隔离安装验收；不要以 Debug 代替正式产物。
+- 已暂缓的旧镜像不是发布门槛，不重新认证或重置 FX 共享记录。Proton-FX 与原生内存回收保留各自的上游条件；JE 双向通过不替代它们。
+
+
+## Beta.3 resource and FX 1.10.x handoff
+
+The Beta work stays on dev/dot. Use the independent Stable branch as directed by the owner. For FX 1.10.x, validate current services and layer capabilities rather than relying on version constraints; the sealed thin JE tool is separate from stock Proton, and the loaded Steam unit owns graphics preparation. Respect the original image and FX sizing preferences on ordinary boot and on transaction replay. See the current development status for actual Mac acceptance. Legacy absent-signature Beta builds retain DMG fallback and do not share Stable trust.
+
+
+## v1.6.0 Beta · dev/dot
+
+- 现有 PR #24 交付至 dev/core。Dot 使用同一源码和 Native CI 发布独立 Beta Pre-release，不更新 Stable 或 Latest；Codex 继续负责 Mac 验证和 Stable。历史分支删除不作为 Beta 门槛。
+- Beta 首次只读取可移植的非敏感 Stable 偏好，不复制 AES-GCM 密文、Host keys 或未能证明绑定的旧部署记录。Beta 可重用已有兼容 Guest 环境，但要实际检查确认；回归时优先选择专用测试 FX 实例。实机恢复仍以实际磁盘和会话证据为准。
+- 本候选在独立签名与安装证据齐备前只允许手动安装，不读取 Stable feed，不运行 Stable 更新恢复。必须区分 ad-hoc 签名和安全的 Ed25519 自动更新。
+- Mac 最小验收：两个 App 并存；旧偏好单向继承；同镜像 SSH 地址或端口变更后重连；新镜像不继承凭据；检查环境后状态持久化；单次 FX 1.10.1 冷启动和舰桥正常退出。如失败保留同会话日志，不加联机或性能矩阵。
+
+
+### 历史分支审查
+
+- 16 个历史分支相对于 main 与 dev/core 均无独有提交、无开放 PR。清理前核对远端头未变化。保留四个长期分支、历史 Tag 和 Release。
+- FX 1.9.12 的两个历史报告与 main 字节一致，无需复制。dev/environment 的 FEX 诊断、引导部署及确认绑定已在现行代码；其本地打包记录（`1079c06`）曾核对 Proton-JE 归档，但缺少可验收的 RF FEX 与 Runtime 4，未成功构建。后续 `b6ee432` 因 RF FEX 载荷不可用而在 Steam 派发前停止。保留结论，不接回旧的私有 Runtime 4 打包流程。
+- 旧 Native 审计 `a96acac` 仅为未完成快照，未做实机验收。后续加密凭据和启动、UI 路径由现行实现接替；审计中的阶段区分和隔离测试原则已保留，不移植旧的权限及兼容逻辑。
+- `fix/simplify-update-button` 仍是开放草稿 [PR #8](https://github.com/LSJOP/helldivers2-fx-launcher/pull/8) 的来源，保留。其他未确认独有提交的历史分支先保留。
+
+
 ## 当前 v1.5.2 Stable · 2026-12-10
 
 - 已发布构建 2026121001，标签源码 `936e1f1`。继续使用现有 `dev/core` 工作目录。

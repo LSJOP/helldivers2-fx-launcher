@@ -31,7 +31,28 @@ enum LaunchService {
     static func selectedFX(_ request: LaunchRequest) throws -> URL {
         guard !request.fxPath.isEmpty else { throw CoreError("FX_UNAVAILABLE") }
         guard let identity = FXDiscoveryService.identity(of: request.fxPath), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
-        return URL(fileURLWithPath: identity.path)
+        let fx = URL(fileURLWithPath: identity.path)
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        return fx
+    }
+
+    static func enforceFXActionInstance(_ fx: URL, expected: String?) throws {
+        if let expected, FXDiscoveryService.bundleFileIdentity(at: fx.path) != expected {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("fx_installation_changed")])
+        }
+    }
+
+    static func enforceFXActionDisk(_ disk: String?, expectedFile: String?, expectedPath: String?,
+                                    expectedStamp: String? = nil) throws {
+        guard expectedFile != nil || expectedPath != nil || expectedStamp != nil else { return }
+        guard let disk else { throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_image_unavailable")]) }
+        if let expectedPath, disk != expectedPath {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("selected_image_path_changed")])
+        }
+        if let expectedStamp, FXDiscoveryService.diskMetadata(at: disk) != expectedStamp {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("selected_image_file_changed")])
+        }
+        try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expectedFile)
     }
 
     static func fxVersion(_ app: URL) -> String { DependencyProbe.bundleVersion(app) ?? "unknown" }
@@ -59,49 +80,80 @@ enum LaunchService {
         return rows
     }
 
+    /// A positive process-table hint can suspend optional work for an
+    /// out-of-scope remembered bundle. It opens no path and authorizes nothing.
+    static func rememberedBundleHasProcess(_ path: String, rows: [Int: ProcessRow]) -> Bool {
+        guard path.hasPrefix("/"), path.lowercased().hasSuffix(".app"),
+              path.count <= 4096, !path.contains("\0") else { return false }
+        let prefix = path + "/Contents/MacOS/"
+        return rows.values.contains { row in
+            guard row.command.hasPrefix(prefix) else { return false }
+            let leaf = row.command.dropFirst(prefix.count)
+            return !leaf.isEmpty && !leaf.contains("/")
+        }
+    }
+
     /// Canonical executable path: resolves symlinks and standardizes, so the same FX
     /// bundle reached through a symlink or App Translocation is not misread as foreign.
     static func normalizedExecutable(_ fx: URL) -> String {
-        fx.appendingPathComponent("Contents/MacOS/steamac-vm")
+        (FXDiscoveryService.identity(of: fx.resolvingSymlinksInPath().path)?.executable
+            ?? fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
             .resolvingSymlinksInPath().standardizedFileURL.path
     }
     static func normalizedCommand(_ command: String) -> String {
         URL(fileURLWithPath: command).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// FX legitimately runs as one supervisor plus one direct VM child (both share the
-    /// same executable path). Normalize that topology to the supervisor PID; anything
-    /// else stays unverified.
+    /// Require one common supervisor for every process of the exact executable.
+    /// Worker count and intermediary helpers vary; disconnected roots and cycles
+    /// never authorize a write. The endpoint and disk are verified independently.
     static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
-        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid).sorted()
-        switch matches.count {
-        case 1: return matches[0]
-        case 2:
-            let children = matches.filter { pid in
-                guard let row = rows[pid] else { return false }
-                return matches.contains(row.ppid)
-            }
-            guard children.count == 1 else {
-                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
-            }
-            let child = children[0]
-            let parent = rows[child]!.ppid
-            guard matches.contains(parent), rows[parent]?.ppid != child else {
-                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
-            }
-            return parent
-        case 0:
+        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid)
+        guard !matches.isEmpty else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
-        default:
+        }
+        let roots = matches.filter { candidate in
+            matches.allSatisfy { descendant($0, of: candidate, rows: rows) }
+        }
+        guard roots.count == 1, let root = roots.first, var cursor = rows[root]?.ppid else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("duplicate_fx_processes")])
         }
+        var seen: Set<Int> = [root]
+        while let parent = rows[cursor] {
+            guard seen.insert(cursor).inserted else {
+                throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
+            }
+            cursor = parent.ppid
+        }
+        return root
     }
 
-    /// steamac-vm processes whose canonical executable path differs from the selected FX.
+    /// The supervisor owns the launch. A legitimate same-executable VM
+    /// child becoming visible does not replace that supervisor or its authorization.
+    static func credentialSupervisor(rows: [Int: ProcessRow], executable: String) throws -> String {
+        let pid = try fxSupervisorPID(rows: rows, executable: executable)
+        guard let start = rows[pid]?.start, !start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        return "\(pid)|\(start)"
+    }
+
+    /// Recognize foreign FX from the owning bundle and its executable metadata.
+    /// Keep the legacy executable match as a conservative conflict guard for
+    /// older local installations that don't expose readable bundle metadata.
     static func foreignProcesses(rows: [Int: ProcessRow], executable: String) -> [ProcessRow] {
-        rows.values.filter {
-            URL(fileURLWithPath: normalizedCommand($0.command)).lastPathComponent == "steamac-vm"
-                && normalizedCommand($0.command) != executable
+        var candidates: [String: Bool] = [:]
+        return rows.values.filter { row in
+            let path = normalizedCommand(row.command)
+            guard path != executable else { return false }
+            if let result = candidates[path] { return result }
+            let entry = URL(fileURLWithPath: path)
+            let bin = entry.deletingLastPathComponent()
+            let contents = bin.deletingLastPathComponent()
+            let bundle = contents.deletingLastPathComponent()
+            let legacy = entry.lastPathComponent == "steamac-vm"
+            let result = legacy || (bin.lastPathComponent == "MacOS" && contents.lastPathComponent == "Contents"
+                && FXDiscoveryService.identity(of: bundle.path).map { $0.valid && $0.executable.path == path } == true)
+            candidates[path] = result
+            return result
         }
     }
 
@@ -197,6 +249,28 @@ enum LaunchService {
         return "\(supervisor)|\(rows[supervisor]?.start ?? "")|\(workers)"
     }
 
+    /// The FX setting is staged for the next boot. Never use it to mark
+    /// a running launch disabled when its explicit live arguments are unknown.
+    static func openSSHExpectation(fxRunning: Bool, livePort: Int?, enabledForNextBoot: Bool) -> Bool? {
+        fxRunning ? livePort.map { $0 > 0 } : enabledForNextBoot
+    }
+
+    /// While the same selected FX is running, an absent loopback forward is
+    /// transport evidence only. A disabled/different live port is actionable;
+    /// the configured preferences alone may be for the next boot.
+    static func incompleteSSHForward(reason: String, observedPort: Int?, expectedPort: Int,
+                                     timedOut: Bool) -> CoreError? {
+        guard ["ssh_listener_not_ready", "network_not_ready"].contains(reason) else { return nil }
+        if observedPort == -1 {
+            return CoreError("FX_SSH_DISABLED", ["reason": .string("ssh_forward_disabled")])
+        }
+        if let observedPort, observedPort != expectedPort {
+            return CoreError("FX_SSH_PORT_MISMATCH", ["reason": .string("ssh_forward_port_mismatch"),
+                "expected_port": .number(Double(expectedPort)), "forwarded_port": .number(Double(observedPort))])
+        }
+        return timedOut ? CoreError("SSH_CONNECTION_TIMEOUT", ["reason": .string(reason)]) : nil
+    }
+
     /// Only an incomplete listener for the same FX process is eligible for a startup wait.
     static func waitForSSHEndpoint(fx: URL, gvproxy: URL, transport: SSHTransport,
                                    context: CoreContext, onWaiting: () -> Void = {}) throws -> String {
@@ -220,7 +294,14 @@ enum LaunchService {
                 guard endpoint.hasPrefix("\(supervisor)|\(start)|") else { throw CoreError("TARGET_CHANGED") }
                 return endpoint
             } catch let error as CoreError where ["ssh_listener_not_ready", "network_not_ready"].contains(error.details["reason"]?.text ?? "") {
-                guard CoreClock.monotonic < deadline else { throw CoreError("STEAMOS_START_FAILED", error.details) }
+                // The port is read only as a hint from the selected supervisor's
+                // network child. It never changes or authorizes the SSH target.
+                // Inspect once, not on every retry; an unknown hint is harmless.
+                let timedOut = CoreClock.monotonic >= deadline
+                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, rows: rows, context: context) : nil
+                if let failure = incompleteSSHForward(reason: error.details["reason"]?.text ?? "",
+                                                      observedPort: port, expectedPort: transport.settings.port,
+                                                      timedOut: timedOut) { throw failure }
                 if !didWait { didWait = true; onWaiting() }
                 let retry = min(deadline, CoreClock.monotonic + 2)
                 while CoreClock.monotonic < retry {
@@ -330,16 +411,14 @@ enum LaunchService {
 
     static func launchArguments(transport: SSHTransport) -> [String] {
         let values = (try? CFPreferencesStore(domain: PerformanceDomain.name).read()) ?? [:]
-        let cores = SystemProbe.physicalCores() ?? 8
-        let cpus = min(max(values["cpus"]?.integer ?? 8, 1), max(1, cores))
-        let memory = values["memMiB"]?.integer ?? 8192
-        let mem = (4096...24576).contains(memory) && memory % 256 == 0 ? memory : 8192
         let configuredDriver = values["vulkanDriver"]?.text ?? ""
         let driver = ["kosmickrisp", "moltenvk"].contains(configuredDriver) ? configuredDriver : "kosmickrisp"
         guard let wrapper = LaunchResources.wrapper else { return [] }
-        return ["--no-wmtr", "--vulkan-driver", driver, "--gvproxy", wrapper.path,
-                "--ssh-port", String(transport.settings.port), "--cpus", String(cpus), "--mem", String(mem),
-                "--cmdline", "console=hvc0 loglevel=4 rootwait steamac.gpu_mib=6144", "--perf-stats"]
+        return fxBootArguments(driver: driver, wrapper: wrapper.path, port: transport.settings.port)
+    }
+
+    static func fxBootArguments(driver: String, wrapper: String, port: Int) -> [String] {
+        ["--no-wmtr", "--vulkan-driver", driver, "--gvproxy", wrapper, "--ssh-port", String(port), "--perf-stats"]
     }
 
     static func verifyDiskAvailable(_ disk: String?, fx: URL, context: CoreContext) throws {
@@ -358,12 +437,48 @@ enum LaunchService {
         }
     }
 
+    static func enforceFXBootDisk(selected: String?, explicitSelection: Bool,
+                                  requiredIdentity: String? = nil) throws {
+        if explicitSelection, selected == nil {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("configured_disk_missing")])
+        }
+        if let requiredIdentity {
+            guard let selected, try GraphicsModeService.id(ofDisk: selected) == requiredIdentity else {
+                throw CoreError("TARGET_CHANGED", ["reason": .string("expected_boot_disk_mismatch")])
+            }
+        }
+    }
+
+    /// An opt-in local acceptance fixture can restrict (never redirect) boot
+    /// to an expected file identity. Published builds do not read this setting.
+    private static var requiredLocalFXAcceptanceDisk: String? {
+        #if DEBUG
+        let environment = ProcessInfo.processInfo.environment
+        if environment["HD2FX_NATIVE_TEST_ROOT"]?.isEmpty == false {
+            return environment["HD2FX_NATIVE_TEST_REQUIRED_DISK"]
+        }
+        #endif
+        return nil
+    }
+
     @discardableResult
-    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil) throws -> Bool {
+    static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil,
+                        configuredTool: String? = nil, configuredImage: String? = nil,
+                        resumeArmedGraphics: Bool = false) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        let expectedBootDisk = request.context.actionExpectedDiskFile ?? requiredLocalFXAcceptanceDisk ?? request.context.verifiedSSHDiskFile
+        if let required = requiredLocalFXAcceptanceDisk, expectedBootDisk != required {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("local_acceptance_disk_mismatch")])
+        }
         let current = try fxState(request: request, fx: fx)
         if current["fx_host_running"]?.boolean == true {
+            if let expected = expectedBootDisk {
+                let rows = try processTable(context: request.context)
+                let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: request.context)
+                try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expected)
+            }
             _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
             return false
         }
@@ -373,8 +488,34 @@ enum LaunchService {
         }
         _ = try LaunchResources.verifiedForLaunch()
         let transport = SSHTransport.make(request.configuration)
-        let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
+        let preferences = NativeCoreService.fxPreferences(fx)
+        let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: preferences, context: request.context)
+        try enforceFXBootDisk(selected: disk, explicitSelection: (preferences["diskImage"] as? String)?.isEmpty == false,
+                              requiredIdentity: expectedBootDisk)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
+        if resumeArmedGraphics {
+            guard expectedBootDisk != nil, let disk,
+                  let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
+                  graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            return true
+        }
+        if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
+            guard let configuredImage, let disk else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            let diskIdentity = try GraphicsModeService.id(ofDisk: disk)
+            guard request.context.verifiedSSHDiskFile == diskIdentity,
+                  request.configuration["verified_ssh_image"]?.text == configuredImage,
+                  let record = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk),
+                  record.stage == .armed, record.shutdownIdentity == nil,
+                  record.executable == integrity["actual_sha256"]?.text else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
+                                          compatibleEnvironment: [])
+            return true
+        }
         if graphicsMode == .dx11, let disk,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
@@ -386,6 +527,8 @@ enum LaunchService {
             arguments += ["--disk", disk, "--disk", fx.appendingPathComponent("Contents/Resources/steamac-layer.img").path + ":ro"]
         }
         request.emit("StartingFX", "running", [:])
+        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        try enforceFXActionDisk(disk, expectedFile: expectedBootDisk, expectedPath: nil)
         let open = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path, "--args"] + arguments, timeout: 20, context: request.context)
         guard open.status == 0 else { throw CoreError("FX_START_FAILED", ["exit_code": .number(Double(open.status))]) }
         request.emit("WaitingForFXReady", "running", [:])
@@ -393,15 +536,17 @@ enum LaunchService {
         while CoreClock.monotonic < deadline {
             try request.context.check()
             Thread.sleep(forTimeInterval: 0.25)
-            let state = try fxState(request: request, fx: fx)
-            if state["fx_host_running"]?.boolean == true, let gvproxy = LaunchResources.gvproxyBinary,
-               (try? endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)) != nil {
-                request.emit("VerifyingFXIdentity", "running", [:])
-                _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
-                request.emit("VerifyingFXIdentity", "done", [:])
-                request.emit("WaitingForFXReady", "done", [:])
-                return true
+            let rows = try processTable(context: request.context)
+            do {
+                _ = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+            } catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
+                continue
             }
+            // Opening FX is a host action. Connect/launch independently verify
+            // the owned listener, bind the disk and authenticate the Guest.
+            request.emit("VerifyingFXIdentity", "done", [:])
+            request.emit("WaitingForFXReady", "done", [:])
+            return true
         }
         throw CoreError("TIMEOUT", ["stage": .string("StartingFX")])
     }
@@ -437,7 +582,8 @@ enum LaunchService {
                 "multiplayer": .string("unverified")]
     }
 
-    static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
+    static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport,
+                        configured: Bool = false, allowDXMT: Bool = false) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         let endpoint = {
             try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
@@ -451,12 +597,12 @@ enum LaunchService {
             return initial
         })
         let session = try GuestService.connect(transport, password: request.password, passphrase: request.passphrase,
-                                               context: request.context, verifyChallenge: {
+                                               context: request.context, allowDXMT: allowDXMT, verifyChallenge: {
             guard try endpoint() == initial else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         }) {
             try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context, allowPublisherNetwork: true)
         }
-        let state = try GuestService.state(transport, context: request.context)
+        let state = try GuestService.state(transport, context: request.context, includeComponentHashes: !configured)
         guard state["boot"]?.text == session.boot else {
             throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("guest_boot_changed")])
         }
@@ -531,6 +677,7 @@ enum GuestPrivilegedExecutor {
     enum Operation {
         case verify
         case reboot(boot: String, machine: String, ticket: UUID)
+        case fxLifecycle(boot: String, machine: String, restart: Bool)
         case ipv6(boot: String, values: [String: String])
         case networkIPv6(boot: String, before: [String: String], after: [String: String])
     }
@@ -555,6 +702,31 @@ enum GuestPrivilegedExecutor {
             printf 'HD2FX_REBOOT_SCHEDULED\\n'
             """
 
+        case .fxLifecycle(let boot, let machine, let restart):
+            guard UUID(uuidString: boot) != nil,
+                  machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
+                throw CoreError("INVALID_ARGUMENT")
+            }
+            let action = restart ? "reboot" : "poweroff"
+            // Recheck game/target in the timer too, immediately before dispatch.
+            // One unit per Guest boot prevents repeating or racing opposite actions.
+            let preflight = """
+            set -eu
+            [ "$(cat /proc/sys/kernel/random/boot_id)" = \(quote(boot)) ] || exit 73
+            [ "$(cat /etc/machine-id)" = \(quote(machine)) ] || exit 73
+            command -v systemd-run >/dev/null && [ -x /usr/bin/systemctl ] && command -v pgrep >/dev/null || exit 77
+            for n in reaper helldivers2.exe; do
+              if pgrep -x "$n" >/dev/null; then exit 75; else [ "$?" -eq 1 ] || exit 77; fi
+            done
+            """
+            let dispatch = preflight + "\nexec /usr/bin/systemctl " + action
+            return """
+            exec </dev/null
+            \(preflight)
+            printf 'HD2FX_COMMAND_STARTED\\n' >&2
+            systemd-run --on-active=5s --collect --unit=hd2-native-fx-power-\(boot.lowercased()) /bin/sh -c \(quote(dispatch)) >/dev/null 2>&1 || exit 79
+            printf 'HD2FX_LIFECYCLE_SCHEDULED\\n'
+            """
         case .networkIPv6(let boot, let before, let after):
             guard GuestIPv6Snapshot(boot: boot, values: before).valid,
                   GuestIPv6Snapshot(boot: boot, values: after).valid, Set(before.keys) == Set(after.keys) else { throw CoreError("INVALID_ARGUMENT") }
@@ -610,6 +782,7 @@ enum GuestPrivilegedExecutor {
         if result.status != 0 {
             if result.status == 73 { throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("guest_boot_changed")]) }
             if result.status == 78 { throw CoreError("VM_REBOOT_REQUEST_FAILED") }
+            if result.status == 79 { throw CoreError("FX_LIFECYCLE_REQUEST_FAILED") }
             if result.status == 77 { throw CoreError("UNSUPPORTED_CONFIGURATION") }
             if result.status == 75 { throw CoreError("GAME_ALREADY_RUNNING") }
             if result.status == 76 { throw CoreError("CONFIG_CHANGED") }
@@ -621,13 +794,18 @@ enum GuestPrivilegedExecutor {
         }
         // A scheduled reboot intentionally invalidates the old connection; the dedicated
         // workflow must observe the new boot and reauthenticate before reporting success.
-        if case .reboot = operation {} else { try verifyTarget() }
+        switch operation {
+        case .reboot, .fxLifecycle: break
+        default: try verifyTarget()
+        }
         let output = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         switch operation {
         case .verify:
             guard output == "0" else { throw CoreError("SUDO_COMMAND_FAILED") }
         case .reboot:
             guard output == "HD2FX_REBOOT_SCHEDULED" else { throw CoreError("VM_REBOOT_UNCONFIRMED") }
+        case .fxLifecycle:
+            guard output == "HD2FX_LIFECYCLE_SCHEDULED" else { throw CoreError("FX_LIFECYCLE_UNCONFIRMED") }
         case .ipv6, .networkIPv6:
             guard output == "HD2FX_IPV6_OK" else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
         }

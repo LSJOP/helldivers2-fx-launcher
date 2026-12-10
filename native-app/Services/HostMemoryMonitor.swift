@@ -32,7 +32,7 @@ struct HostMemoryReading {
 
         func rates(since previous: Self, pageSize: UInt64, maximumAge: TimeInterval) -> Rates? {
             let elapsed = time - previous.time
-            guard elapsed >= 0.5, elapsed <= maximumAge, swapIn >= previous.swapIn,
+            guard elapsed >= HostMemorySampling.minimumInterval, elapsed <= maximumAge, swapIn >= previous.swapIn,
                   swapOut >= previous.swapOut, compressions >= previous.compressions,
                   decompressions >= previous.decompressions else { return nil }
             let factor = Double(pageSize) / 1_048_576 / elapsed
@@ -121,7 +121,15 @@ enum HostMemoryProbe {
     static let physical = ProcessInfo.processInfo.physicalMemory
     static let pageSize = UInt64(vm_kernel_page_size)
 
-    static func read(pressureEvent: HostMemoryLevel? = nil) -> HostMemoryReading? {
+    private static func readKernelPressure() -> HostMemoryLevel {
+        var pressure: Int32 = 0
+        var pressureSize = MemoryLayout<Int32>.size
+        let available = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &pressureSize, nil, 0) == 0
+        return HostMemoryLevel(pressure: available ? pressure : nil)
+    }
+
+    static func read(pressureEvent: HostMemoryLevel? = nil,
+                     readPressure: () -> HostMemoryLevel = readKernelPressure) -> HostMemoryReading? {
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
         let host = mach_host_self()
@@ -136,19 +144,50 @@ enum HostMemoryProbe {
         var swap = xsw_usage()
         var swapSize = MemoryLayout<xsw_usage>.size
         let hasSwap = sysctlbyname("vm.swapusage", &swap, &swapSize, nil, 0) == 0
-        var pressure: Int32 = 0
-        var pressureSize = MemoryLayout<Int32>.size
-        let hasPressure = sysctlbyname("kern.memorystatus_vm_pressure_level", &pressure, &pressureSize, nil, 0) == 0
         let anonymous = UInt64(stats.internal_page_count)
         let purgeable = min(anonymous, UInt64(stats.purgeable_count))
         let compressed = UInt64(stats.compressor_page_count) * pageSize
         let used = (anonymous - purgeable + UInt64(stats.wire_count)) * pageSize + compressed
         return HostMemoryReading(physical: physical, used: min(physical, used), compressed: compressed,
                                  swapUsed: hasSwap ? swap.xsu_used : nil,
-                                 pressure: pressureEvent ?? HostMemoryLevel(pressure: hasPressure ? pressure : nil),
+                                 pressure: pressureEvent ?? readPressure(),
                                  activity: .init(time: ProcessInfo.processInfo.systemUptime, swapIn: stats.swapins,
                                                  swapOut: stats.swapouts, compressions: stats.compressions,
                                                  decompressions: stats.decompressions))
+    }
+}
+
+/// Coalesces bursts from main-window notifications, the recurring timer and
+/// the pressure source. A pressure notification updates its authoritative
+/// level immediately, but it does not advance the cached counters' timestamp.
+struct HostMemorySampling {
+    static let minimumInterval: TimeInterval = 0.5
+    private var latest: HostMemoryReading?
+
+    mutating func sample(automatic: Bool, now: TimeInterval, pressureEvent: HostMemoryLevel? = nil,
+                         read: (HostMemoryLevel?) -> HostMemoryReading?) -> HostMemoryReading? {
+        if automatic, let prior = latest {
+            let age = now - prior.activity.time
+            if age >= 0, age < Self.minimumInterval {
+                guard let pressureEvent, pressureEvent != prior.pressure else { return prior }
+                let updated = HostMemoryReading(physical: prior.physical, used: prior.used,
+                                                compressed: prior.compressed, swapUsed: prior.swapUsed,
+                                                pressure: pressureEvent, activity: prior.activity)
+                latest = updated
+                return updated
+            }
+        }
+        // Explicit sampling (for user actions) and an expired or invalid cache
+        // always read the counters. Never preserve a stale sample on failure.
+        latest = read(pressureEvent)
+        return latest
+    }
+
+    mutating func invalidate() { latest = nil }
+
+    static func interval(foreground: Bool, dashboard: Bool, gameplay: Bool) -> Int {
+        guard foreground else { return 60 }
+        return dashboard && !gameplay ? 5 : 30
     }
 }
 
@@ -200,7 +239,9 @@ final class HostMemoryMonitor: ObservableObject {
     private var notifications: [AnyCancellable] = []
     private var wake: AnyCancellable?
     private var dashboard = false
+    private var gameplayActive = false
     private var interval = 60
+    private var sampling = HostMemorySampling()
     private var previous: HostMemoryReading.Counters?
     private var activity = HostMemoryActivity()
     private var compressionBurden = HostMemoryBurden()
@@ -212,12 +253,12 @@ final class HostMemoryMonitor: ObservableObject {
         guard timer == nil else { updateSchedule(); return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         self.timer = timer
-        timer.setEventHandler { [weak self] in self?.refresh() }
+        timer.setEventHandler { [weak self] in self?.sample(automatic: true) }
         let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
         pressureSource = source
         source.setEventHandler { [weak self] in
             guard let self, let event = self.pressureSource?.data else { return }
-            self.refresh(pressureEvent: event.contains(.critical) ? .critical : event.contains(.warning) ? .warning : .normal)
+            self.sample(automatic: true, pressureEvent: event.contains(.critical) ? .critical : event.contains(.warning) ? .warning : .normal)
         }
         source.resume()
         let events = [NSApplication.didBecomeActiveNotification, NSApplication.didResignActiveNotification,
@@ -232,9 +273,10 @@ final class HostMemoryMonitor: ObservableObject {
         wake = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in
             Task { @MainActor in
                 self?.resetActivity()
+                self?.sampling.invalidate()
                 self?.lastUsageUptime = nil
                 self?.usageSeries += 1
-                self?.refresh()
+                self?.sample(automatic: true)
             }
         }
         updateSchedule(force: true)
@@ -244,7 +286,17 @@ final class HostMemoryMonitor: ObservableObject {
     func showDashboard(_ dashboard: Bool) {
         guard self.dashboard != dashboard else { return }
         self.dashboard = dashboard
-        updateSchedule(force: dashboard)
+        updateSchedule(force: dashboard && !gameplayActive)
+    }
+
+    /// Suspend the five-second dashboard cadence while gameplay owns the
+    /// session. Pressure notifications and explicit user snapshots stay live.
+    func setGameplayActive(_ active: Bool) {
+        guard gameplayActive != active else { return }
+        gameplayActive = active
+        // Entering gameplay just reschedules. Exiting publishes one fresh
+        // (or sub-half-second coalesced) reading and restores normal cadence.
+        updateSchedule(force: !active)
     }
 
     func stop() {
@@ -254,6 +306,7 @@ final class HostMemoryMonitor: ObservableObject {
         pressureSource = nil
         notifications.removeAll()
         wake = nil
+        sampling.invalidate()
         resetActivity()
         lastUsageUptime = nil
         usageSeries += 1
@@ -263,11 +316,11 @@ final class HostMemoryMonitor: ObservableObject {
         guard let timer else { return }
         let foreground = NSApp.isActive && !NSApp.isHidden &&
             NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.canBecomeMain }
-        let next = foreground ? (dashboard ? 5 : 30) : 60
+        let next = HostMemorySampling.interval(foreground: foreground, dashboard: dashboard, gameplay: gameplayActive)
         guard force || interval != next else { return }
         interval = next
         timer.schedule(deadline: .now() + .seconds(next), repeating: .seconds(next), leeway: .milliseconds(next == 5 ? 150 : 750))
-        refresh()
+        if !gameplayActive { sample(automatic: true) }
     }
 
     private func resetActivity() {
@@ -279,8 +332,16 @@ final class HostMemoryMonitor: ObservableObject {
     }
 
     @discardableResult
-    func refresh(pressureEvent: HostMemoryLevel? = nil) -> HostMemoryReading? {
-        guard let reading = HostMemoryProbe.read(pressureEvent: pressureEvent) else {
+    func refresh() -> HostMemoryReading? {
+        sample(automatic: false)
+    }
+
+    @discardableResult
+    private func sample(automatic: Bool, pressureEvent: HostMemoryLevel? = nil) -> HostMemoryReading? {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let reading = sampling.sample(automatic: automatic, now: now, pressureEvent: pressureEvent, read: {
+            HostMemoryProbe.read(pressureEvent: $0)
+        }) else {
             resetActivity()
             lastUsageUptime = nil
             usageSeries += 1
@@ -289,7 +350,12 @@ final class HostMemoryMonitor: ObservableObject {
         }
         if let old = previous {
             let elapsed = reading.activity.time - old.time
-            if elapsed >= 0.5 {
+            if elapsed < 0 {
+                resetActivity()
+                lastUsageUptime = nil
+                usageSeries += 1
+                previous = reading.activity
+            } else if elapsed >= HostMemorySampling.minimumInterval {
                 rates = reading.activity.rates(since: old, pageSize: HostMemoryProbe.pageSize, maximumAge: 125)
                 if let rates {
                     activity.consume(rates)

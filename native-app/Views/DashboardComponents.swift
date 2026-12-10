@@ -5,18 +5,20 @@ struct DashboardSurface: ViewModifier {
     var fillsHeight = false
     var inset: CGFloat = 13
     var selected = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let colors = TacticalColors(scheme: scheme)
-        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.cardRadius + 3, style: .continuous)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
+        let radius = TacticalControlMetrics.cardRadius + 3
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .padding(inset)
             .frame(maxWidth: .infinity, minHeight: minimumHeight, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
-            .background(colors.dashboardCard, in: shape)
+            .background { TacticalPanelMaterial(cornerRadius: radius) }
             .overlay {
-                shape.strokeBorder(selected ? colors.yellow : colors.line.opacity(0.38), lineWidth: 1.5)
+                shape.strokeBorder(selected ? colors.yellow : .clear, lineWidth: 1.5)
                     .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
                     .allowsHitTesting(false)
             }
@@ -50,10 +52,11 @@ struct DashboardCardTitle: View {
     let title: String
     let symbol: String
     var summary = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         Label {
             Text(title).lineLimit(summary ? 2 : nil)
                 .accessibilityAddTraits(summary ? [] : .isHeader)
@@ -69,11 +72,12 @@ struct DashboardCardTitle: View {
 struct DashboardStatusPill: View {
     let title: String
     let level: HostMemoryLevel
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let color = level.color(TacticalColors(scheme: scheme))
+        let color = level.color(TacticalColors(scheme: scheme, theme: interfaceTheme))
         HStack(spacing: 4) {
             DashboardMetricLight(level: level).scaleEffect(0.72)
             Text(title).font(TacticalTypography.caption.weight(.semibold))
@@ -108,10 +112,11 @@ struct DashboardValue: View {
 }
 
 struct DashboardDivider: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Rectangle().fill(TacticalColors(scheme: scheme).line.opacity(0.42))
+        Rectangle().fill(TacticalColors(scheme: scheme, theme: interfaceTheme).line.opacity(0.42))
             .frame(height: 1).accessibilityHidden(true)
     }
 }

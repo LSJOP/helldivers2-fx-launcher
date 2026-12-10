@@ -80,18 +80,68 @@ struct RuntimeTargetPanel: View {
 
 }
 
-struct TacticalDivider: View {
+/// Draws a tinted background only, not a blur or an opacity on the card contents.
+struct TacticalPanelMaterial: View {
+    enum Level {
+        case main, nested, reading
+
+        var opacity: Double {
+            switch self {
+            case .main: 0.76
+            case .nested: 0.70
+            case .reading: 0.80
+            }
+        }
+    }
+
+    let cornerRadius: CGFloat
+    var level: Level = .main
+    var showsBorder = true
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
-    var body: some View { Rectangle().fill(TacticalColors(scheme: scheme).line).frame(height: 1) }
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
+        let opaque = reduceTransparency || contrast == .increased
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        let fill = LinearGradient(colors: [
+            colors.panelHighlight.opacity(opaque ? 1 : level.opacity),
+            colors.panel.opacity(opaque ? 1 : level.opacity),
+            colors.panelShade.opacity(opaque ? 1 : level.opacity)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        let border = colors.panelOutline.opacity(contrast == .increased ? 0.83 : 0.39)
+        shape
+            .fill(fill)
+            .shadow(color: level == .nested ? .clear : colors.panelShadow, radius: 4, y: 2)
+            .overlay { if showsBorder { shape.strokeBorder(border) } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct TacticalDivider: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        Rectangle()
+            .fill(TacticalColors(scheme: scheme, theme: interfaceTheme).line.opacity(contrast == .increased ? 1 : 0.65))
+            .frame(height: 1)
+            .accessibilityHidden(true)
+            .allowsHitTesting(false)
+    }
 }
 
 struct TacticalSectionHeader: View {
     let number: String
     let title: String
     let symbol: String
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         HStack(spacing: TacticalSpacing.small) {
             Text(number).foregroundStyle(c.accent)
             Image(systemName: symbol).foregroundStyle(c.muted).accessibilityHidden(true)
@@ -105,18 +155,21 @@ struct TacticalPanel<Content: View>: View {
     let title: String
     let symbol: String
     @ViewBuilder let content: Content
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         VStack(alignment: .leading, spacing: TacticalSpacing.medium) {
             TacticalSectionHeader(number: number, title: title, symbol: symbol)
             TacticalDivider()
             content
         }
         .padding(TacticalSpacing.panel).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(c.panel, in: RoundedRectangle(cornerRadius: TacticalSpacing.corner))
-        .overlay(RoundedRectangle(cornerRadius: TacticalSpacing.corner).stroke(c.line, lineWidth: 1))
-        .overlay(alignment: .topLeading) { Rectangle().fill(c.accent).frame(width: 24, height: 2) }
+        .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+        .overlay(alignment: .topLeading) {
+            Rectangle().fill(c.accent.opacity(0.58)).frame(width: 24, height: 2)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
@@ -125,9 +178,10 @@ enum TacticalTone { case neutral, checking, warning, error, success }
 struct TacticalStatusBadge: View {
     let text: String
     var tone: TacticalTone = .neutral
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let color = tone == .error ? c.error : tone == .warning ? c.warning : tone == .checking ? c.accent : tone == .success ? c.success : c.muted
         Label(text, systemImage: tone == .neutral ? "circle.dashed" : tone == .error ? "exclamationmark.circle" : tone == .success ? "checkmark.circle" : "clock")
             .font(TacticalTypography.caption).foregroundStyle(color)
@@ -140,9 +194,10 @@ struct TacticalStatusBadge: View {
 struct TacticalInfoRow: View {
     let title: String
     let value: String
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(title).foregroundStyle(c.muted).fixedSize(horizontal: true, vertical: false)
@@ -162,9 +217,10 @@ struct TacticalInfoRow: View {
 struct TacticalWarningBanner: View {
     let text: String
     var isError = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         Label(text, systemImage: isError ? "exclamationmark.triangle" : "lock.shield")
             .font(TacticalTypography.caption).foregroundStyle(isError ? c.error : c.muted)
             .fixedSize(horizontal: false, vertical: true)
@@ -177,6 +233,9 @@ struct TacticalWarningBanner: View {
 enum TacticalControlMetrics {
     static let cardRadius: CGFloat = 12
     static let buttonRadius: CGFloat = 8
+    static let buttonHeight: CGFloat = 40
+    static let iconWidth: CGFloat = 16
+    static let horizontalInset: CGFloat = 12
     static let border: CGFloat = 1
     static let emphasisBorder: CGFloat = 2
     static let transition: Double = 0.2
@@ -213,6 +272,7 @@ struct TacticalCommandFrame: Shape {
 struct TacticalButtonStyle: ButtonStyle {
     var primary = false
     var emphasized = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.isFocused) private var focused
@@ -220,19 +280,26 @@ struct TacticalButtonStyle: ButtonStyle {
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let surface = if !enabled { c.disabled }
             else if primary { configuration.isPressed ? c.primaryPressed : hovered ? c.primaryHover : c.yellow }
             else if configuration.isPressed { c.pressed }
             else if hovered { c.hover }
             else { emphasized ? c.selected : c.elevated }
+        let fill: AnyShapeStyle
+        if interfaceTheme == .annihilation, primary, enabled {
+            fill = AnyShapeStyle(LinearGradient(colors: [surface, c.primaryPressed], startPoint: .top, endPoint: .bottom))
+        } else {
+            fill = AnyShapeStyle(surface)
+        }
         let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)
-        configuration.label.font(TacticalTypography.body.weight(.semibold))
+        return configuration.label.font(TacticalTypography.body.weight(.semibold))
             .foregroundStyle(primary && enabled ? c.ink : enabled ? c.text : c.muted)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(minHeight: 40)
-            .background(surface, in: shape)
-            .overlay(shape.strokeBorder(focused || (emphasized && enabled) ? c.accent : c.line,
+            .padding(.horizontal, TacticalControlMetrics.horizontalInset).padding(.vertical, 8)
+            .frame(minHeight: TacticalControlMetrics.buttonHeight)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(focused || (emphasized && enabled) ? c.accent :
+                                        interfaceTheme == .annihilation && primary && enabled ? c.accent.opacity(0.52) : c.line,
                                         lineWidth: focused ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border))
             .contentShape(shape)
             .onHover { hovered = $0 }
@@ -250,12 +317,16 @@ struct TacticalButton: View {
     var disabledReason: String? = nil
     var fillsWidth = false
     var emphasized = false
+    var playsClick = true
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
+        Button {
+            if playsClick { InterfaceSound.shared.play(.click) }
+            action()
+        } label: {
             HStack(spacing: 8) {
                 if loading { ProgressView().controlSize(.mini) }
-                else { Image(systemName: symbol).accessibilityHidden(true) }
+                else { TacticalControlIcon(symbol: symbol) }
                 Text(title)
             }
             .frame(maxWidth: fillsWidth ? .infinity : nil)
@@ -267,6 +338,144 @@ struct TacticalButton: View {
     }
 }
 
+// Keep native menu, switch and link semantics. These styles change the shared
+// chrome, not how the controls open, receive keyboard focus or resolve actions.
+private struct TacticalMenuChrome: ViewModifier {
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
+        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)
+        content.pickerStyle(.menu)
+            .tint(enabled ? c.text : c.muted)
+            .foregroundStyle(enabled ? c.text : c.muted)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 32, alignment: .leading)
+            .background(!enabled ? c.disabled : hovered ? c.hover : c.elevated, in: shape)
+            .overlay(shape.strokeBorder(focused && enabled ? c.accent : c.line,
+                                        lineWidth: focused && enabled ? TacticalControlMetrics.emphasisBorder : TacticalControlMetrics.border)
+                .allowsHitTesting(false))
+            .onHover { hovered = $0 }
+    }
+}
+
+extension View {
+    func tacticalMenuPicker() -> some View { modifier(TacticalMenuChrome()) }
+}
+
+private struct TacticalSwitchChrome: ViewModifier {
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+    var size: ControlSize
+    func body(content: Content) -> some View {
+        content.toggleStyle(.switch).controlSize(size).tint(TacticalColors(scheme: scheme, theme: interfaceTheme).yellow)
+    }
+}
+
+extension View {
+    func tacticalSwitch(size: ControlSize = .regular) -> some View {
+        modifier(TacticalSwitchChrome(size: size))
+    }
+}
+
+private struct TacticalControlIcon: View {
+    let symbol: String
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: 13, weight: .semibold))
+            .frame(width: TacticalControlMetrics.iconWidth)
+            .accessibilityHidden(true)
+    }
+}
+
+struct TacticalLink: View {
+    let title: String
+    let destination: URL
+    var symbol = "arrow.up.right.square"
+    var presentation: Presentation = .inline
+    enum Presentation { case inline, secondary, primary }
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+
+    var body: some View {
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
+        if presentation == .inline {
+            Link(destination: destination) {
+                HStack(spacing: 6) {
+                    TacticalControlIcon(symbol: symbol)
+                    Text(title).underline()
+                }.font(TacticalTypography.caption)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(enabled ? c.accent : c.muted)
+            .opacity(hovered && enabled && !focused ? 0.82 : 1)
+            .onHover { hovered = $0 }
+            .accessibilityLabel(title)
+        } else {
+            Link(destination: destination) {
+                HStack(spacing: 8) {
+                    TacticalControlIcon(symbol: symbol)
+                    Text(title)
+                }
+            }
+            .buttonStyle(TacticalButtonStyle(primary: presentation == .primary))
+            .accessibilityLabel(title)
+        }
+    }
+}
+
+// Wrap translated actions into the next row without recreating each control's
+// identity (e.g. an open channel chooser) when the available width changes.
+struct TacticalActionRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { TacticalActionLayout().callAsFunction(content) }
+}
+
+private struct TacticalActionLayout: Layout {
+    private let gap = TacticalSpacing.small
+
+    private func placements(width: CGFloat, subviews: Subviews) -> (frames: [CGRect], size: CGSize) {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var usedWidth: CGFloat = 0
+        var frames: [CGRect] = []
+        for item in subviews {
+            let ideal = item.sizeThatFits(.unspecified)
+            let itemWidth = min(ideal.width, width)
+            let size = item.sizeThatFits(ProposedViewSize(width: itemWidth, height: nil))
+            if x > 0 && x + itemWidth > width {
+                x = 0
+                y += rowHeight + gap
+                rowHeight = 0
+            }
+            frames.append(CGRect(x: x, y: y, width: itemWidth, height: size.height))
+            usedWidth = max(usedWidth, x + itemWidth)
+            x += itemWidth + gap
+            rowHeight = max(rowHeight, size.height)
+        }
+        return (frames, CGSize(width: usedWidth, height: y + rowHeight))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        placements(width: max(1, proposal.width ?? .greatestFiniteMagnitude), subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (item, frame) in zip(subviews, placements(width: max(1, bounds.width), subviews: subviews).frames) {
+            item.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+}
+
 struct TacticalNavigationItem: View {
     let title: String
     let symbol: String
@@ -274,13 +483,14 @@ struct TacticalNavigationItem: View {
     var shortcut: String = ""
     var compact = false
     let action: () -> Void
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isFocused) private var focused
     @State private var hovered = false
 
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let shape = RoundedRectangle(cornerRadius: 9)
         let selectionMotion: Animation? = reduceMotion ? nil : .easeInOut(duration: 0.16)
         Button(action: action) {
@@ -322,45 +532,142 @@ struct TacticalNavigationItem: View {
     }
 }
 
-// One shared secondary-page banner. Artwork is bundled, decorative and noninteractive.
-struct TacticalPageHeader: View {
-    let title: String
-    private let height: CGFloat = 160
+/// Expose the bounds, not the visual drawing, from each page. A single detail
+/// surface draws the existing art behind the page and the native titlebar.
+struct TacticalHeroAnchorKey: PreferenceKey {
+    struct Value {
+        var header: Anchor<CGRect>?
+        var viewport: Anchor<CGRect>?
+    }
+
+    static let defaultValue = Value()
+
+    static func reduce(value: inout Value, nextValue: () -> Value) {
+        let next = nextValue()
+        if let header = next.header { value.header = header }
+        if let viewport = next.viewport { value.viewport = viewport }
+    }
+}
+
+extension View {
+    func tacticalHeroAnchor() -> some View {
+        anchorPreference(key: TacticalHeroAnchorKey.self, value: .bounds) {
+            .init(header: $0)
+        }
+    }
+}
+
+struct TacticalHeroBackdrop: View {
+    let anchors: TacticalHeroAnchorKey.Value
+    let dashboard: Bool
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         GeometryReader { geometry in
-            ZStack(alignment: .leading) {
-                Color(red: 0.035, green: 0.043, blue: 0.055)
-                Image("SuperEarthSpaceHeader")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    // Fit the entire vertical composition, including all stars and wings.
-                    // On narrow windows only spare scenery at the left may leave the bounds.
-                    .frame(width: height * 3, height: height)
-                    .mask(LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .white, location: 0.45),
-                        .init(color: .white, location: 1)
-                    ], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: geometry.size.width - 8, height: height, alignment: .trailing)
-                    .accessibilityHidden(true).allowsHitTesting(false)
-                VStack(alignment: .leading, spacing: 12) {
-                    Rectangle().fill(TacticalColors(scheme: .dark).yellow).frame(width: 28, height: 2)
-                    HStack(alignment: .center, spacing: 12) {
-                        Text(title).font(TacticalTypography.page).foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("page.title").accessibilityAddTraits(.isHeader)
+            if let header = anchors.header, let viewport = anchors.viewport {
+                let bounds = geometry[header]
+                let margin = max(0, geometry[viewport].minY) + TacticalSpacing.page
+                // Keep the true page bounds for scroll positioning, but extend the
+                // art to y=0 at rest. The title/buttons still live in the safe area.
+                let top = min(0, bounds.minY - margin)
+                let height = max(0, bounds.maxY - top)
+                let region = TacticalEffectProfile.headerRegion(in: CGSize(width: bounds.width, height: height))
+                if bounds.maxY > 0 && !region.isEmpty {
+                    ZStack {
+                        artwork(size: region.size)
+                        TacticalParticleBackground(region: .header, canvasHeight: region.height)
                     }
+                    .frame(width: region.width, height: region.height)
+                    .position(x: bounds.midX, y: top + region.height / 2)
                 }
-                // Reserve the right-hand emblem region for the artwork.
-                .frame(width: max(1, geometry.size.width - 230), alignment: .leading)
-                .padding(.leading, 20)
-            }
-            .clipped()
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(TacticalColors(scheme: .dark).yellow).frame(height: 1)
             }
         }
-        .frame(height: height)
+        .clipped()
+    }
+
+    @ViewBuilder private func artwork(size: CGSize) -> some View {
+        let horizontalFeather = min(0.035, 22 / max(1, size.width))
+        let topFeather = min(0.038, 9 / max(1, size.height))
+        let bottomFeather = min(0.18, 38 / max(1, size.height))
+        Group {
+            if dashboard {
+                TacticalColors(scheme: scheme, theme: interfaceTheme).panel
+                    .overlay { SoldierBackdrop() }
+            } else {
+                Image(TacticalPageHeader.artwork(for: interfaceTheme))
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+            }
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .white, location: horizontalFeather),
+                .init(color: .white, location: 1 - horizontalFeather),
+                .init(color: .clear, location: 1)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .white.opacity(0.85), location: 0),
+                .init(color: .white, location: topFeather),
+                .init(color: .white, location: 1 - bottomFeather),
+                .init(color: .clear, location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+        }
+    }
+}
+
+// Shared secondary-page bridge. Dashboard and first-run poster artwork are independent.
+struct TacticalPageHeader: View {
+    let title: String
+
+    static func artwork(for theme: InterfaceTheme) -> String {
+        theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"
+    }
+
+    var body: some View {
+        TacticalBridgeHeaderLayout {
+            Color.clear
+                .overlay(alignment: .leading) {
+                    Text(title)
+                        .font(TacticalTypography.page)
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .background { titleScrim }
+                        .accessibilityIdentifier("page.title")
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, TacticalSpacing.page)
+                }
+        }
+        .tacticalHeroAnchor()
+    }
+
+    private var titleScrim: some View {
+        EllipticalGradient(
+            colors: [.black.opacity(0.42), .black.opacity(0.27), .clear],
+            center: .center, startRadiusFraction: 0.32, endRadiusFraction: 0.55
+        )
+        .padding(.horizontal, -45)
+        .padding(.vertical, -22)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+private struct TacticalBridgeHeaderLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = max(1, proposal.width ?? 820)
+        // Both source illustrations are ~3:1. Stay near that proportion from
+        // compact to wide; cap height to keep controls and logs within reach.
+        return CGSize(width: width, height: min(320, max(178, width / 3.65)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -369,9 +676,10 @@ struct TacticalFlowArtwork<Content: View>: View {
     let asset: String
     @ViewBuilder let content: Content
     @State private var availableWidth: CGFloat = 0
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let controlsWidth: CGFloat = 440
         let minimumArtworkWidth: CGFloat = 168
         let reservedWidth = controlsWidth + 24 + 36
@@ -398,8 +706,8 @@ struct TacticalFlowArtwork<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             ZStack {
-                LinearGradient(colors: [c.panel.opacity(0.65), c.background, c.panel.opacity(0.3)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                TacticalFlowBackdrop().foregroundStyle(c.accent.opacity(scheme == .dark ? 0.08 : 0.11))
+                TacticalPanelMaterial(cornerRadius: 0)
+                TacticalFlowBackdrop().foregroundStyle(c.accent.opacity(scheme == .dark ? 0.035 : 0.055))
                 GeometryReader { geometry in
                     Color.clear
                     .onAppear { availableWidth = geometry.size.width }
@@ -407,7 +715,10 @@ struct TacticalFlowArtwork<Content: View>: View {
                 }
             }
         }
-        .overlay(alignment: .topLeading) { Rectangle().fill(c.accent).frame(width: 58, height: 3) }
+        .overlay(alignment: .topLeading) {
+            Rectangle().fill(c.accent.opacity(0.48)).frame(width: 58, height: 3)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
@@ -425,10 +736,11 @@ private struct TacticalFlowBackdrop: View {
 }
 
 struct TacticalHazardBand: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         Canvas { context, size in
-            let color = TacticalColors(scheme: scheme).accent
+            let color = TacticalColors(scheme: scheme, theme: interfaceTheme).accent
             for index in 0..<18 {
                 let x = CGFloat(index) * 16
                 var path = Path(); path.move(to: CGPoint(x: x, y: size.height)); path.addLine(to: CGPoint(x: x + 6, y: 0)); path.addLine(to: CGPoint(x: x + 13, y: 0)); path.addLine(to: CGPoint(x: x + 7, y: size.height)); path.closeSubpath()
@@ -439,9 +751,10 @@ struct TacticalHazardBand: View {
 }
 
 struct TacticalFlowFooter: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 TacticalHazardBand().frame(width: 132, height: 13)
@@ -456,9 +769,10 @@ struct TacticalFlowFooter: View {
 
 // Decorative marks are independent of the workflow's actual state.
 struct TacticalFlowMark: View {
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         HStack(spacing: 5) {
             ForEach(0..<3, id: \.self) { _ in
                 Rectangle().fill(c.accent).frame(width: 12, height: 5).rotationEffect(.degrees(-25))
@@ -476,9 +790,10 @@ struct TacticalFlowStep: View {
     let number: String
     let title: String
     let symbol: String
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         HStack(spacing: 12) {
             Text(verbatim: number).font(TacticalTypography.log).foregroundStyle(c.accent).accessibilityHidden(true)
             Image(systemName: symbol).frame(width: 22).foregroundStyle(c.accent).accessibilityHidden(true)
@@ -495,9 +810,10 @@ struct TacticalMetric: View {
     var detail: String? = nil
     let symbol: String
     var minimumHeight: CGFloat = 64
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let c = TacticalColors(scheme: scheme)
+        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.system(size: 21)).foregroundStyle(c.accent).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
@@ -506,8 +822,7 @@ struct TacticalMetric: View {
                 if let detail { Text(detail).font(TacticalTypography.caption).foregroundStyle(c.muted) }
             }
         }.padding(14).frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
-            .background(c.panel, in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(c.line, lineWidth: 1))
+            .background { TacticalPanelMaterial(cornerRadius: 5, level: .nested) }
             .accessibilityElement(children: .combine)
     }
 }
@@ -646,7 +961,9 @@ struct GUIActionFeedback: View {
                 }
                 if let error = record.error {
                     Text(error.message(state.languageCode)).font(TacticalTypography.body)
-                    Button(state.t("ui.271")) { state.operationSelection = NativeOperation(method: record.method) }
+                    if AppState.credentialErrorCodes.contains(error.code) {
+                        Button(state.t("ui.271")) { state.openCredentialSettings() }
+                    }
                 }
                 Button(state.t("ui.380")) { state.selection = .logs }
             }.padding(14).background(.primary.opacity(0.035))

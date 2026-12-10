@@ -50,6 +50,37 @@ final class FileDeploymentBackend: DeploymentBackend {
             throw CoreError("EXPECTED_FAILURE", ["test": .string(name)])
         }
         let profile = try EnvironmentProfile.load(URL(fileURLWithPath: "Resources/environment-profile-v1.json"))
+        for version in ["1.9.3", "1.9.15", "1.9.17", "1.10.0", "1.10.1", "1.10.2", "1.12.0", "unknown"] {
+            let selected = profile.resolving(fxVersion: version)
+            try check(selected.id == profile.id && selected.artifacts.map(\.archiveSHA256) == profile.artifacts.map(\.archiveSHA256),
+                      "shared production policy and payload for " + version)
+        }
+        let profiles = [
+            FXProfileRule(exact: ["1.9.15"], minimum: nil, maximum: nil),
+            FXProfileRule(exact: ["1.9.17"], minimum: nil, maximum: nil),
+            FXProfileRule(exact: ["1.10.1"], minimum: nil, maximum: nil),
+            FXProfileRule(exact: [], minimum: "1.9.16", maximum: "1.9.17"),
+        ]
+        for (version, expected) in [("1.9.14", 0), ("1.9.15", 0), ("1.9.16", 3), ("1.9.17", 1), ("1.10.0", 1),
+                                    ("1.10.1-rc.2", 1), ("v1.10.1+build.1", 2), ("1.10.2", 2), ("1.11.0", 2), ("1.12.0", 2), ("unknown", 2)] {
+            try check(FXProfileRule.selection(for: version, among: profiles) == expected, "semantic FX profile selection for " + version)
+        }
+        let profileURL = URL(fileURLWithPath: "Resources/environment-profile-v1.json")
+        var overlayFixture = try JSONSerialization.jsonObject(with: Data(contentsOf: profileURL)) as? [String: Any] ?? [:]
+        overlayFixture["fxVariants"] = [
+            ["id": "fixture-fx-next", "rule": ["exact": ["1.11.0"], "maximum": "1.11.1", "minimum": "1.11.0"],
+             "dx11ConfigurationRevision": 9, "launchOptions": ["FIXTURE": "true"]]
+        ]
+        let fixtureProfileURL = root.appendingPathComponent("policy.json")
+        try CoreFS.atomicWrite(JSONSerialization.data(withJSONObject: overlayFixture), to: fixtureProfileURL)
+        let fixtureProfile = try EnvironmentProfile.load(fixtureProfileURL)
+        let effective = fixtureProfile.resolving(fxVersion: "1.12.0")
+        try check(effective.id == "fixture-fx-next" && effective.dx11ConfigurationRevision == 9
+                  && effective.launchOptions["FIXTURE"] == "true" && effective.launchOptions["FEX_NEEDSSECCOMP"] == profile.launchOptions["FEX_NEEDSSECCOMP"]
+                  && effective.artifacts.map(\.archiveSHA256) == profile.artifacts.map(\.archiveSHA256),
+                  "version overlays change only explicit fields and retain shared approved payloads")
+        try check(fixtureProfile.resolving(fxVersion: "1.10.1").id == profile.id,
+                  "new policy cannot affect an older exact version")
         let baselineData = try Data(contentsOf: URL(fileURLWithPath: "Resources/successful-environment-baseline-v1.json"))
         let baseline = try JSONDecoder().decode(SuccessfulEnvironmentBaseline.self, from: baselineData)
         try baseline.validate()
@@ -127,12 +158,21 @@ final class FileDeploymentBackend: DeploymentBackend {
         beforeGameInstall.facts["game"] = "missing"
         beforeGameInstall.values.removeValue(forKey: "launch")
         beforeGameInstall.values.removeValue(forKey: "tool")
+        var activeDXMT = beforeGameInstall
+        activeDXMT.facts["graphics_backend"] = "dxmt"
+        for telemetry in ["vulkan", "network", "ipv4", "kosmickrisp"] {
+            activeDXMT.facts[telemetry] = "UNKNOWN"
+        }
+        let focused = DeploymentPlanBuilder.build(activeDXMT, profile: profile)
+        try check(focused.firstUnverifiedCheckOperation(mode: .dx11) == nil &&
+                  focused.firstUnverifiedCheckOperation(mode: .dx12)?.component == "vulkan",
+                  "explicit DXMT verification does not require inactive Vulkan or optional network telemetry")
         let setupOnly = DeploymentPlanBuilder.build(beforeGameInstall, profile: profile)
         try check(setupOnly.detectionState == .Ready && setupOnly.firstUnverifiedSetupOperation == nil,
                   "verified runtime can be ready before the game is installed")
-        try check(setupOnly.operations.first { $0.component == "game" }?.blocked == "USER_ACTION_REQUIRED"
+        try check(setupOnly.observedMissingGameBlocker?.blocked == "GAME_INSTALL_REQUIRED"
                   && !setupOnly.operations.contains { ["launch", "tool"].contains($0.component) },
-                  "missing game remains a launch blocker and defers per-game Steam changes")
+                  "missing executable is a precise launch blocker without rejecting independent setup")
         beforeGameInstall.facts["fex_runtime"] = "unverified"
         try check(DeploymentPlanBuilder.build(beforeGameInstall, profile: profile).firstUnverifiedSetupOperation?.component == "fex",
                   "pre-game setup still requires a successful FEX runtime probe")

@@ -8,6 +8,7 @@ import Network
         checkHistory()
         checkObservationHistory()
         try checkRegionalOrder()
+        try checkRuntimeCatalog()
         checkGeoIP()
         try await checkUDP()
         print("PASS host network evidence, ring history, regional fallback, local GeoIP, and reused IPv4 STUN socket")
@@ -66,7 +67,9 @@ import Network
         var passed = HostNetworkObservation()
         passed.record(.passed(), kind: .ipv4, now: .now, date: Date())
         precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .failed).multiplayer == .limited)
-        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .unverified)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .unverified).multiplayer == .available)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: passed, guest: .checking).multiplayer == .available)
+        precondition(HostNetworkSnapshot(ipv4: passed, udp: .checking, guest: .unverified).multiplayer == .checking)
         var ipv6Only = HostNetworkObservation()
         for _ in 0..<2 { ipv6Only.record(.rejected(.noRoute), kind: .ipv4, now: .now, date: Date()) }
         precondition(HostNetworkSnapshot(ipv4: ipv6Only, udp: passed).multiplayer == .unavailable)
@@ -157,6 +160,70 @@ import Network
         let singapore = node("singapore", "singapore", 1.3521, 103.8198)
         precondition(STUNNode.order([mumbai, singapore, tokyo], region: nil, location: mainland) == [tokyo, mumbai, singapore])
 
+    }
+
+    static func checkRuntimeCatalog() throws {
+        let resources = URL(fileURLWithPath: "Resources", isDirectory: true)
+        func resource(_ name: String) throws -> [STUNNode] {
+            try JSONDecoder().decode([STUNNode].self, from: Data(contentsOf: resources.appendingPathComponent(name)))
+        }
+        let catalog = STUNNode.usableCatalog(try resource("stun-nodes-v1.json"))
+        let runtime = catalog.filter(\.runtimeAdmission)
+        let ids: Set<String> = ["miwifi", "qq", "bilibili", "douyu", "hitv", "tailscale-20b", "tailscale-20c", "tailscale-20d"]
+        precondition(catalog.count == 19)
+        precondition(Set(runtime.map(\.id)) == ids && runtime.allSatisfy { !$0.available && $0.permission == nil })
+        precondition(Set(STUNNode.menuNodes(catalog).compactMap(\.manualSelection)).isSuperset(of: ids))
+        let candidateOnly = try resource("stun-candidates-v1.json").filter { $0.catalogStatus != "enabled" }
+        precondition(Set(candidateOnly.map(\.id)).isDisjoint(with: ids))
+        let centers = try JSONDecoder().decode([String: [Double]].self,
+            from: Data(contentsOf: resources.appendingPathComponent("geoip-country-centers.json")))
+        let cn = UDPExitLocation(country: "CN", latitude: 39.9, longitude: 116.4)
+        let hk = UDPExitLocation(country: "HK", latitude: 22.3, longitude: 114.2)
+        func automatic(_ location: UDPExitLocation) -> [STUNNode] {
+            STUNNode.order(catalog, region: nil, location: location, countryCenters: centers)
+        }
+        precondition(automatic(cn).prefix(8).map(\.country) == Array(repeating: "CN", count: 5) + Array(repeating: "HK", count: 3))
+        precondition(automatic(hk).prefix(8).map(\.country) == Array(repeating: "HK", count: 3) + Array(repeating: "CN", count: 5))
+        for node in runtime {
+            let manual = STUNNode.order(catalog, region: node.manualSelection, location: cn, countryCenters: centers)
+            precondition(manual.first == node && manual.allSatisfy { $0.region == node.region })
+            precondition(STUNNode.fallback(after: node, tried: [node.id], order: manual)?.region == node.region)
+            precondition(node.interval == .seconds(5))
+        }
+        let mainland = runtime.first { $0.id == "miwifi" }!
+        let hongKong = runtime.first { $0.id == "tailscale-20d" }!
+        precondition(HostNetworkMonitor.localizedTitle(mainland, locale: Locale(identifier: "zh-Hans")) == "中国大陆 · 小米")
+        precondition(HostNetworkMonitor.localizedTitle(hongKong, locale: Locale(identifier: "zh-Hans")) == "中国香港 · Tailscale 20d")
+        precondition(HostNetworkMonitor.localizedTitle(mainland, locale: Locale(identifier: "en")) == "Mainland China · Xiaomi")
+        precondition(HostNetworkMonitor.localizedTitle(hongKong, locale: Locale(identifier: "en")).hasSuffix(" · Tailscale 20d"))
+        let alternate = runtime.first { $0.id == "qq" }!
+        func startQualityTrial() -> RegionalSTUNQualityTrial {
+            var trial = RegionalSTUNQualityTrial()
+            for _ in 1...5 {
+                precondition(trial.observe(node: mainland, alternative: alternate, measured: .poor, failedRounds: 0) == .stay)
+            }
+            precondition(trial.observe(node: mainland, alternative: alternate, measured: nil, failedRounds: 0) == .stay)
+            for _ in 1...5 {
+                precondition(trial.observe(node: mainland, alternative: alternate, measured: .poor, failedRounds: 0) == .stay)
+            }
+            precondition(trial.observe(node: mainland, alternative: alternate, measured: .poor, failedRounds: 0) == .switchTo(alternate))
+            return trial
+        }
+        var improved = startQualityTrial()
+        for _ in 1...3 {
+            precondition(improved.observe(node: alternate, alternative: mainland, measured: .fair, failedRounds: 0) == .stay)
+        }
+        for _ in 1...8 {
+            precondition(improved.observe(node: alternate, alternative: mainland, measured: .poor, failedRounds: 0) == .stay)
+        }
+        var noImprovement = startQualityTrial()
+        for _ in 1...7 {
+            precondition(noImprovement.observe(node: alternate, alternative: mainland, measured: nil, failedRounds: 0) == .stay)
+        }
+        precondition(noImprovement.observe(node: alternate, alternative: mainland, measured: .poor, failedRounds: 0) == .restore(mainland))
+        var noResponse = startQualityTrial()
+        precondition(noResponse.observe(node: alternate, alternative: mainland, measured: nil, failedRounds: 2) == .stay)
+        precondition(noResponse.observe(node: alternate, alternative: mainland, measured: nil, failedRounds: 3) == .restore(mainland))
     }
 
     static func checkGeoIP() {

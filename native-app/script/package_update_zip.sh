@@ -12,7 +12,7 @@ if [[ "$mode" == package ]]; then
     archive="${2:?usage: package_update_zip.sh APP OUTPUT.zip}"
     [[ -d "$app" && "$archive" = /* && ! -e "$archive" ]]
     case "$(basename "$app")" in
-        'HELLDIVERS 2 FX Launcher.app') "$root/script/check_release_bundle.sh" "$app" ;;
+        'HELLDIVERS 2 FX Launcher.app'|'HELLDIVERS 2 FX Launcher Beta.app') "$root/script/check_release_bundle.sh" "$app" ;;
         HD2FXNative.app) "$root/script/check_release_bundle.sh" "$app" --legacy-release ;;
         *) exit 2 ;;
     esac

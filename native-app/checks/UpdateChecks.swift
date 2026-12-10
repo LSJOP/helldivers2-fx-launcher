@@ -33,7 +33,81 @@ final class ProgressRecorder: @unchecked Sendable {
 }
 
 @main struct UpdateChecks {
+    actor FixtureCount {
+        private(set) var requests = 0
+        func increment() { requests += 1 }
+    }
+
+    static func betaDiscoveryChecks() async throws {
+        let api = NativeReleaseService.api
+        let cdn = URL(string: "https://release-assets.githubusercontent.com/opaque?hidden=secret")!
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func response(_ code: Int, url: URL = NativeReleaseService.api, _ headers: [String: String] = [:]) -> HTTPURLResponse {
+            HTTPURLResponse(url: url, statusCode: code, httpVersion: "HTTP/2", headerFields: headers)!
+        }
+        let primary = BetaUpdateHTTPFailure(response: response(403, [
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "2000000070"
+        ]), now: now)
+        precondition(primary.isRateLimited && primary.reason == "primary_rate_limit" &&
+                     primary.notBefore == now.addingTimeInterval(70) && primary.estimatedRetryAt == primary.notBefore)
+        let secondary = BetaUpdateHTTPFailure(response: response(403, [
+            "Retry-After": "90", "X-RateLimit-Remaining": "12"
+        ]), errorBody: Data(#"{"message":"You have exceeded a secondary rate limit. private_value"}"#.utf8), now: now)
+        precondition(secondary.reason == "secondary_rate_limit" && secondary.notBefore == now.addingTimeInterval(90))
+        let refused = BetaUpdateHTTPFailure(response: response(403), now: now)
+        precondition(!refused.isRateLimited && refused.reason == "http_refused_unclassified" &&
+                     refused.notBefore == now.addingTimeInterval(60) && refused.estimatedRetryAt == nil)
+        let refusedWithHint = BetaUpdateHTTPFailure(response: response(403, ["Retry-After": "10"]), now: now)
+        precondition(!refusedWithHint.isRateLimited && refusedWithHint.notBefore == now.addingTimeInterval(10) &&
+                     refusedWithHint.estimatedRetryAt == nil)
+        let expiredHint = BetaUpdateHTTPFailure(response: response(403, [
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1999999999"
+        ]), now: now)
+        precondition(expiredHint.isRateLimited && expiredHint.estimatedRetryAt == nil &&
+                     expiredHint.notBefore == now.addingTimeInterval(60))
+        let cdnFailure = BetaUpdateHTTPFailure(response: response(403, url: cdn, ["X-RateLimit-Remaining": "0"]), now: now)
+        precondition(cdnFailure.endpoint == .assetCDN && cdnFailure.reason == "http_refused_unclassified")
+        precondition(!secondary.diagnostics.contains("private_value") && !cdnFailure.diagnostics.contains("secret"))
+        let dateRetry = BetaUpdateHTTPFailure(response: response(429, ["Retry-After": "Wed, 01 Jan 2025 00:02:00 GMT"]),
+                                              now: Date(timeIntervalSince1970: 1_735_689_600))
+        precondition(dateRetry.isRateLimited && dateRetry.estimatedRetryAt == dateRetry.notBefore &&
+                     dateRetry.notBefore?.timeIntervalSince1970 == 1_735_689_720)
+
+        let cache = BetaReleaseIndexCache()
+        let count = FixtureCount()
+        let load: @Sendable () async throws -> Data = {
+            await count.increment()
+            try await Task.sleep(for: .milliseconds(80))
+            return Data("safe fixture".utf8)
+        }
+        async let first = cache.data(from: api, limit: 128, fetch: load)
+        async let second = cache.data(from: api, limit: 128, fetch: load)
+        let results = try await (first, second)
+        precondition(results.0 == results.1)
+        _ = try await cache.data(from: api, limit: 128, fetch: load)
+        let hits = await count.requests
+        precondition(hits == 1)
+        let throttled = BetaReleaseIndexCache()
+        let failure = BetaUpdateHTTPFailure(response: response(429, ["Retry-After": "5"]))
+        do {
+            _ = try await throttled.data(from: api, limit: 128) { throw failure }
+            preconditionFailure("expected initial server failure")
+        } catch is BetaUpdateHTTPFailure {}
+        do {
+            _ = try await throttled.data(from: api, limit: 128, fetch: load)
+            preconditionFailure("no fetch during backoff")
+        } catch is BetaUpdateHTTPFailure {}
+        let finish = await count.requests
+        precondition(finish == 1)
+        print("PASS Beta HTTP classification, response-header redaction, identical-request coalescing, short cache, and backoff")
+    }
+
     static func main() async throws {
+        if CommandLine.arguments.contains("--beta-discovery-only") {
+            try await betaDiscoveryChecks()
+            return
+        }
+        try await betaDiscoveryChecks()
         if CommandLine.arguments.contains("--live-public-check") {
             let result = try await NativeReleaseService().check(version: "0.1.0", build: 1, channel: "stable", osVersion: "26.1", architecture: "arm64")
             switch result {
@@ -52,6 +126,51 @@ final class ProgressRecorder: @unchecked Sendable {
             do { try await action(); throw NSError(domain: "missing failure: " + name, code: 1) }
             catch let error as NativeUpdateFailure { try check(error == code, name) }
         }
+        let notesBody = """
+        ## 简体中文
+        <!-- highlights-zh-CN:start -->
+        - **边框动效**修复。
+        - 修复 `Vortex` 粒子。
+        - 整理 [软件更新](https://example.test/release) 简介。
+        <!-- highlights-zh-CN:end -->
+        ## English
+        <!-- highlights-en:start -->
+        + Fix **border motion**.
+        * Improve <em>particles</em>. <!-- internal note -->
+        1. Simplify `release notes`.
+        <!-- highlights-en:end -->
+        ## 日本語
+        - 日本語の更新情報。
+        ## Verification
+        - Internal release evidence must not be displayed.
+        """
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "zh-CN") ==
+                    ["边框动效修复。", "修复 Vortex 粒子。", "整理 软件更新 简介。"].joined(separator: "\n"),
+                  "Simplified Chinese highlights strip HTML comments and Markdown")
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "de") ==
+                    ["Fix border motion.", "Improve particles.", "Simplify release notes."].joined(separator: "\n"),
+                  "nonpublished locale falls back to English using normalized unordered and ordered markers")
+        try check(NativeUpdateCandidate.localizedNotes(notesBody, language: "ja") == "日本語の更新情報。",
+                  "explicit supported localization takes precedence over English fallback")
+        try check(NativeUpdateCandidate.localizedNotes("""
+            <!-- hidden multiline
+            - do not leak -->
+            - First public change.
+            - Second public change.
+            <!-- unfinished
+            - do not leak
+            """, language: "en") == "First public change.\nSecond public change.",
+                  "multiline and unfinished release comments never appear")
+        try check(NativeUpdateCandidate.localizedNotes("""
+            [zh-CN]
+            - Plain first line.
+            ```yaml
+            private-technical-marker: true
+            ```
+            - [x] Small fix.
+            """, language: "en") == "Plain first line.\nSmall fix.",
+                  "unstructured historical notes hide standalone language labels, code fences and checklist syntax")
+
         let fxFixture = FixtureTransport()
         let fxAPI = URL(string: "https://api.github.com/repos/LSJOP/Proton-FX/releases/latest")!
         let fxBase = "https://github.com/LSJOP/Proton-FX/releases/download/v0.3.1/"
@@ -290,6 +409,117 @@ final class ProgressRecorder: @unchecked Sendable {
         try check(!NativeUpdateHTTP.trusted(URL(string:"https://evil.example/updates.zip")!) && !NativeUpdateHTTP.trusted(URL(string:"http://github.com/LSJOP/helldivers2-fx-launcher/releases/download/native-v0.2.0/a.zip")!),"untrusted URLs and HTTP rejected")
         try check(!NativeUpdateHTTP.trusted(URL(string:"https://user:pass@github.com/LSJOP/helldivers2-fx-launcher/releases/download/native-v0.2.0/a.zip")!),"URL credentials rejected")
         try check(NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com/assets/example?token=temporary")!,redirect:true) && !NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com.evil.example/assets/example")!,redirect:true) && !NativeUpdateHTTP.trusted(URL(string:"https://release-assets.githubusercontent.com:8443/assets/example")!,redirect:true),"redirect host and port allowlist")
+        func manualRelease(_ tag: String, prerelease: Bool, canonical: Bool = true) -> [String: Any] {
+            let base = "https://github.com/LSJOP/helldivers2-fx-launcher/releases"
+            let name = "HELLDIVERS2-FX-Launcher-\(tag)-arm64.dmg"
+            return ["tag_name": tag, "draft": false, "prerelease": prerelease, "html_url": "\(base)/tag/\(tag)",
+                    "body": "fixture", "assets": [["name": name, "size": 101,
+                       "browser_download_url": canonical ? "\(base)/download/\(tag)/\(name)" : "https://evil.example/\(name)"]]]
+        }
+        transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+            manualRelease("v1.6.0-beta.2", prerelease: true), manualRelease("v1.6.0-beta.10", prerelease: true),
+            manualRelease("v1.6.0-beta.11", prerelease: true, canonical: false), manualRelease("v1.6.0", prerelease: false)])
+        let manualBeta = try await LauncherManualRelease.latest(beta: true, transport: transport)
+        let manualStable = try await LauncherManualRelease.latest(beta: false, transport: transport)
+        try check(manualBeta?.tag == "v1.6.0-beta.10", "manual Beta finds the newest valid prerelease numerically")
+        try check(manualBeta?.summary(language: "zh-CN") == ["fixture"], "manual Beta has a bounded release summary")
+        try check(try manualBeta?.isNewer(than: "1.6.0-beta.2") == true, "newer Beta requires a higher semantic version")
+        try check(try manualBeta?.isNewer(than: "1.6.0-beta.10") == false, "installed Beta is not an update")
+        try check(manualStable?.tag == "v1.6.0", "manual Stable cannot select a Beta")
+        transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+            manualRelease("v1.6.0-beta.2", prerelease: true)])
+        if case .noReleases = try await service.check(version: "0.1.0", build: 1, channel: "preview", osVersion: "26.1", architecture: "arm64") {
+            try check(true, "manual Beta does not surface in the older signed Preview feed")
+        } else { try check(false, "signed Preview excludes manual Beta") }
+        let betaTag = "v1.6.0-beta.10"
+        let betaBase = "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/\(betaTag)/"
+        let betaArchive = "HELLDIVERS2-FX-Launcher-\(betaTag)-arm64-update.zip"
+        let betaManifestURL = URL(string: betaBase + "beta-update-manifest.json")!
+        let betaSignatureURL = URL(string: betaBase + "beta-update-manifest.sig")!
+        var betaManifest: [String: Any] = [
+            "schema": 2, "channel": "beta", "bundleID": NativeReleaseService.betaBundleID,
+            "platform": "macOS", "architecture": "arm64", "minimumSystemVersion": "14.0",
+            "version": "1.6.0-beta.10", "build": 11, "sourceCommit": String(repeating: "a", count: 40),
+            "archive": betaArchive, "length": transport.archive.count, "sha256": sha,
+            "archiveEdSignature": try key.signature(for: transport.archive).base64EncodedString()
+        ]
+        func betaFixture() throws {
+            let bytes = try JSONSerialization.data(withJSONObject: betaManifest)
+            transport.responses[betaManifestURL] = bytes
+            transport.responses[betaSignatureURL] = try key.signature(for: bytes).base64EncodedData()
+            var listed = manualRelease(betaTag, prerelease: true)
+            listed["assets"] = [("beta-update-manifest.json",bytes.count), ("beta-update-manifest.sig",88),
+                                (betaArchive,transport.archive.count)].map { ["name":$0.0,"size":$0.1,"browser_download_url":betaBase+$0.0] }
+            transport.responses[NativeReleaseService.api] = try JSONSerialization.data(withJSONObject: [
+                listed, manualRelease("v1.6.0-beta.11", prerelease: true)])
+        }
+        func signedBeta() async throws -> NativeReleaseResult {
+            try await service.check(version: "1.6.0-beta.9", build: 10, channel: "beta", osVersion: "26.1", architecture: "arm64")
+        }
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.manifest.version == "1.6.0-beta.10",
+                      "signed Beta selects the newest verified channel and skips manual releases")
+        } else { try check(false, "signed Beta update candidate") }
+        if case .noReleases = try await service.check(version: "1.6.0", build: 10, channel: "stable", osVersion: "26.1", architecture: "arm64") {
+            try check(true, "Stable ignores signed Beta assets")
+        } else { try check(false, "Stable cannot see a signed Beta") }
+        let wrongKey = Curve25519.Signing.PrivateKey()
+        let wrong = NativeReleaseService(transport: transport, publicKey: wrongKey.publicKey.rawRepresentation)
+        try await failure(.signature, "a different key cannot authorize a signed Beta") {
+            _ = try await wrong.check(version: "1.6.0-beta.9", build: 10, channel: "beta", osVersion: "26.1", architecture: "arm64")
+        }
+        betaManifest["bundleID"] = NativeReleaseService.bundleID
+        try betaFixture()
+        try await failure(.malformed, "a valid signature cannot authorize the Stable Bundle ID in Beta") {
+            _ = try await signedBeta()
+        }
+        let moduleDestinations = ComponentUpdate.destinations.filter { $0.key != "runtime4" }.sorted { $0.key < $1.key }
+        func betaArtifact(_ name: String, _ length: Int64, _ expanded: Int64) -> ComponentUpdate.Artifact {
+            .init(url: URL(string: betaBase + name)!, length: length, sha256: digest, expandedBytes: expanded)
+        }
+        let betaModules: [ComponentUpdate.Module] = moduleDestinations.map { id, path in
+            .init(id: id, version: "fixture-1", path: path, treeSHA256: digest,
+                  artifact: betaArtifact("beta-\(id)-\(digest).zip", 3, 6))
+        }
+        let betaComponents = ComponentUpdate(protocolVersion: 1, minimumBaseBuild: 5,
+            targetTreeSHA256: digest, targetBytes: 27,
+            core: betaArtifact("HELLDIVERS2-FX-Launcher-\(betaTag)-core-arm64.zip", 6, 15), modules: betaModules)
+        betaManifest["schema"] = 3
+        betaManifest["bundleID"] = NativeReleaseService.betaBundleID
+        betaManifest.removeValue(forKey: "archiveEdSignature")
+        betaManifest["components"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(betaComponents))
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.manifest.schema == 3, "authenticated modular Beta is offered")
+        } else { try check(false, "authenticated schema-3 Beta candidate") }
+        betaManifest["releaseHighlights"] = ["zh-CN": ["正式签名摘要。"], "en": ["Signed summary."]]
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.summary(language: "zh-CN") == ["正式签名摘要。"]
+                      && candidate.summary(language: "fr") == ["Signed summary."],
+                      "verified manifest language takes precedence over GitHub body")
+        } else { try check(false, "signed release highlights do not change update availability") }
+        betaManifest["releaseHighlights"] = [42]
+        try betaFixture()
+        if case .available(let candidate) = try await signedBeta() {
+            try check(candidate.signatureVerified && candidate.summary(language: "zh-CN") == ["fixture"],
+                      "malformed optional highlights leave verification intact and fall back to GitHub")
+        } else { try check(false, "invalid display metadata does not block the signed update") }
+        betaManifest.removeValue(forKey: "releaseHighlights")
+        let reusedBeta = try betaComponents.plan(currentBuild: 10, fullBytes: 30) { _ in digest }
+        try check(reusedBeta?.bytes == 6 && reusedBeta?.downloads.isEmpty == true,
+                  "modular Beta can fetch Core only when both shared modules match")
+        let fallbackBeta = try betaComponents.plan(currentBuild: 4, fullBytes: 30) { _ in digest }
+        try check(fallbackBeta == nil, "older Beta builds use the authenticated full ZIP")
+        let stableModule = ComponentUpdate.Module(id: betaModules[0].id, version: betaModules[0].version, path: betaModules[0].path,
+            treeSHA256: digest, artifact: .init(url: URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.5.1/"
+                + betaModules[0].artifact.url.lastPathComponent)!, length: 3, sha256: digest, expandedBytes: 6))
+        let crossedBeta = ComponentUpdate(protocolVersion: 1, minimumBaseBuild: 5, targetTreeSHA256: digest, targetBytes: 27,
+                                         core: betaComponents.core, modules: [stableModule, betaModules[1]])
+        try await failure(.malformed, "signed Beta cannot reference a Stable release module URL") {
+            try crossedBeta.validate(version: "1.6.0-beta.10", build: 11, channel: "beta")
+        }
         // A GitHub prerelease can use a plain v1.0.0 tag; channel is a release property,
         // not necessarily a semantic-version suffix.
         let vTag = "v1.0.0"

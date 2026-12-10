@@ -444,11 +444,10 @@ final class SSHEnvironmentBackend: DeploymentBackend {
             let ticket = UUID().uuidString
             let installing = target == ProtonJERelease.digest
             let prior = installing ? current.values["proton_package"] ?? "unknown" : target
-            let archive = installing ? try DeploymentArchive.verified("Proton-JE", context: context) : nil
-            let useProxy = SSHTransport.localHost(transport.settings.host) && LaunchService.checkProxyPort()
-            func run(_ mode: String, timeout: TimeInterval, context operationContext: CoreContext) throws -> CoreProcessResult {
+            func run(_ mode: String, timeout: TimeInterval, context operationContext: CoreContext,
+                     bundled: Bool = false, useProxy: Bool = false) throws -> CoreProcessResult {
                 let script = try ProtonJERelease.script(mode: mode, manifest: manifest, boot: current.boot,
-                    suffix: ticket, useHostProxy: useProxy, bundled: archive != nil, prior: prior)
+                    suffix: ticket, useHostProxy: useProxy, bundled: bundled, prior: prior)
                 let result = try transport.run(script, timeout: timeout, context: operationContext)
                 if result.status != 0 {
                     let reasons = ["ARTIFACT_HASH", "STEAM_ROOT_CONFLICT", "INSUFFICIENT_SPACE", "GAME_RUNNING",
@@ -458,13 +457,24 @@ final class SSHEnvironmentBackend: DeploymentBackend {
                 return result
             }
             _ = try hostIdentity()
-            defer {
-                if archive != nil {
-                    _ = try? run("cleanup", timeout: 15, context: CoreContext(timeout: 20))
-                }
+            guard installing else {
+                _ = try run("recover", timeout: 750, context: context)
+                return
             }
+            // This transaction tries the same immutable, digest-pinned payload
+            // already on the selected Guest before reading or uploading its Bundle copy.
+            let cached = try run("install_cached", timeout: 750, context: context)
+                .stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if cached == "PROTON_JE_CACHE_INSTALLED" { return }
+            guard cached == "PROTON_JE_CACHE_MISS" else { throw CoreError("PROTOCOL_ERROR") }
+            let archive = try DeploymentArchive.verified("Proton-JE", context: context)
+            _ = try hostIdentity()
             if let archive {
-                let staged = try run("prepare", timeout: 30, context: context)
+                defer {
+                    _ = try? run("cleanup", timeout: 15, context: CoreContext(timeout: 20), bundled: true)
+                    archiveProgress("Proton-JE", "finished")
+                }
+                let staged = try run("prepare", timeout: 30, context: context, bundled: true)
                 let remote = staged.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard remote.hasSuffix("/.hd2-proton-incoming-" + ticket + "/payload.tar.xz") else {
                     throw CoreError("PROTOCOL_ERROR")
@@ -473,9 +483,11 @@ final class SSHEnvironmentBackend: DeploymentBackend {
                 try transport.upload(archive, to: remote, context: context)
                 archiveProgress("Proton-JE", "install")
                 _ = try hostIdentity()
+                _ = try run("install", timeout: 750, context: context, bundled: true)
+            } else {
+                let useProxy = SSHTransport.localHost(transport.settings.host) && LaunchService.checkProxyPort()
+                _ = try run("install", timeout: 750, context: context, useProxy: useProxy)
             }
-            defer { if archive != nil { archiveProgress("Proton-JE", "finished") } }
-            _ = try run(installing ? "install" : "recover", timeout: 750, context: context)
             return
         }
         if expected.steamRunning, let key = changes.keys.first(where: { ["launch", "tool"].contains($0) }) {
@@ -618,7 +630,13 @@ printf 'proton_component=%s\nproton_manifest=%s\n' "$proton_component" "$proton_
 for pair in 'fex:FEX-Emu/usr/bin/FEX'; do
  f="$S/steamapps/common/${pair#*:}"; if [ -f "$f" ]; then printf 'fex_sha256=%s\n' "$(sha256sum "$f" | cut -d' ' -f1)"; fi
 done
-if grep -qw 'steamac.gfx=vulkan' /proc/cmdline; then printf 'vulkan=configured\n'; else printf 'vulkan=UNKNOWN\n'; fi
+if grep -qw 'steamac.gfx=vulkan' /proc/cmdline; then
+ printf 'vulkan=configured\ngraphics_backend=vulkan\n'
+elif grep -qw 'steamac.gfx=dxmt' /proc/cmdline; then
+ printf 'vulkan=UNKNOWN\ngraphics_backend=dxmt\n'
+else
+ printf 'vulkan=UNKNOWN\ngraphics_backend=unknown\n'
+fi
 printf 'kosmickrisp=UNKNOWN\ngvproxy=available\n'
 for file in /proc/sys/net/ipv6/conf/*/disable_ipv6; do
  [ -f "$file" ] || continue
@@ -707,7 +725,7 @@ extension NativeCoreService {
                 guard initialEndpoint == nil || endpoint == initialEndpoint else { throw CoreError("TARGET_CHANGED") }
                 return endpoint
             }, onRetry: { code, attempt in
-                emit("INFO", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
+                emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
             })
         }
         var keepMaster = reuseMaster
@@ -729,31 +747,59 @@ extension NativeCoreService {
         }
         backend.sudoPassword = request.sudoPassword
         backend.expectedGuestBoot = readyBoot
+        func openedDiskIdentity() throws -> String {
+            let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: true)
+            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            return try GraphicsModeService.id(ofDisk: disk)
+        }
+        let mutationDisk = try openedDiskIdentity()
+        if let expected = context.verifiedSSHDiskFile, expected != mutationDisk {
+            throw CoreError("TARGET_CHANGED")
+        }
+        let mutation = try GuestMutationCoordinator.acquire(forDiskFileIdentity: mutationDisk)
+        defer { mutation.release() }
+        func proveMutationTarget(verifiedBy active: SSHEnvironmentBackend) throws {
+            _ = try active.hostIdentity()
+            guard try openedDiskIdentity() == mutationDisk else {
+                throw CoreError("TARGET_CHANGED")
+            }
+        }
+        func markMutation() throws {
+            try proveMutationTarget(verifiedBy: backend)
+            try mutation.markMutation()
+        }
+        func scopedResult(_ result: [String: JSONValue], verifiedBy active: SSHEnvironmentBackend? = nil) throws -> [String: JSONValue] {
+            try proveMutationTarget(verifiedBy: active ?? backend)
+            return result.merging(["guest_mutation_generation": .string(try mutation.generation()),
+                                   "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
+        }
         if method.hasPrefix("first_run_fex_") {
             emit("INFO", "FX runtime workflow", ["deployment_state": .string(method == "first_run_fex_audit" ? "Checking" : "Deploying")])
             if method == "first_run_fex_repair" {
-                return try FEXWorkflow.repair(backend: backend, emit: emit)
+                try markMutation()
+                return try scopedResult(FEXWorkflow.repair(backend: backend, emit: emit))
             }
-            return try FEXWorkflow.run(method, backend: backend, params: params)
+            if method != "first_run_fex_audit" { try markMutation() }
+            return try scopedResult(FEXWorkflow.run(method, backend: backend, params: params))
         }
         let service = EnvironmentDeploymentService(backend: backend, receipts: deploymentReceipts)
         if method == "first_run_detect" {
             let snapshot = try backend.snapshot()
             if transport.passwordWasSent {
-                emit("INFO", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
+                emit("SUCCESS", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
-            let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled())
+            let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled(forFXVersion: snapshot.fxVersion))
             if !reuseMaster {
                 try SSHTransport.adoptReconnected(transport, configuration: request.configuration, context: context)
                 keepMaster = true
             }
-            return ["plan": try json(plan), "ssh_password_verified": .bool(transport.passwordWasSent)]
+            return try scopedResult(["plan": try json(plan), "ssh_password_verified": .bool(transport.passwordWasSent)])
         }
         if method == "first_run_deploy" {
             guard let raw = params["deployment_plan"] else { throw CoreError("INVALID_ARGUMENT") }
             let plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
-            let policy = try EnvironmentProfile.bundled()
             let actual = try backend.snapshot()
+            let policy = try EnvironmentProfile.bundled(forFXVersion: actual.fxVersion)
             guard actual.values["tool"] != GuestService.protonFX else { throw CoreError("PROTON_FX_HANDOFF_REQUIRED") }
             guard actual.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
             let rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)
@@ -769,13 +815,14 @@ extension NativeCoreService {
                     try EnvironmentDeploymentService.idle(current, requiresStoppedSteam: false)
                 }
                 if verification["password_verified"]?.boolean == true {
-                    emit("INFO", "Sudo authenticated", ["kind": .string("credential_status"), "credential_kind": .string("sudo"), "status": .string("authenticated")])
+                    emit("SUCCESS", "Sudo authenticated", ["kind": .string("credential_status"), "credential_kind": .string("sudo"), "status": .string("authenticated")])
                 }
             }
             let onComponent: (String, String) -> Void = { component, status in
-                emit(status == "failed" ? "ERROR" : "INFO", "Deployment component",
+                emit(status == "failed" ? "ERROR" : status == "deferred" ? "WARNING" : status == "done" ? "SUCCESS" : "INFO", "Deployment component",
                      ["kind": .string("deployment_component"), "component": .string(component), "status": .string(status)])
             }
+            try markMutation()
             var receipt = try service.execute(plan, approved: Set(params["approved_steps"]?.array.compactMap(\.text) ?? []), context: context, componentProgress: onComponent) { status in
                 emit("INFO", "Environment deployment", ["deployment_state": .string(status.rawValue)])
             }
@@ -821,11 +868,12 @@ extension NativeCoreService {
                 keepReconnected = true
                 result["ssh_connected"] = .bool(true)
             }
-            return result
+            return try scopedResult(result, verifiedBy: active)
         }
         if method == "first_run_recover" {
             guard let id = params["receipt_id"]?.text.flatMap(UUID.init(uuidString:)) else { throw CoreError("INVALID_ARGUMENT") }
-            return ["receipt": try json(service.recover(id, selected: Set(params["approved_steps"]?.array.compactMap(\.text) ?? [])))]
+            try markMutation()
+            return try scopedResult(["receipt": try json(service.recover(id, selected: Set(params["approved_steps"]?.array.compactMap(\.text) ?? [])))])
         }
         throw CoreError("INVALID_ARGUMENT")
     }

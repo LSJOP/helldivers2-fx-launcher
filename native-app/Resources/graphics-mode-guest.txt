@@ -1,6 +1,7 @@
 """Fixed SSH worker for the signed FX graphics layer."""
 import base64
 import ctypes
+from dataclasses import replace
 import fcntl
 import hashlib
 import json
@@ -20,8 +21,29 @@ import time
 GAME = "553850"
 BASE = "proton-je-11.0-20261014-3"
 TOOL = BASE + "-dxmt-local"
+THIN_TOOL = "steamac-dxmt-hd2fx-je"
+# Independent launcher-owned release identities. Do not change an ID or
+# tie these versions to the App, FX, the Proton-JE base or Proton-FX.
+MANAGED_JE_SERIES = {
+    THIN_TOOL: {"name": "Proton-JE DXMT", "version": "1.0.0",
+                "marker": ".hd2fx-thin-je", "install_path": "tool",
+                "prior_labels": ("Proton-JE 11.0 (DXMT)", THIN_TOOL)},
+    TOOL: {"name": "Proton-JE DXMT Legacy", "version": "1.0.0",
+           "marker": ".hd2fx-dx11", "install_path": ".",
+           "prior_labels": (TOOL,)},
+}
+
+
+def managed_je_display(tool_id):
+    series = MANAGED_JE_SERIES[tool_id]
+    return f'{series["name"]} v{series["version"]}'
 NTDLL = "files/lib/wine/x86_64-windows/ntdll.dll"
 NTDLL_HASH = "a699b73899f8a3ae464dd5ee237dd1f1f1587287a0941fbab5934698d633cbfe"
+THIN_JE_INPUTS = {
+    "proton": "4d8392f0ec4adebed83513589f4be30ad6a9c669230a94724a18dff0acdd203a",
+    "toolmanifest.vdf": "bb81d44a687cc6f4ea7ae05fa9f0502f35c48e462051809dce3b2a58492e3498",
+    "files/lib/wine/x86_64-unix/ntdll.so": "3317c09e593006f5f0cd0a13a652813d475829ab0016a44a30ed9fa5579b053b",
+}
 LAYER = Path("/run/steamac/layer")
 FX = LAYER / "usr/lib/steamac"
 GAME_CONFIG = Path("pfx/drive_c/users/steamuser/AppData/Roaming/Arrowhead/Helldivers2/user_settings.config")
@@ -37,10 +59,15 @@ def require(condition, reason):
         raise Refused(reason)
 
 
-def run(*args, optional=False):
-    result = subprocess.run(args, capture_output=True, text=True, timeout=45)
+def run(*args, optional=False, reason=None):
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=45)
+    except subprocess.TimeoutExpired:
+        if reason is None:
+            raise
+        raise Refused(reason + "_timeout")
     if not optional:
-        require(result.returncode == 0, Path(args[0]).name + "_failed")
+        require(result.returncode == 0, reason or (Path(args[0]).name + "_failed"))
     return result.stdout
 
 
@@ -52,11 +79,13 @@ def sha(path):
     return digest.hexdigest()
 
 
-def write(path, text):
+def write(path, text, mode=None):
     require(not path.is_symlink(), "symlink_configuration")
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, encoding="utf-8", delete=False) as out:
         temp = Path(out.name)
         try:
+            if mode is not None:
+                os.fchmod(out.fileno(), mode)
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
@@ -359,7 +388,138 @@ def configuration_status(record, revision, scope):
     return installed == revision and record.get("configuration_scope") == scope and not pending
 
 
-def observe_dxmt(boot, machine, tool, duration, compatible=False):
+def parked_prefix_matches(directory, tool, allow_unstamped=False):
+    if not (directory.is_dir() and not directory.is_symlink() and directory.resolve() == directory
+            and directory.stat().st_uid == os.getuid()):
+        return False
+    marker, stamp = directory / ".hd2fx-dx11", directory / ".hd2fx-layout"
+    if not (marker.is_file() and not marker.is_symlink() and marker.stat().st_uid == os.getuid()
+            and marker.stat().st_size == 2 and marker.read_text() == "1\n"):
+        return False
+    if not stamp.exists() and not stamp.is_symlink():
+        return allow_unstamped
+    return (stamp.is_file() and not stamp.is_symlink() and stamp.stat().st_uid == os.getuid()
+            and stamp.stat().st_size <= 128 and stamp.read_text() == tool + "\n")
+
+
+def parked_slot(data, receipt, thin):
+    old, separate = data / "dx11-prefix", data / "dx11-prefix-thin"
+    present = lambda path: path.exists() or path.is_symlink()
+    if receipt is not None:
+        if "parked_slot" not in receipt:
+            return old
+        require(receipt["parked_slot"] == separate.name and receipt.get("managed_tool") == THIN_TOOL,
+                "dxmt_legacy_evidence_unverified")
+        return separate
+    if not thin:
+        return old
+    if present(separate):
+        require(parked_prefix_matches(separate, THIN_TOOL)
+                and not parked_prefix_matches(old, THIN_TOOL), "dxmt_legacy_evidence_unverified")
+        return separate
+    if present(old) and (parked_prefix_matches(old, TOOL, allow_unstamped=True)):
+        # Dormant legacy prefix: never activate, stamp, rename or remove it.
+        # The caller still requires proof that no legacy mapping, live prefix,
+        # saved baseline or service overrides are active.
+        return separate
+    return old
+
+
+def historical_layer_state(record, *, machine, library, path, key, options, mapping, scope, revision,
+                           gfx, live, saved, parked, archive, legacy_tool, dropins, old_scope, old_links):
+    """Prove an intact launcher-owned legacy layout, not a matching machine-id alone.
+
+    Cloning copies the receipt and machine-id. The authenticated Host must
+    independently approve the selected raw disk and always supply its own
+    current scope. Evidence here authorizes *retiring* the observed legacy
+    setup, not reusing its configuration or the clone's cached verification.
+    """
+    def owned_directory(directory):
+        return (directory.is_dir() and not directory.is_symlink() and directory.resolve() == directory
+                and directory.stat().st_uid == os.getuid())
+
+    def owned_marker(directory):
+        marker = directory / ".hd2fx-dx11"
+        return (owned_directory(directory) and marker.is_file() and not marker.is_symlink()
+                and marker.stat().st_uid == os.getuid() and marker.stat().st_size == 2
+                and marker.read_text() == "1\n")
+
+    def approved_baseline(value):
+        return (value is None or (isinstance(value, dict) and value.get("name") == BASE
+                                  and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items())))
+
+    require(record.get("machine") == machine and record.get("library") == str(library)
+            and record.get("local") == str(path) and record.get("key") == list(key),
+            "graphics_target_changed")
+    require(record.get("managed_tool", TOOL) == TOOL and type(record.get("original_prefix")) is bool
+            and record.get("configuration_pending") is None, "dxmt_legacy_evidence_unverified")
+    installed = record.get("configuration_revision", 0)
+    require(type(installed) is int and 0 <= installed <= revision, "newer_graphics_configuration")
+    prior_scope = record.get("configuration_scope")
+    prior_binding = record.get("prefix_binding")
+    if prior_scope is not None or prior_binding is not None:
+        require(isinstance(prior_scope, str) and re.fullmatch(r"[a-f0-9]{64}", prior_scope)
+                and prior_binding == hashlib.sha256(f"{prior_scope}|{machine}|{GAME}|{TOOL}".encode()).hexdigest(),
+                "dxmt_legacy_evidence_unverified")
+    require(approved_baseline(record.get("mapping")) and "mapping" in record,
+            "dxmt_legacy_evidence_unverified")
+    baseline = record["mapping"]
+    old_mapping = {**(baseline or {}), "name": TOOL}
+    original = record.get("launch")
+    require(isinstance(original, str) and len(original) <= 65536, "dxmt_legacy_evidence_unverified")
+    expected_options = dx11_options(migrate_legacy_proxy(original))
+    require(record.get("launch_dxmt") == expected_options, "dxmt_legacy_evidence_unverified")
+    manifest = legacy_tool / "compatibilitytool.vdf"
+    require(owned_marker(legacy_tool) and manifest.is_file() and not manifest.is_symlink()
+            and manifest.stat().st_uid == os.getuid() and manifest.stat().st_size <= 65536
+            and f'"{TOOL}"' in manifest.read_text(),
+            "dxmt_legacy_evidence_unverified")
+    for link, expected in old_links.items():
+        require(link.is_symlink() and link.readlink() == expected, "dxmt_legacy_evidence_unverified")
+    old_scope_present = all(dropin.is_file() and not dropin.is_symlink() and dropin.resolve() == dropin
+                            and dropin.stat().st_uid == os.getuid() and dropin.stat().st_size <= 4096
+                            and dropin.read_text() == old_scope for dropin in dropins)
+
+    # A pending journal belongs only to the current independently bound Host
+    # image. A copied journal cannot grant permission to resume in another clone.
+    journal = record.get("layer_transition")
+    live_owner, parked_owner, archived_owner = (owned_marker(p) for p in (live, parked, archive))
+    saved_owner = saved.exists()
+    original_present = record["original_prefix"]
+    present = lambda p: p.exists() or p.is_symlink()
+    clean_original = lambda p: owned_directory(p) and not present(p / ".hd2fx-dx11")
+    if journal is None:
+        require(record.get("phase") in {"armed", "restoring"} and live_owner and not present(parked) and not present(archive)
+                and (clean_original(saved) if original_present else not present(saved))
+                and options == expected_options and (mapping == old_mapping or (gfx == "vulkan" and mapping == baseline))
+                and old_scope_present,
+                "dxmt_legacy_evidence_unverified")
+        return "legacy_layer_owned"
+
+    require(gfx == "vulkan" and record.get("phase") == "retiring_legacy"
+            and journal == {"schema": 1, "scope": scope, "from": TOOL, "to": THIN_TOOL}
+            and sum((live_owner, parked_owner, archived_owner)) == 1
+            and (parked_owner if present(parked) else True) and (archived_owner if present(archive) else True)
+            and (clean_original(saved) if saved_owner else not present(saved))
+            and options in (expected_options, migrate_legacy_proxy(original)) and (mapping == old_mapping or mapping == baseline),
+            "dxmt_legacy_evidence_unverified")
+    if live_owner:
+        require(not present(parked) and not present(archive) and saved_owner == original_present and old_scope_present,
+                "dxmt_legacy_evidence_unverified")
+    elif saved_owner:
+        require(original_present and parked_owner and not present(live) and old_scope_present,
+                "dxmt_legacy_evidence_unverified")
+    elif original_present:
+        require(clean_original(live), "dxmt_legacy_evidence_unverified")
+    else:
+        require(not present(live), "dxmt_legacy_evidence_unverified")
+    require(all(not present(dropin) or (dropin.is_file() and not dropin.is_symlink()
+                and dropin.resolve() == dropin and dropin.stat().st_uid == os.getuid() and dropin.stat().st_size <= 4096
+                and dropin.read_text() == old_scope) for dropin in dropins), "graphics_service_dropin_conflict")
+    return "legacy_layer_retiring"
+
+
+def observe_dxmt(boot, machine, tool, duration, compatible=False, thin=False):
     wine = tool / "files/lib/wine"
     metal = wine / "x86_64-unix/winemetal.so"
     core = wine / "x86_64-unix/ntdll.so"
@@ -381,7 +541,7 @@ def observe_dxmt(boot, machine, tool, duration, compatible=False):
                 else:
                     prefix_dll = any(path.endswith("/steamapps/compatdata/553850/pfx/drive_c/windows/system32/d3d11.dll")
                                      for path in paths)
-                    expected_wine = True
+                    expected_wine = not thin or str(core.resolve()) in paths or str(core) in paths
                 if (ticks and b"--use-d3d11" in args and str(metal) in paths and prefix_dll
                         and expected_wine and ticks == game_start_ticks(pid)):
                     return dict(result, renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}",
@@ -472,11 +632,221 @@ def ensure_idle():
             "steam_game_running")
 
 
+def service_load_state(unit):
+    # systemd can return nonzero for a missing unit and still emit the
+    # authoritative LoadState. An empty or unexpected result is not absence.
+    return run("systemctl", "--user", "show", unit, "-p", "LoadState", "--value",
+               optional=True, reason="steam_service_probe_failed").strip()
+
+
+def start_steam(*, nonblocking=False, optional=False):
+    args = ("--no-block",) if nonblocking else ()
+    run("systemctl", "--user", "start", *args, "steam.service",
+        optional=optional, reason="steam_service_start_failed")
+
+
 def stop_services():
     ensure_idle()
-    run("systemctl", "--user", "stop", "steamac-gfx-path.service", "steam.service")
+    require(service_load_state("steam.service") == "loaded", "steam_service_unavailable")
+    gfx_state = service_load_state("steamac-gfx-path.service")
+    require(gfx_state in ("loaded", "not-found"), "steam_gfx_service_unverified")
+    # FX 1.10.x moved the graphics hook into Steam's ExecStartPre and
+    # removed the old standalone unit. Never try stopping a missing unit.
+    units = ("steamac-gfx-path.service", "steam.service") if gfx_state == "loaded" else ("steam.service",)
+    run("systemctl", "--user", "stop", *units, reason="steam_service_stop_failed")
     ensure_idle()
     require(not run("pgrep", "-u", str(os.getuid()), "-x", "steam", optional=True).strip(), "steam_stop_unverified")
+
+
+def thin_dxmt_reconciliation(gfx_path):
+    # Only recognize the observed upstream contract, not a version range or a
+    # file with the same name. Both layers' helpers were verified by the caller.
+    source = gfx_path.read_text(encoding="utf-8")
+    return bool(re.search(r"^reconcile[ \t]*$", source, re.M) and
+                re.search(r'^\s*"\$\{STEAMAC_DXMT_TOOL:-[^\n]*?/steam-dxmt-tool\}"', source, re.M))
+
+
+def thin_je_builder(helper, steam):
+    # This is the publisher-sealed 1.10.x builder, never a user-overlay
+    # module. Adapt its x86-64 layout to the separately pinned Proton-JE.
+    module = runpy.run_path(str(helper))
+    source = mutable_path(tool_source(steam), Path.home().resolve())
+    try:
+        variant = replace(module["VARIANTS"]["x86_64"], name=THIN_TOOL,
+                          directory=THIN_TOOL, display=managed_je_display(THIN_TOOL),
+                          source=BASE)
+        require(all(callable(module.get(key)) for key in ("install", "available", "source_receipt", "payload_files", "in_use")),
+                "fx_thin_dxmt_je_unavailable")
+        require(all((source / name).resolve().is_relative_to(source) and sha(source / name) == digest
+                    for name, digest in THIN_JE_INPUTS.items()), "unverified_proton")
+        module["source_receipt"](variant, source)
+    except (KeyError, TypeError, ValueError, OSError, AttributeError):
+        raise Refused("fx_thin_dxmt_je_unavailable")
+    return module, variant, source
+
+
+def prepare_thin_je(builder, payload, destination):
+    module, variant, source = builder
+    if thin_je_ready(builder, payload, destination):
+        return False
+    require(not destination.exists() or (
+        not destination.is_symlink() and (destination / ".hd2fx-thin-je").is_file()
+        and not (destination / ".hd2fx-thin-je").is_symlink()
+    ), "foreign_dx11_tool")
+    if destination.exists():
+        require(not module["in_use"](destination), "steam_game_running")
+    # Work in a disposable sibling. The upstream builder handles normalized
+    # PE payloads, receipt and manifest; keep JE's stock tree read-only.
+    with tempfile.TemporaryDirectory(prefix=".hd2fx-je-", dir=destination.parent) as work:
+        stage = Path(work) / "publish"
+        require(module["install"](variant, source, payload, stage), "fx_thin_dxmt_je_unavailable")
+        # Upstream only makes the default template private when the stock
+        # Proton has a steampipe fixup list, which this JE package lacks.
+        base_share = source / "files/share"
+        share = stage / "tool/files/share"
+        if share.is_symlink():
+            require(share.resolve() == base_share, "unsafe_proton_clone")
+            share.unlink()
+            share.mkdir()
+            for entry in base_share.iterdir():
+                (share / entry.name).symlink_to(entry)
+        template = share / "default_pfx"
+        if template.is_symlink():
+            require(template.resolve() == base_share / "default_pfx", "unsafe_proton_clone")
+            template.unlink()
+            shutil.copytree(base_share / "default_pfx", template, symlinks=True)
+        write(stage / ".hd2fx-thin-je", "1\n")
+        require(thin_je_ready(builder, payload, stage), "fx_thin_dxmt_je_unavailable")
+        backup = Path(work) / "previous"
+        if destination.exists():
+            destination.rename(backup)
+        try:
+            stage.rename(destination)
+        except OSError:
+            if backup.exists():
+                backup.rename(destination)
+            raise
+    return True
+
+
+def thin_je_ready(builder, payload, destination):
+    module, variant, source = builder
+    if destination.is_symlink():
+        return False
+    root = destination / "tool"
+    try:
+        receipt = json.loads((destination / module["RECEIPT"]).read_text())
+        metal = root / "files/lib/wine/x86_64-unix/winemetal.so"
+        winemetal = root / "files/lib/wine/x86_64-windows/winemetal.dll"
+        protected = [metal, winemetal, root / "run", root / "toolmanifest.vdf",
+                     destination / "compatibilitytool.vdf", destination / ".hd2fx-thin-je"]
+        return ((destination / ".hd2fx-thin-je").read_text() == "1\n"
+                and all(file.is_file() and file.resolve() == file for file in protected)
+                and receipt["variant"] == THIN_TOOL
+                and (root / "run").read_text() == variant.run_script()
+                and mesh_matches(source, root, destination, module, variant)
+                and (root / NTDLL).resolve() == (source / NTDLL).resolve()
+                and sha(metal) == sha(payload / "x86_64-unix/winemetal.so")
+                and sha(winemetal) == sha(payload / "x86_64-windows/winemetal.dll")
+                and all(native_d3d11_matches(payload / "x86_64-windows" / (name + ".dll"),
+                                             root / "files/lib/wine/dxvk/x86_64-windows" / (name + ".dll"))
+                        for name in module["DXVK"]))
+    except (KeyError, TypeError, ValueError, OSError):
+        return False
+
+
+def mesh_matches(source, root, destination, module, variant):
+    expected = {
+        "version": source / "version", "proton": source / "proton",
+        "files/lib/wine/x86_64-unix/ntdll.so": source / "files/lib/wine/x86_64-unix/ntdll.so",
+    }
+    conf = (source / "toolmanifest.vdf").read_text()
+    descriptor = (destination / "compatibilitytool.vdf").read_text()
+    return (module["available"](variant, source, destination)
+            and all((root / path).resolve() == target.resolve() for path, target in expected.items())
+            and (root / "toolmanifest.vdf").read_text() == conf.replace(module["COMMANDLINE"], '"/run %verb%"')
+            and f'"{THIN_TOOL}"' in descriptor and '"install_path" "tool"' in descriptor
+            and (root / "files/share/default_pfx").is_dir() and not (root / "files/share/default_pfx").is_symlink())
+
+
+def stock_je_mapping(previous):
+    require(previous is None or (isinstance(previous, dict)
+            and previous.get("name") in (None, "", BASE, TOOL, THIN_TOOL)
+            and all(isinstance(v, str) for v in previous.values())), "steam_compatibility_changed")
+    return {**(previous or {"config": "", "priority": "250"}), "name": BASE}
+
+
+def verify_stock_je(steam):
+    source = mutable_path(tool_source(steam), Path.home().resolve())
+    require(all((source / name).resolve().is_relative_to(source)
+                and sha(source / name) == digest for name, digest in THIN_JE_INPUTS.items()),
+            "unverified_proton")
+
+
+def managed_je_metadata(steam, home, title, apply=False, only=None, verify_mapping=lambda: None):
+    """Rename owned registrations only. Do not redeploy, rewrite Steam mapping,
+    restart Steam, or create/modify a Prefix; return unproven entries separately."""
+    def fields(text):
+        entries = title["vdf_entries"](text)[0]
+        return {k: v[0] for k, v in entries.items()}
+
+    plans, installed, unverified = [], {}, []
+    for tool_id, series in MANAGED_JE_SERIES.items():
+        if only is not None and tool_id != only:
+            continue
+        root = steam / "compatibilitytools.d" / tool_id
+        if not root.exists() and not root.is_symlink():
+            continue
+        try:
+            require(root.resolve() == root and root.is_dir() and root.stat().st_uid == os.getuid(),
+                    "foreign_dx11_tool")
+            marker = mutable_path(root / series["marker"], home)
+            require(marker.is_file() and marker.stat().st_size == 2 and marker.read_text() == "1\n",
+                    "foreign_dx11_tool")
+            path = mutable_path(root / "compatibilitytool.vdf", home)
+            require(path.resolve() == path and path.is_file() and path.stat().st_nlink == 1
+                    and 0 < path.stat().st_size <= 65536, "foreign_dx11_tool")
+            current = path.read_bytes().decode()
+            original = fields(current)
+            prefix = ("compatibilitytools", "compat_tools", tool_id)
+            display = prefix + ("display_name",)
+            require(original.get(prefix + ("install_path",)) == series["install_path"]
+                    and original.get(display) in (*series["prior_labels"], managed_je_display(tool_id)),
+                    "foreign_dx11_tool")
+            wanted = managed_je_display(tool_id)
+            if original[display] != wanted:
+                changed = title["vdf_set"](current, display, wanted)
+                require(fields(changed) == {**original, display: wanted}, "steam_settings_changed")
+                plans.append((tool_id, path, current, changed, path.stat().st_mode & 0o777))
+            else:
+                installed[tool_id] = wanted
+        except (Refused, OSError, ValueError, KeyError, TypeError):
+            unverified.append(tool_id)
+    if apply and plans:
+        ensure_idle()
+        applied = []
+        try:
+            for tool_id, path, before, after, mode in plans:
+                verify_mapping()
+                require(path.resolve() == path and path.read_bytes().decode() == before, "steam_settings_changed")
+                applied.append((path, before, after, mode))
+                write(path, after, mode)
+                require(path.read_bytes().decode() == after, "steam_settings_changed")
+                installed[tool_id] = managed_je_display(tool_id)
+            verify_mapping()
+        except (Refused, OSError, ValueError):
+            for path, before, after, mode in reversed(applied):
+                if path.resolve() == path and path.read_bytes().decode() == after:
+                    write(path, before, mode)
+            raise
+    return {"installed": installed, "pending": [] if apply else [item[0] for item in plans],
+            "unverified": unverified, "changed": len(plans) if apply else 0}
+
+
+def prepare_graphics_scope(shadow, home):
+    # Thin tools have no shadow links that would create these parents.
+    common = mutable_path(shadow / "steamapps/common", home)
+    common.mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
 def layer_helpers():
@@ -492,7 +862,10 @@ def layer_helpers():
                 not path.stat().st_mode & 0o022, "fx_layer_component_missing")
         return path
 
-    sealed_file("steam-gfx-path")
+    gfx_path = sealed_file("steam-gfx-path")
+    thin_dxmt = thin_dxmt_reconciliation(gfx_path)
+    if thin_dxmt:
+        sealed_file("steam-dxmt-tool")
     sealed_file("dxmt/x86_64-unix/winemetal.so")
     sealed_file("dxmt/x86_64-windows/d3d11.dll")
     if (FX / "steam_vdf.py").exists():
@@ -502,7 +875,7 @@ def layer_helpers():
     title = runpy.run_path(str(sealed_file("steam-title-defaults")))
     require(all(callable(compat.get(name)) for name in ("mappings", "set_mapping", "vdf_entries")) and
             all(callable(title.get(name)) for name in ("vdf_set", "vdf_entries")), "fx_guest_helper_unavailable")
-    return compat, title
+    return compat, title, thin_dxmt
 
 
 COMPATIBLE = "proton-fx-compatible-reclaim"
@@ -526,6 +899,56 @@ PUBLIC_COMPATIBLE_SIGNER = 'proton-fx namespaces="proton-fx-release" ssh-ed25519
 
 def compatible_progress(stage, received=0, total=0):
     print(f"HD2_PROGRESS {stage} {received} {total}", file=sys.stderr, flush=True)
+
+
+def verify_compatible_fx_layer(manifest, payload):
+    # The upstream installer requires these exact source hashes. Verify its
+    # signed contract before downloading or unpacking the large JE payload.
+    fx = manifest.get("fx") if isinstance(manifest, dict) else None
+    expected = fx.get("dxmt_source_sha256") if isinstance(fx, dict) else None
+    require(isinstance(expected, dict) and 0 < len(expected) <= 32, "proton_fx_integrity")
+    for relative, digest in expected.items():
+        require(isinstance(relative, str)
+                and re.fullmatch(r"x86_64-(?:windows/[A-Za-z0-9_.-]+\.dll|unix/[A-Za-z0-9_.-]+\.so)", relative)
+                and isinstance(digest, str) and re.fullmatch(r"[a-f0-9]{64}", digest), "proton_fx_integrity")
+        source = payload / relative
+        require(source.is_file() and not source.is_symlink() and source.resolve() == source
+                and 0 < source.stat().st_size <= 128 * 1024 * 1024 and sha(source) == digest,
+                "proton_fx_layer_mismatch")
+
+
+# Minimal layer contract extracted from the v0.3.2 compatible installer, whose
+# SHA-256 58fac505c1ac3bbe2f2c2af61a615953a895d41fcf60ab0e85346449208008f9
+# is covered by the upstream PUBLIC_COMPATIBLE_SIGNER signature. Match actual
+# sealed component bytes, not the FX app's display version. The installed tool
+# receipt describes installed bytes and is not a substitute for this contract.
+VERIFIED_FX_LAYER_CONTRACTS = {
+    "0.3.2": {"fx": {"dxmt_source_sha256": {
+        "x86_64-windows/d3d11.dll": "c6e454aede679ec074fa8732f15876f0b160a10661cd0ac7e94d8a40c688cbe8",
+        "x86_64-windows/dxgi.dll": "3f203e56806e4fceb7228fb145727efac280d093bed0134a707899e965ccd7c5",
+        "x86_64-windows/d3d10core.dll": "a8989f85ebd9bf44f571d6983a0ced9fa77e612c3a0cd9ebea0591f5ce224f68",
+        "x86_64-windows/winemetal.dll": "6d6c5bea44c3350566c01e49cc744e47b7a303396bbc5d8c144600078b63ae28",
+        "x86_64-unix/winemetal.so": "187eb37633f1f56b18959636975579fb0584bba30e4bd3c23d49f9bf8b691a37",
+    }}},
+}
+
+
+def verify_installed_proton_fx_layer(version, payload):
+    contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
+    if contract is None:
+        return False
+    verify_compatible_fx_layer(contract, payload)
+    return True
+
+
+def installed_proton_fx_receipt(root):
+    receipt_file = root / ".proton-fx-compatible.json"
+    require(receipt_file.is_file() and receipt_file.resolve() == receipt_file
+            and 0 < receipt_file.stat().st_size <= 128 * 1024, "proton_fx_not_installed")
+    receipt = json.loads(receipt_file.read_text())
+    require(isinstance(receipt, dict) and receipt.get("schema") == 2 and receipt.get("tool") == COMPATIBLE
+            and isinstance(receipt.get("version"), str), "proton_fx_not_installed")
+    return receipt
 
 
 def public_compatible(stage, inbox, home, rollback=False):
@@ -608,11 +1031,13 @@ def public_compatible(stage, inbox, home, rollback=False):
         for asset, _ in assets:
             shutil.copyfile(stage / asset, storage / asset)
             os.replace(storage / asset, cached_release / asset)
+        if rollback:
+            return None, None
+        manifest = json.loads((stage / "compatible.json").read_text())
+        verify_compatible_fx_layer(manifest, FX / "dxmt")
         (storage / "last-verified").write_text(tag + "\n")
         os.replace(storage / "last-verified", pointer)
-    if rollback:
-        return None, None
-    je = json.loads((stage / "compatible.json").read_text())["proton_je"]
+    je = manifest["proton_je"]
     require(je["archive_name"] == "proton-je-11.0-20261014-3.tar.xz" and
             je["archive_url"] == "https://github.com/jegglest/proton-je/releases/download/proton-je-11.0-20261014-3/" + je["archive_name"],
             "proton_fx_integrity")
@@ -721,11 +1146,11 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
             configured = json.loads(graphics.read_text()) if graphics.exists() else {}
             require(not configured or configured["machine"] == machine, "graphics_target_changed")
             if configured.get("phase") == "armed":
-                restored_mapping = {**(configured["mapping"] or {}), "name": TOOL}
+                restored_mapping = {**(configured["mapping"] or {}), "name": configured.get("managed_tool", TOOL)}
             else:
                 restored_mapping = {"name": BASE, "config": "", "priority": "250"}
     selected = (restored_mapping or {}).get("name", "") if action == "je_select" else COMPATIBLE
-    registered = selected if selected in {COMPATIBLE, TOOL, BASE} else BASE
+    registered = selected if selected in {COMPATIBLE, TOOL, THIN_TOOL, BASE} else BASE
     root = mutable_path(steam / "compatibilitytools.d" / registered, home)
     registration = root / "compatibilitytool.vdf"
     if action in {"fx_update", "fx_rollback"}:
@@ -738,16 +1163,15 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
         try:
             install_compatible(steam, {"fx_update": "update", "fx_rollback": "rollback"}.get(action, "install"))
         finally:
-            run("systemctl", "--user", "start", "--no-block", "steam.service", optional=True)
-    if selected in {COMPATIBLE, TOOL, BASE}:
+            start_steam(nonblocking=True, optional=True)
+    if selected in {COMPATIBLE, TOOL, THIN_TOOL, BASE}:
         require(registration.is_file() and f'"{selected}"' in registration.read_text(),
                 "proton_fx_not_installed" if selected == COMPATIBLE else "proton_je_not_installed")
     result = {"state": "configured", "boot": boot, "machine": machine, "tool": selected}
     if selected == COMPATIBLE:
-        receipt_file = root / ".proton-fx-compatible.json"
-        require(receipt_file.is_file() and receipt_file.resolve() == receipt_file, "proton_fx_not_installed")
-        receipt = json.loads(receipt_file.read_text())
-        require(receipt.get("schema") == 2 and receipt.get("tool") == COMPATIBLE, "proton_fx_not_installed")
+        receipt = installed_proton_fx_receipt(root)
+        if action in {"fx_verify", "fx_select"}:
+            verify_installed_proton_fx_layer(receipt["version"], FX / "dxmt")
         core = "tool/files/lib/wine/x86_64-unix/ntdll.so"
         checksums = receipt.get("sha256", {})
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
@@ -791,7 +1215,7 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
         changed = compat["set_mapping"](old, GAME, settings)
         write(conf, changed)
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
-        run("systemctl", "--user", "start", "steam.service")
+        start_steam()
         require(compat["mappings"](conf.read_text()).get(GAME) == settings, "steam_compatibility_changed")
     except Exception as failure:
         compatible_progress("RestoringEnvironment")
@@ -799,7 +1223,7 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
             write(conf, old)
         try:
             require(compat["mappings"](conf.read_text()).get(GAME) == before, "graphics_recovery_required")
-            run("systemctl", "--user", "start", "steam.service")
+            start_steam()
             require(compat["mappings"](conf.read_text()).get(GAME) == before, "graphics_recovery_required")
         except Exception as recovery:
             raise Refused("graphics_recovery_required") from recovery
@@ -825,23 +1249,66 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     if action == "runtime":
         require(gfx == "dxmt", "guest_graphics_unverified")
         steam = (Path.home() / ".local/share/Steam").resolve()
-        tool = steam / "compatibilitytools.d" / TOOL
-        return observe_dxmt(boot, machine, tool, 18)
+        data = Path.home() / ".local/state/HD2FXLauncher/graphics-mode-v1"
+        receipt = mutable_path(data / "receipt.json", Path.home().resolve())
+        record = json.loads(receipt.read_text()) if receipt.exists() else {}
+        name = record.get("managed_tool", TOOL)
+        require(name in (TOOL, THIN_TOOL), "graphics_recovery_required")
+        tool = steam / "compatibilitytools.d" / name
+        if name == THIN_TOOL:
+            tool /= "tool"
+        return observe_dxmt(boot, machine, tool, 18, thin=name == THIN_TOOL)
     if action in {"fx_runtime", "fx_runtime_observe"}:
         require(gfx == "dxmt", "guest_graphics_unverified")
         steam = (Path.home() / ".local/share/Steam").resolve()
         return compatible_action(action, steam, None, None, boot, machine)
-    compat, title = layer_helpers()
+    compat, title, thin_dxmt = layer_helpers()
     payload = FX / "dxmt"
 
     home = Path.home().resolve()
     steam = (home / ".local/share/Steam").resolve(strict=True)
     require(steam.is_relative_to(home), "steam_root_unverified")
-    tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
+    tool_name = THIN_TOOL if thin_dxmt else TOOL
+    destination = mutable_path(steam / "compatibilitytools.d" / tool_name, home)
+    tool = destination / "tool" if thin_dxmt else destination
     conf = mutable_path(steam / "config/config.vdf", home)
+    if action in {"je_metadata_probe", "je_metadata_apply"}:
+        before = compat["mappings"](conf.read_text()).get(GAME)
+        def verify_mapping():
+            require(compat["mappings"](conf.read_text()).get(GAME) == before, "steam_settings_changed")
+        if action == "je_metadata_apply":
+            lock_path = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1/lock", home)
+            require(lock_path.is_file() and lock_path.resolve() == lock_path
+                    and lock_path.stat().st_nlink == 1, "graphics_recovery_required")
+            with lock_path.open("r+b") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = managed_je_metadata(steam, home, title, apply=True, verify_mapping=verify_mapping)
+        else:
+            result = managed_je_metadata(steam, home, title)
+        return {"state": "je_metadata", "boot": boot, "machine": machine, **result}
+    if action == "fx_launch_layer":
+        require(gfx == "dxmt", "guest_graphics_unverified")
+        require((compat["mappings"](conf.read_text()).get(GAME) or {}).get("name") == COMPATIBLE,
+                "steam_compatibility_changed")
+        installed = mutable_path(steam / "compatibilitytools.d" / COMPATIBLE, home)
+        receipt = installed_proton_fx_receipt(installed)
+        verified = verify_installed_proton_fx_layer(receipt["version"], payload)
+        return {"state": "fx_launch_layer_checked", "boot": boot, "machine": machine,
+                "contract_verified": verified}
     if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
         prior = json.loads(base64.b64decode(verification, validate=True))
         return compatible_action(action, steam, conf, compat, boot, machine, prior)
+    if action == "je_dx11_capability":
+        if thin_dxmt:
+            selected = (compat["mappings"](conf.read_text()).get(GAME) or {}).get("name")
+            if selected in (None, "", BASE, THIN_TOOL) or restore_tool:
+                builder = thin_je_builder(FX / "steam-dxmt-tool", steam)
+                try:
+                    builder[0]["payload_files"](builder[1], payload)
+                except (OSError, ValueError, TypeError):
+                    raise Refused("fx_thin_dxmt_je_unavailable")
+        return {"state": "je_dx11_capable", "boot": boot, "machine": machine,
+                "dxmt_implementation": "thin_je" if thin_dxmt else "legacy_je"}
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
     folders.update(Path(v[0]) for k, v in libraries.items() if len(k) == 3 and k[-1] == "path")
@@ -852,12 +1319,15 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     require(live.parent.is_dir(), "steam_compatdata_root_missing")
 
     data = mutable_path(home / ".local/state/HD2FXLauncher/graphics-mode-v1", home)
-    data.mkdir(mode=0o700, parents=True, exist_ok=True)
-    require(not data.stat().st_mode & 0o077 and data.stat().st_dev == live.parent.stat().st_dev,
-            "prefix_storage_unverified")
+    layer_action = action in {"legacy_layer_probe", "legacy_layer_recover"}
+    if not layer_action:
+        data.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if data.exists():
+        require(data.is_dir() and data.resolve() == data and not data.stat().st_mode & 0o077
+                and data.stat().st_dev == live.parent.stat().st_dev, "prefix_storage_unverified")
     saved = data / "dx12-prefix"
     parked = data / "dx11-prefix"
-    shadow = data / "fx-steam"
+    shadow = data / ("fx-steam-thin" if thin_dxmt else "fx-steam")
     receipt = mutable_path(data / "receipt.json", home)
     os.environ["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
     os.environ["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=" + os.environ["XDG_RUNTIME_DIR"] + "/bus"
@@ -871,29 +1341,37 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         else:
             path.symlink_to(target)
 
-    dropin_value = ('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-steam"\n'
-                    'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
-                    'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
-    dropin_paths = [mutable_path(home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf", home)
-                    for parent in GFX_DROPINS]
+    def service_scope(thin):
+        folder = "fx-steam-thin" if thin else "fx-steam"
+        return ('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/' + folder + '"\n'
+                'Environment="STEAMAC_GFX_STATE=%h/.local/state/HD2FXLauncher/graphics-mode-v1/fx-driver-state"\n'
+                'Environment="STEAMAC_COMPAT_DEFAULT=/usr/bin/true"\n')
+
+    dropin_value = service_scope(thin_dxmt)
+    all_dropin_paths = [mutable_path(home / ".config/systemd/user" / parent / "90-hd2fx-dxmt.conf", home)
+                        for parent in GFX_DROPINS]
+    dropin_paths = all_dropin_paths[:1] if thin_dxmt else all_dropin_paths
 
     def dropins(enable):
-        for path in dropin_paths:
+        for path in (dropin_paths if enable else all_dropin_paths):
             exists = path.exists()
-            require(not exists or path.read_text() == dropin_value, "graphics_service_dropin_conflict")
+            allowed = {dropin_value} if enable else {service_scope(False), service_scope(True)}
+            require(not exists or path.read_text() in allowed, "graphics_service_dropin_conflict")
             if enable and not exists:
                 path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
                 write(path, dropin_value)
             elif not enable and exists:
                 path.unlink()
-        run("systemctl", "--user", "daemon-reload")
+        run("systemctl", "--user", "daemon-reload", reason="steam_service_reload_failed")
         if enable:
-            for unit in ("steam.service", "steamac-gfx-path.service"):
-                env = run("systemctl", "--user", "show", unit, "-p", "Environment", "--value")
+            units = ("steam.service",) if thin_dxmt else ("steam.service", "steamac-gfx-path.service")
+            for unit in units:
+                env = run("systemctl", "--user", "show", unit, "-p", "Environment", "--value",
+                          reason="steam_service_scope_unverified")
                 require("STEAMAC_STEAM_ROOT=" + str(shadow) in env and "STEAMAC_COMPAT_DEFAULT=/usr/bin/true" in env,
                         "graphics_service_scope_unverified")
 
-    shadow_links = {
+    shadow_links = {} if thin_dxmt else {
         shadow / "compatibilitytools.d" / TOOL: tool,
         shadow / "steamapps/compatdata" / GAME / "pfx": live / "pfx",
     }
@@ -905,7 +1383,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     def scope_services():
         for path, target in shadow_links.items():
             link(path, target)
-        (shadow / "steamapps/common").mkdir(mode=0o700, exist_ok=True)
+        prepare_graphics_scope(shadow, home)
         dropins(True)
 
     def steam_values():
@@ -932,13 +1410,14 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     def game_config(prefix):
         return mutable_path(prefix / GAME_CONFIG, home)
 
-    def restore_taa(path):
+    def restore_taa(path, transaction=None):
+        transaction = record if transaction is None else transaction
         contents = read_config(path)
         hit = taa_field(contents or "")
         if hit is None or hit.group(2) != "0":
             return
-        if "taa_before" in record:
-            before = record["taa_before"]
+        if "taa_before" in transaction:
+            before = transaction["taa_before"]
         else:
             # v1.1.0 prepared a DX11 copy and kept the DX12 file intact.
             original = taa_field(read_config(game_config(saved)) or "")
@@ -956,6 +1435,13 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
 
     def ensure_tool():
         nonlocal tool_deploys, tool_repairs
+        if thin_dxmt:
+            was_installed = destination.exists()
+            if prepare_thin_je(thin_je_builder(FX / "steam-dxmt-tool", steam), payload, destination):
+                tool_deploys += not was_installed
+                tool_repairs += was_installed
+            managed_je_metadata(steam, home, title, apply=True, only=THIN_TOOL)
+            return
         if not tool.exists():
             base = mutable_path(tool_source(steam), home)
             with tempfile.TemporaryDirectory(dir=tool.parent) as root:
@@ -978,6 +1464,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         require((tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
         descriptor_ok, launcher_ok, core_ok = critical_tool_health()
         if descriptor_ok and launcher_ok and core_ok:
+            managed_je_metadata(steam, home, title, apply=True, only=TOOL)
             return
         base = mutable_path(tool_source(steam), home)
         if not descriptor_ok:
@@ -1001,13 +1488,138 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                 staged.replace(target)
             tool_repairs += 1
         require(all(critical_tool_health()), "unverified_proton")
+        managed_je_metadata(steam, home, title, apply=True, only=TOOL)
 
-    lock = (data / "lock").open("a")
+    def layer_result(state):
+        return {"state": state, "boot": boot, "machine": machine, "graphics": gfx}
+
+    if layer_action and not receipt.exists():
+        current_tool = (compat["mappings"](conf.read_text()).get(GAME) or {}).get("name")
+        # A partial prefix or stale managed Steam/FX binding is NOT clean.
+        # Reusing a parked prefix is safe only after this launcher stamped its
+        # specific graphics layout; a copied legacy stamp is never treated as thin.
+        selected_park = parked_slot(data, None, thin_dxmt)
+        parked_safe = parked_prefix_matches(selected_park, tool_name)
+        require(current_tool not in (TOOL, THIN_TOOL) and not prefix_owned(live)
+                and not saved.exists() and not saved.is_symlink()
+                and not any(p.exists() or p.is_symlink() for p in all_dropin_paths)
+                and (not selected_park.exists() and not selected_park.is_symlink() or parked_safe),
+                "dxmt_legacy_evidence_unverified")
+        return layer_result("not_needed")
+    def recover_legacy_layer(record):
+        if not thin_dxmt or record.get("managed_tool") == THIN_TOOL:
+            path, key, options, mapping = steam_values()
+            require(record.get("machine") == machine and record.get("library") == str(library)
+                    and record.get("local") == str(path) and record.get("key") == list(key)
+                    and record.get("managed_tool", TOOL) == tool_name
+                    and record.get("phase") in {"prepared", "armed", "restoring"}
+                    and (mapping or {}).get("name") != (TOOL if thin_dxmt else THIN_TOOL)
+                    and all(not item.exists() or (item.is_file() and item.resolve() == item
+                            and item.stat().st_uid == os.getuid() and item.stat().st_size <= 4096
+                            and item.read_text() == dropin_value) for item in dropin_paths),
+                    "dxmt_legacy_evidence_unverified")
+            return layer_result("managed_current")
+
+        archive = mutable_path(data / "legacy-dx11-prefix", home)
+        legacy_tool = mutable_path(steam / "compatibilitytools.d" / TOOL, home)
+        legacy_shadow = data / "fx-steam"
+        old_links = {legacy_shadow / "compatibilitytools.d" / TOOL: legacy_tool,
+                     legacy_shadow / "steamapps/compatdata" / GAME / "pfx": live / "pfx"}
+
+        def prove():
+            path, key, options, mapping = steam_values()
+            state = historical_layer_state(record, machine=machine, library=library, path=path, key=key,
+                options=options, mapping=mapping, scope=scope, revision=revision, gfx=gfx, live=live, saved=saved,
+                parked=parked, archive=archive, legacy_tool=legacy_tool, dropins=all_dropin_paths,
+                old_scope=service_scope(False), old_links=old_links)
+            return state, path, key
+
+        state, _, _ = prove()
+        if action == "legacy_layer_probe":
+            return layer_result(state)
+        require(gfx == "vulkan", "dxmt_restore_requires_vulkan_boot")
+        stop_services()
+        try:
+            state, path, key = prove()
+        except Exception:
+            if state == "legacy_layer_owned":  # No journal/write started.
+                start_steam(nonblocking=True, optional=True)
+            raise
+        if state == "legacy_layer_owned":
+            record.update(phase="retiring_legacy",
+                          layer_transition={"schema": 1, "scope": scope, "from": TOOL, "to": THIN_TOOL})
+            write(receipt, json.dumps(record))
+        require(restore_audio(record) != "audio_restore_unverified", "audio_restore_unverified")
+        if record.get("settings_dx12") != "complete":
+            require(prefix_owned(live), "prefix_recovery_required")
+            if record["original_prefix"] and record.get("settings_dx12") is None and not record.get("preserve_taa") and (
+                    "taa_before" in record or record.get("settings_dx11") is None):
+                restore_taa(game_config(live), record)
+            target = saved if record["original_prefix"] else parked
+            # No original DX12 prefix means there is no settings destination;
+            # leave the old user's settings intact with the archived DX11 prefix.
+            if record["original_prefix"]:
+                carry_settings(game_config(live), game_config(target), receipt, record, "dx12")
+            else:
+                record["settings_dx12"] = "complete"
+                write(receipt, json.dumps(record))
+        if prefix_owned(live):
+            require(not parked.exists(), "prefix_recovery_required")
+            live.rename(parked)
+        if saved.exists():
+            require(not live.exists(), "prefix_recovery_required")
+            saved.rename(live)
+        expected_options = migrate_legacy_proxy(record["launch"])
+        steam_set(path, key, expected_options, record["mapping"])
+        require(steam_values()[2:] == (expected_options, record["mapping"]), "steam_restore_unverified")
+        dropins(False)
+        if parked.exists():
+            require(prefix_owned(parked) and not archive.exists(), "prefix_recovery_required")
+            parked.rename(archive)
+        require(prefix_owned(archive) and not prefix_owned(live) and not parked.exists(), "prefix_restore_unverified")
+        for parent in {data, live.parent}:
+            fd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        receipt.unlink()
+        fd = os.open(data, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        start_steam(nonblocking=True)
+        return layer_result("legacy_layer_restored")
+
+    lock_path = mutable_path(data / "lock", home)
+    if layer_action:
+        require(lock_path.is_file() and lock_path.resolve() == lock_path and lock_path.stat().st_uid == os.getuid(),
+                "dxmt_legacy_evidence_unverified")
+        readonly = action == "legacy_layer_probe"
+        with lock_path.open("rb" if readonly else "r+b") as lock:
+            fcntl.flock(lock, (fcntl.LOCK_SH if readonly else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+            require(receipt.is_file() and receipt.resolve() == receipt and receipt.stat().st_uid == os.getuid()
+                    and receipt.stat().st_size <= 65536, "dxmt_legacy_evidence_unverified")
+            legacy = json.loads(receipt.read_text())
+            require(isinstance(legacy, dict), "dxmt_legacy_evidence_unverified")
+            return recover_legacy_layer(legacy)
+
+    lock = lock_path.open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     record = json.loads(receipt.read_text()) if receipt.exists() else None
+    parked = mutable_path(parked_slot(data, record, thin_dxmt), home)
+    if parked.name == "dx11-prefix-thin" and parked.exists():
+        require(parked_prefix_matches(parked, THIN_TOOL), "dxmt_legacy_evidence_unverified")
     prefix_binding = hashlib.sha256(f"{scope}|{machine}|{GAME}|{TOOL}".encode()).hexdigest()
     if record:
         require(record["machine"] == machine and record["library"] == str(library), "graphics_target_changed")
+        managed_tool = record.get("managed_tool", TOOL)
+        require(managed_tool in (TOOL, THIN_TOOL), "graphics_recovery_required")
+        if action not in {"restore", "restore_je_stock"}:
+            require(managed_tool == tool_name, "dxmt_restore_before_layer_switch")
+        if action in {"restore", "restore_je_stock"}:
+            require(record.get("layer_transition") is None, "dxmt_legacy_transition_pending")
 
     recorded_configuration = configuration_status(record, revision, scope) if record else False
     pending = record.get("configuration_pending") if record else None
@@ -1020,10 +1632,13 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         options_dx11 = dx11_options(migrate_legacy_proxy(original_options))
         require(not live.exists() or (live / "pfx").is_dir(), "steam_prefix_unverified")
         require(not saved.exists() and not prefix_owned(live), "prefix_recovery_required")
-        require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
+        if not thin_dxmt:
+            require(not tool.exists() or (tool / ".hd2fx-dx11").is_file(), "foreign_dx11_tool")
         record = dict(machine=machine, library=str(library), local=str(path), key=list(key),
                       mapping=mapping, launch=migrate_legacy_proxy(original_options), launch_dxmt=options_dx11,
-                      original_prefix=live.exists(), phase="prepared", preserve_taa=True)
+                      original_prefix=live.exists(), phase="prepared", preserve_taa=True, managed_tool=tool_name)
+        if parked.name == "dx11-prefix-thin":
+            record["parked_slot"] = parked.name
         write(receipt, json.dumps(record))
 
     if action == "prepare":
@@ -1034,16 +1649,18 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                 fresh = Path(root) / "prefix"
                 fresh.mkdir()
                 write(fresh / ".hd2fx-dx11", "1\n")
+                write(fresh / ".hd2fx-layout", tool_name + "\n")
                 fresh.rename(parked)
 
         path, key, options, mapping = steam_values()
-        expected_mapping = {**(record["mapping"] or {}), "name": TOOL}
+        expected_mapping = {**(record["mapping"] or {}), "name": tool_name}
         require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
         if not restore_tool and mapping != expected_mapping:
             original_name = (record["mapping"] or {}).get("name")
             if record["phase"] == "armed" or mapping != record["mapping"] or original_name not in (None, "", BASE):
                 expected_mapping = mapping
-        ensure_tool()
+        if not thin_dxmt or (expected_mapping or {}).get("name") == tool_name:
+            ensure_tool()
         cleaned = migrate_legacy_proxy(options)
         expected_options = cleaned if has_dx11_argument(cleaned) else dx11_options(cleaned)
         if (record["phase"] == "armed" and prefix_owned(live) and mapping == expected_mapping
@@ -1076,17 +1693,41 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         if record["phase"] == "restoring":
             record["phase"] = "armed"
             write(receipt, json.dumps(record))
-        run("systemctl", "--user", "start", "steam.service")
+        start_steam()
         return {"state": "armed", "boot": boot, "machine": machine}
 
-    if action == "restore":
+    if action in {"restore", "restore_je_stock"}:
+        select_stock = action == "restore_je_stock"
         if record is None:
-            return {"state": "restored", "boot": boot, "machine": machine}
-        stop_services()
+            if not select_stock:
+                return {"state": "restored", "boot": boot, "machine": machine}
+            require(gfx == "vulkan" and not prefix_owned(live) and not saved.exists(), "prefix_recovery_required")
+            path, key, options, mapping = steam_values()
+            require(not has_dx11_argument(options), "graphics_profile_conflict")
+            wanted = stock_je_mapping(mapping)
+            verify_stock_je(steam)
+            if mapping != wanted:
+                stop_services()
+                try:
+                    require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
+                    steam_set(path, key, options, wanted)
+                    require(steam_values()[2:] == (options, wanted), "steam_restore_unverified")
+                except (Refused, OSError, ValueError, KeyError):
+                    if steam_values()[2:] == (options, wanted):
+                        steam_set(path, key, options, mapping)
+                    raise
+                finally:
+                    start_steam(nonblocking=True)
+            return {"state": "restored", "boot": boot, "machine": machine, "tool": BASE}
         path, key, options, mapping = steam_values()
-        expected_mapping = {**(record["mapping"] or {}), "name": TOOL}
+        expected_mapping = {**(record["mapping"] or {}), "name": record.get("managed_tool", TOOL)}
         require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
         restored_mapping = record["mapping"] if mapping == expected_mapping else mapping
+        if select_stock:
+            verify_stock_je(steam)
+            restored_mapping = stock_je_mapping(restored_mapping)
+        stop_services()
+        require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
         restored_options = restore_options(migrate_legacy_proxy(options), record)
         # Leave scoped FX hooks armed until a Vulkan boot, or a Steam autostart could
         # run the global DXMT hook on the just-restored prefix before FX has quit.
@@ -1123,19 +1764,27 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
         steam_set(path, key, restored_options, restored_mapping)
         require(steam_values()[2:] == (restored_options, restored_mapping), "steam_restore_unverified")
         dropins(False)
+        if prefix_owned(parked):
+            stamp = mutable_path(parked / ".hd2fx-layout", home)
+            prior_tool = record.get("managed_tool", TOOL)
+            require(not stamp.exists() or (stamp.is_file() and stamp.stat().st_size <= 128
+                    and stamp.read_text() == prior_tool + "\n"), "prefix_recovery_required")
+            if not stamp.exists():
+                write(stamp, prior_tool + "\n")
         receipt.unlink()
-        run("systemctl", "--user", "start", "--no-block", "steam.service")
-        return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio}
+        start_steam(nonblocking=True)
+        return {"state": "restored", "boot": boot, "machine": machine, "audio_restore": audio,
+                "tool": (restored_mapping or {}).get("name", "")}
 
     require(action in {"verify", "migrate"}, "unknown_graphics_operation")
     require(gfx == "dxmt" and record and record["phase"] == "armed" and prefix_owned(live),
             "graphics_mode_not_active")
     path, key, options, mapping = steam_values()
     require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
-    recommended = {**(record["mapping"] or {}), "name": TOOL}
+    recommended = {**(record["mapping"] or {}), "name": tool_name}
     selected_name = (mapping or {}).get("name")
-    custom_tool = selected_name != TOOL and not restore_tool
-    expected_mapping = mapping if custom_tool or selected_name == TOOL else recommended
+    custom_tool = selected_name != tool_name and not restore_tool
+    expected_mapping = mapping if custom_tool or selected_name == tool_name else recommended
     marker = tool / "files/lib/wine/.steamac-dxmt"
     metal = tool / "files/lib/wine/x86_64-unix/winemetal.so"
 
@@ -1144,26 +1793,42 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
     prefix_dll = live / "pfx/drive_c/windows/system32/d3d11.dll"
 
     def graphics_complete():
+        if thin_dxmt:
+            return scope_present() and thin_je_ready(thin_je_builder(FX / "steam-dxmt-tool", steam),
+                                                     payload, destination)
         return (scope_present() and (tool / ".hd2fx-dx11").is_file() and all(critical_tool_health())
                 and marker.is_file() and metal.is_file() and
                 sha(metal) == sha(payload / "x86_64-unix/winemetal.so") and
                 native_d3d11_matches(payload_dll, tool_dll))
 
     def prefix_needs_repair():
-        return prefix_dll.parent.is_dir() and not native_d3d11_matches(payload_dll, prefix_dll)
+        # On the thin path Proton owns its prefix files; the wrapper warms
+        # it immediately before launch, then real module observation confirms DXMT.
+        return not thin_dxmt and prefix_dll.parent.is_dir() and not native_d3d11_matches(payload_dll, prefix_dll)
 
     def launch_complete():
         return mapping == expected_mapping and has_dx11_argument(options) and migrate_legacy_proxy(options) == options
 
     def result(state, **fields):
         return {"state": state, "boot": boot, "machine": machine, "compat_tool_writes": tool_writes,
-                "proton_deployments": tool_deploys, "proton_file_repairs": tool_repairs, **fields}
+                "proton_deployments": tool_deploys, "proton_file_repairs": tool_repairs,
+                "tool": selected_name if custom_tool else tool_name,
+                "dxmt_implementation": "thin_je" if thin_dxmt and not custom_tool else "legacy_je" if not custom_tool else "user_tool",
+                **fields}
 
     def component_stamp():
         critical = [tool / ".hd2fx-dx11", tool / "compatibilitytool.vdf", tool / "proton",
                     tool / "files/lib/wine/x86_64-windows/ntdll.dll", marker, metal, tool_dll,
                     payload_dll, payload / "x86_64-unix/winemetal.so"]
-        if prefix_dll.parent.is_dir():
+        if thin_dxmt:
+            critical = [path for path in critical if path not in (tool / ".hd2fx-dx11", tool / "compatibilitytool.vdf")]
+            critical.extend([destination / ".hd2fx-thin-je", destination / "compatibilitytool.vdf",
+                             tool / "run", tool / "toolmanifest.vdf",
+                             tool / "files/lib/wine/x86_64-windows/winemetal.dll",
+                             tool / "files/lib/wine/x86_64-unix/ntdll.so",
+                             tool / "files/lib/wine/dxvk/x86_64-windows/dxgi.dll",
+                             tool / "files/lib/wine/dxvk/x86_64-windows/d3d10core.dll"])
+        elif prefix_dll.parent.is_dir():
             critical.append(prefix_dll)
         try:
             stats = [path.stat() for path in critical]
@@ -1177,7 +1842,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
             launch_complete() and scope_present()):
         return result("configured", configuration_revision=revision, configuration_action="reused")
 
-    links = [] if custom_tool else foreign_prefix_links(live, tool)
+    links = [] if custom_tool or thin_dxmt else foreign_prefix_links(live, tool)
     components_ready = custom_tool or (graphics_complete() and not prefix_needs_repair() and not links)
     needs_changes = not launch_complete() or not components_ready
     if not needs_changes and not pending:
@@ -1217,18 +1882,22 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
             if not custom_tool:
                 ensure_tool()
                 scope_services()
-                park_foreign_links(live, foreign_prefix_links(live, tool), data, tool)
+                if not thin_dxmt:
+                    park_foreign_links(live, foreign_prefix_links(live, tool), data, tool)
             if changed:
                 steam_set(path, key, new_options, expected_mapping)
             if not custom_tool:
-                run("systemctl", "--user", "start", "steamac-gfx-path.service")
+                if not thin_dxmt:
+                    run("systemctl", "--user", "start", "steamac-gfx-path.service",
+                        reason="steam_gfx_service_start_failed")
                 if prefix_needs_repair():
                     require(prefix_dll.parent.resolve().is_relative_to(live / "pfx"), "dxmt_prefix_dll_unverified")
                     restore_dxmt_d3d11(tool_dll, prefix_dll, payload_dll)
-                require(graphics_complete() and not prefix_needs_repair() and not foreign_prefix_links(live, tool),
+                require(graphics_complete() and not prefix_needs_repair()
+                        and (thin_dxmt or not foreign_prefix_links(live, tool)),
                         "dxmt_configuration_unverified")
             require(steam_values()[2:] == (new_options, expected_mapping), "dxmt_configuration_unverified")
-            run("systemctl", "--user", "start", "--no-block", "steam.service")
+            start_steam(nonblocking=True)
             services_stopped = False
         record.pop("configuration_pending", None)
         record.update(configuration_revision=revision, configuration_scope=scope, prefix_binding=prefix_binding,
@@ -1244,7 +1913,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                     "steam_changed_during_migration")
             steam_set(path, key, options, mapping)
         if services_stopped:
-            run("systemctl", "--user", "start", "--no-block", "steam.service")
+            start_steam(nonblocking=True)
         raise
     return result("configured", configuration_revision=revision, configuration_action="preserved_user_tool" if custom_tool else "applied")
 

@@ -9,12 +9,26 @@ struct SettingsView: View {
             TacticalPanel(number: "1", title: state.t("ui.166"), symbol: "slider.horizontal.3") {
                 Picker(state.t("ui.170"), selection: $state.languageCode) {
                     ForEach(NativeLocalization.languages, id: \.0) { code, title in Text(title).tag(code) }
-                }.accessibilityIdentifier("settings.language")
+                }.tacticalMenuPicker().accessibilityIdentifier("settings.language")
                 Picker(state.t("ui.020"), selection: $state.appearance) {
                     ForEach(Appearance.allCases, id: \.self) { item in Text(item.title(state.languageCode)).tag(item) }
-                }.accessibilityIdentifier("settings.appearance")
+                }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
                 Text(UpdateString.languageRestart.text(state.languageCode))
                     .font(TacticalTypography.caption).foregroundStyle(.secondary)
+                TacticalDivider()
+                Toggle(state.t("ui.audio.enabled"), isOn: Binding(
+                    get: { state.interfaceSounds }, set: state.setInterfaceSounds))
+                    .tacticalSwitch().accessibilityIdentifier("settings.interfaceSounds")
+                HStack(spacing: 10) {
+                    Slider(value: Binding(get: { state.interfaceVolume }, set: state.setInterfaceVolume),
+                           in: 0...1, step: 0.01, onEditingChanged: { if !$0 { state.commitInterfaceVolume() } }) {
+                        Text(state.t("ui.audio.volume"))
+                    }
+                    Text(state.interfaceVolume, format: .percent.precision(.fractionLength(0)))
+                        .monospacedDigit().accessibilityHidden(true)
+                }
+                .disabled(!state.interfaceSounds)
+                .accessibilityIdentifier("settings.interfaceVolume")
             }
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode,
@@ -176,13 +190,13 @@ struct LegacyOperationSheet: View {
                         Text(state.t("ui.326")).tag("success")
                         Text(state.t("ui.360")).tag("timeout")
                         Text(state.t("ui.099")).tag("disconnect")
-                    }
+                    }.tacticalMenuPicker()
                     TextField(state.t("ui.218"), text: $note)
                 }
                 if operation == "check_updates" {
                     Picker(state.t("ui.047"), selection: $channel) {
                         Text(state.t("ui.232")).tag("preview"); Text(state.t("ui.314")).tag("stable")
-                    }
+                    }.tacticalMenuPicker()
                 }
                 if operation == "test_ssh" {
                     SSHDiagnosisView(state: state)
@@ -266,7 +280,7 @@ private struct ConfigurationBackupView: View {
     var body: some View {
         TacticalPanel(number: "4", title: state.t("ui.native.backup"), symbol: "externaldrive") {
             Text(state.t("ui.native.backupHelp")).font(TacticalTypography.caption).foregroundStyle(.secondary)
-            HStack {
+            TacticalActionRow {
                 TacticalButton(title: state.t("ui.native.backupCreate"), symbol: "plus", disabledReason: tasks.busy ? state.t("ui.016") : nil) {
                     state.runOperation("backup_configuration", params: ["note": .string("manual"), "confirmed": .bool(true)])
                 }
@@ -285,11 +299,12 @@ private struct ConfigurationBackupView: View {
                     HStack {
                         Text(row["name"]?.text ?? "—").font(TacticalTypography.log).lineLimit(1)
                         Spacer(minLength: 8)
-                        Button(state.t("ui.native.backupRestore")) {
+                        TacticalButton(title: state.t("ui.native.backupRestore"), symbol: "arrow.uturn.backward",
+                                       disabledReason: tasks.busy ? state.t("ui.016") : nil) {
                             if let path = row["path"]?.text {
                                 state.runOperation("restore_configuration", params: ["backup_path": .string(path), "confirmed": .bool(true)])
                             }
-                        }.disabled(tasks.busy)
+                        }
                     }
                 }
             } else {
@@ -305,7 +320,6 @@ private extension Dictionary where Key == String, Value == JSONValue {
 
 /// Read only signed bundle resources, never the development checkout.
 struct BuildIdentityView: View {
-    @Environment(\.colorScheme) private var scheme
     @ObservedObject var state: AppState
     private var metadata: [String: JSONValue] {
         guard let url = Bundle.main.url(forResource: "BuildMetadata", withExtension: "json"),
@@ -316,7 +330,7 @@ struct BuildIdentityView: View {
     private var rows: [(String, String)] {
         let info = Bundle.main.infoDictionary ?? [:]
         let unknown = state.t("ui.368")
-        return [("ui.build.version", info["CFBundleShortVersionString"] as? String ?? unknown),
+        return [("ui.build.version", LauncherDistribution.version ?? unknown),
                 ("ui.build.number", info["CFBundleVersion"] as? String ?? unknown),
                 ("ui.build.commit", (metadata["commit"]?.text ?? unknown) + (metadata["source_dirty"]?.boolean == true ? " (DIRTY)" : "")),
                 ("ui.build.time", metadata["built_at"]?.text ?? unknown),
@@ -325,39 +339,31 @@ struct BuildIdentityView: View {
     }
     var body: some View {
         TacticalPanel(number: "5", title: state.t("ui.build.about"), symbol: "info.circle") {
-            Text(state.t("ui.brand.name")).font(TacticalTypography.body.weight(.semibold))
+            Text(LauncherDistribution.name(state.t("ui.brand.name"))).font(TacticalTypography.body.weight(.semibold))
             ForEach(rows.prefix(2), id: \.0) { row in
                 TacticalInfoRow(title: state.t(row.0), value: row.1)
             }
             TacticalDivider()
+            TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
             TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
+            if let version = LauncherDistribution.version,
+               ["1.6.0-beta.9", "1.6.0-beta.10", "1.6.1-beta.1"].contains(version),
+               let summary = LauncherUpdateHighlights.installed(version, language: state.languageCode).first {
+                Text(summary).font(TacticalTypography.caption).foregroundStyle(.secondary)
+            }
             let repository = URL(string: "https://github.com/LSJOP/helldivers2-fx-launcher")!
-            Link(destination: repository) {
-                Label(repository.absoluteString, systemImage: "arrow.up.right.square")
-                    .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
-            }
-            .tint(TacticalColors(scheme: scheme).accent)
-            .contextMenu {
-                Button(state.t("ui.build.copyLink")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(repository.absoluteString, forType: .string)
+            TacticalLink(title: repository.absoluteString, destination: repository)
+                .contextMenu {
+                    Button(state.t("ui.build.copyLink")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(repository.absoluteString, forType: .string)
+                    }
                 }
-            }
-            Link(destination: URL(string: "https://github.com/LSJOP/Proton-FX")!) {
-                Label {
-                    Text(verbatim: "Proton-FX · GitHub")
-                } icon: {
-                    Image(systemName: "arrow.up.right.square")
-                }
-                .font(TacticalTypography.caption)
-            }
-            .tint(TacticalColors(scheme: scheme).accent)
-            Link("IP Geolocation by DB-IP", destination: URL(string: "https://db-ip.com")!)
-                .font(TacticalTypography.caption)
-                .tint(TacticalColors(scheme: scheme).accent)
+            TacticalLink(title: "Proton-FX · GitHub", destination: URL(string: "https://github.com/LSJOP/Proton-FX")!)
+            TacticalLink(title: "IP Geolocation by DB-IP", destination: URL(string: "https://db-ip.com")!)
             Text(state.t("ui.art.creditTitle")).font(TacticalTypography.body.weight(.semibold))
             Text(verbatim: "MOTR7").font(TacticalTypography.body.weight(.semibold))
-            Button(state.t("ui.build.copy")) {
+            TacticalButton(title: state.t("ui.build.copy"), symbol: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(rows.map { state.t($0.0) + ": " + $0.1 }.joined(separator: "\n"), forType: .string)
             }
@@ -425,30 +431,33 @@ private struct ConnectionSettingsView: View {
                 ForEach(CredentialMode.allCases, id: \.self) { mode in
                     Text(state.t(mode.titleKey)).tag(mode)
                 }
-            }.accessibilityIdentifier("settings.credential-mode")
+            }.tacticalMenuPicker().accessibilityIdentifier("settings.credential-mode")
             TacticalInfoRow(title: state.t("ui.credentials.disk"), value: state.credentialDisk.map {
                 URL(fileURLWithPath: $0).lastPathComponent
             } ?? state.t("ui.368"))
             statusRow(state.t("ui.144"), status: state.credentialConnectionStatus, key: state.credentialConnectionStatusKey)
             statusRow(state.t("ui.credentials.sudo"), status: state.credentialSudoStatus, key: state.credentialSudoStatusKey)
             if !automatic { manualFields }
-            HStack {
+            TacticalActionRow {
                 if automatic {
-                    Button(state.t("ui.credentials.reload")) { state.reloadOfficialCredential() }.disabled(state.fxSelection.selected == nil)
+                    TacticalButton(title: state.t("ui.credentials.reload"), symbol: "arrow.clockwise") {
+                        state.reloadOfficialCredential()
+                    }.disabled(state.fxSelection.selected == nil)
                 } else {
-                    Button(state.t("ui.ssh.settingsSave")) {
+                    TacticalButton(title: state.t("ui.ssh.settingsSave"), symbol: "checkmark") {
                         guard let patch, let revision else { return }
                         state.saveConnectionSettings(patch, revision: revision, password: password, passphrase: passphrase)
                     }.disabled(revision == nil || patch == nil ||
                                (patch?.isEmpty == true && password.isEmpty && passphrase.isEmpty))
                 }
-                Button(state.t("ui.ssh.test")) { state.connectCredential("", keyPassphrase: "") }
-                    .disabled(state.fxSelection.selected == nil || (!automatic && patch?.isEmpty != true))
+                TacticalButton(title: state.t("ui.ssh.test"), symbol: "network") {
+                    state.connectCredential("", keyPassphrase: "")
+                }.disabled(state.fxSelection.selected == nil || (!automatic && patch?.isEmpty != true))
             }
             if credentials.storageIssue {
                 TacticalWarningBanner(text: state.t("ui.credentials.storageIssue"), isError: true)
             }
-            if let error = state.credentialConnectionError {
+            if let error = state.credentialConnectionError ?? state.credentialIssue {
                 TacticalWarningBanner(text: error.code == "FX_SSH_DISABLED" ? state.t("ui.credentials.fxDisabled") : error.message(state.languageCode),
                                       isError: state.credentialConnectionStatus == "failed" || state.credentialSudoStatus == "failed")
             }

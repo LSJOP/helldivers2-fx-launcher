@@ -44,6 +44,13 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
     var id: String { code + method }
     var errorDescription: String? { code }
     init(_ code: String, method: String = "bridge", details: [String: JSONValue] = [:]) { self.code = code; self.method = method; self.details = details }
+    var resolvedByVerifiedSSHPassword: Bool {
+        code == "SSH_AUTH_FAILED" || (code == "AUTH_REQUIRED" && details["credential_kind"]?.text == "password")
+    }
+    var offersCredentialSettings: Bool {
+        if code == "SSH_AUTH_FAILED", details["password_challenged"]?.boolean == false { return false }
+        return ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(code)
+    }
     func message(_ zh: Bool) -> String { message(zh ? "zh-CN" : "en") }
     func message(_ language: String) -> String {
         switch code {
@@ -60,9 +67,18 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
             return NativeStrings.text("ui.fx.checkFailed", language: language)
         case "STEAMOS_LOGIN_TIMEOUT": return NativeStrings.text("ui.graphics.session.timeout", language: language)
         case "STEAMOS_START_FAILED": return NativeStrings.text("ui.graphics.session.bootFailed", language: language)
-        case "GRAPHICS_RECOVERY_REQUIRED": return NativeStrings.text("ui.graphics.session.unconfirmed", language: language)
+        case "STEAMOS_SESSION_UNVERIFIED": return NativeStrings.text("ui.graphics.session.unverified", language: language)
+        case "GRAPHICS_RECOVERY_REQUIRED":
+            // The observed cross-layer transition requires an explicit environment
+            // check. Other recovery failures still report uncertainty and do not retry.
+            let needsLayerCheck = details["reason"]?.text == "dxmt_restore_before_layer_switch"
+                && details["recovery"]?.text != "failed"
+            return NativeStrings.text(needsLayerCheck ? "ui.fx.environment.changed" : "ui.graphics.session.unconfirmed",
+                                      language: language)
         case "GRAPHICS_TRANSACTION_FAILED":
             let key = switch details["reason"]?.text {
+            case "fx_thin_dxmt_je_unavailable", "fx_thin_dxmt_requires_compatible_tool": "ui.graphics.fxThinDXMT"
+            case "proton_fx_layer_mismatch": "ui.graphics.fxLayerMismatch"
             case "proton_fx_deployment_failed": "ui.graphics.session.installFailed"
             case "proton_fx_not_installed": "ui.graphics.toolMissing"
             case "proton_fx_runtime_missing": "ui.graphics.fxRuntimeMissing"
@@ -71,6 +87,7 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
             default: "ui.graphics.failure"
             }
             return NativeStrings.text(key, language: language)
+        case "GAME_INSTALL_REQUIRED": return NativeStrings.text("ui.game.installRequired", language: language)
         case "TIMEOUT": return NativeStrings.text("ui.344", language: language)
         case "CANCELLED": return NativeStrings.text("ui.345", language: language)
         case "PYTHON_UNAVAILABLE": return NativeStrings.text("ui.240", language: language)
@@ -89,10 +106,33 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "SSH_UNAVAILABLE": return NativeStrings.text("ui.012", language: language)
         case "FX_PROFILE_MISMATCH": return NativeStrings.text("ui.331", language: language)
         case "FX_START_FAILED": return NativeStrings.text("ui.123", language: language)
-        case "FX_IDENTITY_UNVERIFIED": return NativeStrings.text("ui.330", language: language)
+        case "FX_IDENTITY_UNVERIFIED":
+            switch details["reason"]?.text {
+            case "ssh_listener_not_ready", "network_not_ready":
+                return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
+            case "ssh_listener_not_owned_by_fx", "ssh_peer_unverified", "gvproxy_not_child_of_fx":
+                return NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language)
+            case "selected_image_unavailable", "configured_disk_missing":
+                return NativeStrings.text("ui.351", language: language)
+            case "selected_fx_not_running":
+                return NativeStrings.text("ui.353", language: language)
+            case "fx_topology_unverified", "duplicate_fx_processes":
+                return NativeStrings.text("ui.330", language: language)
+            default:
+                return NativeStrings.text("ui.fx.lifecycle.waiting", language: language)
+            }
+        case "GRAPHICS_DISK_UNVERIFIED":
+            return NativeStrings.text("ui.351", language: language)
+        case "TARGET_CHANGED" where ["selected_image_path_changed", "selected_image_file_changed"].contains(details["reason"]?.text ?? ""):
+            return NativeStrings.text("ui.fx.imageSelectionChanged", language: language)
         case "FX_INSTANCE_MISMATCH": return NativeStrings.text("ui.351", language: language)
         case "FX_ENTRY_MISMATCH": return NativeStrings.text("ui.341", language: language)
-        case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY", "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.143", language: language)
+        case "SSH_CONNECTION_TIMEOUT" where ["ssh_listener_not_ready", "network_not_ready"].contains(details["reason"]?.text ?? ""):
+            return NativeStrings.text("ui.credentials.sshForwardWaiting", language: language)
+        case "FX_SSH_PORT_MISMATCH": return NativeStrings.text("ui.credentials.sshPortMismatch", language: language)
+        case "SSH_HOST_KEY_MISMATCH": return NativeStrings.text("ui.credentials.sshHostIdentityFailed", language: language)
+        case "SSH_CONNECTION_FAILED", "SSH_CONNECTION_REFUSED", "SSH_CONNECTION_TIMEOUT", "SSH_CONNECTION_UNREACHABLE", "SSH_PROTOCOL_ERROR", "SSH_HANDSHAKE_INTERRUPTED", "SSH_GUEST_NOT_READY": return NativeStrings.text("ui.143", language: language)
+        case "CONFIGURED_ENVIRONMENT_CHANGED", "FX_CONFIGURED_BOOT_UNVERIFIED": return NativeStrings.text("ui.fx.environment.changed", language: language)
         case "CREDENTIAL_SCOPE_CHANGED", "CREDENTIAL_SCOPE_CHANGED_DURING_REQUEST": return NativeStrings.text("ui.session.targetChanged", language: language)
         case "AUTH_REQUIRED":
             if details["credential_kind"]?.text == "sudo_password" { return NativeStrings.text("ui.333", language: language) }
@@ -111,7 +151,9 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         case "STEAM_RUNTIME_INCOMPATIBLE": return NativeStrings.text("ui.steamRuntime.incompatible", language: language)
         case "FEX_PROTON_INTEGRATED_UNVERIFIED": return NativeStrings.text("ui.fex.integrated", language: language)
         case "ARTIFACT_UNAVAILABLE", "ARTIFACT_UNAPPROVED": return NativeStrings.text("ui.setup.artifactUnavailable", language: language)
-        case "SSH_AUTH_FAILED": return NativeStrings.text("ui.289", language: language)
+        case "SSH_AUTH_FAILED":
+            return NativeStrings.text(details["password_challenged"]?.boolean == false
+                                      ? "ui.credentials.sshNotChallenged" : "ui.289", language: language)
         case "SUDO_AUTH_FAILED": return NativeStrings.text("ui.147", language: language)
         case "SENSITIVE_CONFIGURATION", "SENSITIVE_CHANGE_BLOCKED": return NativeStrings.text("ui.231", language: language)
         case "COMPATIBILITY_CHECK_FAILED": return NativeStrings.text("ui.070", language: language)
@@ -130,7 +172,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
 
 enum GUIAction: String, CaseIterable, Identifiable {
     case connect = "connect_fx", inspect = "inspect_guest_environment", fxState = "check_fx_state"
-    case startFX = "start_fx", steam = "start_steam", game = "launch_game"
+    case startFX = "start_fx", stopFX = "stop_fx", restartFX = "restart_fx"
+    case steam = "start_steam", game = "launch_game"
     var id: String { rawValue }
     var labelKey: String {
         switch self {
@@ -138,11 +181,12 @@ enum GUIAction: String, CaseIterable, Identifiable {
         case .inspect: return "ui.159"
         case .fxState: return "ui.048"
         case .startFX: return "ui.316"
+        case .stopFX: return "ui.323"
+        case .restartFX: return "ui.272"
         case .steam: return "ui.317"
         case .game: return "ui.176"
         }
     }
-    var needsReview: Bool { self == .startFX || self == .steam || self == .game }
     func accepts(_ result: [String: JSONValue]) -> Bool {
         switch self {
         case .connect: return result["ssh_connected"]?.boolean == true && result["guest_ready"]?.boolean == true
@@ -150,7 +194,8 @@ enum GUIAction: String, CaseIterable, Identifiable {
             guard case .object(let components) = result["components"] else { return false }
             return result["ssh_connected"]?.boolean == true && result["guest_ready"]?.boolean == true && result["guest_os"]?.text != nil && ["steam_files","game_manifest","game_directory","game_executable","proton_files","fex_files"].allSatisfy { components[$0]?.boolean != nil }
         case .fxState: return result["fx_host_running"]?.boolean != nil
-        case .startFX: return result["fx_host_running"]?.boolean == true
+        case .startFX, .restartFX: return result["fx_host_running"]?.boolean == true
+        case .stopFX: return result["fx_host_running"]?.boolean == false
         case .steam: return result["ssh_connected"]?.boolean == true && result["steam_running"]?.boolean == true
         case .game: return result["game_process_detected"]?.boolean != nil
         }

@@ -4,7 +4,8 @@ from unittest.mock import patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import scope
+from ci_scope import beta_candidate_scope, beta_stage_only, scope
+from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
 
@@ -14,10 +15,59 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope(["native-app/Views/DashboardView.swift"]), ("ui", False))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift", "native-app/Core/Model.swift"]), ("full", False))
 
+    def test_beta_stage_flag_cannot_silently_allow_invalid_intent(self):
+        self.assertTrue(beta_stage_only("HD2_BETA_STAGE_ONLY = YES"))
+        self.assertFalse(beta_stage_only("HD2_BETA_STAGE_ONLY = NO"))
+        self.assertFalse(beta_stage_only("MARKETING_VERSION = 1.5.1"))
+        with self.assertRaises(SystemExit):
+            beta_stage_only("HD2_BETA_STAGE_ONLY = YE")
+        with self.assertRaises(SystemExit):
+            beta_stage_only("HD2_BETA_STAGE_ONLY = NO\nHD2_BETA_STAGE_ONLY = YES")
+
     def test_workflow_or_build_changes_run_full_checks(self):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))
         self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
+
+
+    @patch("ci_scope.subprocess.run")
+    @patch("ci_scope.subprocess.check_output", side_effect=[
+        "v1.6.0-beta.4\nv1.6.0-beta.3\nv1.5.1\n",
+        b"native-app/Core/NativeCoreService.swift\0native-app/Resources/native-locales.json\0",
+    ])
+    def test_beta_localization_followup_still_checks_prior_native_changes(self, output, run):
+        self.assertEqual(beta_candidate_scope("ui", False, "1.6.0-beta.4"), ("full", False))
+        run.assert_called_once_with(["git", "diff", "--check", "v1.6.0-beta.3", "HEAD"], check=True)
+
+
+class DotReuseTests(unittest.TestCase):
+    def test_only_exact_push_and_available_candidate(self):
+        base = dict(event="push", head_branch="dev/dot", head_sha="a", status="completed")
+        cancelled = dict(base, conclusion="cancelled")
+        wrong = dict(base, event="pull_request", conclusion="success")
+        correct = dict(base, conclusion="success")
+        self.assertIs(select_push([cancelled, wrong, correct], "a"), correct)
+        self.assertIsNone(select_push([correct], "b"))
+        self.assertFalse(artifact_ready([dict(name="internal-arm64-package", expired=True, size_in_bytes=1)]))
+        self.assertTrue(artifact_ready([dict(name="internal-arm64-package", expired=False, size_in_bytes=1)]))
+
+    def test_only_reporting_paths_can_reuse_the_parent_native_build(self):
+        self.assertTrue(reporting_only(["docs/reports/a.md", "docs/DEVELOPMENT_TASKS.md", "README.md"]))
+        for path in ["AGENTS.md", "CHANGELOG.md", "native-app/Config/Updates.xcconfig",
+                     "script/ci_package.sh", ".github/workflows/native-ci.yml"]:
+            self.assertFalse(reporting_only(["docs/reports/a.md", path]), path)
+        self.assertFalse(reporting_only([]))
+
+    def test_mac_build_and_packaging_must_both_pass(self):
+        job = dict(name="arm64 build and fixtures", conclusion="success",
+                   steps=[dict(name="Build and verify internal DMG, ZIP and SHA-256", conclusion="skipped"),
+                          dict(name="Run affected fixtures", conclusion="success")])
+        self.assertFalse(verified_macos([job]))
+        self.assertTrue(verified_source_only_macos([job]))
+        job["steps"][0]["conclusion"] = "success"
+        self.assertTrue(verified_macos([job]))
+        job["conclusion"] = "failure"
+        self.assertFalse(verified_macos([job]))
 
 
 class ReleaseGateTests(unittest.TestCase):

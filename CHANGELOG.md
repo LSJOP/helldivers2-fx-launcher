@@ -8,6 +8,140 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+- Adds Super Earth and Annihilation themes, border flow, Vortex particles and V3 interface audio.
+- Retains verified FX and image choices, improves external FX detection, and avoids passive access to remembered external volumes.
+- Supports Thin Proton-JE v1.0.0, stock Proton-JE for DX12, and separately verified Proton-FX. Keeps game controls locked until exit is confirmed.
+- Keeps 19 configured STUN endpoints with sequential failover, local-time logs, and GitHub rate-limit handling.
+- The known Thin JE/DX11 bridge hang still requires Stable gameplay acceptance.
+
+## Beta releases
+
+### v1.6.1-beta.5
+
+<!-- highlights-en:start -->
+- Browse FX installations without scanning remembered removable volumes; reuse graphics choices only for the verified disk.
+- Improve memory chart hover behavior and local FX diagnostics, including WMTR long frames and separate transition markers.
+- Known issue: the bridge transition still stutters, and Thin JE + DX11 can become unresponsive. Beta.4 also reproduces this; gameplay acceptance is incomplete.
+- This is a launcher-fix preview. No game FPS or transition speedup is proven; short CPU samples were taken under different conditions and do not establish a gain.
+- Thin JE v1.0.0 and FX defaults are unchanged. Active macOS Swap reclaim remains unresolved.
+<!-- highlights-en:end -->
+
+The launcher preserves its controls after a failed session closes and keeps the current themes, animations and sound. FX still owns automatic memory reclaim; the launcher does not clear macOS Swap.
+
+### v1.6.1-beta.4
+
+<!-- highlights-en:start -->
+- Reuse local FX game statistics without adding an in-game overlay.
+- Reduce redundant host-memory samples while preserving pressure alerts.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.3
+
+<!-- highlights-en:start -->
+- Keep the selected Proton and graphics mode when launching.
+- Verify the active FX installation and its actual game disk before changes.
+- Extend the bridge artwork and add independent launch-button and sidebar motion.
+- Keep diagnostic report copying while simplifying the Logs page.
+<!-- highlights-en:end -->
+
+The two border effects now move local compositing layers rather than redrawing each SwiftUI gradient on every frame. Vortex settings are unchanged. Manual memory reclaim is disabled while a game is starting, running, exiting, or its state is unverified.
+
+### v1.6.1-beta.2
+
+<!-- highlights-en:start -->
+- Restore visible selected-card border motion and Vortex particles.
+- Reduce the cost of decorative animations.
+- Fill shared page headers with the bridge artwork.
+- Make Proton and DirectX choices and status clearer.
+- Show clean, localized software update highlights.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.1
+
+- Independent Apple Silicon Beta; the Stable update channel is unchanged.
+
+<!-- highlights-en:start -->
+- Adds an immersive transparent title bar and matching bridge headers, while preserving the Dashboard battlefield artwork.
+- Extends translucent tactical panels throughout the app and respects system accessibility settings.
+- Adds independently switchable selected-card border flow and Vortex particles that pause outside a visible foreground window and during gameplay.
+<!-- highlights-en:end -->
+
+### v1.6.0-beta.10
+
+- This independent Beta retains the tested artwork and V3 interface sounds.
+
+<!-- highlights-en:start -->
+- Annihilation has distinct flag battlefield and fleet city artwork, a softer header fade, and full 3:1 theme previews. Super Earth gameplay layout and artwork are unchanged.
+- Eight original V3 mechanical interface sounds ship with the existing volume, enable, background and gameplay mute behavior.
+- The Beta updater distinguishes genuine GitHub throttling from ordinary failures and resumes checking after cooldown. The Stable feed and trust chain are unchanged.
+<!-- highlights-en:end -->
+
+### v1.6.0-beta.9
+
+- Adds immediately switchable Super Earth and Annihilation themes with remembered selection, a static tactical grid and a subtle watermark. Annihilation uses high-resolution scenes, red accents and an original silver command insignia. The existing Super Earth hero and overview layout stay unchanged.
+- Adds eight original V2 interaction sounds, a persistent enable switch and volume control. The launcher keeps quiet during gameplay and does not change game audio or input/output devices.
+
+### v1.6.0-beta.8
+
+- Fixes an authorization error when cold-starting a previously configured Proton-JE DX11 environment. The launcher now starts FX before binding credentials to its live connection.
+- Allows a single official credential refresh after a confirmed password rejection on the same verified FX image and account. It never retries the same rejected password.
+- Follows a verified same-volume FX installation rename when restoring saved configuration history. A copy does not inherit the original image’s configured status.
+- Avoids a redundant macOS memory pressure query and suppresses repeated UI updates when the displayed image path is unchanged.
+
+<!-- highlights-en:start -->
+- Distinguishes an SSH host identity warning from a connection, password or administrator authorization failure. Host key checks remain strict.
+- Shows graphics switch progress and errors in the graphics card without duplicating them at the top of the Dashboard.
+- Known limitation: FX can report that it previously applied a password even if the current Guest rejects it. Successful SSH/sudo authentication and two-way graphics switching have not been verified on the affected image.
+<!-- highlights-en:end -->
+
+### v1.6.0-beta.7
+
+- Presents structured runtime logs with six outlined severity labels, source-level classifications and a simpler local timestamp. Complete exports retain the original timestamp precision.
+- Reuses verified Proton-JE cache entries in the selected FX image when already available.
+- FX startup binds the selected physical image and reuses saved credentials for that same image and account across endpoint changes. Normal launch no longer asks for a second confirmation.
+- Configured images reuse the existing launch path and verified components. If an FX version change requires a DXMT layer transition, use Check Environment; the safety guard remains in place.
+- The Beta updater coalesces requests, reuses fresh results and respects GitHub cooldown responses without changing either channel’s signing policy.
+- Settings uses consistent primary and secondary controls, and FX management shows its progress and errors inline.
+
+### v1.6.0-beta.6
+
+- Uses the same independent production Beta signing key and unchanged runtime components for the next signed modular update.
+- Check the exact renderer contract in the signed Proton-FX installer before fetching Proton-JE; preserve the previous tool when the FX layer does not match.
+
+### v1.6.0-beta.5
+
+- Establishes the independent production Beta update trust chain, modular updates and the signed full package fallback. Beta.4 needs one final DMG installation.
+- Restores the approved RF FEX and Proton-JE payloads in the Beta, including the corresponding source on the release.
+- Recovers verified legacy DXMT ownership before changing the active graphics layer; ignores unproven clone state.
+- Shows local time in structured log rows while preserving exact UTC in the full export.
+
+### v1.6.0-beta.4
+
+- Tie FX status and configured dispatch to the actual image and its write generation; keep outdated or incomplete setups distinct from configured ones.
+- Add verified idle-Guest FX Stop and Restart, structured selectable logs, and retain safe FX-native resource ownership.
+- Prepare an independent signed Beta installer path; the public build remains manual-install while the independent signer is unavailable.
+
+### v1.6.0-beta.3
+
+- Local M4 Pro development build reached the ship bridge with FX 1.10.1 and Proton-JE/DXMT on an isolated image. Clean in-game exit, post-exit memory return and multiplayer are not verified.
+- Leave FX CPU, RAM and GPU budget settings in the user’s control, including graphics restarts and old receipts.
+- Adapt the managed Proton-JE DX11 route to FX’s standalone DXMT layout without patching stock Proton, and handle FX versions where Steam owns graphics preparation.
+- Move FX discovery and maintenance actions below the instance list and display actual launch progress in place.
+- Show the multiplayer indicator as ready when IPv4 and UDP pass and no explicit failure is observed.
+
+### v1.6.0-beta.2
+
+- Distinguishes an already-running FX from pending or disabled SSH; reuses the selected instance and awaits fresh Steam sign-in evidence before launching the game.
+- Detects FX’s standalone DXMT layout before attempting the legacy Proton-JE DX11 setup; leaves existing tools unchanged.
+- Shows newest logs first, with native text selection and copy; exports remain chronological.
+- Puts the failed operation and reason first in diagnostic reports, with key lines from that task.
+- Restores automatic and manual Beta release checks, with a verified GitHub DMG link while in-app installation remains disabled.
+- Uses consistent FX wording and opens the other release channel only when requested.
+
+### v1.6.0-beta.1
+
+- First separately installed Beta build, with FX instance recall and distinct update targets.
+
 ## Releases
 
 ### v1.5.2 — 2026-12-10

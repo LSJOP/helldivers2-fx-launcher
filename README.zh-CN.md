@@ -20,6 +20,23 @@
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
 
+### Beta 测试通道
+
+Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.5 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)。已内置 Beta 公钥的版本（包括公开的 v1.6.1-beta.3）可在「设置 → 软件更新」检查独立签名更新；未内置公钥的旧版本需要用 DMG 手动升级一次。
+
+Beta.5 是启动器功能修复预览版，取消历史移动卷宗扫描，并按已核验的镜像恢复图形配置。舰桥卡顿以及 Thin JE + DX11 偶发无响应仍存在，尚未证实游戏 FPS 或转场提速。
+
+在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
+
+[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+
+#### v1.6.1 Beta 界面
+
+透明原生标题栏、双主题舰桥页头及自然渐隐覆盖全部页面；总览保留原战场美术和布局。半透明战术面板不降低控件可读性。总览「界面主题」中可分别关闭**动态边框流光**与 **Vortex 粒子动画**，窗口不可见或游戏期间会暂停装饰动画。
+
+![湮灭之翼总览（中文）](docs/images/zh-CN/beta161-annihilation-dashboard.png)
+![超级地球舰桥及首次配置（中文）](docs/images/zh-CN/beta161-super-earth-bridge.png)
+
 ### 软件总览
 
 以下截图来自 v1.3.1。

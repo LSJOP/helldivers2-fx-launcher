@@ -20,6 +20,16 @@
 
 An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher on Apple Silicon Macs.
 
+### Beta testing channel
+
+Beta installs alongside Stable with separate settings and credentials. [v1.6.1-beta.5 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5). Beta builds with the pinned Beta key, including the public v1.6.1-beta.3, can check for independently signed updates in Settings → Software Update. Builds without the key need a one-time DMG upgrade.
+
+Beta.5 is a launcher-fix preview: it skips historical removable-volume scans and better restores graphics choices by verified disk. Bridge stutter and intermittent Thin JE + DX11 hangs remain; no game FPS or transition speedup has been demonstrated.
+
+Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
+
+[Beta.7 verification report](docs/reports/v1.6.0-beta.7-AUDIT.md) distinguishes isolated Mac gameplay from automated checks. See the [Beta changelog](CHANGELOG.md#beta-releases) for changes and known limitations. After changing FX versions, use **Check Environment** if a saved graphics layer no longer matches.
+
 ### Launcher overview
 
 These screenshots show v1.3.1.
@@ -54,6 +64,13 @@ These screenshots show v1.3.1.
 ![DX12: 42 FPS. DX11 + DXMT: 98 FPS. Median ship-bridge frame rate.](docs/assets/bridge-fps-en.png)
 
 DX11 + DXMT measured about **2.33×** the DX12 median in this short ship-bridge test. M4 Pro, 24 GB unified memory, FX 1.9.15, 1280×800. Audio configurations and host memory pressure differed. The comparison applies to this Mac and scene. Missions, multiplayer and two-way voice chat remain unverified for this configuration. [Test report and evidence index](docs/environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md#验收索引和限界)
+
+#### v1.6.1 Beta visuals
+
+A transparent native title bar and feathered, theme-specific bridge headers extend the visual treatment across all pages. The Dashboard and its original battlefield art are unchanged in structure. Tactical panels are translucent without fading their controls. In the Dashboard theme card, **Animated Border Flow** and **Vortex Particles** can be turned off separately. Decorative motion suspends outside the visible foreground window and during gameplay.
+
+![Annihilation Dashboard (English)](docs/images/en/beta161-annihilation-dashboard.png)
+![Super Earth bridge and setup (English)](docs/images/en/beta161-super-earth-bridge.png)
 
 ### Dashboard · v1.5.2
 
@@ -126,6 +143,23 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 ## 简体中文
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动和管理《绝地潜兵 2》。
+
+### Beta 测试通道
+
+Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.5 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)。已内置 Beta 公钥的版本（包括公开的 v1.6.1-beta.3）可在「设置 → 软件更新」检查独立签名更新；未内置公钥的旧版本需要用 DMG 手动升级一次。
+
+Beta.5 是启动器功能修复预览版，取消历史移动卷宗扫描，并按已核验的镜像恢复图形配置。舰桥卡顿以及 Thin JE + DX11 偶发无响应仍存在，尚未证实游戏 FPS 或转场提速。
+
+在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
+
+[Beta.7 实机与交付审计](docs/reports/v1.6.0-beta.7-AUDIT.md) 区分隔离 Mac 实测和自动化检查。各版本变更和已知限制见 [Beta 更新日志](CHANGELOG.zh-CN.md#beta-测试版)。切换 FX 版本后，若启动器提示旧图形配置不匹配，请先检查环境。
+
+#### v1.6.1 Beta 界面
+
+透明原生标题栏、双主题舰桥页头及自然渐隐覆盖全部页面；总览保留原战场美术和布局。半透明战术面板不降低控件可读性。总览「界面主题」中可分别关闭**动态边框流光**与 **Vortex 粒子动画**，窗口不可见或游戏期间会暂停装饰动画。
+
+![湮灭之翼总览（中文）](docs/images/zh-CN/beta161-annihilation-dashboard.png)
+![超级地球舰桥及首次配置（中文）](docs/images/zh-CN/beta161-super-earth-bridge.png)
 
 ### 软件总览
 

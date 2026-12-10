@@ -4,7 +4,7 @@ import Foundation
 enum SystemProbe {
     static func launcherVersion() -> [String: JSONValue] {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+        let version = LauncherDistribution.version ?? "0.0.0"
         let build = info?["CFBundleVersion"] as? String ?? "0"
         return ["version": .string(version), "build": .string(build),
                 "source": .string("swift_native_core"), "ui_version": .string("Native"),

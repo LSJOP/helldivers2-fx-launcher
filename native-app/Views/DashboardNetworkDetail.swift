@@ -58,6 +58,7 @@ struct DashboardNetworkDetail: View {
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
     @AppStorage("DashboardNetworkChartMinutes") private var savedRange = 5
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = true
@@ -71,7 +72,7 @@ struct DashboardNetworkDetail: View {
         15: "ui.network.range15", 30: "ui.network.range30", 60: "ui.network.range60"
     ]
     private var range: Int { ranges[savedRange] != nil ? savedRange : 5 }
-    private var colors: TacticalColors { TacticalColors(scheme: scheme) }
+    private var colors: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
     private var language: String { state.languageCode }
     private var locale: Locale { Locale(identifier: language) }
 
@@ -116,7 +117,7 @@ struct DashboardNetworkDetail: View {
                         if let key = ranges[minutes] { Text(state.t(key)).tag(minutes) }
                     }
                 }
-                .labelsHidden().pickerStyle(.menu).controlSize(.small)
+                .labelsHidden().tacticalMenuPicker().controlSize(.small)
                 .accessibilityIdentifier("dashboard.network.range")
             }
             DashboardTrend(points: points, window: interval, upperBound: ceiling, unit: "ms",
@@ -141,7 +142,8 @@ struct DashboardNetworkDetail: View {
         let active = monitor.nodes.first { $0.id == snapshot.probeNode }
         let choice = monitor.selectedRegion
         let choices = monitor.orderedRegions()
-        let selected = choices.first { $0.region == choice }
+        let selected = choices.first { $0.manualSelection == choice }
+            ?? choices.first { $0.region == choice }
         let title = (active ?? selected).map { monitor.regionTitle($0, locale: locale) }
             ?? (choice == STUNNode.customSelection ? monitor.custom?.host : nil)
             ?? state.t("ui.dashboard.notMeasured")
@@ -153,7 +155,7 @@ struct DashboardNetworkDetail: View {
                     nodeChoice(state.t("ui.network.stun.auto"), region: nil)
                     if !choices.isEmpty { Divider() }
                     ForEach(choices, id: \.id) { node in
-                        nodeChoice(monitor.regionTitle(node, locale: locale), region: node.region)
+                        nodeChoice(monitor.regionTitle(node, locale: locale), region: node.manualSelection)
                     }
                     if !monitor.globalNodes.isEmpty {
                         Divider()
@@ -260,7 +262,7 @@ struct DashboardNetworkDetail: View {
                         }
                     }
                 }
-                .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
+                .tacticalSwitch(size: .small)
                 .disabled(applying || !state.canChangeDashboardIPv6 || tasks.busy)
             } else {
                 Text(state.t("ui.net.ipv6"))

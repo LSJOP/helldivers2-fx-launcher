@@ -1,5 +1,7 @@
 # 功能与开发状态索引
 
+> v1.6.1-beta.3：专用 Proton 语义版本与兼容路线参见[兼容档案](COMPATIBILITY.md)；其实现、实机和发布状态以[当前状态](DEVELOPMENT_STATUS.md)与[台账](DEVELOPMENT_TASKS.md)为准。动画需实际连续帧检测，游戏配置需真实加载和受控退出证明。
+
 > 2026-12-10 · v1.5.2 上线侧边栏双语美术、正式节点地名本地化及地理排序。 [截图与节点准入结果](DEVELOPMENT_STATUS.md#v152-stable--2026-12-10)。
 
 > 2026-12-05 · v1.5.1 扩充全球 STUN 目录并上线固定地区和自定义节点选择。[正式覆盖与维护结果](DEVELOPMENT_STATUS.md#v151-stable--2026-12-05)。

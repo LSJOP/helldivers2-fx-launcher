@@ -51,6 +51,8 @@ actor NativeCoreService {
         Operation(method: "inspect_guest_environment", scope: "environment", confirmation: true, external: true),
         Operation(method: "check_fx_state", scope: "fx", confirmation: false, external: false),
         Operation(method: "start_fx", scope: "fx", confirmation: true, external: true),
+        Operation(method: "stop_fx", scope: "fx", confirmation: true, external: true),
+        Operation(method: "restart_fx", scope: "fx", confirmation: true, external: true),
         Operation(method: "start_steam", scope: "fx", confirmation: true, external: true),
         Operation(method: "inspect_guest", scope: "environment", confirmation: true, external: true),
         Operation(method: "launch_game", scope: "dashboard", confirmation: true, external: true),
@@ -76,16 +78,18 @@ actor NativeCoreService {
 
     static let readMethods: Set<String> = ["handshake", "get_launcher_version", "get_system_info",
                                            "get_environment_status", "get_dependencies", "list_fx_versions",
-                                           "get_logs", "inspect_launch_target", "credential_target", "fx_credential_secret", "graphics_status"]
+                                           "get_logs", "inspect_launch_target", "credential_target", "fx_credential_secret", "graphics_status",
+                                           "observe_host_fx_only"]
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
-        "credential_guest_boot", "credential_host_identity", "credential_revision",
+        "credential_guest_boot", "credential_host_identity", "credential_revision", "await_launch_ssh",
+        "expected_fx_file", "expected_disk_file", "expected_disk_path", "expected_disk_stamp", "strict_action_disk",
         "selected_only", "observe_only", "observe_game", "observe_compatibility", "observe_compatible_renderer",
         "observe_dxmt", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -132,7 +136,7 @@ actor NativeCoreService {
 
     private func appendReplyLog(_ method: String, reply: CoreReply) {
         logRing.append(["at": .string(reply.observedAt), "source": .string("native_core"),
-                        "level": .string("INFO"), "message": .string(method + ": OK")])
+                        "level": .string(SessionLogSeverity.debug.rawValue), "message": .string(method + ": OK")])
         if logRing.count > 200 { logRing.removeFirst(logRing.count - 200) }
     }
 
@@ -145,8 +149,8 @@ actor NativeCoreService {
         var eventSequence = 0
         func emit(_ level: String, _ message: String, _ extra: [String: JSONValue] = [:]) {
             eventSequence += 1
-            var row: [String: JSONValue] = ["at": .string(CoreClock.stamp()), "source": .string("native_core"),
-                                            "level": .string(level), "message": .string(CoreRedaction.scrub(message, secrets: secrets))]
+            var row: [String: JSONValue] = ["at": .string(CoreClock.stamp(precise: true)), "source": .string("native_core"),
+                                            "level": .string(SessionLogSeverity(explicit: level).rawValue), "message": .string(CoreRedaction.scrub(message, secrets: secrets))]
             for (key, value) in extra { row[key] = value }
             row["sequence"] = .number(Double(eventSequence))
             row["request_id"] = .string(requestID)
@@ -155,13 +159,15 @@ actor NativeCoreService {
         defer {
             let measurements = context.measurements
             if measurements.count > 1 {
-                emit("INFO", "Measured operation", ["kind": .string("work_measurements"), "method": .string(method),
+                emit("DEBUG", "Measured operation", ["kind": .string("work_measurements"), "method": .string(method),
                       "measurements": .object(measurements)])
             }
         }
         do {
             try context.check()
             guard Set(params.keys).isSubset(of: allowedParams) else { throw CoreError("INVALID_ARGUMENT") }
+            context.actionExpectedFXFile = params["expected_fx_file"]?.text
+            context.actionExpectedDiskFile = params["expected_disk_file"]?.text
             if let revision = params["credential_revision"]?.text {
                 let (_, current) = try ConfigurationService.read()
                 guard current == revision else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
@@ -172,16 +178,21 @@ actor NativeCoreService {
             }
             if method != "fx_credential_secret", let expected = params["credential_host_identity"]?.text {
                 let binding = try credentialTarget(params, context: context, includeGuest: false)
-                guard binding["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                guard binding["identity"]?.text == expected else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
+                }
                 context.verifiedSSHImage = binding["ssh_image_identity"]?.text
                 context.verifiedSSHDiskFile = binding["disk_file_identity"]?.text
                 context.verifiedSSHSettings = binding["effective_ssh"]?.object
             }
             let result = try dispatch(method, params: params, context: context, emit: emit)
-            return CoreReply(result: result, observedAt: CoreClock.stamp(), requestID: requestID)
+            return CoreReply(result: result, observedAt: CoreClock.stamp(precise: true), requestID: requestID)
         } catch let error as CoreError {
+            if ["SSH_AUTH_FAILED", "SUDO_AUTH_FAILED"].contains(error.code) {
+                emit("ERROR", error.code, ["kind": .string("authentication_failed"), "method": .string(method)])
+            }
             throw ErrorState(error.code, method: method,
-                             details: CoreRedaction.container(.object(error.details)).object)
+                             details: CoreRedaction.operationFailureDetails(error.details))
         } catch {
             emit("ERROR", method + " failed")
             throw ErrorState("CORE_UNAVAILABLE", method: method)
@@ -200,7 +211,10 @@ actor NativeCoreService {
                 throw CoreError("CREDENTIAL_SCOPE_CHANGED")
             }
             return try deployment(method, params: params, context: context, emit: emit)
-        case "credential_target": return try credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
+        case "credential_target":
+            return try params["await_launch_ssh"]?.boolean == true
+                ? launchCredentialTarget(params, context: context)
+                : credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
         case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),
@@ -217,9 +231,7 @@ actor NativeCoreService {
         case "get_dependencies":
             return DependencyProbe.summary(selectedFX: selectedFXURL(params))
         case "list_fx_versions":
-            return FXDiscoveryService.scan(selectedPaths: params["selected_paths"]?.array.compactMap(\.text) ?? [],
-                                           runtimeRoot: params["runtime_root"]?.text,
-                                           preferSelected: params["selected_only"]?.boolean == true)
+            return FXDiscoveryService.scan()
         case "get_logs":
             return ["entries": .array([]), "source": .string("native_core_session"),
                     "game_logs": .string("NOT_CAPTURED"), "next_cursor": .null]
@@ -355,12 +367,13 @@ actor NativeCoreService {
             let fx = try LaunchService.selectedFX(request)
             if let expected = params["credential_host_identity"]?.text {
                 guard try credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else {
-                    throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
                 }
             }
             var result = try GraphicsModeService.run(mode: .dx11, launch: params["graphics_launch"]?.boolean == true,
                                                      request: request, fx: fx, compatibleAction: action,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -374,6 +387,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
                                                      restoreTool: params["graphics_restore_tool"]?.boolean == true,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
+                                                     requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
@@ -385,6 +399,22 @@ actor NativeCoreService {
                 result.merge(try runGUI("launch_game", params: rebound, context: context, emit: emit)) { _, value in value }
             }
             return result
+        case "observe_host_fx_only":
+            guard let path = params["fx_path"]?.text else { throw CoreError("FX_UNAVAILABLE") }
+            let rows = try LaunchService.processTable(context: context)
+            if !FXDiscoveryService.isShallowApp(path, in: FXDiscoveryService.applicationsDirectories()) {
+                // An unverified remembered path may only report a positive
+                // activity hint. An absent match is not proof of guest idle.
+                return ["fx_host_running": LaunchService.rememberedBundleHasProcess(path, rows: rows) ? .bool(true) : .null,
+                        "scope": .string("process_table_hint_only")]
+            }
+            guard let identity = FXDiscoveryService.identity(of: path), identity.valid else {
+                throw CoreError("FX_UNAVAILABLE")
+            }
+            let fx = URL(fileURLWithPath: identity.path)
+            let executable = LaunchService.normalizedExecutable(fx)
+            let matches = rows.values.contains { $0.command == executable }
+            return ["fx_host_running": .bool(matches), "scope": .string("host_metadata_only")]
         case "check_fx_state":
             let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
             let fx = try LaunchService.selectedFX(request)
@@ -393,10 +423,14 @@ actor NativeCoreService {
             let request = try launchRequest(params, context: context, emit: emit, confirmed: true)
             let fx = try LaunchService.selectedFX(request)
             let mode = params["graphics_mode"]?.text.flatMap(GraphicsMode.init(rawValue:))
-            let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: mode)
+            let started = try LaunchService.startFX(request: request, fx: fx, graphicsMode: mode,
+                configuredTool: params["configured_tool"]?.text, configuredImage: params["configured_image"]?.text,
+                resumeArmedGraphics: params["resume_armed_graphics"]?.boolean == true)
             var current = try LaunchService.fxState(request: request, fx: fx)
             current["already_running"] = .bool(!started)
             return current
+        case "stop_fx", "restart_fx":
+            return try FXLifecycleService.run(params, restart: method == "restart_fx", context: context, emit: emit)
         case "connect_fx", "inspect_guest_environment", "inspect_guest", "start_steam",
              "save_network_snapshot", "observe_launch", "launch_game":
             return try runGUI(method, params: params, context: context, emit: emit)
@@ -490,23 +524,35 @@ actor NativeCoreService {
     }
 
     static func credentialTarget(_ params: [String: JSONValue], context: CoreContext,
-                                 includeGuest: Bool = true, fxSettings: [String: Any]? = nil) throws -> [String: JSONValue] {
+                                 includeGuest: Bool = true, fxSettings: [String: Any]? = nil,
+                                 allowUnopenedExpectedDisk: Bool = false) throws -> [String: JSONValue] {
         var (configuration, revision) = try ConfigurationService.read()
         configuration.removeValue(forKey: "verified_ssh_image")
         guard let path = params["fx_path"]?.text, let identity = FXDiscoveryService.identity(of: path), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
         let fx = URL(fileURLWithPath: identity.path)
-        let digest = try CoreHash.sha256File(fx.appendingPathComponent("Contents/MacOS/steamac-vm"))
-        let rows = try LaunchService.processTable(context: context)
+        try LaunchService.enforceFXActionInstance(fx, expected: params["expected_fx_file"]?.text ?? context.actionExpectedFXFile)
         let executable = LaunchService.normalizedExecutable(fx)
-        let processes = rows.values.filter { LaunchService.normalizedCommand($0.command) == executable }
-            .sorted { $0.pid < $1.pid }.map { "\($0.pid):\($0.ppid):\($0.start)" }.joined(separator: "|")
-        let running = !processes.isEmpty
+        let digest = try CoreHash.sha256File(URL(fileURLWithPath: executable))
+        let rows = try LaunchService.processTable(context: context)
+        let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == executable }
+        let supervisor = running ? try LaunchService.credentialSupervisor(rows: rows, executable: executable) : ""
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
         let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
         if running {
-            disk = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context)
-        } else if let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
+            do {
+                disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            } catch let issue as CoreError {
+                // Background observation can report missing evidence without authorizing writes.
+                // A launch wait may retry only unopened disk evidence on the same supervisor.
+                let unopened = issue.code == "GRAPHICS_DISK_UNVERIFIED" &&
+                    issue.details["reason"]?.text == "fx_open_disk_not_ready"
+                if (allowUnopenedExpectedDisk && !unopened) || params["strict_action_disk"]?.boolean == true {
+                    throw issue
+                }
+                disk = nil
+            }
+        } else if let configured, let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
                   (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
                   (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
             // The host key identifies the verified image. Live authorization is
@@ -516,6 +562,16 @@ actor NativeCoreService {
             disk = configured
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
+        if !(allowUnopenedExpectedDisk && running && disk == nil) {
+            var expectedPath = params["expected_disk_path"]?.text
+            if params["strict_action_disk"]?.boolean == true, let path = expectedPath, path.hasPrefix("/") {
+                expectedPath = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath().path
+            }
+            try LaunchService.enforceFXActionDisk(disk,
+                expectedFile: params["expected_disk_file"]?.text ?? context.actionExpectedDiskFile,
+                expectedPath: expectedPath,
+                expectedStamp: params["expected_disk_stamp"]?.text)
+        }
         let guid = disk.flatMap { diskGUID($0, context: context) }
         let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
         let savedSSH = configuration["ssh"]?.object ?? ConfigurationService.sshDefaults
@@ -527,6 +583,8 @@ actor NativeCoreService {
             // FX's published host-side forward binds loopback. Its generated
             // credentials use the SteamOS account returned by --ssh-password.
             ssh["host"] = ConfigurationService.sshDefaults["host"]
+            ssh["auth"] = .string("password")
+            ssh["identity_file"] = .string("")
             if let username = officialAccounts.object(forKey: accountKey as NSString) {
                 ssh["username"] = .string(username as String)
             }
@@ -537,19 +595,20 @@ actor NativeCoreService {
         }
         configuration["ssh"] = .object(ssh)
         let endpoint = CoreJSON.encode(.object(ssh))
-        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + processes + "|" + diskIdentity + "|" + endpoint + "|" + String(livePort ?? 0)).utf8))
+        let key = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + revision + "|" + supervisor + "|" + diskIdentity + "|" + endpoint).utf8))
         let legacyBinding: [String: JSONValue] = [
             "fx": .string(executable), "executable_sha256": .string(digest),
             "host": savedSSH["host"] ?? .null, "port": savedSSH["port"] ?? .null,
             "username": savedSSH["username"] ?? .null, "auth": savedSSH["auth"] ?? .null,
             "identity_file": savedSSH["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
         var value: [String: JSONValue] = ["identity": .string(key), "revision": .string(revision),
-                                         "fx_running": .bool(running),
+                                         "fx_running": .bool(running), "fx_supervisor": .string(supervisor),
                                          "effective_ssh": .object(ssh),
                                          "official_account_key": .string(accountKey)]
         if let disk, let fileIdentity {
             value["disk"] = .string(disk)
             value["disk_file_identity"] = .string(fileIdentity)
+            if let stamp = FXDiscoveryService.diskMetadata(at: disk) { value["disk_stamp"] = .string(stamp) }
             let user = ssh["username"]?.text ?? "steamos"
             value["persistence_identity"] = .string(CoreHash.sha256(Data(("steamos-image-v2|" + diskIdentity + "|" + user).utf8)))
             if guid != nil {
@@ -560,13 +619,11 @@ actor NativeCoreService {
         if let guid { value["disk_guid"] = .string(guid) }
         let releaseDefaults = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacReleaseDefaults") as? Bool ?? false
         let enabled = preferences["sshEnabled"] as? Bool ?? !releaseDefaults
-        value["ssh_configured"] = .bool(livePort.map { $0 > 0 } ?? (enabled && configuredPort != 0))
-        let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
-        if running && livePort == nil && value["ssh_configured"]?.boolean == false,
-           let gvproxy = LaunchResources.gvproxyBinary {
-            value["ssh_listener"] = .bool((try? LaunchService.endpointIdentity(
-                fx: fx, gvproxy: gvproxy, transport: transport, context: context)) != nil)
+        if let configured = LaunchService.openSSHExpectation(fxRunning: running, livePort: livePort,
+                                                            enabledForNextBoot: enabled && configuredPort != 0) {
+            value["ssh_configured"] = .bool(configured)
         }
+        let transport = SSHTransport.make(configuration, image: value["ssh_image_identity"]?.text)
         value["ssh_user"] = .string(transport.settings.username)
         let observedMaster = running ? transport.masterPID(context: context) : nil
         if let observedMaster { value["ssh_master"] = .number(Double(observedMaster)) }
@@ -588,10 +645,143 @@ actor NativeCoreService {
             _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context, requireCDP: false, allowPublisherNetwork: true)
             let hasJEProfile = try GraphicsModeService.load(fx: fx, disk: disk) != nil
             let hasCompatibleProfile = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk) != nil
+            // Upstream FX can boot DXMT without a launcher transaction. Accept
+            // its readiness marker for this already-authenticated binding only
+            // when the signed graphics layer and actual open image both agree.
+            // This is not a deployment receipt and grants no additional writes.
+            var verifiedNativeDXMT = false
+            if !hasJEProfile && !hasCompatibleProfile, let disk, let fileIdentity, guid != nil,
+               let loaded = try? GraphicsModeService.observedDisk(fx, rows: rows, context: context, requireSignedLayer: true),
+               loaded == disk, (try? GraphicsModeService.id(ofDisk: loaded)) == fileIdentity,
+               (try? GraphicsModeService.capability(fx, context: context)) != nil {
+                verifiedNativeDXMT = true
+            }
             value["guest_boot"] = try GuestService.inspect(transport, context: context,
-                allowDXMT: hasJEProfile || hasCompatibleProfile)["boot"]
+                allowDXMT: hasJEProfile || hasCompatibleProfile || verifiedNativeDXMT)["boot"]
         }
         return value
+    }
+
+    /// Read-only warm-up for a launch. Do not resolve or transmit a password
+    /// until the selected supervisor, physical disk and owned listener agree.
+    /// A temporary absence is not a changed identity; a conflicting identity
+    /// or untrusted listener is never retried here.
+    private static func launchCredentialTarget(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
+        guard let fx = selectedFXURL(params), let gvproxy = LaunchResources.gvproxyBinary else {
+            throw CoreError("GVPROXY_UNAVAILABLE")
+        }
+        let deadline = CoreClock.monotonic + 30
+        var supervisor: String?
+        var observedDisk: String?
+        var pending = "ssh_listener_not_ready"
+        while true {
+            try context.check()
+            let binding = try credentialTarget(params, context: context, includeGuest: false, allowUnopenedExpectedDisk: true)
+            guard binding["fx_running"]?.boolean == true, let current = binding["fx_supervisor"]?.text,
+                  !current.isEmpty else { throw CoreError("FX_NOT_RUNNING") }
+            if let supervisor, supervisor != current { throw CoreError("TARGET_CHANGED") }
+            supervisor = current
+            if binding["ssh_configured"]?.boolean == false {
+                throw CoreError("FX_SSH_DISABLED", ["reason": .string("ssh_forward_disabled")])
+            }
+            if let disk = binding["disk_file_identity"]?.text {
+                if let observedDisk, observedDisk != disk { throw CoreError("TARGET_CHANGED") }
+                observedDisk = disk
+            }
+            if let disk = binding["disk_file_identity"]?.text, let image = binding["ssh_image_identity"]?.text,
+               let ssh = binding["effective_ssh"]?.object {
+                let original = context.verifiedSSHDiskFile
+                context.verifiedSSHDiskFile = disk
+                defer { context.verifiedSSHDiskFile = original }
+                let transport = SSHTransport.make(["ssh": .object(ssh)], image: image)
+                do {
+                    let owned = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                    guard owned.hasPrefix(current + "|") else { throw CoreError("TARGET_CHANGED") }
+                    return binding
+                } catch let failure as CoreError where
+                    ["ssh_listener_not_ready", "network_not_ready"].contains(failure.details["reason"]?.text ?? "") {
+                    pending = failure.details["reason"]?.text ?? pending
+                }
+            } else {
+                pending = "fx_open_disk_not_ready"
+            }
+            if CoreClock.monotonic >= deadline {
+                throw CoreError("SSH_CONNECTION_TIMEOUT", ["reason": .string(pending)])
+            }
+            let next = min(deadline, CoreClock.monotonic + 1)
+            while CoreClock.monotonic < next {
+                try context.check()
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+        }
+    }
+
+    /// Re-establish only a previously trusted, selected Guest observation after
+    /// an App relaunch. One host-checked password challenge, with strict known
+    /// host policy. No provider, sudo, Steam operations, retry or new poller.
+    func reopenKnownGameObservation(_ params: [String: JSONValue], binding: [String: JSONValue],
+                                    savedPassword: String) async throws -> [String: JSONValue]? {
+        guard !inFlight, !Task.isCancelled, !savedPassword.isEmpty else { return nil }
+        inFlight = true
+        backgroundInFlight = true
+        defer { inFlight = false; backgroundInFlight = false }
+        let context = CoreContext(timeout: 10)
+        let work = Task.detached(priority: .utility) { () throws -> [String: JSONValue]? in
+            guard let fx = Self.selectedFXURL(params), let expectedFX = params["expected_fx_file"]?.text,
+                  binding["fx_running"]?.boolean == true, binding["ssh_configured"]?.boolean != false,
+                  let settings = binding["effective_ssh"]?.object, settings["auth"]?.text == "password",
+                  let account = settings["username"]?.text, account == binding["ssh_user"]?.text,
+                  let disk = binding["disk_file_identity"]?.text, let guid = binding["disk_guid"]?.text,
+                  UUID(uuidString: guid) != nil, let image = binding["ssh_image_identity"]?.text,
+                  let revision = binding["revision"]?.text, let supervisor = binding["fx_supervisor"]?.text,
+                  binding["persistence_identity"]?.text?.isEmpty == false,
+                  let gvproxy = LaunchResources.gvproxyBinary else { return nil }
+
+            context.verifiedSSHDiskFile = disk
+            let transport = SSHTransport.make(["ssh": .object(settings)], image: image)
+            func pinnedEndpoint() throws -> String {
+                try context.check()
+                try LaunchService.enforceFXActionInstance(fx, expected: expectedFX)
+                guard try ConfigurationService.read().revision == revision else { throw CoreError("TARGET_CHANGED") }
+                let value = try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
+                guard value.hasPrefix(supervisor + "|") else { throw CoreError("TARGET_CHANGED") }
+                return value
+            }
+            let endpoint = try pinnedEndpoint()
+            let existingMaster = transport.masterPID(context: context)
+            var accepted = false
+            defer {
+                if !accepted && existingMaster == nil { transport.closeMaster() }
+            }
+            if existingMaster == nil {
+                transport.setSecret(password: savedPassword, passphrase: nil)
+                try transport.connectOnce(context: context, requireKnownHost: true) {
+                    guard try pinnedEndpoint() == endpoint else { throw CoreError("TARGET_CHANGED") }
+                }
+            }
+            guard let master = transport.masterPID(context: context) else { return nil }
+            _ = try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                               context: context, requireCDP: false, allowPublisherNetwork: true)
+            let program = "id -un; cat /proc/sys/kernel/random/boot_id; grep '^ID=' /etc/os-release\n"
+                + GuestScripts.gameProcess
+            let result = try transport.run(program, timeout: 4, context: context)
+            let lines = result.stdout.split(whereSeparator: \.isNewline).map(String.init)
+            let expectedBoot = binding["guest_boot"]?.text
+            guard [0, 1].contains(result.status), lines.count >= 3, lines[0] == account,
+                  UUID(uuidString: lines[1]) != nil, expectedBoot == nil || expectedBoot == lines[1],
+                  ["ID=steamos", "ID=\"steamos\""].contains(lines[2]),
+                  result.status == 0 ? lines.dropFirst(3).contains(where: { Int($0) != nil }) : lines.count == 3,
+                  try pinnedEndpoint() == endpoint,
+                  transport.masterPID(context: context) == master else { return nil }
+            var observation = binding
+            observation["guest_boot"] = .string(lines[1])
+            observation["ssh_master"] = .number(Double(master))
+            observation["observed_endpoint"] = .string(endpoint)
+            observation["game_running"] = .bool(result.status == 0)
+            accepted = true
+            return observation
+        }
+        return try await withTaskCancellationHandler { try await work.value } onCancel: { context.cancel() }
     }
 
     /// The selected VM and SSH master were already authenticated. Recheck the
@@ -669,19 +859,19 @@ actor NativeCoreService {
 
     // Reuse the existing process observation. Dashboard renderer evidence reads
     // maps only for the live game PIDs identified by pgrep.
-    private static let gameObservationScript = #"""
-        command -v pgrep >/dev/null || exit 3
+    private static let gameObservationScript = GuestScripts.liveGameProcessFunction + "\n" + #"""
         if read -r commandline < /proc/cmdline; then
             for arg in $commandline; do
                 case "$arg" in steamac.gfx=*) printf '%s\n' "$arg"; break ;; esac
             done
         fi
-        pids=$(pgrep -x helldivers2.exe) || exit "$?"
-        read -r boot < /proc/sys/kernel/random/boot_id || exit 0
+        pids=$(hd2_live_game_pids) || exit "$?"
+        read -r boot < /proc/sys/kernel/random/boot_id || exit 3
         for pid in $pids; do
             read -r stat < "/proc/$pid/stat" 2>/dev/null || continue
             set -- ${stat##*) }
             [ "$#" -ge 20 ] || continue
+            case "$1" in Z|X|x) continue ;; esac
             identity="$boot:$pid:${20}"
             printf '%s\n' "$identity"
             [ "$hd2_observe_renderer$hd2_observe_fx" != 00 ] && [ -r "/proc/$pid/maps" ] || continue
@@ -787,8 +977,12 @@ actor NativeCoreService {
 
     private static func officialCredential(_ params: [String: JSONValue], context: CoreContext) throws -> [String: JSONValue] {
         let target = try credentialTarget(params, context: context, includeGuest: false)
-        guard let path = params["fx_path"]?.text, let expected = params["credential_host_identity"]?.text,
-              target["identity"]?.text == expected, let disk = target["disk"]?.text,
+        guard let expected = params["credential_host_identity"]?.text else { return [:] }
+        guard target["identity"]?.text == expected else {
+            // Mark this separately: the official interface has not been called.
+            throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_provider_binding_changed_before_read")])
+        }
+        guard let path = params["fx_path"]?.text, let disk = target["disk"]?.text,
               let guid = target["disk_guid"]?.text, let accountKey = target["official_account_key"]?.text,
               UserDefaults.standard.string(forKey: "SteamOSCredentialMode") != "manual" else { return [:] }
         if target["ssh_configured"]?.boolean == false && target["fx_running"]?.boolean != true {
@@ -873,7 +1067,7 @@ actor NativeCoreService {
             try transport.connectWhileGuestStarts(context: context, endpointIdentity: {
                 try LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)
             }, onRetry: { code, attempt in
-                emit("INFO", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
+                emit("WARNING", "SSH handshake retry", ["reason": .string(code), "attempt": .number(Double(attempt))])
             })
             result["port_reachable"] = .bool(true)
             result["protocol"] = .string("negotiated")
@@ -893,7 +1087,7 @@ actor NativeCoreService {
             result["guest_identity"] = .string("verified")
             result["ssh_password_verified"] = .bool(transport.passwordWasSent)
             if transport.passwordWasSent {
-                emit("INFO", "SSH authenticated", ["kind": .string("credential_status"),
+                emit("SUCCESS", "SSH authenticated", ["kind": .string("credential_status"),
                     "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
 
@@ -962,7 +1156,7 @@ actor NativeCoreService {
                 }
             }
         if result["password_verified"]?.boolean == true {
-            emit("INFO", "Guest sudo authenticated", ["kind": .string("credential_status"),
+            emit("SUCCESS", "Guest sudo authenticated", ["kind": .string("credential_status"),
                 "credential_kind": .string("sudo"), "status": .string("authenticated")])
         }
         result["ssh_password_verified"] = .bool(transport.passwordWasSent)
@@ -1003,10 +1197,55 @@ actor NativeCoreService {
             stageEmit("CheckingFXEntry", "done")
             if method == "check_fx_state" { return host }
             stageEmit("WaitingForGuest", "running")
+            let configuredImage = method == "launch_game" ? params["configured_image"]?.text : nil
+            let configuredTool = configuredImage == nil ? nil : params["configured_tool"]?.text
+            let configuredDXMT = configuredImage != nil && params["graphics_mode"]?.text == GraphicsMode.dx11.rawValue
+            var configuredLease: GuestMutationCoordinator.Lease?
+            defer { configuredLease?.release() }
             if let expected = params["credential_host_identity"]?.text {
-                guard try Self.credentialTarget(params, context: context, includeGuest: false)["identity"]?.text == expected else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+                let binding = try Self.credentialTarget(params, context: context, includeGuest: false)
+                guard binding["identity"]?.text == expected else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED", ["reason": .string("credential_host_binding_changed_before_dispatch")])
+                }
+                if method == "launch_game" {
+                    guard let disk = binding["disk_file_identity"]?.text,
+                          binding["ssh_image_identity"]?.text != nil else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+                    if let configuredImage {
+                        guard binding["ssh_image_identity"]?.text == configuredImage,
+                              params["configured_mutation_generation"]?.text != nil else {
+                            throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED")
+                        }
+                    }
+                    let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+                    configuredLease = lease
+                    if configuredImage != nil,
+                       try lease.generation() != params["configured_mutation_generation"]?.text {
+                        throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED")
+                    }
+                }
+            } else if method == "launch_game" {
+                // Internal post-switch DX12 dispatch can lack the old host token.
+                // Resolve the current signed/owned endpoint without reusing it.
+                let binding = try Self.credentialTarget(params, context: context, includeGuest: false)
+                guard configuredImage == nil, let disk = binding["disk_file_identity"]?.text,
+                      binding["ssh_image_identity"]?.text != nil else {
+                    throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+                }
+                configuredLease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
             }
-            let (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport)
+            let session: GuestSession
+            let state: [String: JSONValue]
+            let plan: [String: JSONValue]
+            do {
+                (session, state, plan) = try LaunchService.connect(request, fx: fx, transport: transport,
+                    configured: configuredImage != nil,
+                    allowDXMT: configuredDXMT || (method == "launch_game" &&
+                        params["requested_launch_graphics"]?.text == GraphicsMode.dx11.rawValue))
+            } catch let failure as CoreError where failure.code == "SSH_AUTH_FAILED" && transport.passwordWasSent {
+                // No Steam command, mapping or deployment has run yet. Only
+                // this explicit challenge rejection qualifies for a safe retry.
+                throw CoreError(failure.code, failure.details.merging(["reason": .string("password_rejected_before_operation")]) { _, new in new })
+            }
             if let expected = params["credential_guest_boot"]?.text, expected != session.boot { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
             if ["start_steam", "launch_game"].contains(method), let gvproxy = LaunchResources.gvproxyBinary {
                 _ = try GuestService.waitForUserSession(transport, boot: session.boot, context: context,
@@ -1028,6 +1267,7 @@ actor NativeCoreService {
                 value["guest_ready"] = .bool(true)
                 value["guest_service"] = plan["service"] ?? .string("unknown")
                 value["guest_boot"] = .string(session.boot)
+                value["ssh_password_verified"] = .bool(transport.passwordWasSent)
                 return value
             }()
             switch method {
@@ -1046,8 +1286,55 @@ actor NativeCoreService {
                 value["steam_started"] = .bool(result["started"]?.boolean == true)
                 return value
             case "launch_game":
+                if configuredImage != nil {
+                    guard let configuredTool, !configuredTool.isEmpty,
+                          plan["graphics"]?.text == (configuredDXMT ? "dxmt" : "vulkan"),
+                          let gvproxy = LaunchResources.gvproxyBinary else {
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
+                    }
+                    let verifyHost = {
+                        try LaunchService.hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport,
+                                                       context: context, requireCDP: false, allowPublisherNetwork: true)
+                    }
+                    stageEmit("StartingSteam", "running")
+                    let ready = try GuestService.waitForSteamLogin(transport, session: session, context: context,
+                                                                    verifyHost: verifyHost) { evidence in
+                        emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting"),
+                                                                   "reason": .string(evidence.rawValue)])
+                    }
+                    guard ready == .ready else { throw CoreError("GAME_RUNNING") }
+                    stageEmit("StartingSteam", "done")
+                    _ = try GuestService.verify(transport, session: session, context: context,
+                                                allowDXMT: configuredDXMT, hostIdentity: verifyHost)
+                    let compatibility = try GuestService.compatibilityReport(transport, context: context)
+                    let requested = params["requested_launch_tools"]?.array.compactMap(\.text)
+                    guard compatibility["tool"]?.text == configuredTool,
+                          requested?.contains(configuredTool) != false,
+                          configuredDXMT || configuredTool == ProtonJERelease.version else {
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_tool_changed")])
+                    }
+                    if configuredTool == GuestService.protonFX {
+                        try GraphicsModeService.verifyProtonFXLaunchLayer(fx, session: session,
+                                                                           transport: transport, context: context)
+                        guard try verifyHost() == session.identitySignature else { throw CoreError("TARGET_CHANGED") }
+                    }
+                    stageEmit("LaunchingGame", "running")
+                    emit("INFO", "Dispatching configured game", ["kind": .string("game_dispatch")])
+                    let dispatch = try GuestService.launchGame(transport, session: session, context: context)
+                    stageEmit("WaitingForGame", "running")
+                    let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
+                    stageEmit("GameProcessDetected", "done")
+                    var value = connected
+                    value["game_process_detected"] = .bool(count > 0)
+                    value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
+                    value["game_process_count"] = .number(Double(count))
+                    value["configured_fast_path"] = .bool(true)
+                    return value
+                }
                 return try launchGame(request, fx: fx, transport: transport, session: session, state: state,
-                                      connected: connected, context: context, emit: emit, stage: &stage)
+                                      connected: connected, context: context, emit: emit, stage: &stage,
+                                      requestedTools: params["requested_launch_tools"]?.array.compactMap(\.text),
+                                      requestedGraphics: params["requested_launch_graphics"]?.text)
             case "observe_launch":
                 let current = try GuestService.state(transport, context: context)
                 let count = current["game_count"]?.integer ?? 0
@@ -1078,7 +1365,11 @@ actor NativeCoreService {
         } catch let error as CoreError {
             var details = error.details
             details["stage"] = details["stage"] ?? .string(stage)
-            emit("ERROR", error.code, ["stage": .string(stage), "status": .string("failed")])
+            if details["reason"]?.text != "credential_host_binding_changed_before_dispatch" {
+                emit("ERROR", error.code, ["stage": .string(stage), "status": .string("failed")])
+            }
+            // The caller can safely rebind this one pre-dispatch case. Only a
+            // failed request after that bounded retry is rendered as a failure.
             throw CoreError(error.code, details)
         } catch {
             emit("ERROR", "launch step failed", ["stage": .string(stage), "status": .string("failed")])
@@ -1117,7 +1408,8 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
 
     static func launchGame(_ request: LaunchRequest, fx: URL, transport: SSHTransport, session: GuestSession,
                            state: [String: JSONValue], connected: [String: JSONValue], context: CoreContext,
-                           emit: @escaping (String, String, [String: JSONValue]) -> Void, stage: inout String) throws -> [String: JSONValue] {
+                           emit: @escaping (String, String, [String: JSONValue]) -> Void, stage: inout String,
+                           requestedTools: [String]? = nil, requestedGraphics: String? = nil) throws -> [String: JSONValue] {
         func advance(_ name: String, _ status: String) {
             stage = name
             emit(status == "failed" ? "ERROR" : "INFO", name, ["stage": .string(name), "status": .string(status)])
@@ -1156,35 +1448,26 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         if steamResult["started"]?.boolean == true { emit("INFO", "Steam started once; not stopped by this app", [:]) }
         // Wait for Steam to finish network login before sending the launch request;
         // a reachable process is not a logged-in session.
-        var loggedOn = false
-        let steamDeadline = CoreClock.monotonic + 120
-        var nextSteamNotice = CoreClock.monotonic + 15
-        while CoreClock.monotonic < steamDeadline {
-            try context.check()
-            Thread.sleep(forTimeInterval: 1)
-            let current = try GuestService.state(transport, context: context)
-            if GuestService.steamReady(current) { loggedOn = true; break }
-            if let count = current["game_count"]?.integer, count > 0 {
-                var value = connected
-                value["game_process_detected"] = .bool(true)
-                value["game_process_count"] = .number(Double(count))
-                value["main_menu"] = .string("unverified")
-                value["single_player"] = .string("unverified")
-                value["eac"] = .string("unverified")
-                value["multiplayer"] = .string("unverified")
-                return value
-            }
-            if CoreClock.monotonic >= nextSteamNotice {
-                emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting")])
-                nextSteamNotice = CoreClock.monotonic + 15
-            }
+        let ready = try GuestService.waitForSteamLogin(transport, session: session, context: context, seconds: 120,
+                                                        verifyHost: backend.hostIdentity) { evidence in
+            emit("INFO", "Waiting for Steam sign-in", ["stage": .string("StartingSteam"), "status": .string("waiting"),
+                                                       "reason": .string(evidence.rawValue)])
         }
-        guard loggedOn else {
-            throw CoreError("STEAM_START_FAILED", ["reason": .string("steam_not_logged_in")])
+        if ready == .gameAlreadyRunning {
+            let count = try GuestService.state(transport, context: context, includeComponentHashes: false)["game_count"]?.integer ?? 0
+            guard count > 0 else { throw CoreError("GAME_START_FAILED", ["reason": .string("game_appeared_during_preparation")]) }
+            var value = connected
+            value["game_process_detected"] = .bool(true)
+            value["game_process_count"] = .number(Double(count))
+            value["main_menu"] = .string("unverified")
+            value["single_player"] = .string("unverified")
+            value["eac"] = .string("unverified")
+            value["multiplayer"] = .string("unverified")
+            return value
         }
         advance("StartingSteam", "done")
         advance("LaunchingGame", "running")
-        let before = try GuestService.state(transport, context: context)
+        let before = try GuestService.state(transport, context: context, includeComponentHashes: false)
         guard (before["game_count"]?.integer ?? 0) == 0 else {
             throw CoreError("GAME_START_FAILED", ["reason": .string("game_appeared_during_preparation")])
         }
@@ -1194,6 +1477,19 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         guard try backend.hostIdentity() == dispatchIdentity else { throw CoreError("TARGET_CHANGED") }
         try FEXWorkflow.requireCompatible(dispatchSnapshot)
         guard dispatchSnapshot.facts["fex_fingerprint"] == fexSnapshot.facts["fex_fingerprint"] else { throw CoreError("FEX_CHANGED") }
+        // Steam sign-in may have refreshed the effective mapping. Confirm the
+        // captured choice at the dispatch boundary rather than silently using it.
+        if let requestedTools {
+            let actual = try GuestService.compatibilityReport(transport, context: context)["tool"]?.text
+            guard let actual, requestedTools.contains(actual),
+                  requestedGraphics != GraphicsMode.dx12.rawValue || actual == ProtonJERelease.version else {
+                throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
+            }
+        }
+        if let requestedGraphics,
+           session.plan["graphics"]?.text != (requestedGraphics == GraphicsMode.dx11.rawValue ? "dxmt" : "vulkan") {
+            throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
+        }
         emit("INFO", "Dispatching game", ["kind": .string("game_dispatch")])
         let launch = try GuestService.launchGame(transport, session: session, context: context)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),

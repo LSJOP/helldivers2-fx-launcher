@@ -72,29 +72,117 @@ struct NativeUpdateCandidate {
         return manifest.length
     }
 
-    func notes(language: String) -> String {
-        Self.localizedNotes(release.body, language: language)
+    func summary(language: String) -> [String] {
+        struct DisplayMetadata: Decodable { let releaseHighlights: [String: [String]] }
+        // Read display metadata separately: a missing or malformed optional field
+        // must not change update eligibility or validation of the signed protocol.
+        let signed = signatureVerified
+            ? (try? JSONDecoder().decode(DisplayMetadata.self, from: manifestBytes))?.releaseHighlights : nil
+        return LauncherReleaseSummary.items(release.body, language: language, signed: signed ?? [:])
     }
 
     static func localizedNotes(_ body: String?, language: String) -> String {
-        let titles: [String: [String]] = [
-            "en": ["English"], "zh-CN": ["简体中文", "zh-Hans"], "zh-TW": ["繁體中文", "zh-Hant"],
-            "ja": ["日本語"], "ko": ["한국어"], "ru": ["Русский"], "es": ["Español"],
-            "de": ["Deutsch"], "fr": ["Français"], "pt-BR": ["Português (Brasil)", "Português"]
-        ]
+        LauncherReleaseSummary.items(body, language: language).joined(separator: "\n")
+    }
+}
+
+/// Release summaries are bounded plain text, never rendered HTML, clickable
+/// Markdown, or installation metadata. Older Releases without a signed summary
+/// still honor the existing language headings and highlight annotations.
+enum LauncherReleaseSummary {
+    private static let languageTitles: [String: [String]] = [
+        "en": ["English"], "zh-CN": ["简体中文", "zh-Hans"], "zh-TW": ["繁體中文", "zh-Hant"],
+        "ja": ["日本語"], "ko": ["한국어"], "ru": ["Русский"], "es": ["Español"],
+        "de": ["Deutsch"], "fr": ["Français"], "pt-BR": ["Português (Brasil)", "Português"]
+    ]
+
+    static func items(_ body: String?, language: String, signed: [String: [String]] = [:]) -> [String] {
+        let raw = String((body ?? "").prefix(24_000))
+        let visible = cleanDocument(raw)
+        let sections = localizedSections(visible)
+        var seen: Set<String> = []
+        for locale in [language, "en", "zh-CN"] where seen.insert(locale).inserted && languageTitles[locale] != nil {
+            if let published = signed[locale], (1...5).contains(published.count) {
+                let normalized = published.map { cleanLine(cleanDocument(String($0.prefix(241)))) }
+                if normalized.allSatisfy({ !$0.isEmpty && $0.count <= 240 }) { return normalized }
+            }
+            let opener = "<!-- highlights-\(locale):start -->"
+            let closer = "<!-- highlights-\(locale):end -->"
+            if let start = raw.range(of: opener),
+               let end = raw.range(of: closer, range: start.upperBound..<raw.endIndex) {
+                let annotated = summaries(cleanDocument(String(raw[start.upperBound..<end.lowerBound])))
+                if !annotated.isEmpty { return annotated }
+            }
+            if let section = sections[locale] {
+                let items = summaries(section.joined(separator: "\n"))
+                if !items.isEmpty { return items }
+            }
+        }
+        // A localized publication must never fall back to technical prose or
+        // mix languages from outside the selected section.
+        return sections.isEmpty ? summaries(visible) : []
+    }
+
+    private static func localizedSections(_ text: String) -> [String: [String]] {
         var sections: [String: [String]] = [:]
         var active: String?
-        let text = String((body ?? "").prefix(24_000))
         for line in text.components(separatedBy: .newlines) {
-            if line.hasPrefix("## ") {
-                let title = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
-                active = titles.first { $0.value.contains(title) || $0.key == title }?.key
+            let heading = line.trimmingCharacters(in: .whitespaces)
+            if heading.hasPrefix("## ") || heading.hasPrefix("# ") {
+                active = locale(for: cleanLine(heading))
+                if let active, sections[active] == nil { sections[active] = [] }
             } else if let active {
                 sections[active, default: []].append(line)
             }
         }
-        let fallback = sections.isEmpty ? text : ""
-        return (sections[language]?.joined(separator: "\n") ?? sections["en"]?.joined(separator: "\n") ?? fallback)
+        return sections
+    }
+
+    private static func locale(for label: String) -> String? {
+        let label = label.trimmingCharacters(in: CharacterSet(charactersIn: "[]()：: "))
+        return languageTitles.first { key, aliases in
+            ([key] + aliases).contains { $0.caseInsensitiveCompare(label) == .orderedSame }
+        }?.key
+    }
+
+    private static func cleanDocument(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: #"(?s)<!--.*?(?:-->|$)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?is)<(script|style|details)\b[^>]*>.*?(?:</\1\s*>|$)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?ms)^[ \t]*(?:`{3,}|~{3,})[^\r\n]*(?:\r?\n|$).*?(?:^[ \t]*(?:`{3,}|~{3,})[ \t]*(?:\r?\n|$)|\z)"#,
+                                  with: "", options: .regularExpression)
+    }
+
+    private static func summaries(_ text: String) -> [String] {
+        var bullets: [String] = []
+        var plain: [String] = []
+        let listPrefix = #"^(?:[-*+•][ \t]+|[0-9]+[.)][ \t]+)"#
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"), !line.hasPrefix("|"), !line.hasPrefix("[^"),
+                  !line.hasPrefix("<!--"), !line.hasPrefix("-->") else { continue }
+            let item = cleanLine(line)
+            guard !item.isEmpty, item.count <= 240, locale(for: item) == nil else { continue }
+            if line.range(of: listPrefix, options: .regularExpression) != nil { bullets.append(item) }
+            else { plain.append(item) }
+        }
+        var seen: Set<String> = []
+        return Array((bullets.isEmpty ? plain : bullets).filter { seen.insert($0).inserted }.prefix(5))
+    }
+
+    private static func cleanLine(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: #"^(?:#{1,6}|[-*+•]|[0-9]+[.)]|>)[ \t]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"^\[[ xX]\][ \t]+"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"!?(?:\[([^\]\r\n]+)\])(?:\([^\r\n]*?\)|\[[^\]\r\n]*\])"#,
+                                  with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"<[^>\r\n]*>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\\([\x60*_~\[\]#\-])"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"(\*{1,3}|_{1,3}|~~)(?=\S)(.+?)(?<=\S)\1"#, with: "$2", options: .regularExpression)
+            .replacingOccurrences(of: #"[\x60]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
@@ -115,16 +203,135 @@ extension NativeUpdateTransport {
     }
 }
 
+enum BetaUpdateEndpoint: String, Sendable {
+    case releaseIndex = "api.github.com/release-index"
+    case releaseAsset = "github.com/release-asset"
+    case assetCDN = "release-assets.githubusercontent.com/asset"
+    case unknown
+
+    init(_ url: URL?) {
+        switch url?.host {
+        case "api.github.com": self = .releaseIndex
+        case "github.com": self = .releaseAsset
+        case "release-assets.githubusercontent.com": self = .assetCDN
+        default: self = .unknown
+        }
+    }
+}
+
+struct BetaUpdateHTTPFailure: Error, Sendable {
+    let endpoint: BetaUpdateEndpoint
+    let status: Int
+    let reason: String
+    let notBefore: Date?
+    let estimatedRetryAt: Date?
+    let isRateLimited: Bool
+    let diagnostics: String
+
+    init(response: HTTPURLResponse, errorBody: Data = Data(), now: Date = Date()) {
+        endpoint = BetaUpdateEndpoint(response.url)
+        status = response.statusCode
+        func numeric(_ key: String) -> Int? {
+            guard let value = response.value(forHTTPHeaderField: key), value.count <= 12,
+                  !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }) else { return nil }
+            return Int(value)
+        }
+        let remaining = numeric("X-RateLimit-Remaining")
+        let quota = numeric("X-RateLimit-Limit")
+        let reset = numeric("X-RateLimit-Reset")
+        let retryHeader = response.value(forHTTPHeaderField: "Retry-After")
+        let retrySeconds = numeric("Retry-After")
+        let retryDate: Date? = {
+            if let retrySeconds { return now.addingTimeInterval(Double(retrySeconds)) }
+            guard let retryHeader, retryHeader.utf8.count <= 40 else { return nil }
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.timeZone = TimeZone(secondsFromGMT: 0)
+            format.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+            return format.date(from: retryHeader)
+        }()
+        let throttledHTTP = status == 403 || status == 429
+        let object = errorBody.count <= 4096 ? ((try? JSONSerialization.jsonObject(with: errorBody)) as? [String: Any]) : nil
+        let message = (object?["message"] as? String ?? "").lowercased()
+        let primary = throttledHTTP && endpoint == .releaseIndex && remaining == 0
+        let secondary = throttledHTTP && endpoint == .releaseIndex && !primary && message.contains("secondary rate limit")
+        if primary { reason = "primary_rate_limit" }
+        else if secondary { reason = "secondary_rate_limit" }
+        else if status == 429 { reason = "http_throttled" }
+        else if status == 403 && retryDate != nil { reason = "http_refused_retry_after" }
+        else if status == 403 { reason = "http_refused_unclassified" }
+        else { reason = "http_error" }
+        isRateLimited = primary || secondary || status == 429
+        let primaryReset = primary ? reset.map { Date(timeIntervalSince1970: Double($0)) } : nil
+        let futureHints = [primaryReset, retryDate].compactMap { $0 }.filter { $0 > now }
+        let retryAt = futureHints.max()
+        // A fallback delay protects the index without presenting it as a server reset.
+        // A bare 403 is still a refusal, not proof of throttling.
+        estimatedRetryAt = isRateLimited ? retryAt : nil
+        notBefore = throttledHTTP || retryDate != nil ? (retryAt ?? now.addingTimeInterval(60)) : nil
+        var fields = ["endpoint=\(endpoint.rawValue)", "status=\(status)", "reason=\(reason)"]
+        if let quota { fields.append("limit=\(quota)") }
+        if let remaining { fields.append("remaining=\(remaining)") }
+        if let reset { fields.append("reset_utc_epoch=\(reset)") }
+        if let retryDate { fields.append("retry_after_utc_epoch=\(Int(retryDate.timeIntervalSince1970))") }
+        diagnostics = fields.joined(separator: " ")
+    }
+}
+
+// Process-local, narrowly keyed public metadata cache. Asset bytes, credentials,
+// unsigned install decisions and failures are never cached as successful results.
+actor BetaReleaseIndexCache {
+    static let shared = BetaReleaseIndexCache()
+    private let ttl: TimeInterval
+    private var cached: [URL: (Data, Date)] = [:]
+    private var fetching: [URL: Task<Data, Error>] = [:]
+    private var cooldown: BetaUpdateHTTPFailure?
+
+    init(ttl: TimeInterval = 90) { self.ttl = ttl }
+
+    func data(from url: URL, limit: Int,
+              fetch: @escaping @Sendable () async throws -> Data) async throws -> Data {
+        try Task.checkCancellation()
+        if let cooldown, let notBefore = cooldown.notBefore, notBefore > Date() { throw cooldown }
+        if let cached = cached[url], cached.1 > Date() {
+            guard cached.0.count <= limit else { throw NativeUpdateFailure.malformed }
+            return cached.0
+        }
+        if let task = fetching[url] {
+            let result = try await task.value
+            try Task.checkCancellation()
+            guard result.count <= limit else { throw NativeUpdateFailure.malformed }
+            return result
+        }
+        let task = Task { try await fetch() }
+        fetching[url] = task
+        defer { fetching[url] = nil }
+        do {
+            let bytes = try await task.value
+            guard bytes.count <= limit else { throw NativeUpdateFailure.malformed }
+            cached[url] = (bytes, Date().addingTimeInterval(ttl))
+            try Task.checkCancellation()
+            return bytes
+        } catch let failure as BetaUpdateHTTPFailure {
+            if let backoff = failure.notBefore, backoff > (cooldown?.notBefore ?? .distantPast) {
+                cooldown = failure
+            }
+            throw failure
+        }
+    }
+}
+
 /// Only public GitHub API/release endpoints; credentials and cookies are never used.
 final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDelegate, URLSessionDownloadDelegate {
     static let repository = "LSJOP/helldivers2-fx-launcher"
     static let protonFXRepository = "LSJOP/Proton-FX"
     private let limit: Int64
     private let protonFX: Bool
+    private let beta: Bool
     private let progress: @Sendable (Int64, Int64) -> Void
-    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, protonFX: Bool = false,
+    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, protonFX: Bool = false, beta: Bool = false,
          progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) {
-        self.limit = limit; self.protonFX = protonFX; self.progress = progress
+        self.limit = limit; self.protonFX = protonFX; self.beta = beta; self.progress = progress
     }
     static func trusted(_ url: URL, redirect: Bool = false, protonFX: Bool = false) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, url.fragment == nil else { return false }
@@ -176,8 +383,35 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         return final
     }
     func data(from url: URL, limit: Int) async throws -> Data {
+        if beta, url.host == "api.github.com", Self.trusted(url), !protonFX {
+            // All valid index calls use the existing fixed service cap.
+            let maximum = 2_097_152
+            return try await BetaReleaseIndexCache.shared.data(from: url, limit: limit) { [self] in
+                try await fetchData(from: url, limit: maximum)
+            }
+        }
+        return try await fetchData(from: url, limit: limit)
+    }
+
+    private func fetchData(from url: URL, limit: Int) async throws -> Data {
         let session = session(); defer { session.invalidateAndCancel() }
         let (bytes,response) = try await session.bytes(for: request(url))
+        if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            var body = Data()
+            if [403, 429].contains(http.statusCode), response.expectedContentLength <= 4096 {
+                do {
+                    for try await byte in bytes {
+                        if body.count == 4096 { break }
+                        body.append(byte)
+                    }
+                } catch {
+                    try Task.checkCancellation()
+                    // The response headers can still prove a limit if the body fails.
+                    body.removeAll()
+                }
+            }
+            throw betaFailure(http, errorBody: body)
+        }
         try validate(response, limit: Int64(limit))
         var result = Data()
         for try await byte in bytes {
@@ -192,9 +426,13 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
     }
     func download(from url: URL, limit: Int64, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         // Per-download delegate enforces the signed size during transfer, not just afterwards.
-        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), protonFX: protonFX, progress: progress)
+        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), protonFX: protonFX, beta: beta, progress: progress)
         let session = delegate.session(); defer { session.invalidateAndCancel() }
         let (temporary,response) = try await session.download(for: request(url))
+        if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            try? FileManager.default.removeItem(at: temporary)
+            throw betaFailure(http)
+        }
         try validate(response, limit: min(limit,self.limit))
         let size = try temporary.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size > 0 && Int64(size) <= min(limit,self.limit) else { try? FileManager.default.removeItem(at: temporary); throw NativeUpdateFailure.integrity }
@@ -209,7 +447,28 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         guard totalBytesWritten >= 0, totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else { downloadTask.cancel(); return }
         progress(totalBytesWritten, limit)
     }
+    private func betaFailure(_ response: HTTPURLResponse, errorBody: Data = Data()) -> BetaUpdateHTTPFailure {
+        let failure = BetaUpdateHTTPFailure(response: response, errorBody: errorBody)
+        Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
+            .notice("Beta transport \(failure.diagnostics, privacy: .public)")
+        return failure
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        if beta {
+            let log = Logger(subsystem: NativeReleaseService.betaBundleID, category: "updates")
+            for transaction in metrics.transactionMetrics {
+                let endpoint = BetaUpdateEndpoint(transaction.request.url).rawValue
+                let status = (transaction.response as? HTTPURLResponse)?.statusCode ?? 0
+                let proxy = transaction.isProxyConnection
+                let fetch = transaction.resourceFetchType.rawValue
+                let protocolName = transaction.networkProtocolName ?? ""
+                let protocolLabel = ["h2", "h3", "http/1.1"].contains(protocolName) ? protocolName : "other"
+                log.notice("Beta transaction endpoint=\(endpoint, privacy: .public) status=\(status) proxy=\(proxy) protocol=\(protocolLabel, privacy: .public) fetch=\(fetch)")
+            }
+            log.debug("Beta redirect_count=\(metrics.redirectCount)")
+            return
+        }
         guard task is URLSessionDownloadTask, Bundle.main.bundleIdentifier == NativeReleaseService.testBundleID else { return }
         let log = Logger(subsystem: NativeReleaseService.testBundleID, category: "updates")
         for transaction in metrics.transactionMetrics {
@@ -328,6 +587,29 @@ struct NativeReleaseService {
     static let maximumArchiveBytes = UpdateZIPPreflight.maximumArchiveBytes
     static let legacyArchiveBytes: Int64 = 536_870_912
     static let bundleID = "com.lsjop.helldivers2fx.native.phase1"
+    static let betaBundleID = bundleID + ".beta"
+    static let betaRoot = "HELLDIVERS 2 FX Launcher Beta.app"
+    static let betaTagPattern = #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#
+    static func isBetaVersion(_ version: String) -> Bool {
+        ("v" + version).range(of: betaTagPattern, options: .regularExpression) != nil
+            && (try? NativeVersion(version)) != nil
+    }
+    static func validBetaPublicKey(_ encoded: String) -> Bool {
+        // Defense in depth against accidentally pinning the existing Stable trust root in Beta.
+        let stableReleaseKey = Data(base64Encoded: "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=")
+        guard let beta = Data(base64Encoded: encoded), beta.count == 32 else { return false }
+        return beta != stableReleaseKey
+    }
+    static func cachePath(_ identifier: String) -> String {
+        switch identifier {
+        case betaBundleID: return "Helldivers2FXLauncherBeta/VerifiedUpdates"
+        case testBundleID: return "HD2FXNativeUpdateTest/VerifiedUpdates"
+        default: return "Helldivers2FXLauncher/VerifiedUpdates"
+        }
+    }
+    static func transactionName(_ identifier: String) -> String {
+        identifier == betaBundleID ? ".HD2FXNative-beta-update" : ".HD2FXNative-update"
+    }
     static let testBundleID = bundleID + ".update-test"
     static let testChannel = "update-test"
     static let api = URL(string: "https://api.github.com/repos/\(NativeUpdateHTTP.repository)/releases?per_page=100&page=1")!
@@ -336,8 +618,10 @@ struct NativeReleaseService {
     init(transport: NativeUpdateTransport = NativeUpdateHTTP(), publicKey: Data? = nil) { self.transport = transport; self.publicKey = publicKey }
 
     func check(version: String, build: Int, channel: String, osVersion: String, architecture: String) async throws -> NativeReleaseResult {
-        guard ["stable","preview",Self.testChannel].contains(channel), build > 0 else { throw NativeUpdateFailure.malformed }
+        guard ["stable","preview","beta",Self.testChannel].contains(channel), build > 0 else { throw NativeUpdateFailure.malformed }
         let local = try NativeVersion(version)
+        let isBeta = channel == "beta"
+        guard !isBeta || (Self.isBetaVersion(version) && publicKey?.count == 32) else { throw NativeUpdateFailure.unconfigured }
         var releases: [NativeRelease] = []
         for page in 1...5 {
             let url = URL(string: "https://api.github.com/repos/\(NativeUpdateHTTP.repository)/releases?per_page=100&page=\(page)")!
@@ -350,11 +634,18 @@ struct NativeReleaseService {
         }
         let isTest = channel == Self.testChannel
         let testTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-update-test\.[1-9][0-9]*$"#
+        let betaTag = Self.betaTagPattern
         let eligible = try releases.filter { release in
             guard !release.draft else { return false }
             let test = release.tag_name.range(of: testTag, options: .regularExpression) != nil
             if isTest { return test && release.prerelease }
-            return !test && (release.tag_name.hasPrefix("native-v") || release.tag_name.hasPrefix("v"))
+            let beta = release.tag_name.range(of: betaTag, options: .regularExpression) != nil
+            if isBeta {
+                return beta && release.prerelease && release.assets.contains {
+                    $0.name == "beta-update-manifest.json" || $0.name == "beta-update-manifest.sig"
+                }
+            }
+            return !test && !beta && (release.tag_name.hasPrefix("native-v") || release.tag_name.hasPrefix("v"))
                 && (channel == "preview" || !release.prerelease)
         }.map { release -> (NativeRelease, NativeVersion) in
             let value = try NativeVersion(String(release.tag_name.dropFirst(release.tag_name.hasPrefix("native-v") ? 8 : 1)))
@@ -364,11 +655,11 @@ struct NativeReleaseService {
         guard let (release,remote) = eligible.first else { return .noReleases }
         guard release.html_url.scheme == "https", release.html_url.host == "github.com", release.html_url.path == "/\(NativeUpdateHTTP.repository)/releases/tag/\(release.tag_name)", release.html_url.query == nil, release.html_url.user == nil else { throw NativeUpdateFailure.malformed }
         let legacy = release.tag_name.hasPrefix("native-v")
-        let modern = !legacy && release.assets.contains {
+        let modern = !isBeta && !legacy && release.assets.contains {
             $0.name == "update-manifest-v3.json" || $0.name == "update-manifest-v3.sig"
         }
-        let manifestName = legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
-        let signatureName = legacy ? "native-update.json.sig" : modern ? "update-manifest-v3.sig" : "update-manifest.sig"
+        let manifestName = isBeta ? "beta-update-manifest.json" : legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
+        let signatureName = isBeta ? "beta-update-manifest.sig" : legacy ? "native-update.json.sig" : modern ? "update-manifest-v3.sig" : "update-manifest.sig"
         guard release.assets.filter({ $0.name == manifestName }).count == 1, release.assets.filter({ $0.name == signatureName }).count == 1,
               let manifestAsset = release.assets.first(where: { $0.name == manifestName }), let signatureAsset = release.assets.first(where: { $0.name == signatureName }) else { throw NativeUpdateFailure.missingAsset }
         func assetURL(_ asset: NativeRelease.Asset) throws -> URL {
@@ -388,15 +679,26 @@ struct NativeReleaseService {
         let manifest: NativeUpdateManifest
         do { manifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifestBytes) } catch { throw NativeUpdateFailure.malformed }
         guard [1, 2, 3].contains(manifest.schema), !modern || manifest.schema == 3,
-              manifest.bundleID == (isTest ? Self.testBundleID : Self.bundleID), manifest.version == String(release.tag_name.dropFirst(legacy ? 8 : 1)), manifest.build > 0,
-              manifest.channel == (release.prerelease ? "preview" : "stable"), manifest.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
-              manifest.length > 0, manifest.length <= Self.archiveLimit(manifest.schema), manifest.archive == (legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
+              manifest.bundleID == (isBeta ? Self.betaBundleID : isTest ? Self.testBundleID : Self.bundleID), manifest.version == String(release.tag_name.dropFirst(legacy ? 8 : 1)), manifest.build > 0,
+              manifest.channel == (isBeta ? "beta" : release.prerelease ? "preview" : "stable"), manifest.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              manifest.length > 0, manifest.length <= Self.archiveLimit(manifest.schema), manifest.archive == (isBeta ? "HELLDIVERS2-FX-Launcher-v\(manifest.version)-arm64-update.zip" :
+                  legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
               legacy || manifest.sourceCommit?.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil else { throw NativeUpdateFailure.malformed }
+        if isBeta {
+            guard [2, 3].contains(manifest.schema), verified,
+                  manifest.architecture == "arm64", Self.isBetaVersion(manifest.version) else {
+                throw NativeUpdateFailure.malformed
+            }
+            if manifest.schema == 2 {
+                guard manifest.components == nil, let signature = manifest.archiveEdSignature,
+                      Data(base64Encoded: signature)?.count == 64 else { throw NativeUpdateFailure.malformed }
+            }
+        }
         if manifest.schema == 3 {
             guard !legacy, verified, manifest.architecture == "arm64", let components = manifest.components else {
                 throw NativeUpdateFailure.malformed
             }
-            try components.validate(version: manifest.version, build: manifest.build)
+            try components.validate(version: manifest.version, build: manifest.build, channel: manifest.channel)
         }
         guard manifest.platform == "macOS", [architecture,"universal"].contains(manifest.architecture),
               manifest.minimumSystemVersion.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,
@@ -405,6 +707,7 @@ struct NativeReleaseService {
         _ = try assetURL(archive)
         guard archive.size == manifest.length else { throw NativeUpdateFailure.integrity }
         // Both marketing version and monotonically increasing build must permit an upgrade.
+        if isBeta && remote <= local { return .upToDate }
         if remote < local || manifest.build < build { return .upToDate }
         if remote == local && manifest.build == build { return .upToDate }
         guard manifest.build > build else { throw NativeUpdateFailure.malformed }
@@ -437,7 +740,9 @@ struct NativeReleaseService {
                 throw NativeUpdateFailure.signature
             }
         }
-        return try UpdateZIPPreflight.validate(archive)
+        let beta = manifest.channel == "beta"
+        guard beta == (manifest.bundleID == betaBundleID) else { throw NativeUpdateFailure.incompatible }
+        return try UpdateZIPPreflight.validate(archive, expectedRoot: beta ? betaRoot : ComponentUpdate.rootName)
     }
 
     func download(_ candidate: NativeUpdateCandidate, to directory: URL, progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in },
@@ -502,7 +807,7 @@ struct NativeReleaseService {
             guard let publicKey else { throw NativeUpdateFailure.unconfigured }
             try Self.verifyArchive(candidate.manifest, publicKey: publicKey, archive: target)
         } else if candidate.manifest.schema == 3 {
-            try UpdateZIPPreflight.validate(target)
+            try UpdateZIPPreflight.validate(target, expectedRoot: ComponentUpdate.archiveRoot(channel: candidate.manifest.channel))
         }
         completed = true
         return target
@@ -537,6 +842,7 @@ struct ComponentUpdate: Codable {
         "runtime4": "Contents/Resources/Deployment/SteamLinuxRuntime_4"
     ]
     static let rootName = "HD2FXNative.app"
+    static func archiveRoot(channel: String) -> String { channel == "beta" ? NativeReleaseService.betaRoot : rootName }
     let protocolVersion: Int
     let minimumBaseBuild: Int
     let targetTreeSHA256: String
@@ -548,14 +854,15 @@ struct ComponentUpdate: Codable {
         value.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil
     }
 
-    func validate(version: String, build: Int) throws {
+    func validate(version: String, build: Int, channel: String = "stable") throws {
+        let beta = channel == "beta"
         let ids = Set(modules.map(\.id))
         let current: Set<String> = ["rf-fex", "proton-je"]
         guard protocolVersion == 1, minimumBaseBuild > 0, minimumBaseBuild < build,
               (1...NativeReleaseService.maximumArchiveBytes).contains(targetBytes),
               Self.validHash(targetTreeSHA256),
               ids.count == modules.count,
-              ids.isEmpty || ids == current || ids == Set(Self.destinations.keys) else {
+              ids.isEmpty || ids == current || (!beta && ids == Set(Self.destinations.keys)) else {
             throw NativeUpdateFailure.malformed
         }
         func validateArtifact(_ item: Artifact, name: String, currentTagOnly: Bool) throws {
@@ -568,17 +875,20 @@ struct ComponentUpdate: Codable {
                 throw NativeUpdateFailure.malformed
             }
             let tag = String(parts[4])
-            guard tag.hasPrefix("v"), (!currentTagOnly || tag == "v" + version) else { throw NativeUpdateFailure.malformed }
+            guard tag.hasPrefix("v"), (!currentTagOnly || tag == "v" + version),
+                  !beta || NativeReleaseService.isBetaVersion(String(tag.dropFirst())) else { throw NativeUpdateFailure.malformed }
             _ = try NativeVersion(String(tag.dropFirst()))
         }
-        try validateArtifact(core, name: "HD2FXNative-v\(version)-core-arm64.zip", currentTagOnly: true)
+        let coreName = beta ? "HELLDIVERS2-FX-Launcher-v\(version)-core-arm64.zip" : "HD2FXNative-v\(version)-core-arm64.zip"
+        try validateArtifact(core, name: coreName, currentTagOnly: true)
         var bytes = core.expandedBytes
         for item in modules {
             guard Self.destinations[item.id] == item.path, Self.validHash(item.treeSHA256),
                   item.version.range(of: #"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"#, options: .regularExpression) != nil else {
                 throw NativeUpdateFailure.malformed
             }
-            try validateArtifact(item.artifact, name: "\(item.id)-\(item.treeSHA256).zip", currentTagOnly: false)
+            let prefix = beta ? "beta-" : ""
+            try validateArtifact(item.artifact, name: "\(prefix)\(item.id)-\(item.treeSHA256).zip", currentTagOnly: false)
             bytes += item.artifact.expandedBytes
         }
         guard bytes == targetBytes else { throw NativeUpdateFailure.malformed }
@@ -678,16 +988,21 @@ struct ComponentUpdate: Codable {
            let relative = Self.destinations["runtime4"] {
             try Self.requireAbsent(app.appendingPathComponent(relative))
         }
+        let beta = manifest.channel == "beta"
+        guard beta == (manifest.bundleID == NativeReleaseService.betaBundleID) else { throw NativeUpdateFailure.integrity }
+        let expectedExecutable = beta ? "HELLDIVERS 2 FX Launcher Beta" : "HD2FXNative"
+        let versionKey = beta ? "HD2BetaReleaseVersion" : "CFBundleShortVersionString"
         let inventory = try Self.tree(app, limit: targetBytes)
         guard inventory.hash == targetTreeSHA256, inventory.bytes == targetBytes,
               let bundle = Bundle(url: app), bundle.bundleIdentifier == manifest.bundleID,
-              bundle.infoDictionary?["CFBundleExecutable"] as? String == "HD2FXNative",
-              bundle.infoDictionary?["CFBundleShortVersionString"] as? String == manifest.version,
+              bundle.infoDictionary?["CFBundleExecutable"] as? String == expectedExecutable,
+              bundle.infoDictionary?[versionKey] as? String == manifest.version,
+              !beta || Self.betaBundleMatches(bundle, version: manifest.version),
               bundle.infoDictionary?["CFBundleVersion"] as? String == String(manifest.build),
               bundle.infoDictionary?["SUPublicEDKey"] as? String == publicKey.base64EncodedString(),
               let executable = bundle.executableURL,
               Bundle(url: app)?.executableArchitectures?.contains(NSNumber(value: CPU_TYPE_ARM64)) == true,
-              executable.path == app.appendingPathComponent("Contents/MacOS/HD2FXNative").path else {
+              executable.path == app.appendingPathComponent("Contents/MacOS/" + expectedExecutable).path else {
             throw NativeUpdateFailure.integrity
         }
         var code: SecStaticCode?
@@ -697,8 +1012,19 @@ struct ComponentUpdate: Codable {
         }
     }
 
-    static func extract(_ archive: URL, at directory: URL, expectedBytes: Int64) throws {
-        guard try Int64(UpdateZIPPreflight.validate(archive)) == expectedBytes else { throw NativeUpdateFailure.integrity }
+    static func betaBundleMatches(_ bundle: Bundle, version: String) -> Bool {
+        let info = bundle.infoDictionary ?? [:]
+        guard let numeric = info["CFBundleShortVersionString"] as? String,
+              NativeReleaseService.isBetaVersion(version), version.hasPrefix(numeric + "-beta.") else { return false }
+        return info["HD2UpdateChannel"] as? String == "beta" &&
+            info["HD2UpdateServiceEnabled"] as? String == "YES" &&
+            info["HD2UpdateDistributionReady"] as? String == "YES" &&
+            info["HD2PreviewServiceReady"] as? String == "NO" &&
+            (info["SUFeedURL"] as? String ?? "").isEmpty
+    }
+
+    static func extract(_ archive: URL, at directory: URL, expectedBytes: Int64, root: String = rootName) throws {
+        guard try Int64(UpdateZIPPreflight.validate(archive, expectedRoot: root)) == expectedBytes else { throw NativeUpdateFailure.integrity }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
         task.arguments = ["-x", "-k", archive.path, directory.path]
@@ -729,7 +1055,7 @@ extension NativeReleaseService {
               key.isValidSignature(candidate.manifestSignature, for: candidate.manifestBytes) else {
             throw NativeUpdateFailure.signature
         }
-        try components.validate(version: manifest.version, build: manifest.build)
+        try components.validate(version: manifest.version, build: manifest.build, channel: manifest.channel)
         let build = Int(Bundle(url: installed)?.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
         return try components.plan(currentBuild: build, fullBytes: manifest.length) { item in
             do { return try ComponentUpdate.tree(installed.appendingPathComponent(item.path), limit: item.artifact.expandedBytes).hash }
@@ -744,6 +1070,7 @@ extension NativeReleaseService {
                        progress: @escaping @Sendable (Int64, Int64) -> Void,
                        verifying: @escaping @Sendable () async -> Void) async throws -> URL {
         let manifest = candidate.manifest
+        let root = ComponentUpdate.archiveRoot(channel: manifest.channel)
         let fm = FileManager.default
         if let plan = try componentPlan(candidate, installed: installed), let components = manifest.components, let publicKey {
             progress(0, plan.bytes)
@@ -772,12 +1099,12 @@ extension NativeReleaseService {
                     guard try ComponentUpdate.fileDigest(archive, length: artifact.length) == artifact.sha256 else {
                         throw NativeUpdateFailure.integrity
                     }
-                    try ComponentUpdate.extract(archive, at: folder, expectedBytes: artifact.expandedBytes)
+                    try ComponentUpdate.extract(archive, at: folder, expectedBytes: artifact.expandedBytes, root: root)
                     received += artifact.length
                     progress(received, total)
                 }
                 try await fetch(components.core, into: workspace)
-                let app = workspace.appendingPathComponent(ComponentUpdate.rootName, isDirectory: true)
+                let app = workspace.appendingPathComponent(root, isDirectory: true)
                 for relative in ComponentUpdate.destinations.values {
                     let destination = app.appendingPathComponent(relative)
                     try ComponentUpdate.requireAbsent(destination)
@@ -792,7 +1119,7 @@ extension NativeReleaseService {
                     let stage = workspace.appendingPathComponent(item.id, isDirectory: true)
                     try fm.createDirectory(at: stage, withIntermediateDirectories: false)
                     try await fetch(item.artifact, into: stage)
-                    let component = stage.appendingPathComponent(ComponentUpdate.rootName).appendingPathComponent(item.path)
+                    let component = stage.appendingPathComponent(root).appendingPathComponent(item.path)
                     guard try ComponentUpdate.tree(component, limit: item.artifact.expandedBytes).hash == item.treeSHA256 else {
                         throw NativeUpdateFailure.integrity
                     }
@@ -871,3 +1198,45 @@ struct LoopbackUpdateFixture: NativeUpdateTransport {
     }
 }
 #endif
+
+/// The GitHub metadata is only used for browser links, never for an update or install.
+struct LauncherManualRelease {
+    private static let releases = "/" + NativeUpdateHTTP.repository + "/releases"
+    static let stableNotes = URL(string: "https://github.com" + releases + "/latest")!
+    let tag: String
+    let notes: URL
+    let download: URL
+    var body: String? = nil
+
+    func summary(language: String) -> [String] {
+        LauncherReleaseSummary.items(body, language: language)
+    }
+
+    static func latest(beta: Bool, transport: NativeUpdateTransport = NativeUpdateHTTP()) async throws -> Self? {
+        let bytes = try await transport.data(from: NativeReleaseService.api, limit: 2_097_152)
+        let releases = try JSONDecoder().decode([NativeRelease].self, from: bytes)
+        let pattern = beta ? #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"# : #"^v[0-9]+\.[0-9]+\.[0-9]+$"#
+        // Stable/archive metadata is independent from the signed in-app updater.
+        let matches = releases.compactMap { release -> (NativeVersion, Self)? in
+            guard !release.draft, release.prerelease == beta,
+                  release.tag_name.range(of: pattern, options: .regularExpression) != nil,
+                  let version = try? NativeVersion(String(release.tag_name.dropFirst())),
+                  github(release.html_url, path: Self.releases + "/tag/" + release.tag_name) else { return nil }
+            let name = "HELLDIVERS2-FX-Launcher-" + release.tag_name + "-arm64.dmg"
+            let assets = release.assets.filter { $0.name == name }
+            guard assets.count == 1, let asset = assets.first, asset.size > 0,
+                  github(asset.browser_download_url, path: Self.releases + "/download/" + release.tag_name + "/" + name) else { return nil }
+            return (version, Self(tag: release.tag_name, notes: release.html_url, download: asset.browser_download_url, body: release.body))
+        }
+        return matches.max { $0.0 < $1.0 }?.1
+    }
+
+    func isNewer(than installed: String) throws -> Bool {
+        try NativeVersion(String(tag.dropFirst())) > NativeVersion(installed)
+    }
+
+    private static func github(_ url: URL, path: String) -> Bool {
+        url.scheme == "https" && url.host == "github.com" && url.path == path
+            && url.user == nil && url.password == nil && url.port == nil && url.query == nil && url.fragment == nil
+    }
+}

@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Darwin
 
 /// Strict POSIX tar importer: no shell extraction, links, devices, PAX extensions,
 /// absolute paths, traversal, duplicate entries or unlisted files. Published package
@@ -293,7 +294,7 @@ enum ProtonJERelease {
     }
     static func script(mode: String, manifest: Data, boot: String = "", suffix: String = UUID().uuidString,
                        useHostProxy: Bool = false, bundled: Bool = false, prior: String = "missing") throws -> String {
-        guard ["probe", "install", "recover", "prepare", "cleanup"].contains(mode), mode == "probe" || UUID(uuidString: boot) != nil,
+        guard ["probe", "install", "install_cached", "recover", "prepare", "cleanup"].contains(mode), mode == "probe" || UUID(uuidString: boot) != nil,
               UUID(uuidString: suffix) != nil else { throw CoreError("INVALID_ARGUMENT") }
         let prefix = "MANIFEST=" + CoreJSON.encode(.string(manifest.base64EncodedString())) + "\nMODE=" + CoreJSON.encode(.string(mode)) + "\nBOOT=" + CoreJSON.encode(.string(boot)) + "\nSUFFIX=" + CoreJSON.encode(.string(suffix)) + "\nPRIOR=" + CoreJSON.encode(.string(prior)) + "\n"
         return "python3 - <<'HD2_PROTON_PY'\n" + prefix + "USE_HOST_PROXY=" + (useHostProxy ? "1" : "0") + "\nBUNDLED=" + (bundled ? "1" : "0") + "\n" + python + "\nHD2_PROTON_PY\n"
@@ -420,6 +421,49 @@ def state(diagnostic=None):
  except (OSError,RuntimeError):
   if diagnostic is not None:diagnostic.update(reason='inventory_unavailable',path=str(p),expected=m['version'],actual='unsafe or unreadable path')
   return 'unknown'
+def archive_identity(metadata):
+ return (metadata.st_dev,metadata.st_ino,metadata.st_uid,metadata.st_mode,metadata.st_nlink,
+         metadata.st_size,metadata.st_mtime_ns,metadata.st_ctime_ns)
+def verified_archive(path,immutable=False):
+ safe_parents(path)
+ if immutable:
+  parent=path.parent.stat()
+  if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.getuid() or stat.S_IMODE(parent.st_mode)!=0o700:
+   raise RuntimeError('ARTIFACT_HASH')
+ descriptor=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+ with os.fdopen(descriptor,'rb') as stream:
+  metadata=os.fstat(stream.fileno())
+  if (not stat.S_ISREG(metadata.st_mode) or metadata.st_uid!=os.getuid()
+      or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes']
+      or (immutable and stat.S_IMODE(metadata.st_mode)!=0o400)):
+   raise RuntimeError('ARTIFACT_HASH')
+  sha256=hashlib.sha256();sha512=hashlib.sha512()
+  for chunk in iter(lambda:stream.read(1048576),b''):
+   sha256.update(chunk);sha512.update(chunk)
+  identity=archive_identity(metadata)
+  if (sha256.hexdigest()!=m['archiveSHA256'] or sha512.hexdigest()!=m['archiveSHA512']
+      or archive_identity(os.fstat(stream.fileno()))!=identity):
+   raise RuntimeError('ARTIFACT_HASH')
+  # The validation and extractor operate on the same open file, not a reopened
+  # path. Caller owns the duplicate descriptor.
+  stream.seek(0)
+  return os.fdopen(os.dup(stream.fileno()),'rb'),identity
+def retain_verified_archive(download,cache,identity):
+ # Reuse one compressed payload within the Guest. Do not copy across filesystems,
+ # replace a name, touch another owner or share any unpacked writable tool tree.
+ try:
+  safe_parents(cache)
+  cache.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+  safe_parents(cache)
+  metadata=cache.parent.stat()
+  if metadata.st_uid!=os.getuid() or stat.S_IMODE(metadata.st_mode)!=0o700:return
+  if os.path.lexists(cache) or archive_identity(download.lstat())!=identity:return
+  download.chmod(0o400)
+  os.link(download,cache,follow_symlinks=False)
+  download.unlink()
+ except (OSError,RuntimeError):
+  # A cache write is optional. The verified installation has already succeeded.
+  pass
 def idle():
  if pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()!=BOOT:raise RuntimeError('TARGET_CHANGED')
  for name in ['reaper','helldivers2.exe']:
@@ -442,13 +486,24 @@ if mode=='cleanup':
   (incoming/'payload.tar.xz').unlink(missing_ok=True)
   incoming.rmdir()
  sys.exit(0)
-root.mkdir(parents=True,exist_ok=True)
+cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
 lock=pathlib.Path.home()/'.hd2-native-deployment-lock'
 lock.mkdir(mode=0o700)
+stream=None
 try:
  def interrupted(signum,frame):raise RuntimeError('CANCELLED')
  for sig in (signal.SIGHUP,signal.SIGINT,signal.SIGTERM):signal.signal(sig,interrupted)
  idle()
+ if mode=='install_cached':
+  # Use only a previously retained copy of the exact approved payload. The
+  # descriptor remains open from digest verification through extraction.
+  try:
+   stream,identity=verified_archive(cache,immutable=True)
+  except (OSError,RuntimeError) as error:
+   if isinstance(error,RuntimeError) and str(error) not in ('ARTIFACT_HASH','UNSAFE_PATH'):raise
+   print('PROTON_JE_CACHE_MISS')
+   sys.exit(0)
+ root.mkdir(parents=True,exist_ok=True)
  before=state()
  backup=None
  if re.fullmatch(r'damaged:[0-9a-f]{64}',PRIOR):
@@ -469,47 +524,50 @@ try:
  if before!=PRIOR or (PRIOR!='missing' and backup is None):raise RuntimeError('EXTERNAL_DRIFT')
  if backup is not None and os.path.lexists(backup):raise RuntimeError('EXTERNAL_DRIFT')
  needed=m['unpackedBytes']+67108864
- if mode=='prepare' or not BUNDLED:needed+=m['archiveBytes']
- if shutil.disk_usage(root).free < needed:raise RuntimeError('INSUFFICIENT_SPACE')
  if mode=='prepare':
+  if shutil.disk_usage(root).free < needed+m['archiveBytes']:raise RuntimeError('INSUFFICIENT_SPACE')
   incoming.mkdir(mode=0o700)
   print(str(incoming/'payload.tar.xz'))
   sys.exit(0)
  stage=pathlib.Path(tempfile.mkdtemp(prefix='.hd2-proton-stage-',dir=root))
  try:
   archive=(incoming if BUNDLED else stage)/'payload.tar.xz'
-  safe_parents(archive)
-  if not BUNDLED:
-   cache=pathlib.Path.home()/'.cache/hd2fx-native/artifacts'/(m['archiveSHA256']+'.tar.xz')
+  transferred=False
+  if not BUNDLED and stream is None:
    safe_parents(cache)
-   if cache.is_file() and cache.stat().st_nlink==1 and cache.stat().st_size==m['archiveBytes'] and digest(cache)==m['archiveSHA256']:
-    shutil.copyfile(cache,archive)
-   else:
-    subprocess.run(curl+['--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','600','--max-filesize',str(m['archiveBytes']),'--output',str(archive),m['url']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=610)
-  metadata=archive.lstat()
-  if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink!=1 or metadata.st_size!=m['archiveBytes'] or digest(archive)!=m['archiveSHA256']:raise RuntimeError('ARTIFACT_HASH')
-  sha512=hashlib.sha512()
-  with open(archive,'rb') as f:
-   for b in iter(lambda:f.read(1048576),b''):sha512.update(b)
-  if sha512.hexdigest()!=m['archiveSHA512']:raise RuntimeError('ARTIFACT_HASH')
-  unpack=stage/'unpack';unpack.mkdir()
-  with tarfile.open(archive,'r:xz') as t:
-   members=t.getmembers();seen=set()
-   for member in members:
-    name=member.name.rstrip('/')
-    if name in seen or name.startswith('/') or '..' in name.split('/') or member.mode&0o7000:raise RuntimeError('UNSAFE_PATH')
-    seen.add(name)
-    if name!=m['version'] and not name.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
-    if not (member.isfile() or member.isdir() or member.issym()):raise RuntimeError('UNSAFE_PATH')
-    if member.issym():
-     target=posixpath.normpath(posixpath.join(posixpath.dirname(name),member.linkname))
-     if member.linkname.startswith('/') or not target.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
-   # Parents must be real directories, never links, before extracting any file.
-   names={x.name.rstrip('/'):x for x in members}
-   for member in members:
-    for parent in pathlib.PurePosixPath(member.name).parents:
-     if str(parent) in names and not names[str(parent)].isdir():raise RuntimeError('UNSAFE_PATH')
-   t.extractall(unpack,members=members)
+   try:
+    stream,identity=verified_archive(cache)
+   except (OSError,RuntimeError):
+    pass # absent/stale/corrupt files are not installation inputs
+  try:
+   if shutil.disk_usage(root).free < needed+(m['archiveBytes'] if stream is None and not BUNDLED else 0):
+    raise RuntimeError('INSUFFICIENT_SPACE')
+   if stream is None:
+    if not BUNDLED:
+     subprocess.run(curl+['--fail','--location','--proto','=https','--proto-redir','=https','--connect-timeout','20','--max-time','600','--max-filesize',str(m['archiveBytes']),'--output',str(archive),m['url']],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True,timeout=610)
+    stream,identity=verified_archive(archive)
+    transferred=True
+   unpack=stage/'unpack';unpack.mkdir()
+   with tarfile.open(fileobj=stream,mode='r:xz') as t:
+    members=t.getmembers();seen=set()
+    for member in members:
+     name=member.name.rstrip('/')
+     if name in seen or name.startswith('/') or '..' in name.split('/') or member.mode&0o7000:raise RuntimeError('UNSAFE_PATH')
+     seen.add(name)
+     if name!=m['version'] and not name.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
+     if not (member.isfile() or member.isdir() or member.issym()):raise RuntimeError('UNSAFE_PATH')
+     if member.issym():
+      target=posixpath.normpath(posixpath.join(posixpath.dirname(name),member.linkname))
+      if member.linkname.startswith('/') or not target.startswith(m['version']+'/'):raise RuntimeError('UNSAFE_PATH')
+    # Parents must be real directories, never links, before extracting any file.
+    names={x.name.rstrip('/'):x for x in members}
+    for member in members:
+     for parent in pathlib.PurePosixPath(member.name).parents:
+      if str(parent) in names and not names[str(parent)].isdir():raise RuntimeError('UNSAFE_PATH')
+    t.extractall(unpack,members=members)
+   if archive_identity(os.fstat(stream.fileno()))!=identity:raise RuntimeError('ARTIFACT_HASH')
+  finally:
+   if stream is not None:stream.close()
   candidate=unpack/m['version']
   if not verified(candidate,allow_runtime_cache=False):raise RuntimeError('ARTIFACT_HASH')
   idle();safe_parents(p)
@@ -525,9 +583,12 @@ try:
    if activated:p.rename(candidate)
    if moved:backup.rename(p)
    raise
+  if transferred:retain_verified_archive(archive,cache,identity)
+  if mode=='install_cached':print('PROTON_JE_CACHE_INSTALLED')
  finally:
   shutil.rmtree(stage)
 finally:
+ if stream is not None and not stream.closed:stream.close()
  lock.rmdir()
 """#
 }
@@ -815,6 +876,126 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
     private static let packagedManifestHash = "8354dbaf034e5c96d3b5cee84354e5a9650aea2c04245c979ff42be4d44636d8"
     private static let packagedGuestTree = "518185cf0713a01224d38c04897897547d8ec5e80f04426a45662b5bdd64e09f"
 
+    /// Recovery can use only the exact installed version, its own channel and
+    /// its own trust root; a crossed channel must not select a different RF FEX.
+    struct SignedRFFallback {
+        let base: URL
+        let manifestName: String
+        let archiveRoot: String
+        private let version: String
+        private let build: Int
+        private let bundleID: String
+        private let channel: String
+        private let publicKey: Curve25519.Signing.PublicKey
+
+        init(bundleID: String?, version: String?, build: Int?, configuredChannel: String?,
+             distributionReady: Bool, key: String?) throws {
+            guard let bundleID, let version, let build, build > 0, let key,
+                  let keyData = Data(base64Encoded: key),
+                  let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
+                  let parsed = try? NativeVersion(version) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            let channel: String
+            switch bundleID {
+            case NativeReleaseService.betaBundleID:
+                guard configuredChannel == "beta", distributionReady, NativeReleaseService.isBetaVersion(version),
+                      NativeReleaseService.validBetaPublicKey(key) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+                channel = "beta"
+            case NativeReleaseService.bundleID:
+                guard configuredChannel != "beta", parsed.prerelease.isEmpty else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+                channel = "stable"
+            default: throw CoreError("ARTIFACT_UNAVAILABLE")
+            }
+            guard let base = URL(string: "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + version + "/")
+                else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            self.base = base
+            self.manifestName = channel == "beta" ? "beta-update-manifest" : "update-manifest-v3"
+            self.archiveRoot = ComponentUpdate.archiveRoot(channel: channel)
+            self.version = version
+            self.build = build
+            self.bundleID = bundleID
+            self.channel = channel
+            self.publicKey = publicKey
+        }
+
+        func module(manifest: Data, base64Signature: String) throws -> ComponentUpdate.Module {
+            guard manifest.count <= 65_536, base64Signature.utf8.count <= 1024,
+                  let signature = Data(base64Encoded: base64Signature.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  publicKey.isValidSignature(signature, for: manifest) else { throw CoreError("ARTIFACT_HASH") }
+            let release = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifest)
+            guard release.schema == 3, release.bundleID == bundleID, release.version == version, release.build == build,
+                  release.platform == "macOS", release.architecture == "arm64", release.channel == channel,
+                  let components = release.components else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            try components.validate(version: version, build: build, channel: channel)
+            guard let module = components.modules.first(where: { $0.id == "rf-fex" }),
+                  module.artifact.length <= 48 * 1_048_576, module.artifact.expandedBytes <= 48 * 1_048_576 else {
+                throw CoreError("ARTIFACT_UNAVAILABLE")
+            }
+            return module
+        }
+    }
+
+    /// The cache contains only the identical, catalogue-pinned Host payload.
+    /// It holds no channel metadata, Guest state, credentials or executable worktree.
+    struct RFRecoveryCache {
+        let base: URL
+        var entry: URL { base.appendingPathComponent(packagedManifestHash, isDirectory: true) }
+
+        private func isCanonicalPath(_ url: URL) -> Bool {
+            guard let resolved = realpath(url.path, nil) else { return false }
+            defer { free(resolved) }
+            return url.path == String(cString: resolved)
+        }
+
+        private func isPrivateDirectory(_ url: URL) -> Bool {
+            guard isCanonicalPath(url), let attributes = try? FileManager.default.attributesOfItem(atPath: url.path) else { return false }
+            return attributes[.type] as? FileAttributeType == .typeDirectory &&
+                (attributes[.ownerAccountID] as? NSNumber)?.intValue == Int(getuid()) &&
+                (attributes[.posixPermissions] as? NSNumber)?.intValue == 0o700
+        }
+
+        func load<Payload>(_ verify: (URL) throws -> Payload) throws -> Payload {
+            guard isPrivateDirectory(base), isPrivateDirectory(entry) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
+            return try verify(entry)
+        }
+
+        /// No replacement: a concurrent publisher wins; an invalid existing
+        /// entry is ignored by readers and never deleted by repair.
+        func retain(root: URL, verify: (URL) throws -> Void) throws {
+            let fm = FileManager.default
+            var ancestor = base
+            while !fm.fileExists(atPath: ancestor.path) {
+                guard !fm.isSymbolicLink(atPath: ancestor.path), ancestor.path != "/" else { throw CoreError("UNSAFE_PATH") }
+                ancestor.deleteLastPathComponent()
+            }
+            guard isCanonicalPath(ancestor) else { throw CoreError("UNSAFE_PATH") }
+            try CoreFS.ensurePrivateDirectory(base)
+            guard isPrivateDirectory(base) else { throw CoreError("UNSAFE_PATH") }
+            guard !fm.fileExists(atPath: entry.path), !fm.isSymbolicLink(atPath: entry.path) else { return }
+            let stage = base.appendingPathComponent(".rf-\(UUID().uuidString)", isDirectory: true)
+            try fm.createDirectory(at: stage, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            defer { try? fm.removeItem(at: stage) }
+            try fm.copyItem(at: root, to: stage.appendingPathComponent("RF-FEX", isDirectory: true))
+            try verify(stage)
+            guard isPrivateDirectory(base), isPrivateDirectory(stage) else { throw CoreError("UNSAFE_PATH") }
+            // macOS exclusive rename publishes the complete stage in one operation.
+            if renamex_np(stage.path, entry.path, UInt32(RENAME_EXCL)) != 0 && errno != EEXIST {
+                throw CoreError("WRITE_FAILED")
+            }
+        }
+    }
+
+    private static func recoveryCache() -> RFRecoveryCache? {
+        let fm = FileManager.default
+        let base: URL?
+        if ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] != nil {
+            base = CoreFS.nativeData()
+        } else {
+            base = fm.urls(for: .cachesDirectory, in: .userDomainMask).first
+        }
+        guard let base, CoreFS.noSymlink(base) else { return nil }
+        return RFRecoveryCache(base: base.appendingPathComponent("Helldivers2FXLauncherShared-RF-FEX", isDirectory: true))
+    }
+
     private static func bundledPackage(context: CoreContext) throws -> (RFBundlePackage, String) {
         guard let resources = Bundle.main.resourceURL?.resolvingSymlinksInPath() else {
             throw CoreError("ARTIFACT_UNAVAILABLE")
@@ -825,19 +1006,24 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
         } catch {
             try context.check()
         }
+        let info = Bundle.main.infoDictionary
+        let release = try SignedRFFallback(bundleID: Bundle.main.bundleIdentifier, version: LauncherDistribution.version,
+            build: (info?["CFBundleVersion"] as? String).flatMap(Int.init), configuredChannel: info?["HD2UpdateChannel"] as? String,
+            distributionReady: info?["HD2UpdateDistributionReady"] as? String == "YES", key: info?["SUPublicEDKey"] as? String)
+        let cache = recoveryCache()
+        if let cache {
+            do {
+                return (try cache.load { try verifiedPackage(deployment: $0, manifestDirectory: resources) }, "verified-cache")
+            } catch {
+                try context.check()
+            }
+        }
         let fm = FileManager.default
         let workspace = fm.temporaryDirectory.resolvingSymlinksInPath()
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? fm.removeItem(at: workspace) }
 
-        guard let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
-              let buildString = Bundle.main.infoDictionary?["CFBundleVersion"] as? String, let build = Int(buildString),
-              let keyString = Bundle.main.infoDictionary?["SUPublicEDKey"] as? String,
-              let keyData = Data(base64Encoded: keyString),
-              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: keyData),
-              (try? NativeVersion(version)) != nil else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        let release = "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + version + "/"
         func download(_ url: URL, bytes: Int64, name: String) throws -> URL {
             guard NativeUpdateHTTP.trusted(url) else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             let output = workspace.appendingPathComponent(name)
@@ -848,39 +1034,30 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             guard result.status == 0 else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             return output
         }
-        guard let manifestAsset = URL(string: release + "update-manifest-v3.json"),
-              let signatureAsset = URL(string: release + "update-manifest-v3.sig") else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        let manifestURL = try download(manifestAsset, bytes: 65_536, name: "manifest")
-        let signatureURL = try download(signatureAsset, bytes: 1024, name: "signature")
-        let manifest = try Data(contentsOf: manifestURL)
-        guard let signature = Data(base64Encoded: try String(contentsOf: signatureURL, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines)),
-              publicKey.isValidSignature(signature, for: manifest) else { throw CoreError("ARTIFACT_HASH") }
-        let releaseManifest = try JSONDecoder().decode(NativeUpdateManifest.self, from: manifest)
-        guard releaseManifest.schema == 3, releaseManifest.bundleID == NativeReleaseService.bundleID,
-              releaseManifest.version == version, releaseManifest.build == build,
-              releaseManifest.architecture == "arm64", releaseManifest.channel == "stable",
-              let components = releaseManifest.components else { throw CoreError("ARTIFACT_UNAVAILABLE") }
-        try components.validate(version: version, build: build)
-        guard let module = components.modules.first(where: { $0.id == "rf-fex" }),
-              module.artifact.length <= 48 * 1_048_576, module.artifact.expandedBytes <= 48 * 1_048_576 else {
-            throw CoreError("ARTIFACT_UNAVAILABLE")
-        }
+        let manifestURL = try download(release.base.appendingPathComponent(release.manifestName + ".json"), bytes: 65_536, name: "manifest")
+        let signatureURL = try download(release.base.appendingPathComponent(release.manifestName + ".sig"), bytes: 1024, name: "signature")
+        let module = try release.module(manifest: Data(contentsOf: manifestURL),
+            base64Signature: String(contentsOf: signatureURL, encoding: .utf8))
         let archive = try download(module.artifact.url, bytes: module.artifact.length, name: "rf.zip")
         guard try ComponentUpdate.fileDigest(archive, length: module.artifact.length) == module.artifact.sha256 else {
             throw CoreError("ARTIFACT_HASH")
         }
-        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes)
-        let root = workspace.appendingPathComponent(ComponentUpdate.rootName).appendingPathComponent(module.path)
+        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes, root: release.archiveRoot)
+        let root = workspace.appendingPathComponent(release.archiveRoot).appendingPathComponent(module.path)
         guard try ComponentUpdate.tree(root, limit: module.artifact.expandedBytes).hash == module.treeSHA256 else {
             throw CoreError("ARTIFACT_HASH")
         }
         let package = try verifiedPackage(deployment: root.deletingLastPathComponent(), manifestDirectory: resources)
+        try context.check()
+        try? cache?.retain(root: root) {
+            _ = try verifiedPackage(deployment: $0, manifestDirectory: resources, includePayload: false)
+        }
         return (package, "verified-download")
     }
 
     /// Pinned manifest bytes and the complete file inventory are checked for both sources.
-    private static func verifiedPackage(deployment: URL, manifestDirectory: URL) throws -> RFBundlePackage {
+    private static func verifiedPackage(deployment: URL, manifestDirectory: URL,
+                                        includePayload: Bool = true) throws -> RFBundlePackage {
         let root = deployment.appendingPathComponent("RF-FEX", isDirectory: true)
         let manifestURL = manifestDirectory.appendingPathComponent("rf-fex-package-v1.json")
         let manifestValues = try? manifestURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
@@ -926,8 +1103,10 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             fingerprint.append(Data(entry.path.utf8)); fingerprint.append(0)
             fingerprint.append(Data(entry.sha256.utf8)); fingerprint.append(0)
             fingerprint.append(Data(String(entry.mode).utf8)); fingerprint.append(10)
-            payload.append(.object(["path": .string(entry.path), "sha256": .string(entry.sha256),
-                                    "mode": .number(Double(entry.mode)), "data": .string(contents.base64EncodedString())]))
+            if includePayload {
+                payload.append(.object(["path": .string(entry.path), "sha256": .string(entry.sha256),
+                                        "mode": .number(Double(entry.mode)), "data": .string(contents.base64EncodedString())]))
+            }
         }
         guard replayHash(fingerprint) == manifest.payloadFingerprint,
               let iterator = FileManager.default.enumerator(atPath: root.path) else {
@@ -1141,8 +1320,7 @@ extension FEXWorkflow {
         }
 
         emit("INFO", "FX runtime repair preflight", ["deployment_state": .string("Checking"),
-             "component": .string("fex"), "status": .string("running"),
-             "source": .string("app-bundle")])
+             "component": .string("fex"), "status": .string("running")])
         func runtimeProgress(_ phase: String) {
             emit("INFO", "Steam Runtime setup", ["kind": .string("steam_runtime_stage"), "runtime_phase": .string(phase)])
         }

@@ -21,10 +21,36 @@ def scope(paths):
     return native, docs
 
 
+def beta_candidate_scope(native, docs, beta):
+    """A corrective push must validate all inputs since the prior Beta tag."""
+    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD", "--sort=-version:refname"], text=True)
+    previous = next((tag for tag in tags.splitlines() if
+                     re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*", tag)
+                     and tag != "v" + beta), None)
+    if previous is None:
+        return "full", True
+    subprocess.run(["git", "diff", "--check", previous, "HEAD"], check=True)
+    delta = os.fsdecode(subprocess.check_output(
+        ["git", "diff", "--name-only", "--no-renames", "-z", previous, "HEAD"])).split("\0")
+    historical_native, historical_docs = scope([path for path in delta if path])
+    rank = {"none": 0, "ui": 1, "full": 2}
+    return max((native, historical_native), key=rank.__getitem__), docs or historical_docs
+
+
+def beta_stage_only(config):
+    fields = re.findall(r"^HD2_BETA_STAGE_ONLY\s*=([^\r\n]*)", config, re.M)
+    if not fields:
+        return False  # existing immutable branches/configurations
+    if len(fields) != 1 or fields[0].strip() not in ("YES", "NO"):
+        raise SystemExit("Invalid Beta staging flag")
+    return fields[0].strip() == "YES"
+
+
 def main():
     base = os.environ.get("BASE", "")
     candidate = False
     internal = False
+    beta = ""
     if base and subprocess.run(["git", "cat-file", "-e", base + "^{commit}"],
                                capture_output=True).returncode == 0:
         subprocess.run(["git", "diff", "--check", base, "HEAD"], check=True)
@@ -49,10 +75,34 @@ def main():
                     break
     else:
         native, docs = "full", True
+    # The Dot branch may build update-disabled artifacts, never a Stable candidate.
+    if os.environ.get("GITHUB_REF") == "refs/heads/dev/dot" and native != "none":
+        candidate = False
+        internal = True
+        config = Path("native-app/Config/Updates.xcconfig").read_text()
+        beta_fields = re.findall(r"^HD2_BETA_RELEASE_VERSION = (.+)$", config, re.M)
+        if beta_fields:
+            versions = re.findall(r"^MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+)$", config, re.M)
+            if (len(beta_fields) != 1 or len(versions) != 1
+                    or not re.fullmatch(re.escape(versions[0]) + r"-beta\.[1-9][0-9]*", beta_fields[0])):
+                raise SystemExit("Invalid explicit Beta version; expected MARKETING_VERSION-beta.N")
+            planned = beta_fields[0]
+            tagged = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/tags/v" + planned],
+                                    check=False).returncode == 0
+            if beta_stage_only(config):
+                internal = False
+                print(f"Beta {planned} is staged source only; do not package/sign a candidate.")
+            elif tagged:
+                # Validate follow-up source, but never repackage an immutable tag.
+                internal = False
+                print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
+            else:
+                beta = planned
+                native, docs = beta_candidate_scope(native, docs, beta)
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",
-              f"internal={str(internal).lower()}", sep="\n", file=output)
+              f"internal={str(internal).lower()}", f"beta_version={beta}", sep="\n", file=output)
 
 
 if __name__ == "__main__":

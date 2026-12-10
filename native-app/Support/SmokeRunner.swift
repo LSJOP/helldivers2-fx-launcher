@@ -244,6 +244,63 @@ import ApplicationServices
         }
         NSApp.terminate(nil)
     }
+    // Controlled playback of the real window. This records evidence only; it
+    // cannot launch FX, SteamOS, the game, or change an installed app's prefs.
+    private static func visualLifecycleReview(_ state: AppState, window: NSWindow, directory: URL) async throws {
+        let epoch = Date.now.timeIntervalSince1970
+        var stages: [[String: Any]] = []
+        func mark(_ name: String) throws {
+            stages.append(["name": name, "epoch": Date.now.timeIntervalSince1970])
+            let value: [String: Any] = ["window": window.windowNumber, "pid": ProcessInfo.processInfo.processIdentifier,
+                                        "epoch": epoch, "stages": stages, "controlledGameplayLock": true]
+            try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys])
+                .write(to: directory.appendingPathComponent("visual-lifecycle.json"), options: .atomic)
+        }
+        state.selection = .dashboard
+        window.makeKeyAndOrderFront(nil)
+        state.dashboardDetail = .memory
+        state.setDynamicBorderEnabled(false)
+        state.setBackgroundParticlesEnabled(false)
+        try await Task.sleep(for: .seconds(2))
+        try mark("off")
+        try await Task.sleep(for: .seconds(10))
+        state.setDynamicBorderEnabled(true)
+        state.setBackgroundParticlesEnabled(true)
+        try mark("on")
+        try await Task.sleep(for: .seconds(10))
+        state.dashboardDetail = .network
+        try mark("selection-network")
+        try await Task.sleep(for: .seconds(3))
+        state.setDynamicBorderEnabled(false)
+        try mark("particles-only")
+        try await Task.sleep(for: .seconds(3))
+        state.setDynamicBorderEnabled(true)
+        state.setBackgroundParticlesEnabled(false)
+        try mark("border-only")
+        try await Task.sleep(for: .seconds(3))
+        state.setBackgroundParticlesEnabled(true)
+        state.setVisualFixtureGameplayBlocked(true)
+        try mark("fixture-gameplay-paused")
+        try await Task.sleep(for: .seconds(2))
+        state.setVisualFixtureGameplayBlocked(false)
+        try mark("fixture-gameplay-restored")
+        try await Task.sleep(for: .seconds(2))
+        window.miniaturize(nil)
+        try mark("window-minimized")
+        try await Task.sleep(for: .seconds(2))
+        window.deminiaturize(nil)
+        window.makeKeyAndOrderFront(nil)
+        try mark("window-restored")
+        try await Task.sleep(for: .seconds(2))
+        window.orderOut(nil)
+        try mark("window-hidden")
+        try await Task.sleep(for: .seconds(2))
+        window.makeKeyAndOrderFront(nil)
+        try mark("window-shown")
+        try await Task.sleep(for: .seconds(2))
+        try mark("finished")
+    }
+
     /// Capture only real UI and read-only metadata. Language/privacy are process arguments,
     /// so no saved language, target directory or credential preference is changed.
     private static func readmeScreenshots(_ state: AppState, directory: URL, language: String) async {
@@ -268,6 +325,10 @@ import ApplicationServices
             }
             state.appearance = captureOption("--capture-appearance", fallback: args.contains("--capture-light") ? "light" : "dark") == "light" ? .light : .dark
             if args.contains("--capture-manual-credentials") { state.setCredentialMode(.manual) }
+            if let theme = InterfaceTheme(rawValue: captureOption("--capture-theme", fallback: "")) {
+                guard theme.artworkAvailable else { throw ErrorState("THEME_ARTWORK_UNAVAILABLE") }
+                state.selectInterfaceTheme(theme)
+            }
             let width = max(850, Double(captureOption("--capture-width", fallback: "1180")) ?? 1180)
             let height = max(560, Double(captureOption("--capture-height", fallback: "850")) ?? 850)
             if ProcessInfo.processInfo.arguments.contains("--capture-update-candidate") {
@@ -281,7 +342,13 @@ import ApplicationServices
             var files: [String] = []
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings"),(.setup,"first-run-setup")]
             let capturePages: [(Page, String)]
-            if args.contains("--connection-settings-only") {
+            if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
+                guard let theme = InterfaceTheme(rawValue: args[themeValue + 1]), theme.artworkAvailable else {
+                    throw ErrorState("THEME_ARTWORK_UNAVAILABLE")
+                }
+                state.selectInterfaceTheme(theme)
+                capturePages = [(.dashboard, "dashboard-theme")]
+            } else if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
             } else if args.contains("--dashboard-graphics") {
                 capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
@@ -294,6 +361,12 @@ import ApplicationServices
                 capturePages = pages.filter { $0.0 == .settings || $0.0 == .setup }
             } else {
                 capturePages = pages
+            }
+            if args.contains("--visual-lifecycle-review") {
+                guard NativeLocalization.isolatedUXSmoke,
+                      Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+                else { throw ErrorState("VISUAL_REVIEW_GUARD") }
+                try await visualLifecycleReview(state, window: window, directory: directory)
             }
             if args.contains("--dashboard-graphics") {
                 guard state.compatibilityTool == .protonJE, state.effectiveDXMT else {
@@ -335,21 +408,22 @@ import ApplicationServices
                 window.center()
                 try await Task.sleep(nanoseconds: 700_000_000)
                 window.contentView?.layoutSubtreeIfNeeded()
-                #if DEBUG
-                if page == .dashboard && args.contains("--dashboard-confirmation") {
-                    state.pendingAction = .startFX
-                    try await Task.sleep(nanoseconds: 800_000_000)
-                    let detail = "dashboard-confirmation.png"
-                    guard try await capture(window, name: detail, directory: directory, external: true) else {
-                        throw ErrorState("CAPTURE_FAILED")
-                    }
-                    state.pendingAction = nil
-                    files.append(detail)
-                    continue
-                }
-                #endif
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
+                if args.contains("--interface-theme-shot"),
+                   let root = window.contentView,
+                   let scroll = scrollViews(root).filter({ $0.bounds.width > 480 }).max(by: { $0.bounds.width < $1.bounds.width }),
+                   let document = scroll.documentView {
+                    let maximum = max(0, document.bounds.height - scroll.contentView.bounds.height)
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? maximum : 0))
+                    scroll.reflectScrolledClipView(scroll.contentView)
+                    try await Task.sleep(for: .milliseconds(300))
+                    let bottom = "dashboard-theme-controls.png"
+                    guard try await capture(window, name: bottom, directory: directory, external: true) else {
+                        throw ErrorState("CAPTURE_FAILED")
+                    }
+                    files.append(bottom)
+                }
                 if args.contains("--scroll-audit"), let root = window.contentView {
                     let views = scrollViews(root)
                     guard !views.isEmpty else { throw ErrorState("SCROLL_VIEW_UNAVAILABLE") }
@@ -439,6 +513,24 @@ import ApplicationServices
                     }
                 }
             }
+            var themeMemory: [UInt64] = []
+            if args.contains("--theme-cycle-footprint") {
+                let original = state.interfaceTheme
+                let workflow = state.environmentWorkflow.taskID
+                let previousFX = state.runtimeRoot
+                state.setInterfaceSounds(false)
+                for iteration in 0..<24 {
+                    state.selectInterfaceTheme(iteration % 2 == 0 ? .annihilation : .superEarth)
+                    try await Task.sleep(for: .milliseconds(330))
+                    window.contentView?.layoutSubtreeIfNeeded()
+                    if iteration % 4 == 3, let sample = readFootprint() { themeMemory.append(sample) }
+                    guard state.environmentWorkflow.taskID == workflow, state.runtimeRoot == previousFX, !state.tasks.busy else {
+                        throw ErrorState("THEME_TOUCHED_RUNTIME")
+                    }
+                }
+                state.selectInterfaceTheme(original)
+                guard themeMemory.count == 6 else { throw ErrorState("THEME_FOOTPRINT_UNAVAILABLE") }
+            }
             result = ["result":"PASS", "language":language, "files":files,
                       "captured_at":ISO8601DateFormatter().string(from:Date()), "appearance":state.appearance.rawValue,
                       "requested_size":[width,height],
@@ -447,6 +539,7 @@ import ApplicationServices
                       "hardware":"real_read_only", "guest_actions":"none", "credential_autoload":"disabled_by_process_argument",
                       "production_app_preferences":"unchanged", "capture_bundle_identifier":Bundle.main.bundleIdentifier ?? "unknown", "interactive_clicks":"NOT_TESTED",
                       "scroll_audit": scrollAudit,
+                      "theme_footprint_every_four_switches_bytes": themeMemory,
                       "runtime_version_fixture":args.contains("--runtime-version-fixture")]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "README_CAPTURE_FAILED"] }
         if let data = try? JSONSerialization.data(withJSONObject:result, options:[.prettyPrinted,.sortedKeys]) {
@@ -560,8 +653,7 @@ import ApplicationServices
             state.runtimeRoot = ""
             state.perform(.game)
             try await waitForTask(state)
-            guard state.pendingAction == nil,
-                  (state.fxSelection.selected != nil ? state.operationSelection?.method == "launch_game" : state.selection == .dashboard) else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
+            guard state.operationSelection == nil else { throw ErrorState("LAUNCH_PRESENTATION_FAILED") }
             try await Task.sleep(nanoseconds: 150_000_000)
             state.operationSelection = nil
             var renders = 0
@@ -608,22 +700,22 @@ import ApplicationServices
             }
             state.languageCode = "zh-CN"
             state.runtimeRoot = "" // Smoke must never use a remembered real launch target.
+            guard state.fxSelection.selectedPath == nil else { throw ErrorState("ISOLATION_FAILED") }
             state.runOperation("read_configuration"); try await waitForTask(state)
             guard state.operationError == nil, state.operationResult["revision"]?.text != nil else { throw ErrorState("CONFIG_READ_FAILED") }
             state.runOperation("launch_game"); try await waitForTask(state)
             guard state.operationError?.code == "CONFIRMATION_REQUIRED" else { throw ErrorState("CONSENT_FAILED") }
             state.runOperation("launch_game", params: ["confirmed": .bool(true)]); try await waitForTask(state)
-            guard state.operationError?.code == "RUNTIME_ROOT_REQUIRED" else { throw ErrorState("ROOT_GUARD_FAILED") }
-            state.operationSelection = NativeOperation(method: "launch_game")
-            try await Task.sleep(nanoseconds: 300_000_000)
-            guard NSApp.windows.contains(where: { $0.isVisible }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
-            state.operationSelection = nil
-            state.perform(.connect)
-            guard state.operationSelection?.method == "connect_fx" else { throw ErrorState("GUI_ENTRY_FAILED") }
-            state.operationSelection = nil
+            guard state.operationError?.code == "FX_UNAVAILABLE" else { throw ErrorState("ROOT_GUARD_FAILED") }
+            // A direct UI action must retain the Core target guard and report
+            // its failure inline without opening the legacy operation sheet.
+            state.perform(.startFX)
+            try await waitForTask(state)
+            guard state.operationSelection == nil, state.operationError?.code == "FX_UNAVAILABLE",
+                  state.guiRecords["start_fx"]?.status == .failed else { throw ErrorState("GUI_ENTRY_FAILED") }
             for method in ["connect_fx", "inspect_guest_environment", "check_fx_state"] {
                 state.runOperation(method, params: ["confirmed": .bool(true)]); try await waitForTask(state)
-                guard state.operationError?.code == "RUNTIME_ROOT_REQUIRED", state.guiRecords[method]?.status == .failed else { throw ErrorState("GUI_ROOT_GUARD_FAILED") }
+                guard state.operationError?.code == "FX_UNAVAILABLE", state.guiRecords[method]?.status == .failed else { throw ErrorState("GUI_ROOT_GUARD_FAILED") }
             }
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) {
                 for zh in [true, false] {
@@ -703,8 +795,12 @@ import ApplicationServices
                 result["inspection_status_mapping"] = "PASS"
             }
             guard NSImage(named: "HelldiverHero") != nil else { throw ErrorState("HERO_ASSET_MISSING") }
-            guard let header = NSImage(named: "SuperEarthSpaceHeader"), abs(header.size.width / header.size.height - 3) < 0.01 else { throw ErrorState("HEADER_ASSET_MISSING") }
-            result["header_asset"] = "SuperEarthSpaceHeader loaded with original 3:1 ratio"
+            let headers = InterfaceTheme.allCases.map(TacticalPageHeader.artwork(for:))
+            guard headers.allSatisfy({ name in
+                guard let image = NSImage(named: name), image.size.height > 0 else { return false }
+                return abs(image.size.width / image.size.height - 3) < 0.01
+            }) else { throw ErrorState("HEADER_ASSET_MISSING") }
+            result["header_asset"] = headers.joined(separator: ", ") + " loaded with original 3:1 ratio"
             state.chinese = true; state.appearance = .dark
             window.setContentSize(NSSize(width: 1180, height: 850))
             try await Task.sleep(nanoseconds: 300_000_000)
@@ -750,6 +846,17 @@ import ApplicationServices
         if let data = try? JSONSerialization.data(withJSONObject: result, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: directory.appendingPathComponent("refinement-review.json"))
         }
+    }
+    private static func readFootprint() -> UInt64? {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let capacity = Int(count)
+        let status = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: capacity) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        return status == KERN_SUCCESS ? info.phys_footprint : nil
     }
     private static func waitForTask(_ state: AppState) async throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 20

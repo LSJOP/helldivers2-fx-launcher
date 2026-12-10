@@ -16,12 +16,12 @@ struct DashboardTrend: View {
     let language: String
     var showsSeconds = false
     var flexibleHeight = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hover: Double?
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let locale = Locale(identifier: language)
         let time = showsSeconds ? Date.FormatStyle().minute().second().locale(locale)
             : Date.FormatStyle().hour().minute().locale(locale)
@@ -39,31 +39,12 @@ struct DashboardTrend: View {
                         Spacer(minLength: 0)
                         Text(verbatim: "0")
                     }
-                    DashboardTrendPlot(points: points, window: window, upperBound: upperBound, dark: scheme == .dark)
+                    DashboardTrendPlot(points: points, window: window, upperBound: upperBound, dark: scheme == .dark,
+                                       theme: interfaceTheme)
                         .equatable()
                         .overlay {
-                            GeometryReader { geometry in
-                                Color.clear.contentShape(Rectangle())
-                                    .onContinuousHover { phase in
-                                        switch phase {
-                                        case .active(let location):
-                                            hover = min(1, max(0, location.x / max(1, geometry.size.width)))
-                                        case .ended: hover = nil
-                                        }
-                                    }
-                                if let hover,
-                                   let point = nearbyPoint(to: window.start.addingTimeInterval(hover * window.duration)) {
-                                    let x = geometry.size.width * point.at.timeIntervalSince(window.start) / window.duration
-                                    Rectangle().fill(colors.muted.opacity(0.55))
-                                        .frame(width: 1).position(x: x, y: geometry.size.height / 2)
-                                        .allowsHitTesting(false)
-                                    Text(point.at.formatted(.dateTime.hour().minute().second().locale(locale)) +
-                                         " · " + point.value.formatted(number) + " " + unit)
-                                        .padding(3).background(colors.dashboardCard, in: RoundedRectangle(cornerRadius: 4))
-                                        .position(x: min(max(64, x), max(64, geometry.size.width - 64)), y: 9)
-                                        .allowsHitTesting(false)
-                                }
-                            }
+                            DashboardTrendHover(points: points, window: window, unit: unit,
+                                                locale: locale, number: number, colors: colors)
                         }
                         .transition(.opacity)
                 }
@@ -82,6 +63,42 @@ struct DashboardTrend: View {
         .accessibilityValue(points.last.map { $0.value.formatted(number) + " " + unit }
                             ?? NativeStrings.text("ui.dashboard.noData", language: language))
     }
+}
+
+// Keep pointer-driven updates out of the chart, axis labels and accessibility value.
+private struct DashboardTrendHover: View {
+    let points: [DashboardTrendPoint]
+    let window: DateInterval
+    let unit: String
+    let locale: Locale
+    let number: FloatingPointFormatStyle<Double>
+    let colors: TacticalColors
+    @State private var hover: Double?
+
+    var body: some View {
+        GeometryReader { geometry in
+            Color.clear.contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let location):
+                        hover = min(1, max(0, location.x / max(1, geometry.size.width)))
+                    case .ended: hover = nil
+                    }
+                }
+            if let hover,
+               let point = nearbyPoint(to: window.start.addingTimeInterval(hover * window.duration)) {
+                let x = geometry.size.width * point.at.timeIntervalSince(window.start) / window.duration
+                Rectangle().fill(colors.muted.opacity(0.55))
+                    .frame(width: 1).position(x: x, y: geometry.size.height / 2)
+                    .allowsHitTesting(false)
+                Text(point.at.formatted(.dateTime.hour().minute().second().locale(locale)) +
+                     " · " + point.value.formatted(number) + " " + unit)
+                    .padding(3).background(colors.dashboardCard, in: RoundedRectangle(cornerRadius: 4))
+                    .position(x: min(max(64, x), max(64, geometry.size.width - 64)), y: 9)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
 
     private func nearbyPoint(to date: Date) -> DashboardTrendPoint? {
         let nearest = points.min { abs($0.at.timeIntervalSince(date)) < abs($1.at.timeIntervalSince(date)) }
@@ -95,9 +112,10 @@ private struct DashboardTrendPlot: View, Equatable {
     let window: DateInterval
     let upperBound: Double
     let dark: Bool
+    let theme: InterfaceTheme
 
     var body: some View {
-        let colors = TacticalColors(scheme: dark ? .dark : .light)
+        let colors = TacticalColors(scheme: dark ? .dark : .light, theme: theme)
         Canvas { context, size in
             var grid = Path()
             for fraction in [0.0, 0.5, 1.0] {

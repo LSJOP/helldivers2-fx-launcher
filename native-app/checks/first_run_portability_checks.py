@@ -60,7 +60,10 @@ def main() -> int:
     expected_id = 'com.lsjop.helldivers2fx.native.phase1'
     if plist.get('CFBundleIdentifier') != '$(PRODUCT_BUNDLE_IDENTIFIER)':
         fail(errors, 'Info.plist no longer uses the stable bundle identifier setting')
-    if project.count('PRODUCT_BUNDLE_IDENTIFIER = "' + expected_id + '";') != 2:
+    config = (ROOT / 'Config/Updates.xcconfig').read_text()
+    defaults = re.findall(r'^HD2_LAUNCHER_BUNDLE_ID = (.+)$', config, re.MULTILINE)
+    if (defaults != [expected_id] or
+            project.count('PRODUCT_BUNDLE_IDENTIFIER = "$(HD2_LAUNCHER_BUNDLE_ID)";') != 2):
         fail(errors, 'Debug/Release bundle identifier compatibility changed')
     if 'stage_deployment_resources.sh' not in project or 'HD2_PRIVATE_RF_DEBUG' in project:
         fail(errors, 'component assembly is not shared by Debug and Release')

@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import CryptoKit
 
 // Isolated native-core checks. Uses a temporary Application Support root and a
 // temporary resource directory; never reads or writes real FX preferences.
@@ -18,13 +19,185 @@ func checkThrows(_ code: String, _ name: String, _ body: () throws -> Void) {
     catch { failed += 1; print("FAIL \(name) (unexpected)") }
 }
 
+func checkStablePreferenceMigration() {
+    let suite = "hd2-beta-migration-check-" + UUID().uuidString
+    guard let destination = UserDefaults(suiteName: suite) else {
+        check(false, "create isolated Beta preferences suite")
+        return
+    }
+    defer { destination.removePersistentDomain(forName: suite) }
+    func migrate(_ source: [String: Any]) {
+        LauncherDistribution.importStablePreferences(source: source, destination: destination, destinationDomain: suite)
+    }
+    let updateChoice = "NativeAutomaticUpdateChecks"
+    let data = Data("remembered FX".utf8)
+    destination.register(defaults: [updateChoice: true])
+    migrate([:])
+    check(destination.persistentDomain(forName: suite)?.isEmpty != false,
+          "no installed Stable does not consume the migration")
+    destination.set("existing Beta language", forKey: "NativeLanguage")
+    migrate([updateChoice: false, "NativeLanguage": "stable language", "NativeAppearance": "dark",
+             "NativeDefaultFXPath": "/fixture/FX.app", "NativeDefaultFXAutomatic": false,
+             "NativeRememberedFXCandidatesV1": data, "DXMTRequested": 1,
+             "AutoReclaimMemoryOnGameExit": true, "UnexpectedCredential": "test-only secret"])
+    check(destination.persistentDomain(forName: suite)?[updateChoice] as? Bool == false,
+          "explicit Stable update opt-out overrides the registered Beta default")
+    check(destination.string(forKey: "NativeLanguage") == "existing Beta language" &&
+          destination.string(forKey: "NativeAppearance") == "dark" &&
+          destination.string(forKey: "NativeDefaultFXPath") == "/fixture/FX.app" &&
+          destination.data(forKey: "NativeRememberedFXCandidatesV1") == data &&
+          destination.object(forKey: "NativeDefaultFXAutomatic") as? Bool == false &&
+          destination.object(forKey: "AutoReclaimMemoryOnGameExit") as? Bool == true,
+          "import compatible preferences without overriding existing Beta values")
+    check(destination.object(forKey: "DXMTRequested") == nil &&
+          destination.object(forKey: "UnexpectedCredential") == nil,
+          "reject invalid preference types and never import unlisted private data")
+    destination.set(true, forKey: updateChoice)
+    migrate([updateChoice: false, "NativeRememberedRuntimeRoot": "/fixture/late"])
+    check(destination.bool(forKey: updateChoice) &&
+          destination.object(forKey: "NativeRememberedRuntimeRoot") == nil,
+          "completed one-time migration preserves later Beta choices")
+
+    destination.setPersistentDomain([updateChoice: true], forName: suite)
+    migrate([updateChoice: false, "NativeRememberedFXCandidatesV1": Data(count: 512 * 1024 + 1)])
+    check(destination.bool(forKey: updateChoice) &&
+          destination.object(forKey: "NativeRememberedFXCandidatesV1") == nil,
+          "persisted Beta update choice wins and oversized remembered candidates are rejected")
+}
+
+func checkBoundFXBootDisk() {
+    do {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fx-boot-disk-check-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let first = root.appendingPathComponent("selected.img"), copy = root.appendingPathComponent("copy.img")
+        try Data([0]).write(to: first)
+        try FileManager.default.copyItem(at: first, to: copy)
+        let disk = try GraphicsModeService.id(ofDisk: first.path)
+        try LaunchService.enforceFXBootDisk(selected: first.path, explicitSelection: true, requiredIdentity: disk)
+        try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: false)
+        check(true, "allow the bound disk and preserve genuine unconfigured first start")
+        checkThrows("TARGET_CHANGED", "a copied image cannot substitute for the pinned local acceptance target") {
+            try LaunchService.enforceFXBootDisk(selected: copy.path, explicitSelection: true, requiredIdentity: disk)
+        }
+        checkThrows("FX_IDENTITY_UNVERIFIED", "a missing explicitly selected image cannot boot the default mirror") {
+            try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: true)
+        }
+    } catch {
+        check(false, "isolated boot disk guard completed")
+    }
+}
+
 func runChecks() {
+    checkStablePreferenceMigration()
+    checkBoundFXBootDisk()
+    checkFXLifecycle()
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1)
     let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/launch")
     setenv("HD2FX_LAUNCH_RESOURCES", resources.path, 1)
     defer { try? FileManager.default.removeItem(at: root) }
+
+    do {
+        let first = root.appendingPathComponent("image.raw")
+        let moved = root.appendingPathComponent("moved.raw")
+        let copy = root.appendingPathComponent("copy.raw")
+        try CoreFS.atomicWrite(Data([0]), to: first)
+        let disk = try GraphicsModeService.id(ofDisk: first.path)
+        let directory = root.appendingPathComponent("shared-guest-mutations")
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil &&
+              !FileManager.default.fileExists(atPath: directory.path),
+              "host-only display does not create a coordination store")
+        func probeFromSeparateProcess(_ identity: String) throws -> String {
+            let executable = URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
+            let result = try CoreProcess.run(executable, ["--isolated-guest-lease-probe", identity],
+                timeout: 5, environment: ["HD2FX_NATIVE_TEST_ROOT": root.path])
+            guard result.status == 0, !result.timedOut else { throw CheckFailure.failed("isolated guest lease child") }
+            return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        let initial = try lease.generation()
+        check((try probeFromSeparateProcess(disk)) == "BUSY",
+              "a separate process cannot read a generation or acquire the same held image lease")
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "a verified read never returns stale history while the same image is locked")
+        checkThrows("BUSY", "separate owners cannot mutate the same raw image") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        let changed = try lease.markMutation()
+        let unchanged = try lease.markMutation()
+        check(changed == unchanged && initial != changed, "one operation marks a new generation before its first write")
+        try FileManager.default.moveItem(at: first, to: moved)
+        let movedID = try GraphicsModeService.id(ofDisk: moved.path)
+        check(movedID == disk, "same-volume mounted image rename does not escape the held lease")
+        try FileManager.default.copyItem(at: moved, to: copy)
+        let copyID = try GraphicsModeService.id(ofDisk: copy.path)
+        let copyLease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: copyID)
+        let copyGeneration = try copyLease.generation()
+        copyLease.release()
+        check(copyID != disk && copyGeneration != changed &&
+              GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: copyID) == copyGeneration,
+              "another raw image can be checked independently even if its contents match")
+        check((try probeFromSeparateProcess(copyID)) == "AVAILABLE " + copyGeneration,
+              "a separate process can read and acquire a different image while the first is held")
+        lease.release()
+        check((try probeFromSeparateProcess(movedID)) == "AVAILABLE " + changed,
+              "after release a separate process acquires the renamed image and observes its new generation")
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: movedID) == changed,
+              "generation persists after the lease and through raw-image rename")
+        let readOnly = try GuestMutationCoordinator.acquire(forDiskFileIdentity: movedID)
+        check((try readOnly.generation()) == changed, "a scoped read does not invalidate history")
+        readOnly.release()
+        let name = CoreHash.sha256(Data(("local-guest-file-v1|" + disk).utf8))
+        let marker = directory.appendingPathComponent(name + ".generation")
+        let lockFile = directory.appendingPathComponent(name + ".lock")
+        let lockAlias = directory.appendingPathComponent("coordinator-alias")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: lockFile.path)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "nonprivate coordinator inode cannot make history current")
+        checkThrows("UNSAFE_PATH", "writer refuses a nonprivate coordinator inode") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: lockFile.path)
+        try FileManager.default.linkItem(at: lockFile, to: lockAlias)
+        checkThrows("UNSAFE_PATH", "writer refuses a multiply linked coordinator inode") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        try FileManager.default.removeItem(at: lockAlias)
+        let displaced = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        try FileManager.default.moveItem(at: lockFile, to: lockAlias)
+        check(mkfifo(lockFile.path, 0o600) == 0, "fixture substitutes a FIFO for the coordinator file")
+        checkThrows("UNSAFE_PATH", "writer promptly refuses a FIFO coordinator path") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        }
+        checkThrows("UNSAFE_PATH", "a held lease cannot mark a mutation after the lock name was displaced") {
+            _ = try displaced.markMutation()
+        }
+        try FileManager.default.removeItem(at: lockFile)
+        try FileManager.default.moveItem(at: lockAlias, to: lockFile)
+        displaced.release()
+        try FileManager.default.removeItem(at: marker)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "missing generation marker is not current and is not written by the display")
+        let recovery = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+        let recovered = try recovery.generation()
+        recovery.release()
+        check(recovered != initial && recovered != changed,
+              "losing a shared marker cannot resurrect a previous configured generation")
+        try CoreFS.atomicWrite(Data("corrupt".utf8), to: marker)
+        check(GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == nil,
+              "corrupt generation does not make a remembered configuration current")
+        checkThrows("UNSAFE_PATH", "mutations fail closed on a corrupt generation marker") {
+            let blocked = try GuestMutationCoordinator.acquire(forDiskFileIdentity: disk)
+            _ = try blocked.markMutation()
+        }
+        checkThrows("GRAPHICS_DISK_UNVERIFIED", "unverified paths cannot select a shared lock") {
+            _ = try GuestMutationCoordinator.acquire(forDiskFileIdentity: "../foreign")
+        }
+    } catch {
+        check(false, "isolated guest mutation coordinator fixture completed")
+    }
 
     let helperPID = root.appendingPathComponent("overflow-helper.pid")
     let overflowScript = """
@@ -80,6 +253,9 @@ func runChecks() {
         _ = try NativeCoreService.perform("first_run_fex_repair", params: ["confirmed": .bool(true)],
                                           context: CoreContext(timeout: 1), onEvent: nil)
     }
+
+    try! verifySignedRFRecoveryChannels()
+    try! verifyRFRecoveryCache()
 
     let fexSnapshot = DeploymentSnapshot(target: "fixture", boot: UUID().uuidString, revision: "fixture", fxVersion: "fixture", osVersion: "fixture", architecture: "aarch64", steamRunning: false, gameRunning: false, freeBytes: 0,
         facts: ["fx_path": "/fixture/FX.app", "machine_id": String(repeating: "a", count: 32), "fx_executable_sha256": String(repeating: "b", count: 64), "ssh_connection": String(repeating: "c", count: 64)], values: [:])
@@ -227,13 +403,17 @@ func runChecks() {
     check(FXDiscoveryService.identity(of: fx198.path)?.version == "1.9.8", "FX 1.9.8 identity")
     check(FXDiscoveryService.identity(of: foreign.path)?.valid == false, "foreign bundle rejected")
     check(FXDiscoveryService.identity(of: "/tmp/not-an-app.txt") == nil, "non-app path rejected")
-    let scan = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path, fx194.path], runtimeRoot: nil)
-    let fixtureCount = (scan["candidates"]?.array ?? []).filter { ($0.object["path"]?.text ?? "").hasPrefix(root.path) }.count
-    check(fixtureCount == 2, "duplicate hint de-duplicated")
-    check(scan["scope"]?.text == "two_shallow_application_directories_metadata_only", "scan scope explicit")
-    let overlap = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path], runtimeRoot: nil, directories: [root])
-    let overlapRows = overlap["candidates"]?.array ?? []
-    check(overlapRows.count == 2, "selected FX already discovered is not duplicated")
+    let scan = FXDiscoveryService.scan(directories: [root, root])
+    let rows = scan["candidates"]?.array ?? []
+    check(rows.count == 2, "shallow FX directories deduplicated")
+    check(scan["scope"]?.text == "shallow_application_directories_no_image_access", "scan scope excludes images")
+    check(scan["known_disk_metadata"] == nil, "scan never reads image metadata")
+    check(FXDiscoveryService.isShallowApp(fx194.path, in: [root]), "direct child is within shallow scope")
+    check(!FXDiscoveryService.isShallowApp("/Volumes/fixture/FX.app", in: [root]), "external history is out of scope")
+    let linkedScanRoot = root.appendingPathComponent("LinkedApplications")
+    try! FileManager.default.createSymbolicLink(at: linkedScanRoot, withDestinationURL: root)
+    check(FXDiscoveryService.scan(directories: [linkedScanRoot])["candidates"]?.array.isEmpty == true,
+          "shallow scans never follow linked roots")
     let target = FXDiscoveryService.launchTarget(fxPath: fx198.path)
     check(target["fx_version"]?.text == "1.9.8", "launch target version")
     check(target["archive_files_match"]?.boolean == true, "launch target resources")
@@ -243,7 +423,7 @@ func runChecks() {
     // A renamed local test copy remains selectable and launchable without claiming publisher trust.
     let localFX = try! makeApp("Local FX", bundleID: "es.fxgam.steamtc", version: "1.9.9")
     check(FXDiscoveryService.identity(of: localFX.path)?.valid == true, "local test identity recognized")
-    let localScan = FXDiscoveryService.scan(selectedPaths: [], runtimeRoot: nil, directories: [root])
+    let localScan = FXDiscoveryService.scan(directories: [root])
     check((localScan["candidates"]?.array ?? []).contains { $0.object["path"]?.text == localFX.path && $0.object["local_test_copy"]?.boolean == true }, "local test copy visible with honest marker")
     let localExe = localFX.appendingPathComponent("Contents/MacOS/steamac-vm")
     try! FileManager.default.removeItem(at: localExe)
@@ -320,35 +500,48 @@ func runChecks() {
     // MARK: Performance scoped preferences (in-memory store)
     let store = MemoryPreferencesStore(["cpus": .number(8), "memMiB": .number(8192),
                                         "vulkanDriver": .string("kosmickrisp"),
-                                        "metalHUD": .bool(false), "superResolution": .bool(false),
+                                        "metalHUD": .bool(false), "superResolution": .bool(false), "gpuMemMiB": .number(6144),
                                         "unrelated": .string("keep")])
-    let rules = PerformanceRules(version: "future-build", cpuMin: 1, cpuMax: 12, memoryMin: 4096, memoryMax: 12288,
-                                 memoryStep: 256, drivers: ["kosmickrisp", "moltenvk"],
-                                 writable: ["cpus", "memMiB", "vulkanDriver", "metalHUD"])
+    let rules = PerformanceRules(version: "future-build", drivers: ["kosmickrisp", "moltenvk"],
+                                 writable: PerformanceDomain.editable)
     let snapshotResult = try! PerformanceConfigurationService.snapshot(store: store, rules: rules)
     check(snapshotResult["current"]?.object["cpus"]?.integer == 8, "performance snapshot")
     check(snapshotResult["effective"]?.text == "unverified", "performance not claimed effective")
-    let values: [String: JSONValue] = ["cpus": .number(10), "memMiB": .number(10240),
+    let values: [String: JSONValue] = ["cpus": .number(8), "memMiB": .number(8192),
                                        "vulkanDriver": .string("moltenvk"), "metalHUD": .bool(true),
                                        "superResolution": .bool(false)]
     let preview = try! PerformanceConfigurationService.preview(values: values, revision: snapshotResult["revision"]!.text!,
                                                                restore: false, store: store, rules: rules, probe: {})
-    check(preview["changes"]?.object.count == 4, "preview changes")
+    check(preview["changes"]?.object.count == 2, "preview changes")
     let applied = try! PerformanceConfigurationService.commit(values: values, revision: snapshotResult["revision"]!.text!,
                                                               token: preview["token"]!.text!, restore: false,
                                                               store: store, rules: rules, probe: {}, emit: { _ in })
     check(applied["status"]?.text == "saved", "performance saved")
-    check(store.box.values["cpus"]?.integer == 10, "preference write")
+    check(store.box.writtenKeys == [Set(["vulkanDriver", "metalHUD"])], "apply sends only changed launcher-owned settings to the store")
     check(store.box.values["unrelated"]?.text == "keep", "unrelated preference preserved")
     check(applied["can_restore"]?.boolean == true, "restore receipt recorded")
+    // An otherwise valid receipt from an older launcher may include resource
+    // values. Restore must ignore those rather than replaying them.
+    var legacyReceipt = try! PerformanceConfigurationService.receipt()
+    var legacyBefore = legacyReceipt["before"]!.object
+    legacyBefore["cpus"] = .number(3)
+    legacyBefore["memMiB"] = .number(4096)
+    legacyBefore["gpuMemMiB"] = .number(3072)
+    legacyReceipt["before"] = .object(legacyBefore)
+    try! PerformanceConfigurationService.save(PerformanceConfigurationService.envelope(legacyReceipt),
+        to: PerformanceConfigurationService.directory.appendingPathComponent("last.json"))
     let restorePreview = try! PerformanceConfigurationService.preview(values: nil, revision: applied["revision"]!.text!,
                                                                       restore: true, store: store, rules: rules, probe: {})
     let restoredPerformance = try! PerformanceConfigurationService.commit(values: nil, revision: applied["revision"]!.text!,
                                                                          token: restorePreview["token"]!.text!, restore: true,
                                                                          store: store, rules: rules, probe: {}, emit: { _ in })
     check(restoredPerformance["status"]?.text == "restored", "performance restored")
-    check(store.box.values["cpus"]?.integer == 8, "restored preference value")
-    checkThrows("PERF_RANGE", "out-of-range memory rejected") {
+    check(store.box.values["cpus"]?.integer == 8 && store.box.values["memMiB"]?.integer == 8192 &&
+          store.box.values["gpuMemMiB"]?.integer == 6144 && store.box.values["vulkanDriver"]?.text == "kosmickrisp",
+          "legacy restore applies the driver but preserves current FX CPU, RAM and GPU")
+    check(store.box.writtenKeys.count == 2 && store.box.writtenKeys.last == Set(["vulkanDriver", "metalHUD"]),
+          "restore sends no native resource fields to the store")
+    checkThrows("PERF_PARAMETER", "attempted resource change rejected") {
         _ = try PerformanceConfigurationService.preview(values: ["cpus": .number(10), "memMiB": .number(999),
                                                                  "vulkanDriver": .string("kosmickrisp"),
                                                                  "metalHUD": .bool(false), "superResolution": .bool(false)],
@@ -400,6 +593,55 @@ func runChecks() {
         _ = try GuestService.parse("not json", expected: "GUEST_INSPECTION_FAILED")
     }
 
+    let graphicsRecovery = GraphicsModeService.recoveryFailure(
+        primary: CoreError("GRAPHICS_TRANSACTION_FAILED", ["reason": .string("fx_thin_dxmt_je_unavailable")]),
+        rollback: CoreError("TARGET_CHANGED", ["reason": .string("/private/guest/path")]),
+        stage: "UpdatingDX11Configuration")
+    check(graphicsRecovery.code == "GRAPHICS_RECOVERY_REQUIRED" &&
+          graphicsRecovery.details["original_code"]?.text == "GRAPHICS_TRANSACTION_FAILED" &&
+          graphicsRecovery.details["reason"]?.text == "fx_thin_dxmt_je_unavailable" &&
+          graphicsRecovery.details["recovery_reason"]?.text == "TARGET_CHANGED" &&
+          graphicsRecovery.details["stage"]?.text == "UpdatingDX11Configuration",
+          "failed rollback preserves primary graphics failure and redacts untrusted inspection details")
+
+    do {
+        let fx = "/fixture/FX.app"
+        let disk = "/fixture/steam.img"
+        let diskID = "7:11"
+        let machine = String(repeating: "a", count: 32)
+        let digest = String(repeating: "b", count: 64)
+        let baseline = GraphicsModeService.Transaction(fxPath: fx, disk: disk, diskIdentity: diskID,
+            machine: machine, executable: digest, revision: "fixture", stage: .armed,
+            launchOverrides: ["--display", "fixture"], originalPreferenceDomain: "fixture.fx")
+        let valid = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                                                               diskID: diskID, machine: machine)
+        check(valid?.originalPreferenceDomain == "fixture.fx" && valid?.launchOverrides == ["--display", "fixture"],
+              "historical host recovery retains the verified launch baseline")
+        let empty = try GraphicsModeService.recoveryBaseline([], fxPath: fx, disk: disk,
+                                                               diskID: diskID, machine: machine)
+        let clone = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                                                               diskID: "7:12", machine: machine)
+        let moved = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: "/fixture/moved.img",
+                                                               diskID: diskID, machine: machine)
+        check(empty == nil && clone == nil && moved == nil,
+              "missing or nonexact historical host receipts never synthesize rollback")
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "copied machine name cannot override authenticated Guest identity") {
+            _ = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
+                diskID: diskID, machine: String(repeating: "c", count: 32))
+        }
+        var incomplete = baseline
+        incomplete.launchOverrides = nil
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "unknown original FX launch flags cannot become rollback defaults") {
+            _ = try GraphicsModeService.recoveryBaseline([incomplete], fxPath: fx, disk: disk, diskID: diskID, machine: machine)
+        }
+        var conflicting = baseline
+        conflicting.originalPreferenceDomain = "another.fx"
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "conflicting host rollback states cannot be arbitrarily selected") {
+            _ = try GraphicsModeService.recoveryBaseline([baseline, conflicting], fxPath: fx,
+                                                         disk: disk, diskID: diskID, machine: machine)
+        }
+    } catch { check(false, "historical host recovery fixtures could not complete") }
+
     // SteamOS may authenticate SSH before local auto-login has supplied the user bus.
     do {
         let boot = UUID().uuidString
@@ -424,7 +666,7 @@ func runChecks() {
             return response(0, boot)
         }
         check(delayed == boot && calls == 2 && waits == 1, "one event and one bounded wait resume the original request")
-        for (status, expected): (Int32, String) in [(11, "TARGET_CHANGED"), (12, "STEAMOS_START_FAILED"),
+        for (status, expected): (Int32, String) in [(11, "TARGET_CHANGED"), (12, "STEAMOS_START_FAILED"), (14, "STEAMOS_SESSION_UNVERIFIED"),
                                                     (13, "GAME_RUNNING"), (124, "STEAMOS_LOGIN_TIMEOUT")] {
             checkThrows(expected, "readiness returns " + expected) {
                 _ = try GuestService.awaitUserSession(boot: boot, context: CoreContext(timeout: 5),
@@ -450,6 +692,62 @@ func runChecks() {
         }
     } catch {
         check(false, "SteamOS readiness fixtures: " + String(describing: error))
+    }
+
+    do {
+        let boot = UUID().uuidString
+        func response(_ status: Int32, _ output: String = "") -> CoreProcessResult {
+            .init(status: status, stdout: output, stderr: "", timedOut: false)
+        }
+        let pending = response(10, "steam_signin_transition")
+        let positive = response(0, "steam_login_ready")
+        var checks = 0, waiting: [GuestService.SteamLoginEvidence] = []
+        let ready = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                       verifyHost: { "fx/disk/listener/A" }, onWaiting: { waiting.append($0) }) { command, timeout in
+            checks += 1
+            check(command.contains(boot) && command.contains("LC_ALL=C") &&
+                  command.contains("steamac-steam-signin") && !command.contains("sha256sum"),
+                  "Steam readiness stays scoped to current boot without component inventory")
+            check(timeout <= 100, "Steam readiness retains the existing upper bound")
+            return checks == 1 ? pending : positive
+        }
+        check(ready == .ready && checks == 2 && waiting == [.accountTransition],
+              "one lightweight probe plus one Guest wait; inherited login cache is not evidence")
+        let stale = try GuestService.steamLoginEvidence(response(10, "steam_login_stale"))
+        check(stale == .staleLogin, "stale Steam log classifies without allowing launch")
+        let spoofed = try GuestService.steamLoginEvidence(response(10, "steam_login_ready"))
+        check(spoofed == .unverified, "nonzero status cannot promote a positive readiness string")
+        let existingGame = try GuestService.steamLoginEvidence(response(13))
+        check(existingGame == .gameAlreadyRunning, "pre-existing game has a separate readiness outcome")
+        checkThrows("STEAM_START_FAILED", "zero exit without positive evidence does not authorize dispatch") {
+            _ = try GuestService.steamLoginEvidence(response(0, "steam_login_in_progress"))
+        }
+        checkThrows("SSH_DISCONNECTED", "Steam readiness distinguishes SSH transport loss") {
+            _ = try GuestService.steamLoginEvidence(response(255))
+        }
+        var endpoint = "fx/disk/listener/A"
+        checkThrows("TARGET_CHANGED", "Steam readiness rejects listener replacement at read-back") {
+            _ = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                  verifyHost: { endpoint }, onWaiting: { _ in }) { _, _ in
+                endpoint = "fx/disk/listener/B"
+                return positive
+            }
+        }
+        checkThrows("TARGET_CHANGED", "Steam readiness rejects changed Guest boot") {
+            _ = try GuestService.steamLoginEvidence(response(11))
+        }
+        do {
+            _ = try GuestService.awaitSteamLogin(boot: boot, context: CoreContext(timeout: 10),
+                                                  verifyHost: { "fx/disk/listener/A" }, onWaiting: { _ in }) { _, _ in
+                response(10, "steam_service_starting")
+            }
+            check(false, "not-ready service cannot authorize dispatch")
+        } catch let error as CoreError {
+            check(error.code == "STEAM_START_FAILED" && error.details["reason"]?.text == "steam_service_starting",
+                  "not-ready service reports a specific reason without exposing guest logs")
+        }
+    } catch {
+        check(false, "Steam readiness fixtures: " + String(describing: error))
     }
 
     // MARK: Native dispatch contract
@@ -489,5 +787,139 @@ func runChecks() {
 
 @main
 struct NativeCoreChecksEntry {
-    static func main() { runChecks() }
+    static func main() {
+        if CommandLine.arguments.dropFirst().first == "--isolated-guest-lease-probe" {
+            // Never run the helper against a default (real App Support) store.
+            guard CommandLine.arguments.count == 3,
+                  let root = ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"],
+                  URL(fileURLWithPath: root).lastPathComponent.hasPrefix("hd2-native-checks-") else { exit(2) }
+            let identity = CommandLine.arguments[2]
+            let observed = GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: identity)
+            do {
+                let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: identity)
+                defer { lease.release() }
+                let token = try lease.generation()
+                guard token == observed else { exit(3) }
+                print("AVAILABLE " + token)
+            } catch let error as CoreError where error.code == "BUSY" && observed == nil {
+                print(error.code)
+            } catch { exit(4) }
+            return
+        }
+        if CommandLine.arguments.contains("--boot-disk-only") {
+            checkBoundFXBootDisk()
+            exit(failed == 0 ? 0 : 1)
+        }
+        runChecks()
+    }
+}
+
+
+func verifySignedRFRecoveryChannels() throws {
+    let key = Curve25519.Signing.PrivateKey()
+    let pinned = key.publicKey.rawRepresentation.base64EncodedString()
+    let beta = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+        version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: pinned)
+    let stable = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.bundleID,
+        version: "1.5.1", build: 7, configuredChannel: "stable", distributionReady: false, key: pinned)
+    check(beta.base.path.hasSuffix("/v1.6.0-beta.7") && beta.manifestName == "beta-update-manifest"
+          && beta.archiveRoot == NativeReleaseService.betaRoot, "RF FEX fallback selects its exact Beta assets and App root")
+    check(stable.base.path.hasSuffix("/v1.5.1") && stable.manifestName == "update-manifest-v3"
+          && stable.archiveRoot == ComponentUpdate.rootName, "RF FEX fallback preserves existing Stable asset and root contract")
+
+    let digest = String(repeating: "b", count: 64)
+    func manifest(_ channel: String, _ version: String, build: Int = 7) throws -> (Data, String) {
+        let beta = channel == "beta"
+        func artifact(_ name: String, tagVersion: String) -> [String: Any] {
+            ["url": "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + tagVersion + "/" + name,
+             "length": 10, "sha256": digest, "expandedBytes": 20]
+        }
+        let modules = ["rf-fex", "proton-je"].map { id -> [String: Any] in
+            ["id": id, "version": "fixture", "path": ComponentUpdate.destinations[id]!, "treeSHA256": digest,
+             "artifact": artifact((beta ? "beta-" : "") + id + "-" + digest + ".zip", tagVersion: beta ? "1.6.0-beta.6" : version)]
+        }
+        let data = try JSONSerialization.data(withJSONObject: [
+            "schema": 3, "bundleID": beta ? NativeReleaseService.betaBundleID : NativeReleaseService.bundleID,
+            "version": version, "build": build, "channel": channel, "platform": "macOS", "architecture": "arm64",
+            "minimumSystemVersion": "14.0", "archive": "unused-fixture.zip", "length": 100, "sha256": digest,
+            "components": ["protocolVersion": 1, "minimumBaseBuild": 1, "targetTreeSHA256": digest,
+                           "targetBytes": 60, "core": artifact((beta ? "HELLDIVERS2-FX-Launcher-v" : "HD2FXNative-v") + version + "-core-arm64.zip", tagVersion: version),
+                           "modules": modules]
+        ])
+        return (data, try key.signature(for: data).base64EncodedString())
+    }
+    let (b, bs) = try manifest("beta", "1.6.0-beta.7")
+    let (s, ss) = try manifest("stable", "1.5.1")
+    let betaModule = try beta.module(manifest: b, base64Signature: bs)
+    let stableModule = try stable.module(manifest: s, base64Signature: ss)
+    check(betaModule.id == "rf-fex" && betaModule.artifact.url.path.contains("/v1.6.0-beta.6/beta-rf-fex-"),
+          "RF FEX recovery uses verified immutable Beta module references")
+    check(stableModule.id == "rf-fex", "RF FEX recovery accepts the exact Stable module")
+    checkThrows("ARTIFACT_UNAVAILABLE", "signed Stable metadata never becomes Beta recovery input") {
+        _ = try beta.module(manifest: s, base64Signature: ss)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "signed Beta metadata never becomes Stable recovery input") {
+        _ = try stable.module(manifest: b, base64Signature: bs)
+    }
+    checkThrows("ARTIFACT_HASH", "RF FEX recovery rejects signature and metadata mismatch") {
+        _ = try beta.module(manifest: b, base64Signature: ss)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX recovery refuses mismatching signed Beta build") {
+        let (data, signature) = try manifest("beta", "1.6.0-beta.7", build: 8)
+        _ = try beta.module(manifest: data, base64Signature: signature)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "manual-only Beta cannot inherit a trust root for RF FEX downloads") {
+        _ = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+            version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: false, key: pinned)
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "Beta RF FEX recovery rejects the Stable trust root") {
+        _ = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.betaBundleID,
+            version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: "JS/1dpmKP98EkSUxJU5BTnBpiMiQWgRVGdpx9anV9GI=")
+    }
+}
+
+
+func verifyRFRecoveryCache() throws {
+    let fm = FileManager.default
+    let root = URL(fileURLWithPath: "/private/var/tmp", isDirectory: true)
+        .appendingPathComponent("rf-cache-check-" + UUID().uuidString, isDirectory: true)
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    defer { try? fm.removeItem(at: root) }
+    let source = root.appendingPathComponent("verified-source", isDirectory: true)
+    try fm.createDirectory(at: source, withIntermediateDirectories: false)
+    let bytes = Data([1, 2, 3])
+    try bytes.write(to: source.appendingPathComponent("fixture"))
+    let cache = FEXWorkflow.RFRecoveryCache(base: root.appendingPathComponent("shared-cache", isDirectory: true))
+    func verify(_ deployment: URL) throws -> Data {
+        let location = deployment.appendingPathComponent("RF-FEX/fixture")
+        guard CoreFS.noSymlink(location), let saved = try? Data(contentsOf: location), saved == bytes else { throw CoreError("ARTIFACT_HASH") }
+        return saved
+    }
+    checkThrows("ARTIFACT_UNAVAILABLE", "cold RF FEX cache does not claim local availability") {
+        _ = try cache.load(verify)
+    }
+    checkThrows("ARTIFACT_HASH", "RF FEX cache never publishes a rejected stage") {
+        try cache.retain(root: source) { _ in throw CoreError("ARTIFACT_HASH") }
+    }
+    let empty = try fm.contentsOfDirectory(atPath: cache.base.path)
+    check(empty.isEmpty, "RF FEX rejected stage cleans up only its own temporary directory")
+    try cache.retain(root: source) { _ = try verify($0) }
+    try fm.removeItem(at: source)
+    let loaded = try cache.load(verify)
+    check(loaded == bytes, "validated RF FEX cache reads offline after original payload disappears")
+    var overwrote = false
+    try cache.retain(root: root) { _ in overwrote = true }
+    check(!overwrote, "a second RF FEX cache publication leaves the existing entry alone")
+    try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cache.entry.path)
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX cache does not trust a non-private entry") { _ = try cache.load(verify) }
+    try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: cache.entry.path)
+    try Data([9]).write(to: cache.entry.appendingPathComponent("RF-FEX/fixture"))
+    checkThrows("ARTIFACT_HASH", "RF FEX cache fully revalidates previously published bytes") { _ = try cache.load(verify) }
+    let linked = root.appendingPathComponent("linked-cache")
+    try fm.createSymbolicLink(at: linked, withDestinationURL: cache.base)
+    let linkedCache = FEXWorkflow.RFRecoveryCache(base: linked)
+    checkThrows("ARTIFACT_UNAVAILABLE", "RF FEX cache refuses a symlink directory for reads") { _ = try linkedCache.load(verify) }
+    checkThrows("UNSAFE_PATH", "RF FEX cache refuses a symlink directory for publication") {
+        try linkedCache.retain(root: root) { _ in }
+    }
 }

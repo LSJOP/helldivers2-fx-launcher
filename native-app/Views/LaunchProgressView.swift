@@ -2,35 +2,44 @@ import SwiftUI
 
 struct LaunchProgressView: View {
     @ObservedObject var state: AppState
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.interfaceTheme) private var interfaceTheme
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let workflow = state.environmentWorkflow
         let session = state.launchSession
-        let failure = workflow.failure ?? state.operationError
-        VStack(alignment: .leading, spacing: 6) {
-            if workflow.launchesGame && workflow.active {
-                let phase = if let graphics = state.graphicsProgressKey { state.t(graphics) }
+        let phase = if let graphics = state.graphicsProgressKey { state.t(graphics) }
                     else if session.running { session.current.title(state.languageCode) }
                     else { state.t(workflow.phase.titleKey) }
+        let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)
+        ZStack {
+            shape.fill(colors.selected)
+            if workflow.showsProgress {
+                GeometryReader { geometry in
+                    Rectangle().fill(colors.yellow.opacity(0.27))
+                        .frame(width: geometry.size.width * workflow.fraction)
+                }
+                .clipShape(shape)
+                .accessibilityHidden(true)
+            }
+            HStack(spacing: 8) {
+                if !workflow.showsProgress { ProgressView().controlSize(.small).accessibilityHidden(true) }
+                Text(phase).lineLimit(1).truncationMode(.tail)
                 if workflow.showsProgress {
-                    ProgressView(value: workflow.fraction) {
-                        Text(phase).font(TacticalTypography.caption)
-                    } currentValueLabel: {
-                        Text(workflow.fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                    }
-                    .accessibilityIdentifier("dashboard.launch.progress")
-                    .transition(.opacity)
-                } else {
-                    Text(phase).font(TacticalTypography.caption)
+                    Spacer(minLength: 4)
+                    Text(workflow.fraction, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                 }
             }
-            if let failure {
-                TacticalWarningBanner(text: failure.message(state.languageCode), isError: true)
-                    .accessibilityIdentifier("dashboard.launch.error")
-            }
+            .font(TacticalTypography.body.weight(.semibold))
+            .foregroundStyle(colors.text)
+            .padding(.horizontal, 12)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: workflow.active)
+        .overlay { shape.strokeBorder(colors.accent, lineWidth: TacticalControlMetrics.border) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(phase))
+        .accessibilityValue(Text(workflow.showsProgress ? workflow.fraction.formatted(.percent.precision(.fractionLength(0))) : ""))
+        .accessibilityIdentifier("dashboard.launch.progress")
     }
 }
 
@@ -64,11 +73,12 @@ extension HostMemoryLevel {
 
 struct DashboardMetricLight: View {
     let level: HostMemoryLevel
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Circle().fill(level.color(TacticalColors(scheme: scheme)))
+        Circle().fill(level.color(TacticalColors(scheme: scheme, theme: interfaceTheme)))
             .frame(width: 8, height: 8)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: level)
             .accessibilityHidden(true)
@@ -78,11 +88,12 @@ struct DashboardMetricLight: View {
 struct MemoryProgress: View {
     let fraction: Double?
     let thickness: CGFloat
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let colors = TacticalColors(scheme: scheme)
+        let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
                 Capsule().fill(colors.line)
@@ -101,9 +112,10 @@ struct DashboardMemoryCard: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
     var fillsHeight = false
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
-    private var colors: TacticalColors { TacticalColors(scheme: scheme) }
+    private var colors: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
 
     var body: some View {
         let data = monitor.display
@@ -137,7 +149,7 @@ struct DashboardMemoryCard: View {
                     Spacer(minLength: 6)
                 }
             }
-            .toggleStyle(.switch).controlSize(.small).tint(colors.yellow)
+            .tacticalSwitch(size: .small)
             if let key = state.memoryReclaimRunning ? "ui.memory.reclaiming" : state.memoryReclaimResult {
                 Text(state.t(key)).foregroundStyle(colors.muted).font(TacticalTypography.caption)
             }
@@ -208,6 +220,7 @@ struct DashboardMemoryReading: View {
     let display: HostMemoryMonitor.Display
     let language: String
     let prominent: Bool
+    @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -220,7 +233,7 @@ struct DashboardMemoryReading: View {
                 DashboardValue(number: usage, unit: "GB", fallback: fallback, size: prominent ? 28 : 16)
                 if let capacity {
                     Text("/ " + capacity).font(TacticalTypography.caption).monospacedDigit()
-                        .foregroundStyle(TacticalColors(scheme: scheme).muted)
+                        .foregroundStyle(TacticalColors(scheme: scheme, theme: interfaceTheme).muted)
                         .lineLimit(1).minimumScaleFactor(0.75)
                 }
             }
