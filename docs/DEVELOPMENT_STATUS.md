@@ -2,18 +2,20 @@
 
 ## v1.6.1 · dev/core 集成与候选验收
 
+- Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离的原签名 v1.5.2 App 在 GitHub 公共索引配额恢复后，从「软件更新」发现并下载 v1.6.1 Core 包（42,242,669 字节），通过完整性验证、重启确认及设置和加密凭据保留。发布前也通过了签名完整包移植验证。
+- README 使用同构建真实湮灭之翼窗口的十张双语截图。FX 帧率来自已验收的原盘会话。工作流维护 PR #25 保留在 `dev/core`，发布源按已验收的制品元数据锁定。
+
 - 本轮在 `dev/core` 本地完成运行恢复和总览调整。实测 arm64 Release 构建为 2026121013，源码 `47972382470c4ff0956283079673697d480addc0`。按需重验同一镜像并复用现有修复事务。首次默认 Proton-JE／DX11、湮灭之翼与系统语言，兼容 FX 使用 Thin JE v1.0.0。
 - FX 1.10.1／原盘／游戏 01.008.001（19724）完成 Thin JE／DX11 冷、热启动。两次均进入舰桥、移动、打开菜单并由游戏正常退出，启动控件恢复。检查环境显示现场进度和「环境正常」，同一配置无重新部署、映射写入或文件修复。转场仍可见停顿，两次实测不足以排除历史长时间无响应。
 - 两次退出后导入 FX 官方记录。热启动记录平均 125.9 FPS、中位数 115.9 FPS、1% Low 68.4 FPS，4 分钟有效 WMTR 窗口内 3 次长帧。实窗核对四页面、中英文和四个独立详情组合，重开保留选择和最近记录。上述帧率覆盖本次会话，未作为性能对比。FX 已正常关机，Stable 测试前偏好已逐项还原。
-- 同目标连接变化和部署修复沿用受控检查；本轮实机未重现连接目标误报，也未制造组件损坏或改写旧镜像来强制迁移。后续发布继续验证 Stable 真实迁移和签名更新安装。DX12 冷热及退出缺口不构成独立门槛。
+- 同目标连接变化和部署修复沿用受控检查；本轮实机未重现连接目标误报，也未制造组件损坏或改写旧镜像来强制迁移。Stable 迁移和签名安装已在隔离副本核对。DX12 冷热及退出缺口不构成独立门槛。
 
 - Stable 升级基线为 v1.5.2／2026121001（`936e1f1`）。合并基准为 GitHub 已发布的 v1.6.1-beta.5／2026121009（`03a7e9e`）。保留两个父提交和 v1.5.2 的英文超级地球侧栏、STUN 地名及城市坐标。
-- 开发候选为 2026121013。沿用 Stable 安装身份、数据位置、更新源和公钥。内部构建保留现有发布开关，完成 Stable 配置迁移和签名更新安装验收后再启用。公开版本和安装链接以 GitHub Latest 为准。
 - Stable 打包复用已批准的六份主题资源和 V3 音效。沿用 Beta.5 的 19 项节点和故障转移，其中 8 项使用运行时准入、服务方持续探测授权未确认；目录检查不会主动探测这 8 项。
 - 原盘实测发现 DX12 图形切换已启动游戏，旧外层路径随后重复启动并报 `GAME_RUNNING`。统一 DX12 图形切换和无待恢复记录的 Vulkan 路径，各自只派发一次，保留基础 JE 映射校验、运行结果和锁。
 - 原盘 Beta.5／2026121009 在 FX 1.10.1 上完成基础 JE／DX12 与 Thin JE v1.0.0／DX11 的舰桥、移动、菜单和游戏内退出。DX12 外层误报已定位，DX11 一次实测仍见转场停顿。单次通过无法排除历史长时间无响应。
 - [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48521358851) 的 Stable 身份候选 2026121012（`b6b9705`）通过 arm64 测试、DMG、ZIP 和 SHA-256。本机深度验签并核对 Stable 身份、公钥、主题、V3 音效、Vortex。原盘冷启动成功且只派发一次，游戏 01.008.001/19724 进入舰桥、移动和打开菜单。尝试退出时 FX 记录 GPU 空闲 31.2 秒且 Guest 存活，之后通过 FX 正常关闭 SteamOS。此前游戏为 01.008.000/19645，且本次 Swap 约 25 GiB，根因和热启动仍未验证。复原同一镜像的 JE／DX11 并核验 Revision 3；恢复 Stable 用户测试前的偏好并正常关闭 FX。候选中英文双主题实窗及缓存清理文案已核对。
-- 正式发布保持关闭。最新源码还补齐了无图形恢复记录时的已配置 Vulkan 派发，对应的 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48564123043) 已取消。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
+- 此前候选补齐了无图形恢复记录时的已配置 Vulkan 派发，对应的 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48564123043) 已取消。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
 - Beta 基准证据：[发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) · [同源码构建与签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48506347779) · [制品发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48511085429)。
 
 ## v1.6.1-beta.5 · Thin JE 转场本地审核
