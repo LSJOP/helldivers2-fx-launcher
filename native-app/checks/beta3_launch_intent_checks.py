@@ -29,6 +29,14 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('requested_launch_tool_changed', CORE)
         self.assertIn('requested_launch_tool_changed', GRAPHICS)
 
+    def test_dx12_graphics_launch_dispatches_once(self):
+        route = CORE.split('case "graphics_apply":', 1)[1].split('case "observe_host_fx_only":', 1)[0]
+        self.assertIn("GraphicsModeService.run(mode: mode, launch: launch", route)
+        self.assertNotIn('runGUI("launch_game"', route)
+        dx12 = GRAPHICS.split('stage("UpdatingDX12Configuration")', 1)[1].split("func verifyDX11()", 1)[0]
+        self.assertEqual(dx12.count("GuestService.launchGame("), 1)
+        self.assertIn("try GuestService.waitForGame(", dx12)
+
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
         self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)
         self.assertIn('stamp: connection.binding["disk_stamp"]?.text', APP)

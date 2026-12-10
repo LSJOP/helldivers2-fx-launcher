@@ -392,12 +392,6 @@ actor NativeCoreService {
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
             bindGraphicsReboot(&result, params: params, context: context)
-            if mode == .dx12, launch {
-                var rebound = params
-                rebound.removeValue(forKey: "credential_host_identity")
-                rebound.removeValue(forKey: "credential_guest_boot")
-                result.merge(try runGUI("launch_game", params: rebound, context: context, emit: emit)) { _, value in value }
-            }
             return result
         case "observe_host_fx_only":
             guard let path = params["fx_path"]?.text else { throw CoreError("FX_UNAVAILABLE") }

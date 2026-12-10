@@ -3,8 +3,9 @@
 ## v1.6.1 · dev/core 集成与候选验收
 
 - Stable 升级基线为 v1.5.2／2026121001（`936e1f1`）。合并基准为 GitHub 已发布的 v1.6.1-beta.5／2026121009（`03a7e9e`）。保留两个父提交和 v1.5.2 的英文超级地球侧栏、STUN 地名及城市坐标。
-- 开发候选为 2026121011。沿用 Stable 安装身份、数据位置、更新源和公钥。内部构建保留现有发布开关，完成 Stable 配置迁移和签名更新安装验收后再启用。公开版本和安装链接以 GitHub Latest 为准。
+- 开发候选为 2026121012。沿用 Stable 安装身份、数据位置、更新源和公钥。内部构建保留现有发布开关，完成 Stable 配置迁移和签名更新安装验收后再启用。公开版本和安装链接以 GitHub Latest 为准。
 - Stable 打包复用已批准的六份主题资源和 V3 音效。沿用 Beta.5 的 19 项节点和故障转移，其中 8 项使用运行时准入、服务方持续探测授权未确认；目录检查不会主动探测这 8 项。
+- 原盘实测发现 DX12 图形切换已启动游戏，旧外层路径随后重复启动并报 `GAME_RUNNING`。移除第二次派发，保留首次启动的 Steam 映射校验、运行结果和锁。
 - P0 尚未通过。优先在当前候选验证基础 JE/DX12 的冷、热启动，以及移动、菜单、正常退出和控件恢复。随后以最小变量查 Thin JE/DX11 停止呈现。历史成功运行和 Beta.5 预览发布均不能替代本次验收。见[已知问题](acceptance/KNOWN_ISSUES.md#beta5-舰桥转场)。
 - Beta 基准证据：[发布](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) · [同源码构建与签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48506347779) · [制品发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48511085429)。
 
