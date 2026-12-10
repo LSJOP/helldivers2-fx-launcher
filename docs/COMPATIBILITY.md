@@ -2,6 +2,10 @@
 
 本档是 Dot 与 Codex 共用的技术入口，不是支持白名单。组件完整摘要与来源见[组件清单](environment/ENVIRONMENT_COMPONENT_MANIFEST.md)；[运行时 profile](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md)描述部署策略，不能代替兼容验收。[成功环境](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)和[原始验收](README.md#历史报告)保持原样；[性能](GAME_PERFORMANCE.md)及[已知问题](acceptance/KNOWN_ISSUES.md)各自记录实测和故障。记录时钟以测试记录为准，来源日期不是验证日期。
 
+## v1.6.1 Stable 候选兼容状态
+
+FX 1.10.1 原盘上，公开 Beta.5 已分别完成基础 JE／DX12 和 Thin JE v1.0.0／DX11 的舰桥互动和游戏内退出。Stable 身份构建 2026121012 修复了 DX12 重复派发，游戏 01.008.001/19724 冷启动可移动及操作菜单，退出验证期间出现呈现停滞，最后通过 FX 关闭 SteamOS。Thin JE 的历史长时间无响应尚未定因，独立 Proton-FX 的签名、ABI 和层匹配保护继续生效。见[开发状态](DEVELOPMENT_STATUS.md#v161--devcore-集成与候选验收)。
+
 ## Beta.5 兼容边界
 
 原盘 FX 1.10.1／Thin JE v1.0.0／DX11 路线保留，基准实际到舰桥并完成移动和菜单响应。本专项没有换装 Wine、DXMT、WineMetal、WMTR、FEX 或 Runtime 4；其他 FX/JE/DX12 路线复用已有证据，不算本轮实测。没有经当前实际制品和实机对照证实的缓存参数、帧数上限或异步编译设置进入默认配置。
