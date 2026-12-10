@@ -1,5 +1,10 @@
 {
   "en": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Browse FX installations without scanning remembered removable volumes; reuse graphics choices only for the verified disk.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Improve memory chart hover behavior and local FX diagnostics, including WMTR long frames and separate transition markers.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Known issue: the bridge transition still stutters, and Thin JE + DX11 can become unresponsive. Beta.4 also reproduces this; gameplay acceptance is incomplete.",
+    "ui.update.highlights.1.6.1-beta.5.4": "This is a launcher-fix preview. No game FPS or transition speedup is proven; short CPU samples were taken under different conditions and do not establish a gain.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 and FX defaults are unchanged. Active macOS Swap reclaim remains unresolved.",
     "ui.update.highlights.1.6.1-beta.3.1": "Keep the selected Proton and graphics mode when launching.",
     "ui.update.highlights.1.6.1-beta.3.2": "Verify the active FX installation and its actual game disk before changes.",
     "ui.update.highlights.1.6.1-beta.3.3": "Extend the bridge artwork and add independent launch-button and sidebar motion.",
@@ -661,6 +666,11 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval."
   },
   "zh-CN": {
+    "ui.update.highlights.1.6.1-beta.5.1": "不再自动扫描记住的移动卷宗，只在核验实际镜像后复用图形配置。",
+    "ui.update.highlights.1.6.1-beta.5.2": "优化内存趋势图悬停刷新与 FX 本地诊断，修正 WMTR 长帧解析，单独标记转场。",
+    "ui.update.highlights.1.6.1-beta.5.3": "已知问题：舰桥转场仍卡顿，Thin JE + DX11 偶尔会长时间无响应。Beta.4 也能复现，游戏稳定性验收尚未通过。",
+    "ui.update.highlights.1.6.1-beta.5.4": "这是启动器功能修复预览版。尚未证实游戏 FPS 或转场提速；启动器短测 CPU 占用有所下降，但条件不同，不能确认收益。",
+    "ui.update.highlights.1.6.1-beta.5.5": "保留 Thin JE v1.0.0 和 FX 默认配置；macOS Swap 主动回收尚未解决。",
     "ui.update.highlights.1.6.1-beta.3.1": "启动时保留已选的 Proton 与图形模式。",
     "ui.update.highlights.1.6.1-beta.3.2": "按现用 FX 与实际打开的镜像验证写入目标。",
     "ui.update.highlights.1.6.1-beta.3.3": "舰桥画面延伸至顶部，加入独立的启动按钮流光与侧栏火星。",
@@ -1322,6 +1332,11 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。"
   },
   "ja": {
+    "ui.update.highlights.1.6.1-beta.5.1": "以前記憶したリムーバブルボリュームを自動スキャンせずに FX を検索し、検証済みのディスクに限りグラフィック設定を再利用します。",
+    "ui.update.highlights.1.6.1-beta.5.2": "メモリグラフのホバー表示と FX のローカル診断を改善し、WMTR の長いフレームを正しく集計して、画面遷移を別に記録します。",
+    "ui.update.highlights.1.6.1-beta.5.3": "既知の問題：艦橋への移行時に引っかかりがあり、Thin JE + DX11 が長時間応答しないことがあります。Beta.4 でも再現し、ゲームの安定性検証は未完了です。",
+    "ui.update.highlights.1.6.1-beta.5.4": "ランチャー修正のプレビュー版です。ゲームの FPS 向上や画面遷移の短縮は未確認です。短時間の CPU 測定は条件が異なり、改善の確認には使えません。",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 と FX の既定値は変更していません。macOS のスワップを能動的に回収する課題は未解決です。",
     "ui.update.highlights.1.6.1-beta.3.1": "起動時に選んだ Proton とグラフィックモードを維持します。",
     "ui.update.highlights.1.6.1-beta.3.2": "変更前に、稼働中の FX と実際に使用しているゲームディスクを確認します。",
     "ui.update.highlights.1.6.1-beta.3.3": "艦橋の背景を上端まで広げ、起動ボタンとサイドバーに独立した動きを追加しました。",
@@ -1983,6 +1998,11 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。"
   },
   "ko": {
+    "ui.update.highlights.1.6.1-beta.5.1": "이전에 기억한 이동식 볼륨을 자동으로 검색하지 않고 FX를 찾으며, 확인된 디스크에만 그래픽 설정을 다시 적용합니다.",
+    "ui.update.highlights.1.6.1-beta.5.2": "메모리 그래프의 마우스 오버 동작과 로컬 FX 진단을 개선했습니다. WMTR의 긴 프레임을 올바르게 집계하고 장면 전환은 별도로 표시합니다.",
+    "ui.update.highlights.1.6.1-beta.5.3": "알려진 문제: 함교 진입 시 끊김이 여전하며 Thin JE + DX11이 오랫동안 응답하지 않을 수 있습니다. Beta.4에서도 재현되어 게임 안정성 검증은 완료되지 않았습니다.",
+    "ui.update.highlights.1.6.1-beta.5.4": "런처 수정 사항을 담은 미리 보기입니다. 게임 FPS나 전환 속도의 개선은 확인되지 않았으며, 짧은 CPU 측정은 조건이 달라 성능 향상의 근거가 되지 않습니다.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0과 FX 기본값은 그대로입니다. macOS 스왑 공간을 능동적으로 회수하는 문제는 아직 해결되지 않았습니다.",
     "ui.update.highlights.1.6.1-beta.3.1": "실행할 때 선택한 Proton 및 그래픽 모드를 유지합니다.",
     "ui.update.highlights.1.6.1-beta.3.2": "변경 전에 사용 중인 FX와 실제 게임 디스크를 확인합니다.",
     "ui.update.highlights.1.6.1-beta.3.3": "함교 배경을 위까지 확장하고 시작 버튼과 사이드바에 개별 효과를 추가했습니다.",
@@ -2644,6 +2664,11 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다."
   },
   "ru": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Поиск установок FX больше не сканирует сохранённые съёмные тома; графические настройки применяются повторно только для проверенного диска.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Улучшены подсказки графика памяти и локальная диагностика FX: длинные кадры WMTR учитываются корректно, переходы отмечаются отдельно.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Известная проблема: переход на мостик всё ещё сопровождается рывками, а Thin JE + DX11 может надолго перестать отвечать. Это воспроизводится и в Beta.4; проверка стабильности игры не завершена.",
+    "ui.update.highlights.1.6.1-beta.5.4": "Это предварительная версия с исправлениями лаунчера. Рост FPS и ускорение перехода не подтверждены; короткие замеры нагрузки ЦП проводились в разных условиях и не доказывают улучшения.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 и настройки FX по умолчанию не изменились. Принудительное освобождение пространства подкачки в macOS остаётся нерешённой задачей.",
     "ui.update.highlights.1.6.1-beta.3.1": "При запуске сохраняются выбранные Proton и графический режим.",
     "ui.update.highlights.1.6.1-beta.3.2": "Перед изменениями проверяются активный FX и фактически используемый диск игры.",
     "ui.update.highlights.1.6.1-beta.3.3": "Изображение мостика расширено до верхнего края; добавлена анимация кнопки запуска и боковой панели.",
@@ -3305,6 +3330,11 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла."
   },
   "es": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Busca instalaciones de FX sin escanear automáticamente los volúmenes extraíbles recordados y reutiliza los ajustes gráficos solo para el disco verificado.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Mejora la respuesta del gráfico de memoria al pasar el cursor y el diagnóstico local de FX: corrige la lectura de fotogramas largos de WMTR y marca las transiciones por separado.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Problema conocido: la transición al puente sigue dando tirones y Thin JE + DX11 puede dejar de responder. También ocurre en Beta.4; la comprobación de estabilidad sigue incompleta.",
+    "ui.update.highlights.1.6.1-beta.5.4": "Esta versión preliminar corrige el lanzador. No se ha demostrado una mejora de FPS ni de la transición; las mediciones breves de CPU se hicieron en condiciones diferentes y no prueban una mejora.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 y los ajustes predeterminados de FX no cambian. Sigue pendiente la liberación activa del espacio de intercambio de macOS.",
     "ui.update.highlights.1.6.1-beta.3.1": "Conserva el modo gráfico y la versión de Proton elegidos al iniciar.",
     "ui.update.highlights.1.6.1-beta.3.2": "Verifica la instalación activa de FX y su disco de juego antes de aplicar cambios.",
     "ui.update.highlights.1.6.1-beta.3.3": "Extiende la ilustración del puente y añade animaciones independientes al botón de inicio y a la barra lateral.",
@@ -3966,6 +3996,11 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo."
   },
   "de": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Durchsucht FX-Installationen ohne automatische Prüfung gemerkter Wechseldatenträger. Grafikeinstellungen werden nur für das überprüfte Laufwerk wiederverwendet.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Verbessert die Mauszeigeranzeige im Speicherdiagramm und die lokale FX-Diagnose. Lange WMTR-Frames werden korrekt erfasst und Übergänge separat markiert.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Bekanntes Problem: Der Übergang zur Brücke ruckelt weiterhin; Thin JE + DX11 kann länger nicht reagieren. Das tritt auch in Beta.4 auf. Die Stabilitätsprüfung des Spiels ist noch nicht abgeschlossen.",
+    "ui.update.highlights.1.6.1-beta.5.4": "Diese Vorschau behebt Fehler im Launcher. Höhere FPS oder ein schnellerer Übergang sind nicht belegt. Die kurzen CPU-Messungen stammen aus unterschiedlichen Bedingungen und belegen keinen Gewinn.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 und die FX-Standardeinstellungen bleiben unverändert. Die aktive Freigabe des macOS-Auslagerungsspeichers ist weiterhin ungelöst.",
     "ui.update.highlights.1.6.1-beta.3.1": "Beim Start bleiben Proton und der gewählte Grafikmodus erhalten.",
     "ui.update.highlights.1.6.1-beta.3.2": "Die aktive FX-Installation und ihr tatsächlich verwendetes Abbild werden vor Änderungen überprüft.",
     "ui.update.highlights.1.6.1-beta.3.3": "Das Brückenmotiv reicht bis zum oberen Rand; Startschaltfläche und Seitenleiste erhalten eigene Animationen.",
@@ -4627,6 +4662,11 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten."
   },
   "fr": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Recherche les installations FX sans analyser automatiquement les volumes amovibles mémorisés et ne réutilise les réglages graphiques que pour le disque vérifié.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Améliore le survol du graphique de mémoire et le diagnostic local de FX : les images longues de WMTR sont correctement comptées et les transitions sont signalées séparément.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Problème connu : la transition vers la passerelle saccade encore et Thin JE + DX11 peut cesser de répondre. Cela se reproduit aussi dans Beta.4 ; la validation de la stabilité du jeu reste incomplète.",
+    "ui.update.highlights.1.6.1-beta.5.4": "Cette préversion corrige le lanceur. Aucun gain de FPS ni de vitesse de transition n’est établi ; les brefs relevés CPU ont été pris dans des conditions différentes et ne prouvent pas de gain.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 et les réglages par défaut de FX sont inchangés. La récupération active de l’espace d’échange de macOS reste un problème non résolu.",
     "ui.update.highlights.1.6.1-beta.3.1": "Conserve le choix de Proton et du mode graphique au lancement.",
     "ui.update.highlights.1.6.1-beta.3.2": "Vérifie l’installation FX active et le disque de jeu utilisé avant toute modification.",
     "ui.update.highlights.1.6.1-beta.3.3": "Étend l’illustration de la passerelle et anime séparément le bouton de lancement et la barre latérale.",
@@ -5288,6 +5328,11 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud."
   },
   "pt-BR": {
+    "ui.update.highlights.1.6.1-beta.5.1": "Busca instalações do FX sem examinar automaticamente volumes removíveis lembrados e reaproveita as opções gráficas apenas para o disco verificado.",
+    "ui.update.highlights.1.6.1-beta.5.2": "Melhora a resposta ao passar o cursor no gráfico de memória e o diagnóstico local do FX: corrige a leitura de quadros longos do WMTR e marca as transições separadamente.",
+    "ui.update.highlights.1.6.1-beta.5.3": "Problema conhecido: a transição para a ponte ainda engasga, e Thin JE + DX11 pode parar de responder. O problema também ocorre no Beta.4; a validação de estabilidade do jogo ainda não foi concluída.",
+    "ui.update.highlights.1.6.1-beta.5.4": "Esta prévia corrige o iniciador. Não há comprovação de ganho de FPS ou de transição mais rápida. As medições breves de CPU ocorreram em condições diferentes e não demonstram um ganho.",
+    "ui.update.highlights.1.6.1-beta.5.5": "Thin JE v1.0.0 e as configurações padrão do FX foram mantidos. A liberação ativa do espaço de troca do macOS continua sem solução.",
     "ui.update.highlights.1.6.1-beta.3.1": "Mantém o Proton e o modo gráfico selecionados ao iniciar.",
     "ui.update.highlights.1.6.1-beta.3.2": "Verifica a instalação ativa do FX e o disco de jogo usado antes de fazer alterações.",
     "ui.update.highlights.1.6.1-beta.3.3": "Estende a arte da ponte até o topo e adiciona animações independentes ao botão de início e à barra lateral.",
@@ -5949,6 +5994,11 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó."
   },
   "zh-TW": {
+    "ui.update.highlights.1.6.1-beta.5.1": "不再自動掃描記住的卸除式卷宗，只在驗證實際映像檔後沿用圖形設定。",
+    "ui.update.highlights.1.6.1-beta.5.2": "改善記憶體趨勢圖的滑鼠停留反應與 FX 本機診斷，修正 WMTR 長畫格解析，並個別標記轉場。",
+    "ui.update.highlights.1.6.1-beta.5.3": "已知問題：艦橋轉場仍會頓挫，Thin JE + DX11 偶爾會長時間沒有回應。Beta.4 也能重現，遊戲穩定性驗收尚未通過。",
+    "ui.update.highlights.1.6.1-beta.5.4": "這是啟動器修正預覽版。尚無證據顯示遊戲 FPS 提升或轉場加快；短時間 CPU 取樣的條件不同，無法確認效益。",
+    "ui.update.highlights.1.6.1-beta.5.5": "保留 Thin JE v1.0.0 與 FX 預設設定；macOS 交換空間的主動回收仍未解決。",
     "ui.update.highlights.1.6.1-beta.3.1": "啟動時保留已選的 Proton 與圖形模式。",
     "ui.update.highlights.1.6.1-beta.3.2": "依目前使用的 FX 與實際開啟的映像檔驗證寫入目標。",
     "ui.update.highlights.1.6.1-beta.3.3": "艦橋畫面延伸至頂部，加入獨立的啟動按鈕流光與側邊欄火星。",

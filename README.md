@@ -22,7 +22,9 @@ An unofficial community launcher for playing HELLDIVERS 2 with FX Steam Launcher
 
 ### Beta testing channel
 
-Beta installs alongside Stable with separate settings and credentials. [v1.6.1-beta.2 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.2). Beta.4 and earlier need a one-time DMG upgrade; trusted Beta builds can install independently signed updates from Settings → Software Update.
+Beta installs alongside Stable with separate settings and credentials. [v1.6.1-beta.5 downloads and checksums](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5). Beta builds with the pinned Beta key, including the public v1.6.1-beta.3, can check for independently signed updates in Settings → Software Update. Builds without the key need a one-time DMG upgrade.
+
+Beta.5 is a launcher-fix preview: it skips historical removable-volume scans and better restores graphics choices by verified disk. Bridge stutter and intermittent Thin JE + DX11 hangs remain; no game FPS or transition speedup has been demonstrated.
 
 Choose the FX instance in the Dashboard, then use **Check Environment** only when needed. The local scan remembers instances without connecting to the Guest. On setups already configured for that image, Launch avoids an environment sweep. FX itself controls CPU, RAM and GPU sizing.
 
@@ -144,7 +146,9 @@ This unofficial community project is unaffiliated with the makers of HELLDIVERS 
 
 ### Beta 测试通道
 
-Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.2 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.2)。Beta.4 及更早版本需通过 DMG 手动升级一次；受信任的 Beta 可在「设置 → 软件更新」安装同通道的独立签名更新。
+Beta 与正式版可同时安装，设置和凭据独立。[v1.6.1-beta.5 下载与校验](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)。已内置 Beta 公钥的版本（包括公开的 v1.6.1-beta.3）可在「设置 → 软件更新」检查独立签名更新；未内置公钥的旧版本需要用 DMG 手动升级一次。
+
+Beta.5 是启动器功能修复预览版，取消历史移动卷宗扫描，并按已核验的镜像恢复图形配置。舰桥卡顿以及 Thin JE + DX11 偶发无响应仍存在，尚未证实游戏 FPS 或转场提速。
 
 在总览选择 FX 实例，需要时点击「检查环境」。本机扫描会记住实例，但不连接 Guest。镜像已配置时，启动游戏不重复检查环境。CPU、内存和 GPU 预算由 FX 自主管理。
 

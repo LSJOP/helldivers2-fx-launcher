@@ -20,6 +20,18 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Beta releases
 
+### v1.6.1-beta.5
+
+<!-- highlights-en:start -->
+- Browse FX installations without scanning remembered removable volumes; reuse graphics choices only for the verified disk.
+- Improve memory chart hover behavior and local FX diagnostics, including WMTR long frames and separate transition markers.
+- Known issue: the bridge transition still stutters, and Thin JE + DX11 can become unresponsive. Beta.4 also reproduces this; gameplay acceptance is incomplete.
+- This is a launcher-fix preview. No game FPS or transition speedup is proven; short CPU samples were taken under different conditions and do not establish a gain.
+- Thin JE v1.0.0 and FX defaults are unchanged. Active macOS Swap reclaim remains unresolved.
+<!-- highlights-en:end -->
+
+The launcher preserves its controls after a failed session closes and keeps the current themes, animations and sound. FX still owns automatic memory reclaim; the launcher does not clear macOS Swap.
+
 ### v1.6.1-beta.4
 
 <!-- highlights-en:start -->
