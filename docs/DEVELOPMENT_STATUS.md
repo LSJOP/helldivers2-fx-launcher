@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.5 · Thin JE 转场本地审核
+
+本地候选保留 Thin JE v1.0.0、DX11 及 FX 自动资源配置。启动发现不再扫描历史移动卷宗或读取镜像元数据；按需校验当前目标。修复 WMTR 较长区间被误拒问题，加入手动起止的本地长帧诊断；未更改 DXMT 缓存、渲染或帧调度默认值。转场 P0 未解决，不能据此宣称性能改善，不推送或发布。见[性能档案](GAME_PERFORMANCE.md#beta5-转场与缓存)及[已知问题](acceptance/KNOWN_ISSUES.md)。
+
 ## v1.6.1-beta.4 · 本地审核专项
 
 基于已公开 [Beta.3 / 2026121006](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.3)。本轮只允许本机源码、arm64 构建、原盘实机验收及审核报告，不允许对外推送、发布、更新或改动 Stable。动效及页面保持不变；新增本地 FX 性能数据复用并减少宿主内存采样。

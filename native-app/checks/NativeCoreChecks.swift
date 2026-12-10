@@ -403,13 +403,17 @@ func runChecks() {
     check(FXDiscoveryService.identity(of: fx198.path)?.version == "1.9.8", "FX 1.9.8 identity")
     check(FXDiscoveryService.identity(of: foreign.path)?.valid == false, "foreign bundle rejected")
     check(FXDiscoveryService.identity(of: "/tmp/not-an-app.txt") == nil, "non-app path rejected")
-    let scan = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path, fx194.path], runtimeRoot: nil)
-    let fixtureCount = (scan["candidates"]?.array ?? []).filter { ($0.object["path"]?.text ?? "").hasPrefix(root.path) }.count
-    check(fixtureCount == 2, "duplicate hint de-duplicated")
-    check(scan["scope"]?.text == "shallow_known_application_directories_metadata_only", "scan scope explicit")
-    let overlap = FXDiscoveryService.scan(selectedPaths: [fx194.path, fx198.path], runtimeRoot: nil, directories: [root])
-    let overlapRows = overlap["candidates"]?.array ?? []
-    check(overlapRows.count == 2, "selected FX already discovered is not duplicated")
+    let scan = FXDiscoveryService.scan(directories: [root, root])
+    let rows = scan["candidates"]?.array ?? []
+    check(rows.count == 2, "shallow FX directories deduplicated")
+    check(scan["scope"]?.text == "shallow_application_directories_no_image_access", "scan scope excludes images")
+    check(scan["known_disk_metadata"] == nil, "scan never reads image metadata")
+    check(FXDiscoveryService.isShallowApp(fx194.path, in: [root]), "direct child is within shallow scope")
+    check(!FXDiscoveryService.isShallowApp("/Volumes/fixture/FX.app", in: [root]), "external history is out of scope")
+    let linkedScanRoot = root.appendingPathComponent("LinkedApplications")
+    try! FileManager.default.createSymbolicLink(at: linkedScanRoot, withDestinationURL: root)
+    check(FXDiscoveryService.scan(directories: [linkedScanRoot])["candidates"]?.array.isEmpty == true,
+          "shallow scans never follow linked roots")
     let target = FXDiscoveryService.launchTarget(fxPath: fx198.path)
     check(target["fx_version"]?.text == "1.9.8", "launch target version")
     check(target["archive_files_match"]?.boolean == true, "launch target resources")
@@ -419,7 +423,7 @@ func runChecks() {
     // A renamed local test copy remains selectable and launchable without claiming publisher trust.
     let localFX = try! makeApp("Local FX", bundleID: "es.fxgam.steamtc", version: "1.9.9")
     check(FXDiscoveryService.identity(of: localFX.path)?.valid == true, "local test identity recognized")
-    let localScan = FXDiscoveryService.scan(selectedPaths: [], runtimeRoot: nil, directories: [root])
+    let localScan = FXDiscoveryService.scan(directories: [root])
     check((localScan["candidates"]?.array ?? []).contains { $0.object["path"]?.text == localFX.path && $0.object["local_test_copy"]?.boolean == true }, "local test copy visible with honest marker")
     let localExe = localFX.appendingPathComponent("Contents/MacOS/steamac-vm")
     try! FileManager.default.removeItem(at: localExe)

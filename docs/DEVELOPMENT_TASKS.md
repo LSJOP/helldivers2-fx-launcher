@@ -10,6 +10,14 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## Beta.5 本地专项
+
+- B5-P0 转场：基准已重现 WMTR 长间隔与 FX GPU idle，原因尚未定位，未更改默认图形路线。
+- B5-P0 缓存 / P1 帧调度：核查实际组件与固定上游版本；保留同版缓存及现有调度，未做无证据调参。
+- B5-P1 Thin JE：补齐逻辑体积和 ABI / 可写模板职责，不创建空版本。
+- B5-本地优化：收紧浅扫范围并保留显式核验；趋势图悬停状态局部化；WMTR 统计口径修正。有界诊断手动触发，不增加 Guest 轮询。
+- B5-交付：仅本地 arm64 候选与审核；不得推送、发布或修改 Stable。
+
 ## Beta.4（1.6.1） · 本地性能与内存审核
 
 | ID | 验收范围 |

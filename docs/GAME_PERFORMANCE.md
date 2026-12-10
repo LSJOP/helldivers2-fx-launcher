@@ -1,5 +1,15 @@
 # Game Performance / 游戏性能配置
 
+## Beta.5 转场与缓存
+
+原路 Thin JE v1.0.0 + DX11、FX 1.10.1 及原物理镜像。2026-12-10 本机基准不跳过动画，实际到舰桥并验证移动和菜单。转场覆盖的 WMTR 30 秒窗口平均 108.2 FPS、P50 103.9、1% Low 46.8、>50 ms 计数 7、独立 150–2000 ms 计数 3、最长 5,456 ms；此混合窗口不与舰桥 FPS 当作同一指标。前一稳定画面窗口最长 12 ms，下一舰桥窗口平均 86.3 FPS、P50 86.0、1% Low 72.1、最长 19 ms。采样中 FX worker footprint 约 17.95–18.72 GiB，宿主压力 warning；FX GPU idle 同一段从 2.3 到 3.8 秒，记录 Guest 活跃（约 3.9 CPU 核）。缺少该间隔同步的磁盘延时、PSO、编译和逐帧显示记录；不能将同时存在的内存压力误作因果。没有精确记录基准末段起点到可操作终点的耗时。
+
+复用原 WMTR 行：直方图 >50 ms 不覆盖 >1,000 ms，独立长帧计数的范围为大于 150、小于 2,000 ms，最长间隔另报告。开发 CLI `fx-performance transition` 由操作员标记起止，单次文件书签和一次读尾；标记耗时与节流的长帧行分列。>=2 s 间隔不会有对应的单条长帧行，用覆盖窗口的最长值与 FX stall 日志佐证；即使没有返回长帧行也不是没有卡顿。只对已独立核实的同一 FX／游戏使用，不能据此归因具体线程或逐帧显示，不接触 FIFO。
+
+固定 FX 1.10.1 中 [WMTR DXMT 缓存](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_store.m#L1-L19)接入已有统一着色器存储，未接通时回退到 DXMT SQLite。全 worker 命中、写入、清退和损坏计数不是 HD2 专属命中率；Vulkan 编译监控不是 DXMT PSO 监控，不能证明转场是否集中编译。 [DXMT 提前提交](https://github.com/fxgl/steamac/blob/v1.10.1/host/dxmt/patches/0020-d3d11-submit-the-frame-s-commands-before-recording-t.patch)默认打开；[宿主窗口呈现](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_host.m#L1684-L1700)默认使用两个 drawable，VR 队列选项不用于普通舰桥。保留所有有效缓存，不引入 60 FPS 限定，不修改设置或表现；无帧调度收益主张。
+
+启动器趋势图将悬停状态局限于悬停层，不改变图表与动画，保留 Beta.4 宿主采样频率及游戏门控。内存回收按钮仅释放启动器自身就绪计划缓存，不能清理 FX、macOS 或 Swap。此次基准静置舰桥 20.16 秒启动器为 5.84% 单核／116.84 MiB RSS 中位数（全机 GPU 97–99%，非启动器独占），只能与同条件口径的候选测量相比。
+
 ## 舰桥性能档案与后续采样
 
 本节是当前验收规范；下方旧版配置编辑器仅保留历史实现，不授权改 FX 的 CPU/RAM/GPU、分辨率、渲染比例、画质、TAA、垂直同步或帧率限制。适用于变更运行链、Proton、FX、图形或性能的版本，不为 UI/文档变更重跑完整游戏。每次新增有效结果请追加，历史结果不覆盖。

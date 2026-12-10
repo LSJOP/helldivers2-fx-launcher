@@ -43,6 +43,17 @@ enum FXGamePerformance {
         let hitchesOver50ms, longFrames150To2000ms, longestMs: Int
     }
 
+    struct LongFrame: Encodable, Equatable {
+        let ended: Date
+        /// FX rounds milliseconds for this log. Its true input range is 150 < ms < 2000.
+        let durationMs: Int
+        let roundedOverOneSecond: Bool
+        /// The logged full duration may include time before the slice; it is not clipped.
+        let approximateStartBeforeSlice: Bool
+        /// FX's throttling count may include events outside the requested slice.
+        let omittedSincePreviousLog: Int
+    }
+
     struct LogBookmark {
         fileprivate let device: dev_t
         fileprivate let inode: ino_t
@@ -134,9 +145,8 @@ enum FXGamePerformance {
         var lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
         lines.removeLast() // The final split component is empty or not a complete line.
         for line in lines {
-            if line.hasPrefix("---- ") && line.contains("FX Steam Launcher started") { return [] }
-            if line.hasPrefix("[steamac-vm] booting ") || line.hasPrefix("[steamac-vm] game stats: ") { return [] }
-            guard line.hasPrefix("[steamac-vm] game frames: "), !line.hasPrefix("[steamac-vm] game frames: long frame ") else { continue }
+            if isLifecycleBoundary(line) { return [] }
+            guard line.hasPrefix("[steamac-vm] game frames: "), !line.hasPrefix(longFramePrefix) else { continue }
             let full = String(line)
             let ns = full as NSString
             guard let match = regex.firstMatch(in: full, range: NSRange(location: 0, length: ns.length)),
@@ -147,11 +157,71 @@ enum FXGamePerformance {
                   let hitches = Int(ns.substring(with: match.range(at: 5))),
                   let long = Int(ns.substring(with: match.range(at: 6))),
                   let longest = Int(ns.substring(with: match.range(at: 7))),
-                  [avg,med,low].allSatisfy({ (0.1...10_000).contains($0) }), long <= hitches else { return [] }
+                  [avg,med,low].allSatisfy({ (0.1...10_000).contains($0) }) else { return [] }
+            // FX's histogram ignores intervals >1000 ms. Its separate long-frame
+            // counter includes intervals below 2000 ms, so long can exceed hitches.
             rows.append(Window(seconds: seconds, average: avg, median: med, low1: low,
                                hitchesOver50ms: hitches, longFrames150To2000ms: long, longestMs: longest))
         }
         return Array(rows.dropFirst())
+    }
+
+    private static let longFramePrefix = "[steamac-vm] game frames: long frame "
+
+    private static func isLifecycleBoundary(_ line: Substring) -> Bool {
+        (line.hasPrefix("---- ") && line.contains("FX Steam Launcher started"))
+            || line.hasPrefix("[steamac-vm] booting ") || line.hasPrefix("[steamac-vm] game stats: ")
+    }
+
+    /// Project only complete, sampled FX long-frame lines whose logged wall-clock
+    /// ending is in the requested slice. This is not an exhaustive trace, a
+    /// measure of clipped latency, or evidence of render-thread root cause.
+    /// Caller supplies the unchanged local UTC offset used by the FX worker,
+    /// with whole-date UTC bounds and already verified FX/game/log provenance.
+    static func transitionLongFrames(_ data: Data, within range: ClosedRange<Date>,
+                                     fixedUTCOffsetSeconds: Int) -> [LongFrame]? {
+        let lower = range.lowerBound.timeIntervalSince1970
+        let upper = range.upperBound.timeIntervalSince1970
+        guard data.count <= maximumWindowBytes, (86_400...100_000_000_000).contains(lower),
+              (0...180).contains(upper - lower), (-50_400...50_400).contains(fixedUTCOffsetSeconds),
+              fixedUTCOffsetSeconds.isMultiple(of: 60) else { return nil }
+        let pattern = #"^\[steamac-vm\] game frames: long frame ([0-9]{3,4}) ms ending at ([0-9]{2}):([0-9]{2}):([0-9]{2})\.([0-9]{3})(?: \(([0-9]{1,9}) more since the last one logged\))?$"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+        let zone = Int64(fixedUTCOffsetSeconds) * 1_000
+        let dayMs: Int64 = 86_400_000
+        let firstLocalDayUTC = ((Int64((lower * 1_000).rounded(.down)) + zone) / dayMs) * dayMs - zone
+        var rows: [LongFrame] = []
+        var lines = String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
+        lines.removeLast()
+        for line in lines {
+            if isLifecycleBoundary(line) { return nil }
+            guard line.hasPrefix(longFramePrefix) else { continue }
+            let text = String(line) as NSString
+            guard let match = regex.firstMatch(in: text as String, range: NSRange(location: 0, length: text.length)) else {
+                return nil
+            }
+            func number(_ group: Int) -> Int? {
+                let r = match.range(at: group)
+                return r.location == NSNotFound ? nil : Int(text.substring(with: r))
+            }
+            guard let ms = number(1), (150...2_000).contains(ms),
+                  let hour = number(2), (0...23).contains(hour), let minute = number(3), (0...59).contains(minute),
+                  let second = number(4), (0...59).contains(second), let frac = number(5) else { return nil }
+            let localMs = Int64((hour * 3_600 + minute * 60 + second) * 1_000 + frac)
+            let candidate = firstLocalDayUTC + localMs
+            // The slice is much shorter than a day: only one occurrence of this
+            // clock time can be in it, including across local midnight.
+            var ended = Date(timeIntervalSince1970: Double(candidate) / 1_000)
+            if ended < range.lowerBound {
+                ended = Date(timeIntervalSince1970: Double(candidate + dayMs) / 1_000)
+            }
+            guard range.contains(ended) else { continue }
+            if let prior = rows.last, ended < prior.ended { return nil }
+            rows.append(LongFrame(ended: ended, durationMs: ms, roundedOverOneSecond: ms > 1_000,
+                                  approximateStartBeforeSlice: ended.addingTimeInterval(-Double(ms) / 1_000) < range.lowerBound,
+                                  omittedSincePreviousLog: number(6) ?? 0))
+        }
+        return rows
     }
 
     static func captureLog(_ url: URL) throws -> LogBookmark {

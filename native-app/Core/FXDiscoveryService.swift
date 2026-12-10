@@ -172,81 +172,61 @@ enum FXDiscoveryService {
         if let selected = UserDefaults.standard.persistentDomain(forName: identity.bundleIdentifier)?["diskImage"] as? String,
            !selected.isEmpty, selected.count <= 4096, !selected.contains("\0") {
             let path = (selected as NSString).expandingTildeInPath
-            if path.hasPrefix("/") { row["preferred_disk_path"] = .string(URL(fileURLWithPath: path).resolvingSymlinksInPath().path) }
+            // This is a preference string, not file evidence. Resolve it only in an explicit bound action.
+            if path.hasPrefix("/") { row["preferred_disk_path"] = .string(path) }
         }
         return row
     }
 
-    static func scan(selectedPaths: [String], runtimeRoot: String?, directories: [URL]? = nil,
-                     preferSelected: Bool = false, knownDiskPaths: [String] = []) -> [String: JSONValue] {
-        if preferSelected, let path = selectedPaths.first, let selected = identity(of: path), selected.valid {
-            return ["candidates": .array([.object(candidate(selected))]),
-                    "scan_incomplete": .bool(true), "issues": .array([]),
-                    "scope": .string("remembered_application_metadata_only"),
-                    "compatibility": .string("unverified"),
-                    "runtime_selection": .string("not_required_bundled_resources")]
+    /// Pure path classification for remembered rows. Do not resolve aliases or look up a volume.
+    static func isShallowApp(_ path: String, in directories: [URL]) -> Bool {
+        directories.contains { directory in
+            let prefix = directory.path + "/"
+            guard path.hasPrefix(prefix) else { return false }
+            let leaf = path.dropFirst(prefix.count)
+            return !leaf.contains("/") && leaf.lowercased().hasSuffix(".app")
         }
+    }
+
+    static func scan(directories: [URL]? = nil) -> [String: JSONValue] {
         var candidates: [[String: JSONValue]] = []
-        var seenPaths = Set<String>()
         var seenInstances = Set<String>()
-        func add(_ identity: Identity) {
-            guard seenPaths.insert(identity.path).inserted else { return }
-            let row = candidate(identity)
-            if let file = row["file_identity"]?.text, !seenInstances.insert(file).inserted { return }
-            candidates.append(row)
-        }
         var incomplete = false
         var issues: [JSONValue] = []
-        // Reuse shallow scan rules for previously approved install locations.
-        // An absent external volume is not evidence that a remembered app vanished.
-        let rememberedDirectories = selectedPaths.prefix(CoreLimits.maxScanEntries).compactMap { path -> URL? in
-            guard path.hasPrefix("/Volumes/"), path.count <= 4096, !path.contains("\0") else { return nil }
-            let directory = URL(fileURLWithPath: path).deletingLastPathComponent().standardizedFileURL
-            return directory.path.hasPrefix("/Volumes/") ? directory : nil
-        }
         var scannedDirectories = Set<String>()
-        for directory in directories ?? (applicationsDirectories() + rememberedDirectories) {
+        for directory in directories ?? applicationsDirectories() {
             guard scannedDirectories.insert(directory.path).inserted else { continue }
+            // A symlink at the scan root must not turn the default scan into a
+            // scan of a completely different location (e.g. a removable disk).
+            guard !FileManager.default.isSymbolicLink(atPath: directory.path) else {
+                incomplete = true
+                continue
+            }
             do {
                 let entries = try FileManager.default.contentsOfDirectory(atPath: directory.path)
                 if entries.count > CoreLimits.maxScanEntries { incomplete = true }
                 for name in entries.prefix(CoreLimits.maxScanEntries) where name.lowercased().hasSuffix(".app") {
-                    let app = directory.appendingPathComponent(name)
+                    let app = directory.appendingPathComponent(name, isDirectory: true)
                     guard let identity = identity(of: app.path), identity.valid else { continue }
-                    add(identity)
+                    let row = candidate(identity)
+                    if let file = row["file_identity"]?.text, !seenInstances.insert(file).inserted { continue }
+                    candidates.append(row)
                 }
-            } catch let error as NSError where error.code == NSFileReadNoSuchFileError {
+            } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
                 continue
             } catch {
                 incomplete = true
                 issues.append(.string("DIRECTORY_UNAVAILABLE"))
             }
         }
-        var hints = selectedPaths
-        if let runtimeRoot, !runtimeRoot.isEmpty {
-            hints.append(runtimeRoot + "/performance-stutter-20261027/FX HUD隔离诊断.app")
-        }
-        for hint in hints {
-            guard let identity = identity(of: hint), identity.valid else { continue }
-            add(identity)
-        }
-        var disks: [String: JSONValue] = [:]
-        let preferredDisks = candidates.compactMap { $0["preferred_disk_path"]?.text }
-        // Old and new paths are scanned together so exact same-volume moves
-        // can be proven without opening an image, hashing or connecting Guest.
-        let diskPaths = knownDiskPaths + preferredDisks
-        for path in diskPaths where disks.count < CoreLimits.maxScanEntries && disks[path] == nil {
-            disks[path] = diskMetadata(at: path).map(JSONValue.string) ?? .null
-        }
-        return ["candidates": .array(candidates.map { .object($0) }), "known_disk_metadata": .object(disks),
+        return ["candidates": .array(candidates.map { .object($0) }),
                 "scan_incomplete": .bool(incomplete),
                 "issues": .array(issues),
-                "scope": .string("shallow_known_application_directories_metadata_only"),
+                "scope": .string("shallow_application_directories_no_image_access"),
                 "compatibility": .string("unverified"),
                 "runtime_selection": .string("not_required_bundled_resources")]
     }
 
-    /// Exact target inspection: selected bundle metadata + bundled launch resources.
     static func launchTarget(fxPath: String?) -> [String: JSONValue] {
         let resources = LaunchResources.report()
         guard let fxPath, let identity = identity(of: fxPath) else {

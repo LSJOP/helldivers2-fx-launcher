@@ -39,6 +39,14 @@ import Foundation
         try check(!manager.reconcile([row("/fixture/B.app", "2.0")], incomplete: false), "identical scan does not change published selection")
         manager.reconcile([row("/fixture/C.app"), row("/fixture/D.app")], incomplete: true)
         try check(manager.selectedPath == "/fixture/B.app" && manager.selected != nil, "partial scope preserves prior availability")
+        let external = "/Volumes/fixture/remembered.app"
+        var scoped = FXSelectionManager(defaults: nil)
+        scoped.reconcile([row(external), row("/Applications/local.app")], incomplete: true)
+        scoped.select(external)
+        scoped.reconcile([], incomplete: false, covered: { $0.hasPrefix("/Applications/") })
+        try check(scoped.selected?["path"]?.text == external, "shallow scan preserves remembered external selection")
+        try check(scoped.candidates.first(where: { $0["path"]?.text == "/Applications/local.app" })?["unavailable"]?.boolean == true,
+                  "shallow scan still invalidates a missing local app")
         let previous = manager.candidates.compactMap { $0["path"]?.text }
         manager.reconcile([row("/fixture/D.app"), row("/fixture/C.app")], incomplete: true)
         try check(manager.candidates.compactMap { $0["path"]?.text } == previous, "scan order does not reorder remembered rows")

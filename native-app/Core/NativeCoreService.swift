@@ -231,9 +231,7 @@ actor NativeCoreService {
         case "get_dependencies":
             return DependencyProbe.summary(selectedFX: selectedFXURL(params))
         case "list_fx_versions":
-            return FXDiscoveryService.scan(selectedPaths: params["selected_paths"]?.array.compactMap(\.text) ?? [],
-                                           runtimeRoot: params["runtime_root"]?.text,
-                                           preferSelected: params["selected_only"]?.boolean == true)
+            return FXDiscoveryService.scan()
         case "get_logs":
             return ["entries": .array([]), "source": .string("native_core_session"),
                     "game_logs": .string("NOT_CAPTURED"), "next_cursor": .null]
@@ -557,9 +555,13 @@ actor NativeCoreService {
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
         if !(allowUnopenedExpectedDisk && running && disk == nil) {
+            var expectedPath = params["expected_disk_path"]?.text
+            if params["strict_action_disk"]?.boolean == true, let path = expectedPath, path.hasPrefix("/") {
+                expectedPath = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath().path
+            }
             try LaunchService.enforceFXActionDisk(disk,
                 expectedFile: params["expected_disk_file"]?.text ?? context.actionExpectedDiskFile,
-                expectedPath: params["expected_disk_path"]?.text,
+                expectedPath: expectedPath,
                 expectedStamp: params["expected_disk_stamp"]?.text)
         }
         let guid = disk.flatMap { diskGUID($0, context: context) }

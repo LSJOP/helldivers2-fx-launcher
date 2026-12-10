@@ -352,12 +352,7 @@ final class AppState: ObservableObject {
             return
         }
         if selectedFXRunning == false {
-            guard let scope = visibleGraphicsChoiceScope else {
-                graphicsError = ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
-                return
-            }
-            setPendingTool(tool, scope: scope)
-            graphicsError = nil
+            savePendingGraphicsChoice { [weak self] scope in self?.setPendingTool(tool, scope: scope) }
             return
         }
         startEnvironmentWorkflow(launchGame: false, compatibilitySelection: tool)
@@ -627,13 +622,10 @@ final class AppState: ObservableObject {
             return
         }
         if selectedFXRunning == false {
-            guard let scope = visibleGraphicsChoiceScope else {
-                graphicsError = ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
-                return
+            savePendingGraphicsChoice { [weak self] scope in
+                self?.setPendingJEMode(requested, scope: scope)
+                self?.setRolledBackJEMode(nil, scope: scope)
             }
-            setPendingJEMode(requested, scope: scope)
-            setRolledBackJEMode(nil, scope: scope)
-            graphicsError = nil
             return
         }
         startEnvironmentWorkflow(launchGame: false, modeChange: requested)
@@ -1153,6 +1145,7 @@ final class AppState: ObservableObject {
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             }
             guard let self, self.acceptsStartupGameObservation(root: root),
+                  self.selectedFXRunning == true,
                   self.dynamicBorderEnabled || self.backgroundParticlesEnabled,
                   self.startupGameObservation?.take(selectedRoot: self.fxSelection.selectedPath,
                       selectedFile: self.fxSelection.instanceIdentity(for: root)) == true,
@@ -1200,17 +1193,11 @@ final class AppState: ObservableObject {
     private func applyFXScan(_ result: [String: JSONValue]) {
         let previous = fxSelection.selectedPath
         var updated = fxSelection
+        let directories = FXDiscoveryService.applicationsDirectories()
         let rowsChanged = updated.reconcile(result["candidates"]?.array.map(\.object) ?? [],
-                                            incomplete: result["scan_incomplete"]?.boolean != false)
-        let disksChanged: Bool
-        if let metadata = result["known_disk_metadata"]?.object {
-            let updatedDisk = updated.observeDiskMetadata(metadata)
-            let migrated = updated.inheritVerifiedStableHistory(currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
-            disksChanged = updatedDisk || migrated
-        } else {
-            disksChanged = false
-        }
-        if rowsChanged || disksChanged { fxSelection = updated }
+                                            incomplete: result["scan_incomplete"]?.boolean != false,
+                                            covered: { FXDiscoveryService.isShallowApp($0, in: directories) })
+        if rowsChanged { fxSelection = updated }
         let path = updated.selectedPath ?? ""
         if previous != updated.selectedPath || runtimeRoot != path { runtimeRoot = path }
         if !tasks.busy && !gameMaintenancePaused { restoreRememberedGraphicsUI() }
@@ -1250,13 +1237,10 @@ final class AppState: ObservableObject {
     }
     func scanFX(manualPath: String? = nil, openingLaunch: Bool = false, workflow: EnvironmentWorkflowDestination? = nil) {
         guard !gameMaintenancePaused else { return }
-        let paths = fxSelection.scanPaths.compactMap(\.text)
-        let root = runtimeRoot
-        let knownDiskPaths = fxSelection.knownDiskPaths
         if fxDiscovery == nil {
             let scanStartedAt = ProcessInfo.processInfo.systemUptime
             let discovered = Task.detached(priority: .utility) {
-                FXDiscoveryService.scan(selectedPaths: paths, runtimeRoot: root, knownDiskPaths: knownDiskPaths)
+                FXDiscoveryService.scan()
             }
             fxDiscovery = discovered
             scanningFX = true
@@ -1270,7 +1254,8 @@ final class AppState: ObservableObject {
                 self.scanningFX = false
                 self.fxDiscovery = nil
                 self.fxDiscoveryCompletion = nil
-                if self.connectionMonitor == nil, let path = self.fxSelection.selectedPath {
+                if self.connectionMonitor == nil, let path = self.fxSelection.selectedPath,
+                   FXDiscoveryService.isShallowApp(path, in: FXDiscoveryService.applicationsDirectories()) {
                     let host = try? await self.core.request("observe_host_fx_only", timeout: 8,
                         params: self.fxSelection.launchParameters(runtimeRoot: path), background: true)
                     if self.fxSelection.selectedPath == path,
@@ -1407,6 +1392,26 @@ final class AppState: ObservableObject {
         return result
     }
 
+    /// Saving an offline choice explicitly may validate only the selected image.
+    /// This never starts FX or connects to SteamOS.
+    private func savePendingGraphicsChoice(_ save: @escaping (String) -> Void) {
+        let captured = capturedFXAction(root: runtimeRoot)
+        tasks.start { [weak self] in
+            guard let self else { return }
+            do {
+                let bound = try await self.bindFXAction(captured)
+                guard let scope = self.graphicsChoiceScope(fx: bound["expected_fx_file"]?.text,
+                                                             stamp: bound["expected_disk_stamp"]?.text) else {
+                    throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_unavailable")])
+                }
+                save(scope)
+                self.graphicsError = nil
+            } catch {
+                self.graphicsError = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
+            }
+        }
+    }
+
     private func bindFXAction(_ captured: [String: JSONValue]) async throws -> [String: JSONValue] {
         guard let path = captured["fx_path"]?.text, !path.isEmpty else { throw ErrorState("FX_UNAVAILABLE") }
         guard captured["expected_fx_file"]?.text != nil else { throw ErrorState("FX_IDENTITY_UNVERIFIED") }
@@ -1422,8 +1427,17 @@ final class AppState: ObservableObject {
         guard evidence["disk_guid"]?.text != nil else {
             throw ErrorState("FX_IDENTITY_UNVERIFIED", details: ["reason": .string("selected_image_gpt_unverified")])
         }
+        if let currentPath = evidence["disk"]?.text, let stamp = evidence["disk_stamp"]?.text {
+            var selection = fxSelection
+            let observed = selection.observeEnvironmentImage(for: path, binding: evidence)
+            _ = selection.observeDiskMetadata([currentPath: .string(stamp)])
+            let imported = selection.inheritVerifiedStableHistory(currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
+            if observed || imported { fxSelection = selection }
+        }
         var bound = captured
         bound["expected_disk_file"] = .string(disk)
+        if let currentPath = evidence["disk"]?.text { bound["expected_disk_path"] = .string(currentPath) }
+        if let stamp = evidence["disk_stamp"]?.text { bound["expected_disk_stamp"] = .string(stamp) }
         return bound
     }
 
@@ -1970,15 +1984,6 @@ final class AppState: ObservableObject {
         }
         let root = runtimeRoot
         let captured = capturedFXAction(root: root)
-        let requestedTool = compatibilitySelection ?? compatibilityTool
-        let requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? graphicsChoice)
-        let capturedScope = self.graphicsChoiceScope(fx: captured["expected_fx_file"]?.text, stamp: captured["expected_disk_stamp"]?.text)
-        let pendingTool = launchGame ? pendingCompatibilityTool.flatMap(CompatibilityTool.init(rawValue:)) : nil
-        let pendingMode = launchGame && requestedTool == .protonJE ? pendingJEMode.flatMap(GraphicsMode.init(rawValue:)) : nil
-        let profile = environmentProfile(at: root)
-        let rememberedBeforeBoot = launchGame && !restoreTool && pendingTool == nil && pendingMode == nil
-            ? profile.flatMap { configuredRecord(for: root, image: observedEnvironmentImage, profile: $0,
-                                                tool: requestedTool, mode: requestedMode) } : nil
         graphicsSwitching = compatibilitySelection != nil || modeChange != nil || compatibleMaintenance != nil
         retryGraphicsSelection = compatibilitySelection
         retryGraphicsMode = modeChange
@@ -2023,8 +2028,19 @@ final class AppState: ObservableObject {
             var verifiedChoiceScope: String?
             var applyingPendingTool = false
             var applyingJEMode = false
+            var requestedMode = modeChange ?? self.graphicsChoice
+            var pendingMode: GraphicsMode?
             do {
                 let launch = try await self.bindFXAction(captured)
+                let requestedTool = compatibilitySelection ?? self.compatibilityTool
+                requestedMode = requestedTool == .protonFX ? GraphicsMode.dx11 : (modeChange ?? self.graphicsChoice)
+                let capturedScope = self.graphicsChoiceScope(fx: launch["expected_fx_file"]?.text, stamp: launch["expected_disk_stamp"]?.text)
+                let pendingTool = launchGame ? self.pendingCompatibilityTool.flatMap(CompatibilityTool.init(rawValue:)) : nil
+                pendingMode = launchGame && requestedTool == .protonJE ? self.pendingJEMode.flatMap(GraphicsMode.init(rawValue:)) : nil
+                let profile = self.environmentProfile(at: root)
+                let rememberedBeforeBoot = launchGame && !restoreTool && pendingTool == nil && pendingMode == nil
+                    ? profile.flatMap { self.configuredRecord(for: root, image: nil, profile: $0,
+                                                        tool: requestedTool, mode: requestedMode) } : nil
                 var startArmedFX = false
                 if rememberedBeforeBoot == nil {
                     let transaction = try await self.readGraphicsTransaction()

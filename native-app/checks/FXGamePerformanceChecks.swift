@@ -47,6 +47,37 @@ import Foundation
         precondition(FXGamePerformance.completeBridgeWindows(Data((line+"\n[steamac-vm] booting FX\n"+line+"\n"+line+"\n").utf8)).isEmpty)
         precondition(FXGamePerformance.completeBridgeWindows(Data((line+"\n"+line.replacingOccurrences(of:"30 s",with:"29 s")+"\n").utf8)).isEmpty)
         precondition(FXGamePerformance.completeBridgeWindows(Data(("steam overlay: "+line+"\n"+line+"\n").utf8)).isEmpty)
+        let lengthySummary = line.replacingOccurrences(of: "hitches>50ms 2", with: "hitches>50ms 0")
+            .replacingOccurrences(of: "longest 183 ms", with: "longest 1846 ms")
+        let validLong = FXGamePerformance.completeBridgeWindows(Data((line+"\n"+lengthySummary+"\n").utf8))
+        precondition(validLong.count == 1 && validLong.first?.hitchesOver50ms == 0
+                     && validLong.first?.longFrames150To2000ms == 1 && validLong.first?.longestMs == 1846,
+                     "FX's separate cadence and long-frame counters can legitimately diverge")
+        let midnight = iso.date(from: "2026-12-09T16:00:00Z")!
+        let slice = midnight.addingTimeInterval(-1)...midnight.addingTimeInterval(4)
+        let transition =
+            """
+            not FX: [steamac-vm] game frames: long frame 1999 ms ending at 00:00:00.002
+            [steamac-vm] game frames: long frame 220 ms ending at 23:59:57.100
+            [steamac-vm] game frames: long frame 1846 ms ending at 23:59:59.200
+            [steamac-vm] game frames: long frame 1000 ms ending at 00:00:00.200 (2 more since the last one logged)
+            [steamac-vm] game frames: long frame 2000 ms ending at 00:00:02.000
+            [steamac-vm] game frames: long frame 310 ms ending at 00:00:08.000
+            [steamac-vm] game frames: long frame 200 ms ending at 00:00:03.500
+            """
+        let transitionRows = FXGamePerformance.transitionLongFrames(Data(transition.utf8), within: slice, fixedUTCOffsetSeconds: 28_800)
+        precondition(transitionRows?.map { $0.durationMs } == [1846, 1000, 2000], "bounded midnight interval, no unfinished row")
+        precondition(transitionRows?.map { $0.roundedOverOneSecond } == [true, false, true])
+        precondition(transitionRows?.map { $0.approximateStartBeforeSlice } == [true, false, false])
+        precondition(transitionRows?.map { $0.omittedSincePreviousLog } == [0, 2, 0])
+        precondition(abs((transitionRows?[1].ended.timeIntervalSince(midnight) ?? 100) - 0.2) < 0.001)
+        let change = transition + "\n[steamac-vm] game stats: 553850 ended (exit)\n"
+        precondition(FXGamePerformance.transitionLongFrames(Data(change.utf8), within: slice, fixedUTCOffsetSeconds: 28_800) == nil)
+        let malformed = Data("[steamac-vm] game frames: long frame 250 ms ending at 25:01:00.200\n".utf8)
+        precondition(FXGamePerformance.transitionLongFrames(malformed, within: slice, fixedUTCOffsetSeconds: 28_800) == nil)
+        precondition(FXGamePerformance.transitionLongFrames(Data(transition.utf8),
+            within: midnight...midnight.addingTimeInterval(181), fixedUTCOffsetSeconds: 28_800) == nil)
+        precondition(FXGamePerformance.transitionLongFrames(Data(transition.utf8), within: slice, fixedUTCOffsetSeconds: 1) == nil)
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }

@@ -58,10 +58,6 @@ struct FXSelectionManager {
         [record.imageIdentity, record.tool, record.mode, record.profileID ?? ""].joined(separator: "|")
     }
 
-    var knownDiskPaths: [String] {
-        Array(Set(imageAssociations.values.map(\.diskPath) + stableHistoryFallback.map(\.diskPath))).sorted()
-    }
-
     /// Never import an unproven, older or replaced Guest. A current Beta
     /// selection and its own receipts take precedence; no secrets, host keys,
     /// private update records or pending transactions are read or written.
@@ -316,7 +312,8 @@ struct FXSelectionManager {
     }
 
     @discardableResult
-    mutating func reconcile(_ rows: [[String: JSONValue]], incomplete: Bool) -> Bool {
+    mutating func reconcile(_ rows: [[String: JSONValue]], incomplete: Bool,
+                            covered: (String) -> Bool = { _ in true }) -> Bool {
         let oldPath = selectedPath
         let oldScanned = scanned
         var paths: [String] = []
@@ -344,7 +341,7 @@ struct FXSelectionManager {
                 }
                 return updated
             }
-            if incomplete { return row }
+            if incomplete || !covered(path) { return row }
             // A complete scan no longer sees this installation at the observed
             // path. Keep its historical image/receipt, not live process proof.
             observedImages.removeValue(forKey: path)

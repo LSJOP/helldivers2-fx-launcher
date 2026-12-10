@@ -32,6 +32,28 @@ import Foundation
                 let rows = FXGamePerformance.completeBridgeWindows(try FXGamePerformance.logAppend(log, since: anchor))
                 guard rows.reduce(0, { $0 + $1.seconds }) >= 60 else { throw Input.notVerified }
                 result = try encoder.encode(rows)
+            case "transition":
+                // Mark the start of the final cinematic and first playable bridge
+                // manually. One bookmark and one end read, no continuous tail.
+                guard args.count == 1 else { throw Input.invalid }
+                let log = FXGamePerformance.logURL(in: home)
+                FileHandle.standardError.write(Data("Press Return at the start of the final cinematic, then again when the bridge responds.\n".utf8))
+                guard readLine() != nil else { throw Input.invalid }
+                let start = Date()
+                let uptime = ProcessInfo.processInfo.systemUptime
+                let zone = TimeZone.current.secondsFromGMT(for: start)
+                let marker = try FXGamePerformance.captureLog(log)
+                guard readLine() != nil else { throw Input.invalid }
+                let end = Date()
+                let elapsed = ProcessInfo.processInfo.systemUptime - uptime
+                guard end >= start, elapsed > 0, elapsed <= 180,
+                      abs(elapsed - end.timeIntervalSince(start)) < 0.25,
+                      TimeZone.current.secondsFromGMT(for: end) == zone,
+                      let frames = FXGamePerformance.transitionLongFrames(
+                        try FXGamePerformance.logAppend(log, since: marker),
+                        within: start...end, fixedUTCOffsetSeconds: zone) else { throw Input.notVerified }
+                result = try encoder.encode(Transition(secondsBetweenOperatorMarks: elapsed, start: start, end: end,
+                                                       sampledLongFrames: frames))
             default: throw Input.invalid
             }
             FileHandle.standardOutput.write(result + Data([10]))
@@ -40,11 +62,18 @@ import Foundation
             Read unavailable or interval not verified (\(error)).
             Usage: fx-performance session dxmt|vulkan UTC_EXIT_START UTC_EXIT_END
               or: fx-performance bridge SECONDS (92–180; confirm unique FX/game and stationary DXMT scene first)
+              or: fx-performance transition (interactive; unique FX/HD2 DXMT; ≤180 seconds)
             Session timing alone cannot prove instance identity. No data was uploaded.
             """
             FileHandle.standardError.write(Data((text + "\n").utf8))
             exit(1)
         }
     }
+    struct Transition: Encodable {
+        let secondsBetweenOperatorMarks: Double
+        let start, end: Date
+        let sampledLongFrames: [FXGamePerformance.LongFrame]
+    }
+
     enum Input: Error { case invalid, notVerified }
 }
