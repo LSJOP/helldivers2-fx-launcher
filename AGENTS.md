@@ -27,6 +27,18 @@ Updated **2026-12-10**
 - Run release compilation, automation, packaging and integrity checks through the existing GitHub Actions workflows first. Preserve DerivedData and verified component caches. Serialize any necessary local compilation, defer it during FX or gameplay, and check that workers started by the task have exited.
 - Follow the [Actions maintenance policy](docs/development/ACTIONS_MAINTENANCE.md): expire ordinary artifacts/internal DMGs/signed candidates and diagnostics after 3/7/14/14 days, respectively. Keep Release assets and archive needed evidence before expiry. Reuse valid caches and skip unnecessary full builds for documentation-only changes. Never cancel active release work or enable paid runners without authorization. Runner capacity is distinct from artifact storage.
 
+## Current FXFG ownership and Beta.8
+
+While Codex is unavailable, Dot coordinates Proton-FX runtime validation and
+this launcher integration, without overwriting existing work. The approved
+first independent FXFG component ships bundled only after exact signed
+component and actual Beta.8 integration acceptance. Reuse the existing toggle,
+localized UI, update card, installation transaction and runtime leases. Verify
+control and state restoration on reopening while the FX worker remains
+independent. Never start a competing FX session or interrupt an existing
+official worker to replace WMTR. A future authorized Beta pre-release is not
+a Stable promotion; do not ship a UI-only or unaccepted Beta.
+
 ## Permanent Stable and Beta release roles
 
 - Beta development, acceptance, builds and publication follow [BETA_DEVELOPMENT_RULES.md](BETA_DEVELOPMENT_RULES.md). Specialized documents reference that policy and retain only their own scope, protocol and evidence.
