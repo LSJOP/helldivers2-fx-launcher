@@ -138,7 +138,8 @@ final class AppState: ObservableObject {
     @Published private(set) var metalFXRequested = !NativeLocalization.isolatedUXSmoke
         && FXGamePerformance.FrameGeneration.requested(defaults: .standard, isBeta: LauncherDistribution.isBeta)
 
-    // Deliberately no runtime binding on this Beta. The eventually accepted
+    // This release has no certified payload; the release gate cannot be opened
+    // by saved preferences, an inherited worker or a status JSON. The accepted
     // provider must publish verified worker lifecycle transitions and completed
     // session data; do not substitute aggregate status, FPS polls or the toggle.
     var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {

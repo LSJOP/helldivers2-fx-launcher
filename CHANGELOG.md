@@ -12,6 +12,15 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.7
+
+<!-- highlights-en:start -->
+- MetalFX 2× is now available as an experimental preference in Game Performance, off by default and saved only in Beta.
+- Frame generation remains unavailable while compatible components await stability, image quality and safe fallback acceptance. Enabling the preference shows Waiting for compatible component.
+- Unverified FPS values stay blank. Official FX records are still read after game exit; no in-game overlay or background service is added.
+- The official FX runtime and Stable v1.6.1 remain unchanged.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.6
 
 <!-- highlights-en:start -->

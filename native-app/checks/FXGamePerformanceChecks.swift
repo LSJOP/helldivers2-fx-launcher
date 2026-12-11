@@ -136,7 +136,8 @@ import Foundation
         precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
         precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
         for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {
-            precondition(FG.state(requested: true, acceptedRuntime: runtime) == runtime)
+            precondition(FG.state(requested: true, acceptedRuntime: runtime) == .waitingForComponent,
+                         "Uncertified runtime must never be presented as active")
         }
         if let record {
             let verified = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: nil,

@@ -13,10 +13,15 @@ enum FXGamePerformance {
     enum Renderer: String, Codable, Sendable { case dxmt, vulkan }
     enum ReadError: Error { case unreadable, unexpectedFile, discontinuity, oversize }
 
-    /// Presentation-only seam. No runtime payload, aggregate status or synthetic data
-    /// is consumed by the launcher until a separately accepted per-game provider exists.
+    /// Beta release gate. The request never grants runtime authority. Component
+    /// admission requires a separately accepted, game-bound Host provider.
     enum FrameGeneration {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
+        // An in-bundle declaration or user preference cannot certify a payload.
+        // Keep this empty until the exact component and its complete Host protocol
+        // pass the gameplay, fallback and independent completed-record gates.
+        static let certifiedComponentVersion: String? = nil
+        static let reviewedSourceCommit = "794f57bb0d03898d00a6063b1dc27d8beb299331"
 
         static func requested(defaults: UserDefaults, isBeta: Bool) -> Bool {
             isBeta && defaults.object(forKey: preferenceKey) as? Bool == true
@@ -44,7 +49,8 @@ enum FXGamePerformance {
         /// Keep even a verified prior runtime state separate from the current request.
         static func state(requested: Bool, acceptedRuntime: State?) -> State {
             guard requested else { return .off }
-            guard let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
+            guard certifiedComponentVersion != nil,
+                  let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
             return acceptedRuntime
         }
 

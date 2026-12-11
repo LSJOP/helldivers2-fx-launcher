@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "feature": "MetalFX 2x",
+  "availability": "held",
+  "approvedComponent": null,
+  "reviewedSource": {
+    "repository": "https://github.com/LSJOP/Proton-FX",
+    "commit": "794f57bb0d03898d00a6063b1dc27d8beb299331"
+  },
+  "candidateContract": {
+    "architecture": "arm64",
+    "minimumMacOS": 26,
+    "wmtrABI": 1,
+    "vendorCallCount": 147,
+    "fxSource": "62e3371f3ae2aaa0af12dec304e5cc14e105c345"
+  },
+  "openGates": [
+    "five_minute_stability",
+    "fast_camera_image_quality",
+    "safe_fallback",
+    "single_game_stream_binding",
+    "ui_independent_completed_statistics"
+  ],
+  "payloads": []
+}
