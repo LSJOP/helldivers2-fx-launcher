@@ -2241,3 +2241,8 @@ Beta 必须标记为 GitHub Pre-release。
 - 12 月 9 日早先的条件发布授权已被最新「暂不推送、打包或发布」覆盖；本轮不改 dev/core、main 或 Stable，不启动 Beta.9。
 - B8-I / II 新增同盘只读状态证据：A/B 两槽的 steamos 条目均存在，未见储存的常规锁定标记、强制改密或过期状态；不等于运行中的 PAM 判定，不证明旧密码有效或官方记录有新值。不读出或保存密码材料，未重试。B8-IV 仍未执行。
 - B8-I / II / IV / X 最新：涉事盘与已验签 FX 官方回执的当前口令做两槽单候选只读比对，均不匹配（仅保留结果）。同一原生 Beta.8 Core 在另一块已批准物理盘真实通过 FX 1.10.1 SSH/sudo；该盘与涉事盘共用官方 GPT 键，不可不经授权直接转动。涉事盘未启动、未重试、未验收 sudo/图形。Beta arm64 Debug `2026120901` 与双语发布材料已通过本地检查，尚未推送、正式打包或发布；Beta.9 按阶段顺序不启动。
+
+
+## FXFG independent update checkpoint · dev/dot
+
+User authorized launcher-only architecture and push, no new Beta release. Signed independent feed/compatibility/staging policy and waiting-state Software Update item implemented; production delivery and complete transport/activation/rollback/control lifecycle remain open. Targeted signature rejection and existing performance fixtures/localization passed; reuse Native CI for full build. See existing beta-metalfx-ui handoff. No game/FX/Guest changes.

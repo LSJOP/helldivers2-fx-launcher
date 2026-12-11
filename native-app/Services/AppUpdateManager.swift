@@ -245,6 +245,7 @@ struct UpdateReminderPreference: Codable {
         guard !gameplayActive, !running, distributionCheck == nil else { return }
         // Public prerelease discovery remains available when independent signing is not provisioned.
         let beta = configuration.betaVersion != nil
+        if beta && automaticChecks { FXFGComponentUpdates.shared.check(maintenanceAllowed: !CoreWorkerStatus.isActive && !gameplayActive) }
         if beta && !configuration.betaSigningReady {
             startAutomaticChecks()
             return

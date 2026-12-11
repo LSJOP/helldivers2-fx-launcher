@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 @main struct FXGamePerformanceChecks {
     static let stamp = "2026-12-09T22:10:00Z"
@@ -153,7 +154,32 @@ import Foundation
         }
     }
 
+    static func componentChecks() throws {
+        typealias C = FXFGComponent
+        precondition(!C.safePath("../escape") && !C.safePath("/root") && !C.safePath("a//b"))
+        precondition(C.safePath("resources/FXFGInputs.metallib"))
+        precondition(C.safeVersion("1.2.3-beta.1") && !C.safeVersion("../../x"))
+        let key = Curve25519.Signing.PrivateKey()
+        let bytes = Data("{\"schema\":1,\"revision\":3,\"channel\":\"beta\",\"expires\":2000000000,\"revoked\":[\"1.0.0\"]}".utf8)
+        let sig = try key.signature(for: bytes)
+        let now = Date(timeIntervalSinceReferenceDate: 100)
+        let valid = try C.verifiedFeed(bytes, signature: sig, publicKey: key.publicKey.rawRepresentation,
+                                      channel: "beta", minimumRevision: 3, now: now)
+        precondition(valid.revoked == ["1.0.0"])
+        for (data, channel, revision, date) in [(bytes + Data([32]), "beta", 3, now),
+                (bytes, "stable", 3, now), (bytes, "beta", 4, now),
+                (bytes, "beta", 3, Date(timeIntervalSinceReferenceDate: 2000000001))] {
+            do {
+                _ = try C.verifiedFeed(data, signature: sig, publicKey: key.publicKey.rawRepresentation,
+                                      channel: channel, minimumRevision: revision, now: date)
+                preconditionFailure("Must reject tamper, cross-channel, rollback or expiry")
+            } catch {}
+        }
+        precondition(C.productionPublicKey == nil && C.productionFeedURL == nil)
+    }
+
     static func main() throws {
+        try componentChecks()
         let iso = ISO8601DateFormatter()
         let end = iso.date(from:stamp)!
         let range = end.addingTimeInterval(-5)...end.addingTimeInterval(5)

@@ -657,7 +657,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "MetalFX 2× is now available as an experimental preference in Game Performance, off by default and saved only in Beta.",
     "ui.update.highlights.1.6.1-beta.7.2": "Frame generation remains unavailable while compatible components await stability, image quality and safe fallback acceptance. Enabling the preference shows Waiting for compatible component.",
     "ui.update.highlights.1.6.1-beta.7.3": "Unverified FPS values stay blank. Official FX records are still read after game exit; no in-game overlay or background service is added.",
-    "ui.update.highlights.1.6.1-beta.7.4": "The official FX runtime and Stable v1.6.1 remain unchanged."
+    "ui.update.highlights.1.6.1-beta.7.4": "The official FX runtime and Stable v1.6.1 remain unchanged.",
+    "ui.fxfg.component.title": "MetalFX frame generation component",
+    "ui.fxfg.component.checkFailed": "Component update check failed"
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1317,7 +1319,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "游戏表现加入 MetalFX 2× 实验功能偏好，默认关闭，仅在 Beta 中保存。",
     "ui.update.highlights.1.6.1-beta.7.2": "兼容组件的稳定性、画质和安全回退尚未通过验收，实际插帧暂不开放；开启偏好后显示等待兼容组件。",
     "ui.update.highlights.1.6.1-beta.7.3": "未经验证的帧率显示为缺失；仍在游戏退出后读取 FX 官方记录，不增加游戏内显示或后台服务。",
-    "ui.update.highlights.1.6.1-beta.7.4": "保留 FX 官方运行链路，Stable v1.6.1 不变。"
+    "ui.update.highlights.1.6.1-beta.7.4": "保留 FX 官方运行链路，Stable v1.6.1 不变。",
+    "ui.fxfg.component.title": "MetalFX 帧生成组件",
+    "ui.fxfg.component.checkFailed": "组件更新检查失败"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -1977,7 +1981,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "ゲームパフォーマンスに実験的な MetalFX 2× 設定を追加。初期状態はオフで、Beta 内にのみ保存されます。",
     "ui.update.highlights.1.6.1-beta.7.2": "互換コンポーネントの安定性、画質、安全なフォールバックが未検証のため、フレーム生成は利用できません。設定をオンにすると互換コンポーネント待ちと表示されます。",
     "ui.update.highlights.1.6.1-beta.7.3": "未検証の FPS は欠損として表示されます。FX の公式記録はゲーム終了後に読み取られ、ゲーム内表示やバックグラウンドサービスは追加されません。",
-    "ui.update.highlights.1.6.1-beta.7.4": "FX の公式実行経路と Stable v1.6.1 は変更されません。"
+    "ui.update.highlights.1.6.1-beta.7.4": "FX の公式実行経路と Stable v1.6.1 は変更されません。",
+    "ui.fxfg.component.title": "MetalFX フレーム生成コンポーネント",
+    "ui.fxfg.component.checkFailed": "コンポーネントの更新確認に失敗しました"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2637,7 +2643,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "게임 성능에 실험적인 MetalFX 2× 설정을 추가했습니다. 기본값은 꺼짐이며 Beta에만 저장됩니다.",
     "ui.update.highlights.1.6.1-beta.7.2": "호환 구성 요소의 안정성, 화질 및 안전한 복귀 검증이 완료되지 않아 프레임 생성은 사용할 수 없습니다. 설정을 켜면 호환 구성 요소 대기로 표시됩니다.",
     "ui.update.highlights.1.6.1-beta.7.3": "검증되지 않은 FPS는 누락으로 표시됩니다. FX 공식 기록은 게임 종료 후 읽으며 게임 내 표시나 백그라운드 서비스를 추가하지 않습니다.",
-    "ui.update.highlights.1.6.1-beta.7.4": "FX 공식 실행 경로와 Stable v1.6.1은 변경되지 않습니다."
+    "ui.update.highlights.1.6.1-beta.7.4": "FX 공식 실행 경로와 Stable v1.6.1은 변경되지 않습니다.",
+    "ui.fxfg.component.title": "MetalFX 프레임 생성 구성 요소",
+    "ui.fxfg.component.checkFailed": "구성 요소 업데이트 확인 실패"
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3297,7 +3305,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "В показателях игры появилась экспериментальная настройка MetalFX 2×. По умолчанию она выключена и сохраняется только в Beta.",
     "ui.update.highlights.1.6.1-beta.7.2": "Генерация кадров недоступна до проверки стабильности, качества и безопасного возврата совместимого компонента. Включение настройки показывает ожидание совместимого компонента.",
     "ui.update.highlights.1.6.1-beta.7.3": "Непроверенные значения FPS не отображаются. Официальные записи FX читаются после выхода из игры; оверлей и фоновая служба не добавлены.",
-    "ui.update.highlights.1.6.1-beta.7.4": "Официальный запуск FX и Stable v1.6.1 не изменены."
+    "ui.update.highlights.1.6.1-beta.7.4": "Официальный запуск FX и Stable v1.6.1 не изменены.",
+    "ui.fxfg.component.title": "Компонент генерации кадров MetalFX",
+    "ui.fxfg.component.checkFailed": "Не удалось проверить обновление компонента"
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -3957,7 +3967,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "Rendimiento incluye la opción experimental MetalFX 2×, desactivada por defecto y guardada solo en Beta.",
     "ui.update.highlights.1.6.1-beta.7.2": "La generación de fotogramas sigue bloqueada hasta validar la estabilidad, la calidad y la recuperación segura del componente compatible. Al activar la opción se indica que se espera un componente compatible.",
     "ui.update.highlights.1.6.1-beta.7.3": "Los FPS sin verificar se muestran como ausentes. Los registros oficiales de FX se leen tras salir del juego, sin superposición ni servicio en segundo plano.",
-    "ui.update.highlights.1.6.1-beta.7.4": "La ruta oficial de FX y Stable v1.6.1 no cambian."
+    "ui.update.highlights.1.6.1-beta.7.4": "La ruta oficial de FX y Stable v1.6.1 no cambian.",
+    "ui.fxfg.component.title": "Componente de generación de fotogramas MetalFX",
+    "ui.fxfg.component.checkFailed": "Error al buscar actualizaciones del componente"
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4617,7 +4629,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "Spielperformance enthält die experimentelle Option MetalFX 2×. Sie ist standardmäßig aus und wird nur in Beta gespeichert.",
     "ui.update.highlights.1.6.1-beta.7.2": "Die Bilderzeugung bleibt gesperrt, bis Stabilität, Bildqualität und sicherer Rückfall der kompatiblen Komponente geprüft sind. Beim Einschalten wird auf eine kompatible Komponente gewartet.",
     "ui.update.highlights.1.6.1-beta.7.3": "Ungeprüfte FPS bleiben ohne Wert. Offizielle FX-Daten werden nach Spielende gelesen; kein Overlay oder Hintergrunddienst wird hinzugefügt.",
-    "ui.update.highlights.1.6.1-beta.7.4": "Der offizielle FX-Ausführungspfad und Stable v1.6.1 bleiben unverändert."
+    "ui.update.highlights.1.6.1-beta.7.4": "Der offizielle FX-Ausführungspfad und Stable v1.6.1 bleiben unverändert.",
+    "ui.fxfg.component.title": "MetalFX-Komponente zur Frame-Generierung",
+    "ui.fxfg.component.checkFailed": "Komponentenupdate konnte nicht geprüft werden"
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5277,7 +5291,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "Performances propose le réglage expérimental MetalFX 2×, désactivé par défaut et enregistré uniquement dans Beta.",
     "ui.update.highlights.1.6.1-beta.7.2": "La génération reste indisponible tant que la stabilité, la qualité et le repli sûr du composant compatible ne sont pas validés. Activer le réglage affiche une attente de composant compatible.",
     "ui.update.highlights.1.6.1-beta.7.3": "Les FPS non vérifiés restent sans valeur. Les données officielles FX sont lues après la fermeture du jeu, sans affichage en jeu ni service en arrière-plan.",
-    "ui.update.highlights.1.6.1-beta.7.4": "Le fonctionnement officiel de FX et Stable v1.6.1 restent inchangés."
+    "ui.update.highlights.1.6.1-beta.7.4": "Le fonctionnement officiel de FX et Stable v1.6.1 restent inchangés.",
+    "ui.fxfg.component.title": "Composant de génération d’images MetalFX",
+    "ui.fxfg.component.checkFailed": "Échec de la recherche de mise à jour du composant"
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -5937,7 +5953,9 @@
     "ui.update.highlights.1.6.1-beta.7.1": "Desempenho inclui a opção experimental MetalFX 2×, desativada por padrão e salva apenas no Beta.",
     "ui.update.highlights.1.6.1-beta.7.2": "A geração de quadros permanece indisponível até validar a estabilidade, a qualidade e o retorno seguro do componente compatível. Ativar a opção mostra a espera por um componente compatível.",
     "ui.update.highlights.1.6.1-beta.7.3": "FPS não verificados ficam sem valor. Os registros oficiais do FX são lidos após sair do jogo, sem sobreposição ou serviço em segundo plano.",
-    "ui.update.highlights.1.6.1-beta.7.4": "A execução oficial do FX e o Stable v1.6.1 permanecem inalterados."
+    "ui.update.highlights.1.6.1-beta.7.4": "A execução oficial do FX e o Stable v1.6.1 permanecem inalterados.",
+    "ui.fxfg.component.title": "Componente de geração de quadros MetalFX",
+    "ui.fxfg.component.checkFailed": "Falha ao verificar atualização do componente"
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6597,6 +6615,8 @@
     "ui.update.highlights.1.6.1-beta.7.1": "遊戲表現加入 MetalFX 2× 實驗功能偏好，預設關閉，僅在 Beta 中儲存。",
     "ui.update.highlights.1.6.1-beta.7.2": "相容元件的穩定性、畫質與安全回退尚未通過驗收，實際補幀暫不開放；開啟偏好後顯示等待相容元件。",
     "ui.update.highlights.1.6.1-beta.7.3": "未經驗證的幀率顯示為缺失；仍在遊戲結束後讀取 FX 官方記錄，不新增遊戲內顯示或背景服務。",
-    "ui.update.highlights.1.6.1-beta.7.4": "保留 FX 官方執行流程，Stable v1.6.1 不變。"
+    "ui.update.highlights.1.6.1-beta.7.4": "保留 FX 官方執行流程，Stable v1.6.1 不變。",
+    "ui.fxfg.component.title": "MetalFX 影格生成元件",
+    "ui.fxfg.component.checkFailed": "元件更新檢查失敗"
   }
 }

@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## FXFG 独立组件架构 · dev/dot
+
+已增加独立签名清单、兼容／完整性及暂存选择模型和现有更新页组件项目；生产信任根、源及合格组件缺失时保持等待，不下载、不安装、不加载。当前仍为架构检查点，下载事务、租约清理、完整回滚及运行接线尚未完成。不得视作组件可用或新 Beta。具体界限和交付协议见现有 [MetalFX 交接](handoff/beta-metalfx-ui.md#independent-component-architecture-checkpoint)。
+
 ## v1.6.1-beta.7 · MetalFX 受限发布
 
 - 已发布 1.6.1-beta.7 / 2026121103，App 源码 `5c741ca`，沿用 dev/dot 已完成的游戏表现卡片。Beta 专属 MetalFX 偏好默认关闭并持久化；开启时显示等待兼容组件。
