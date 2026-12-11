@@ -641,7 +641,19 @@
     "ui.update.highlights.1.5.1.3": "Applies each node’s minimum probe interval.",
     "ui.update.highlights.1.5.2.1": "English sidebar artwork follows the selected language.",
     "ui.update.highlights.1.5.2.2": "Network locations use localized names and geographic ordering.",
-    "ui.update.highlights.1.5.2.3": "The probe menu lists enabled regions, global fallback and custom nodes."
+    "ui.update.highlights.1.5.2.3": "The probe menu lists enabled regions, global fallback and custom nodes.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Off",
+    "ui.fxfg.state.waitingForComponent": "Waiting for compatible component",
+    "ui.fxfg.state.waitingForGame": "Waiting for game to start",
+    "ui.fxfg.state.running": "Frame generation running",
+    "ui.fxfg.state.fallback": "Fell back",
+    "ui.fxfg.state.unsupported": "Unsupported",
+    "ui.fxfg.minimum": "Minimum FPS",
+    "ui.fxfg.maximum": "Maximum FPS",
+    "ui.fxfg.original": "Original FPS",
+    "ui.fxfg.generated": "Generated FPS",
+    "ui.fxfg.final": "Final FPS"
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1285,7 +1297,19 @@
     "ui.update.highlights.1.5.1.3": "按节点遵守最短探测间隔。",
     "ui.update.highlights.1.5.2.1": "侧栏美术随界面语言切换。",
     "ui.update.highlights.1.5.2.2": "测速节点名称已本地化，按出口地理位置排序。",
-    "ui.update.highlights.1.5.2.3": "测速菜单保留正式地区、全球备用及自定义节点。"
+    "ui.update.highlights.1.5.2.3": "测速菜单保留正式地区、全球备用及自定义节点。",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "已关闭",
+    "ui.fxfg.state.waitingForComponent": "等待兼容组件",
+    "ui.fxfg.state.waitingForGame": "等待游戏启动",
+    "ui.fxfg.state.running": "帧生成运行中",
+    "ui.fxfg.state.fallback": "已回退",
+    "ui.fxfg.state.unsupported": "不支持",
+    "ui.fxfg.minimum": "最低 FPS",
+    "ui.fxfg.maximum": "最高 FPS",
+    "ui.fxfg.original": "原始 FPS",
+    "ui.fxfg.generated": "生成 FPS",
+    "ui.fxfg.final": "最终 FPS"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -1929,7 +1953,19 @@
     "ui.update.highlights.1.5.1.3": "各ノードの最短測定間隔を守ります。",
     "ui.update.highlights.1.5.2.1": "サイドバー画像が表示言語に合わせて切り替わります。",
     "ui.update.highlights.1.5.2.2": "測定先を地域名と地理的な順序で表示します。",
-    "ui.update.highlights.1.5.2.3": "測定先メニューに有効な地域、グローバル予備、カスタムノードを表示します。"
+    "ui.update.highlights.1.5.2.3": "測定先メニューに有効な地域、グローバル予備、カスタムノードを表示します。",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "オフ",
+    "ui.fxfg.state.waitingForComponent": "対応コンポーネントを待機中",
+    "ui.fxfg.state.waitingForGame": "ゲーム開始を待機中",
+    "ui.fxfg.state.running": "フレーム生成中",
+    "ui.fxfg.state.fallback": "フォールバック済み",
+    "ui.fxfg.state.unsupported": "非対応",
+    "ui.fxfg.minimum": "最低 FPS",
+    "ui.fxfg.maximum": "最高 FPS",
+    "ui.fxfg.original": "元の FPS",
+    "ui.fxfg.generated": "生成 FPS",
+    "ui.fxfg.final": "最終 FPS"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2573,7 +2609,19 @@
     "ui.update.highlights.1.5.1.3": "노드별 최소 측정 간격을 적용합니다.",
     "ui.update.highlights.1.5.2.1": "사이드바 이미지가 인터페이스 언어에 따라 바뀝니다.",
     "ui.update.highlights.1.5.2.2": "측정 지역의 현지화된 이름과 거리 순서를 표시합니다.",
-    "ui.update.highlights.1.5.2.3": "측정 메뉴에 사용 가능한 지역, 글로벌 예비, 사용자 지정 노드가 표시됩니다."
+    "ui.update.highlights.1.5.2.3": "측정 메뉴에 사용 가능한 지역, 글로벌 예비, 사용자 지정 노드가 표시됩니다.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "꺼짐",
+    "ui.fxfg.state.waitingForComponent": "호환 구성 요소 대기 중",
+    "ui.fxfg.state.waitingForGame": "게임 시작 대기 중",
+    "ui.fxfg.state.running": "프레임 생성 실행 중",
+    "ui.fxfg.state.fallback": "대체 모드로 전환됨",
+    "ui.fxfg.state.unsupported": "지원되지 않음",
+    "ui.fxfg.minimum": "최저 FPS",
+    "ui.fxfg.maximum": "최고 FPS",
+    "ui.fxfg.original": "원본 FPS",
+    "ui.fxfg.generated": "생성 FPS",
+    "ui.fxfg.final": "최종 FPS"
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3217,7 +3265,19 @@
     "ui.update.highlights.1.5.1.3": "Соблюдается минимальный интервал проверок каждого узла.",
     "ui.update.highlights.1.5.2.1": "Оформление боковой панели зависит от языка.",
     "ui.update.highlights.1.5.2.2": "Названия узлов локализованы, порядок учитывает расстояние.",
-    "ui.update.highlights.1.5.2.3": "Меню показывает доступные регионы, глобальный резерв и свои узлы."
+    "ui.update.highlights.1.5.2.3": "Меню показывает доступные регионы, глобальный резерв и свои узлы.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Выключено",
+    "ui.fxfg.state.waitingForComponent": "Ожидание совместимого компонента",
+    "ui.fxfg.state.waitingForGame": "Ожидание запуска игры",
+    "ui.fxfg.state.running": "Генерация кадров активна",
+    "ui.fxfg.state.fallback": "Резервный режим",
+    "ui.fxfg.state.unsupported": "Не поддерживается",
+    "ui.fxfg.minimum": "Мин. FPS",
+    "ui.fxfg.maximum": "Макс. FPS",
+    "ui.fxfg.original": "Исходные FPS",
+    "ui.fxfg.generated": "Сгенерированные FPS",
+    "ui.fxfg.final": "Итоговые FPS"
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -3861,7 +3921,19 @@
     "ui.update.highlights.1.5.1.3": "Aplica el intervalo mínimo de sondeo de cada nodo.",
     "ui.update.highlights.1.5.2.1": "Las imágenes de la barra lateral siguen el idioma elegido.",
     "ui.update.highlights.1.5.2.2": "Los lugares se muestran con sus nombres localizados y en orden geográfico.",
-    "ui.update.highlights.1.5.2.3": "El menú muestra regiones habilitadas, reserva global y nodos personalizados."
+    "ui.update.highlights.1.5.2.3": "El menú muestra regiones habilitadas, reserva global y nodos personalizados.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Desactivado",
+    "ui.fxfg.state.waitingForComponent": "Esperando componente compatible",
+    "ui.fxfg.state.waitingForGame": "Esperando el inicio del juego",
+    "ui.fxfg.state.running": "Generación de fotogramas activa",
+    "ui.fxfg.state.fallback": "Modo alternativo",
+    "ui.fxfg.state.unsupported": "No compatible",
+    "ui.fxfg.minimum": "FPS mín.",
+    "ui.fxfg.maximum": "FPS máx.",
+    "ui.fxfg.original": "FPS originales",
+    "ui.fxfg.generated": "FPS generados",
+    "ui.fxfg.final": "FPS finales"
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4505,7 +4577,19 @@
     "ui.update.highlights.1.5.1.3": "Das Mindestintervall jedes Knotens wird eingehalten.",
     "ui.update.highlights.1.5.2.1": "Die Seitenleiste passt ihre Grafiken der Sprache an.",
     "ui.update.highlights.1.5.2.2": "Messorte haben lokalisierte Namen und eine geografische Reihenfolge.",
-    "ui.update.highlights.1.5.2.3": "Das Menü zeigt aktive Regionen, globale Ersatzknoten und eigene Knoten."
+    "ui.update.highlights.1.5.2.3": "Das Menü zeigt aktive Regionen, globale Ersatzknoten und eigene Knoten.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Aus",
+    "ui.fxfg.state.waitingForComponent": "Warten auf kompatible Komponente",
+    "ui.fxfg.state.waitingForGame": "Warten auf Spielstart",
+    "ui.fxfg.state.running": "Frame-Generierung aktiv",
+    "ui.fxfg.state.fallback": "Zurückgefallen",
+    "ui.fxfg.state.unsupported": "Nicht unterstützt",
+    "ui.fxfg.minimum": "Min. FPS",
+    "ui.fxfg.maximum": "Max. FPS",
+    "ui.fxfg.original": "Original-FPS",
+    "ui.fxfg.generated": "Generierte FPS",
+    "ui.fxfg.final": "Endgültige FPS"
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5149,7 +5233,19 @@
     "ui.update.highlights.1.5.1.3": "Respecte l’intervalle minimal de chaque nœud.",
     "ui.update.highlights.1.5.2.1": "Les illustrations latérales suivent la langue choisie.",
     "ui.update.highlights.1.5.2.2": "Les lieux sont localisés et classés selon la distance.",
-    "ui.update.highlights.1.5.2.3": "Le menu présente les régions actives, le secours mondial et les nœuds personnalisés."
+    "ui.update.highlights.1.5.2.3": "Le menu présente les régions actives, le secours mondial et les nœuds personnalisés.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Désactivé",
+    "ui.fxfg.state.waitingForComponent": "En attente d’un composant compatible",
+    "ui.fxfg.state.waitingForGame": "En attente du jeu",
+    "ui.fxfg.state.running": "Génération d’images active",
+    "ui.fxfg.state.fallback": "Mode de secours",
+    "ui.fxfg.state.unsupported": "Non pris en charge",
+    "ui.fxfg.minimum": "IPS min.",
+    "ui.fxfg.maximum": "IPS max.",
+    "ui.fxfg.original": "IPS d’origine",
+    "ui.fxfg.generated": "IPS générées",
+    "ui.fxfg.final": "IPS finales"
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -5793,7 +5889,19 @@
     "ui.update.highlights.1.5.1.3": "Respeita o intervalo mínimo de cada nó.",
     "ui.update.highlights.1.5.2.1": "A arte da barra lateral acompanha o idioma selecionado.",
     "ui.update.highlights.1.5.2.2": "Os locais são exibidos com nomes localizados e em ordem geográfica.",
-    "ui.update.highlights.1.5.2.3": "O menu mostra regiões ativas, reserva global e nós personalizados."
+    "ui.update.highlights.1.5.2.3": "O menu mostra regiões ativas, reserva global e nós personalizados.",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "Desativado",
+    "ui.fxfg.state.waitingForComponent": "Aguardando componente compatível",
+    "ui.fxfg.state.waitingForGame": "Aguardando o jogo iniciar",
+    "ui.fxfg.state.running": "Geração de quadros ativa",
+    "ui.fxfg.state.fallback": "Modo alternativo",
+    "ui.fxfg.state.unsupported": "Não compatível",
+    "ui.fxfg.minimum": "FPS mín.",
+    "ui.fxfg.maximum": "FPS máx.",
+    "ui.fxfg.original": "FPS originais",
+    "ui.fxfg.generated": "FPS gerados",
+    "ui.fxfg.final": "FPS finais"
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6437,6 +6545,18 @@
     "ui.update.highlights.1.5.1.3": "依節點遵守最短探測間隔。",
     "ui.update.highlights.1.5.2.1": "側欄美術隨介面語言切換。",
     "ui.update.highlights.1.5.2.2": "測速節點名稱已在地化，按出口地理位置排序。",
-    "ui.update.highlights.1.5.2.3": "測速選單保留正式地區、全球備援及自訂節點。"
+    "ui.update.highlights.1.5.2.3": "測速選單保留正式地區、全球備援及自訂節點。",
+    "ui.fxfg.toggle": "MetalFX 2×",
+    "ui.fxfg.state.off": "已關閉",
+    "ui.fxfg.state.waitingForComponent": "等待相容元件",
+    "ui.fxfg.state.waitingForGame": "等待遊戲啟動",
+    "ui.fxfg.state.running": "畫格生成運行中",
+    "ui.fxfg.state.fallback": "已回退",
+    "ui.fxfg.state.unsupported": "不支援",
+    "ui.fxfg.minimum": "最低 FPS",
+    "ui.fxfg.maximum": "最高 FPS",
+    "ui.fxfg.original": "原始 FPS",
+    "ui.fxfg.generated": "生成 FPS",
+    "ui.fxfg.final": "最終 FPS"
   }
 }

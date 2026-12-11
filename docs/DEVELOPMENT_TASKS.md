@@ -10,6 +10,13 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 - Public evidence: [Beta.4 build 2026120801](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.4), [Native CI #184](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919334183), [PR check #185](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47919347482) and the [complete audit](reports/v1.6.0-beta.4-AUDIT.md).
 - On-device Stop/Restart passed on signed FX 1.10.1, isolated SteamOS 0.4.5, local M4 Pro Debug build. Inherited clone graphics restoration, Beta.4 bridge/normal exit, raw resource return, shipping UTC log clocks and production signed updates remain explicit gaps.
 
+## 联合 MetalFX · Beta.6 后续
+
+| ID | 范围与状态 |
+|---|---|
+| BFXFG-UI | Beta 专属开关、六状态与中英显示；关闭默认和最近会话投影已有针对性测试。 |
+| BFXFG-ACCEPT | 等待底层游戏实机及回退验收，随后对接同一经过游戏流绑定的控制和统计协议，验证 Beta 真机中英及切换。不得预装实验组件。 |
+
 ## Beta.5 本地专项
 
 - B5-P0 转场：基准与候选重现 WMTR 长间隔；候选到舰桥画面后又停住约 83 秒，已安全关闭 SteamOS。根因未定位，未更改默认图形路线，热启动验收未通过。

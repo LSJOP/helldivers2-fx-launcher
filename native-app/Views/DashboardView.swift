@@ -34,7 +34,12 @@ struct DashboardView: View {
                 DashboardDetailPanel(showFirst: leftDetail == .graphics) {
                     graphicsDetail
                 } second: {
-                    DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode, fillsHeight: wideOverview)
+                    DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
+                        fillsHeight: wideOverview,
+                        metalFX: LauncherDistribution.isBeta
+                            ? Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }) : nil,
+                        metalFXState: state.metalFXPresentationState,
+                        completedDisplayRates: state.metalFXCompletedDisplayRates)
                 }
                 DashboardDetailPanel(showFirst: rightDetail == .network) {
                     DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks,
@@ -752,6 +757,9 @@ private struct DashboardFrameRateDetail: View {
     let record: FXGamePerformance.Record?
     let language: String
     let fillsHeight: Bool
+    let metalFX: Binding<Bool>?
+    let metalFXState: FXGamePerformance.FrameGeneration.State
+    let completedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.interfaceTheme) private var interfaceTheme
 
@@ -761,6 +769,9 @@ private struct DashboardFrameRateDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
+            if let metalFX {
+                frameGenerationControl(metalFX)
+            }
             if let record {
                 readings(record)
                 Divider().overlay(c.line.opacity(0.35))
@@ -769,9 +780,59 @@ private struct DashboardFrameRateDetail: View {
             } else {
                 Text(t("ui.fps.empty")).foregroundStyle(.secondary)
             }
+            if let metalFX {
+                if record == nil {
+                    TacticalInfoRow(title: t("ui.fps.average"), value: "—")
+                }
+                let rates = completedDisplayRates?.matches(record) == true ? completedDisplayRates : nil
+                TacticalInfoRow(title: t("ui.fxfg.minimum"), value: fps(rates?.minimum))
+                TacticalInfoRow(title: t("ui.fxfg.maximum"), value: fps(rates?.maximum))
+                if metalFX.wrappedValue {
+                    TacticalInfoRow(title: t("ui.fxfg.original"), value: fps(rates?.original))
+                    TacticalInfoRow(title: t("ui.fxfg.generated"), value: fps(rates?.generated))
+                    TacticalInfoRow(title: t("ui.fxfg.final"), value: fps(rates?.final))
+                }
+            }
         }
         .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.frame-rate-detail")
+    }
+
+    private func frameGenerationControl(_ preference: Binding<Bool>) -> some View {
+        let level: HostMemoryLevel = switch metalFXState {
+        case .off, .unsupported: .unknown
+        case .waitingForComponent, .waitingForGame: .warning
+        case .running: .normal
+        case .fallback: .critical
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                generationToggle(preference).fixedSize()
+                Spacer(minLength: 0)
+                generationStatus(level).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                generationToggle(preference)
+                generationStatus(level)
+            }
+        }
+    }
+
+    private func generationToggle(_ preference: Binding<Bool>) -> some View {
+        Toggle(t("ui.fxfg.toggle"), isOn: preference)
+            .toggleStyle(.switch)
+            .tint(c.accent)
+            .font(TacticalTypography.body.weight(.semibold))
+            .accessibilityIdentifier("dashboard.metalfx-request")
+    }
+
+    private func generationStatus(_ level: HostMemoryLevel) -> some View {
+        DashboardStatusPill(title: t(metalFXState.localizationKey), level: level)
+            .accessibilityIdentifier("dashboard.metalfx-status")
+    }
+
+    private func fps(_ value: Double?) -> String {
+        value.map { formatFPS($0, language: language) + " FPS" } ?? "—"
     }
 
     private func readings(_ record: FXGamePerformance.Record) -> some View {

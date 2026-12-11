@@ -63,6 +63,7 @@ import Foundation
         try Data((body + end + "\n").utf8).write(to: log)
         let valid = try record()
         precondition(valid?.average == 92.75 && valid?.low1 == 66 && valid?.renderer == .dxmt)
+        frameGenerationChecks(record: valid)
         precondition(valid?.runSeconds == 80 && valid?.focusedSurface == "1816x1022" && valid?.protonVersion == "11.0-100")
         precondition(valid?.longFrameCount == 1 && valid?.longFrameWindowSeconds == 30)
         precondition(valid?.hitchCountOver50ms == 2 && valid?.longestFrameMs == 183)
@@ -115,6 +116,40 @@ import Foundation
         try Data((body + end + "\n").utf8).write(to: log, options: .atomic)
         do { _ = try record(); preconditionFailure("Must reject a rotated FX log") }
         catch FXGamePerformance.ReadError.discontinuity {}
+    }
+
+    static func frameGenerationChecks(record: FXGamePerformance.Record?) {
+        typealias FG = FXGamePerformance.FrameGeneration
+        let suite = "FXGamePerformanceChecks." + UUID().uuidString
+        let first = UserDefaults(suiteName: suite)!
+        defer { first.removePersistentDomain(forName: suite) }
+        precondition(!FG.requested(defaults: first, isBeta: true))
+        FG.setRequested(true, defaults: first, isBeta: false)
+        precondition(!FG.requested(defaults: first, isBeta: true))
+        FG.setRequested(true, defaults: first, isBeta: true)
+        let reopened = UserDefaults(suiteName: suite)!
+        precondition(FG.requested(defaults: reopened, isBeta: true))
+        precondition(!FG.requested(defaults: reopened, isBeta: false))
+        FG.setRequested(false, defaults: reopened, isBeta: true)
+        precondition(!FG.requested(defaults: first, isBeta: true))
+
+        precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
+        precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
+        for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {
+            precondition(FG.state(requested: true, acceptedRuntime: runtime) == runtime)
+        }
+        if let record {
+            let verified = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: nil,
+                maximum: nil, original: 60, generated: nil, final: nil)
+            precondition(verified.matches(record))
+            precondition(!verified.matches(nil))
+            let unrelated = FG.CompletedDisplayRates(sessionRecordID: "unrelated", minimum: nil,
+                maximum: nil, original: 60, generated: 60, final: 120)
+            precondition(!unrelated.matches(record))
+            let invalid = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: 99,
+                maximum: 20, original: nil, generated: nil, final: nil)
+            precondition(!invalid.matches(record))
+        }
     }
 
     static func main() throws {

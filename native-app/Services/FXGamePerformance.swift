@@ -13,6 +13,57 @@ enum FXGamePerformance {
     enum Renderer: String, Codable, Sendable { case dxmt, vulkan }
     enum ReadError: Error { case unreadable, unexpectedFile, discontinuity, oversize }
 
+    /// Presentation-only seam. No runtime payload, aggregate status or synthetic data
+    /// is consumed by the launcher until a separately accepted per-game provider exists.
+    enum FrameGeneration {
+        static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
+
+        static func requested(defaults: UserDefaults, isBeta: Bool) -> Bool {
+            isBeta && defaults.object(forKey: preferenceKey) as? Bool == true
+        }
+
+        static func setRequested(_ requested: Bool, defaults: UserDefaults, isBeta: Bool) {
+            guard isBeta else { return }
+            defaults.set(requested, forKey: preferenceKey)
+        }
+
+        enum State: String {
+            case off, waitingForComponent, waitingForGame, running, fallback, unsupported
+            var localizationKey: String {
+                switch self {
+                case .off: "ui.fxfg.state.off"
+                case .waitingForComponent: "ui.fxfg.state.waitingForComponent"
+                case .waitingForGame: "ui.fxfg.state.waitingForGame"
+                case .running: "ui.fxfg.state.running"
+                case .fallback: "ui.fxfg.state.fallback"
+                case .unsupported: "ui.fxfg.state.unsupported"
+                }
+            }
+        }
+
+        /// Keep even a verified prior runtime state separate from the current request.
+        static func state(requested: Bool, acceptedRuntime: State?) -> State {
+            guard requested else { return .off }
+            guard let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
+            return acceptedRuntime
+        }
+
+        /// A future provider must first bind and validate the same completed game
+        /// session and actual display evidence. Do not merge from a live/aggregate stream.
+        struct CompletedDisplayRates: Equatable, Sendable {
+            let sessionRecordID: String
+            let minimum, maximum, original, generated, final: Double?
+
+            func matches(_ record: Record?) -> Bool {
+                guard let record, sessionRecordID == record.id else { return false }
+                let rates = [minimum, maximum, original, generated, final].compactMap { $0 }
+                guard rates.allSatisfy({ (0...100_000).contains($0) }) else { return false }
+                if let minimum, let maximum, minimum > maximum { return false }
+                return true
+            }
+        }
+    }
+
     struct FPS: Codable {
         let average, median, low1, hitchesPerMinute: Double?
         private enum CodingKeys: String, CodingKey {

@@ -135,6 +135,25 @@ final class AppState: ObservableObject {
     @Published private var gameRuntime: GameRuntime = .unobserved {
         didSet { refreshGameplaySideEffects() }
     }
+    @Published private(set) var metalFXRequested = !NativeLocalization.isolatedUXSmoke
+        && FXGamePerformance.FrameGeneration.requested(defaults: .standard, isBeta: LauncherDistribution.isBeta)
+
+    // Deliberately no runtime binding on this Beta. The eventually accepted
+    // provider must publish verified worker lifecycle transitions and completed
+    // session data; do not substitute aggregate status, FPS polls or the toggle.
+    var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {
+        FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: nil)
+    }
+    var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
+
+    func requestMetalFX(_ requested: Bool) {
+        guard LauncherDistribution.isBeta, metalFXRequested != requested else { return }
+        metalFXRequested = requested
+        if !NativeLocalization.isolatedUXSmoke {
+            FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: true)
+        }
+    }
+
     private static let frameRateRecordKey = "NativeLastOfficialFrameRateRecordV1"
     @Published private(set) var lastFrameRateRecord = FXGamePerformance.Record.restore(
         from: NativeLocalization.isolatedUXSmoke ? nil : UserDefaults.standard.data(forKey: AppState.frameRateRecordKey))
