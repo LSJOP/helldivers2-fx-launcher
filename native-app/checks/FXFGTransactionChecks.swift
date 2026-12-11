@@ -51,6 +51,21 @@ import Darwin
             let bytes = try JSONEncoder().encode(feed)
             return .init(bytes: bytes, signature: try key.signature(for: bytes))
         }
+        let canonical = URL(string: "https://raw.githubusercontent.com/owner/repository/commit/component.json")!
+        precondition(C.Store.trustedDownloadURL(canonical))
+        precondition(!C.Store.trustedDownloadURL(URL(string: "http://raw.githubusercontent.com/component.json")!))
+        precondition(!C.Store.trustedDownloadURL(URL(string: "https://raw.githubusercontent.com.example.org/component.json")!))
+        precondition(!C.Store.trustedDownloadURL(URL(string: "https://raw.githubusercontent.com:444/component.json")!))
+        let noRedirect = C.Store.NoRedirect()
+        let task = URLSession.shared.dataTask(with: canonical)
+        defer { task.cancel() }
+        let redirect = HTTPURLResponse(url: canonical, statusCode: 307, httpVersion: nil,
+                                       headerFields: ["Location": "https://example.org/other"])!
+        for target in [URL(string: "https://example.org/other")!, canonical.appendingPathComponent("other")] {
+            let result = await noRedirect.urlSession(URLSession.shared, task: task,
+                willPerformHTTPRedirection: redirect, newRequest: URLRequest(url: target))
+            precondition(result == nil)
+        }
         let fetch: C.Store.Fetch = { _, _ in payload }
         let one = try signed(1, "1.0.0"); try store.accept(one)
         fputs("fixture: first install\n", stderr)

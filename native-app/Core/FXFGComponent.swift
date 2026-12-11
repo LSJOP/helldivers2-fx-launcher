@@ -295,13 +295,25 @@ extension FXFGComponent {
                 try verifyTree(directory(m.version), manifest: m); return m.version
             }
         }
+        // The immutable canonical component endpoint must answer directly.
+        // Signed hashes do not authorize even a transient request elsewhere.
+        final class NoRedirect: NSObject, URLSessionTaskDelegate {
+            func urlSession(_ session: URLSession, task: URLSessionTask,
+                            willPerformHTTPRedirection response: HTTPURLResponse,
+                            newRequest request: URLRequest) async -> URLRequest? { nil }
+        }
+        static func trustedDownloadURL(_ url: URL) -> Bool {
+            url.scheme == "https" && url.user == nil && url.password == nil &&
+                (url.port == nil || url.port == 443) && url.fragment == nil &&
+                ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host ?? "")
+        }
         typealias Fetch = @Sendable (URL, Int64) async throws -> Data
         static func fetch(_ url: URL, maximum: Int64) async throws -> Data {
-            guard url.scheme == "https", ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host ?? "") else { throw Failure.trust }
+            guard trustedDownloadURL(url) else { throw Failure.trust }
             var request = URLRequest(url: url); request.timeoutInterval = 30
-            let (stream, response) = try await URLSession.shared.bytes(for: request)
+            let (stream, response) = try await URLSession.shared.bytes(for: request, delegate: NoRedirect())
             guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  response.url?.scheme == "https", response.expectedContentLength <= maximum else { throw Failure.integrity }
+                  response.url == url, response.expectedContentLength <= maximum else { throw Failure.integrity }
             var data = Data()
             for try await byte in stream {
                 try Task.checkCancellation()
