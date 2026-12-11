@@ -24,6 +24,19 @@ Released source `5c741ca`, v1.6.1-beta.7 / 2026121103: [CI and signing](https://
 
 The owner cancelled the agent-run in-place upgrade test on 2026-12-11, then independently confirmed the upgrade passed and supplied a screenshot showing Beta channel / current App 1.6.1-beta.7. Record this as user-confirmed upgrade evidence; the agent copy remained on the old build without an installation transaction. Do not repeat the test. Future Beta upgrade tests follow the common policy.
 
+## Beta.8 ownership and current runtime boundary
+
+Dot is covering the open runtime, bridge investigation, and launcher work
+while Codex is unavailable. Keep verified installer/update/rollback work
+and the existing UI. The separate component may ship bundled only after
+formal signature and exact real-game and integrated acceptance. The
+upstream isolated Wine companion can load and exchange synthetic
+lifecycle events, but that is not game window identification, gameplay
+interpolation, or a reason to enable production trust. Continue to use
+original rendering when the game target or compatibility is not verified.
+Reopening must restore state and control without requiring a resident
+launcher; do not restart an active user session to add a component.
+
 ## Beta.8 continuation: transactions and runtime wiring (unreleased)
 
 The b5ae5e2 architecture checkpoint below is historical. The implementation now resides in `Core/FXFGComponent.swift` and `Core/FXFGRuntime.swift`, with the existing update manager/card, AppState preference and Core launch routes as callers. It adds:
