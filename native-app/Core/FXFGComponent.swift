@@ -68,7 +68,9 @@ enum FXFGComponent {
                   Set(m.files.map(\.path)).count == m.files.count,
                   m.files.allSatisfy({ safePath($0.path) && $0.bytes > 0 && $0.bytes <= 256 * 1024 * 1024
                       && $0.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }),
-                  m.files.contains(where: { $0.path == "libwmtr_host.dylib" }) else { throw Failure.manifest }
+                  Set(["libwmtr_host.dylib", "FXFGInputs.metallib"]).isSubset(of: Set(m.files.map(\.path))) else {
+                throw Failure.manifest
+            }
         }
         return feed
     }

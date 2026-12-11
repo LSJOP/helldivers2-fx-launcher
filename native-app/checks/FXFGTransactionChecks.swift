@@ -40,14 +40,15 @@ import Darwin
         let store = try C.Store(root: root, trust: trust)
         let payload = Data("isolated-transaction-fixture-never-executed".utf8)
         let host = C.Host(fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), macOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", wmtrABI: 1, metalFXSupported: true)
-        func manifest(_ version: String) -> C.Manifest {
+        func manifest(_ version: String, paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"]) -> C.Manifest {
             C.Manifest(schema: 1, version: version, channel: "beta", sourceCommit: String(repeating: "0", count: 40), fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), wmtrABI: 1, minimumMacOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", controlSchema: 1,
                 acceptance: .init(realGame: true, p0Fixed: true, fiveMinutes: true, targetWindow: true, basicQuality: true, dynamicControl: true, safeFallback: true, officialRestore: true, launcherIndependent: true),
-                files: ["libwmtr_host.dylib", "FXFGInputs.metallib"].map { .init(path: $0, sha256: C.digest(payload), bytes: Int64(payload.count)) },
+                files: paths.map { .init(path: $0, sha256: C.digest(payload), bytes: Int64(payload.count)) },
                 payloadBaseURL: URL(string: "https://github.com/owner/fixture/"))
         }
-        func signed(_ revision: Int, _ version: String?, revoked: [String] = []) throws -> C.SignedFeed {
-            let feed = C.Feed(schema: 1, revision: revision, channel: "beta", expires: Date().addingTimeInterval(3600), revoked: revoked, component: version.map(manifest))
+        func signed(_ revision: Int, _ version: String?, revoked: [String] = [],
+                    paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"]) throws -> C.SignedFeed {
+            let feed = C.Feed(schema: 1, revision: revision, channel: "beta", expires: Date().addingTimeInterval(3600), revoked: revoked, component: version.map { manifest($0, paths: paths) })
             let bytes = try JSONEncoder().encode(feed)
             return .init(bytes: bytes, signature: try key.signature(for: bytes))
         }
@@ -73,6 +74,16 @@ import Darwin
         verify(try store.selected(host: host)?.1.version == "1.0.0")
         fputs("fixture: failure transactions\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: { _, _ in preconditionFailure("must reuse verified installed version") })
+        // A correctly signed but incomplete payload must not enter the catalog,
+        // move its revision floor, or replace a working selected component.
+        for paths in [["libwmtr_host.dylib"], ["FXFGInputs.metallib"]] {
+            let incomplete = try signed(99, "1.0.9", paths: paths)
+            do {
+                try store.accept(incomplete)
+                preconditionFailure("Accepted a signed but incomplete runtime")
+            } catch C.Failure.manifest {}
+            verify(try store.selected(host: host)?.1.version == "1.0.0")
+        }
         let divergent = try signed(1, "1.0.9")
         await reject { try store.accept(divergent) }
         let two = try signed(2, "1.0.1"); try store.accept(two)
