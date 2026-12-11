@@ -4,6 +4,8 @@
 
 Launcher-side downloads, journaled atomic installation/recovery, retained-version rollback, persistent leases/cleanup and launch/control adapters now extend the accepted b5ae5e2 checkpoint. Reuse the existing UI, channel isolation and maintenance guards. Production signing key/feed remain nil; no component is bundled or loaded. Owner contract is Proton-FX 9f22328, explicitly early and without an accepted package. Isolated transaction tests are not real FX/game acceptance. No transitional Beta or Stable change is published. See the [current handoff](handoff/beta-metalfx-ui.md#beta8-continuation-transactions-and-runtime-wiring-unreleased) for the implemented paths and external delivery gates.
 
+Implementation `a24d913` + CI correction `38d2797`: [Native CI 48852796203](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48852796203) passed affected fixtures and complete arm64 Release App/bundle validation. No signing, publication or real-game acceptance was performed.
+
 ## v1.6.1-beta.7 · MetalFX 受限发布
 
 - 已发布 1.6.1-beta.7 / 2026121103，App 源码 `5c741ca`，沿用 dev/dot 已完成的游戏表现卡片。Beta 专属 MetalFX 偏好默认关闭并持久化；开启时显示等待兼容组件。

@@ -2251,3 +2251,5 @@ User authorized launcher-only architecture and push, no new Beta release. Signed
 ### BFXFG continuation — Beta.8 transaction/runtime implementation
 
 b5ae5e2 CI is user-confirmed passed; prior manifest/localization/compatibility work was reused. Added the independent download/commit/recovery/lease/control paths and focused transaction fixture to existing Native CI. Production loading is closed: owner 9f22328 is only an early contract and the user confirmed no formal key/feed/package. No underlying FXFG edits, game acceptance repetition, VM launch, installed-app mutation or release. This supersedes the earlier list of unimplemented launcher transactions; real package/control acceptance still requires owner delivery. Current evidence and protocol uncertainties stay in the existing beta-metalfx-ui handoff.
+
+Verification closeout: implementation `a24d913`, repository whitespace correction `38d2797`; [Native CI 48852796203](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48852796203) passed affected fixtures and full arm64 Release App/bundle validation. Signing/publication skipped; owner-delivery and real-component acceptance remain open.
