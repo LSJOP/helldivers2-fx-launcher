@@ -57,7 +57,9 @@ enum FXFGRuntime {
         try Data("1\n".utf8).write(to: control.appendingPathComponent("enabled"), options: .atomic)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
                     environment: ["PROTON_FX_FXFG_VENDOR=\(fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib").path)",
-                        "PROTON_FX_FXFG_CONTROL=\(control.path)", "PROTON_FX_FXFG_IMAGE=1", "PROTON_FX_FXFG_OFFSCREEN_REAL=1",
+                        // A signed payload still needs an owned render window before interpolation.
+                        "PROTON_FX_FXFG_CONTROL=\(control.path)", "PROTON_FX_FXFG_BOUND_SESSION=1",
+                        "PROTON_FX_FXFG_IMAGE=1", "PROTON_FX_FXFG_OFFSCREEN_REAL=1",
                         "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"])
     }
     static func attach(_ plan: Plan?, fx: URL, context: CoreContext) throws {
