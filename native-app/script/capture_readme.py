@@ -24,6 +24,7 @@ dashboard_review.add_argument('--dashboard-network',action='store_true',help='Ca
 dashboard_review.add_argument('--interface-theme-shot',choices=['superEarth','annihilation'],help='Capture only Dashboard before and after scrolling to the theme controls')
 parser.add_argument('--beta-ui-interactive',action='store_true',help='Wait for candidate-only native input and preserve its isolated tuning across launches')
 parser.add_argument('--connection-settings-only',action='store_true',help='Capture the connection settings and product name')
+dashboard_review.add_argument('--metalfx-ui-review',action='store_true',help='Capture the isolated Beta MetalFX control with no FPS data')
 dashboard_review.add_argument('--beta-ui-review',action='store_true',help='Capture Game Performance and effect settings using an isolated display fixture')
 parser.add_argument('--credentials-only',action='store_true',help='Capture only Settings, with no credential-store access')
 parser.add_argument('--manual-credentials',action='store_true',help='Capture manual password controls in the isolated review profile')
@@ -53,6 +54,10 @@ if args.visual_lifecycle_review: launch_args.append('--visual-lifecycle-review')
 if args.capture_theme: launch_args.extend(['--capture-theme',args.capture_theme])
 if args.fx_only: launch_args.append('--fx-only')
 if args.beta_ui_review: launch_args.append('--beta-ui-review')
+if args.metalfx_ui_review:
+    if not info.get('CFBundleIdentifier','').startswith('com.lsjop.helldivers2fx.native.readme.metalfx-') or info.get('HD2UpdateServiceEnabled') != 'NO':
+        parser.error('--metalfx-ui-review requires a disposable capture ID and disabled updates')
+    launch_args.append('--metalfx-ui-review')
 if args.beta_ui_interactive:
     if not args.beta_ui_review: parser.error('--beta-ui-interactive requires --beta-ui-review')
     launch_args.append('--beta-ui-interactive')

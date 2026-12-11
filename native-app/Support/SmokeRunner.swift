@@ -348,7 +348,19 @@ import ApplicationServices
             let initialTuning = state.visualEffectTuning.preferences
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings")]
             let capturePages: [(Page, String)]
-            if args.contains("--beta-ui-review") {
+            if args.contains("--metalfx-ui-review") {
+                guard NativeLocalization.isolatedMetalFXReview, state.lastFrameRateRecord == nil,
+                      !state.metalFXRequested, state.metalFXPresentationState == .off,
+                      state.metalFXCompletedDisplayRates == nil else {
+                    throw ErrorState("METALFX_EMPTY_REVIEW_GUARD")
+                }
+                UserDefaults.standard.set(DashboardLeftDetail.frameRate.rawValue, forKey: "DashboardLeftDetail")
+                UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                state.requestMetalFX(true)
+                guard state.metalFXRequested, state.metalFXPresentationState == .waitingForComponent
+                else { throw ErrorState("METALFX_REQUEST_REVIEW_STATE") }
+                capturePages = [(.dashboard, "dashboard-metalfx-waiting")]
+            } else if args.contains("--beta-ui-review") {
                 // Fixture drives an actual isolated App window, not a live game or saved statistic.
                 let review: [String: Any] = [
                     "id": "fa00000000000001", "ended": 818_200_800,
@@ -579,6 +591,7 @@ import ApplicationServices
                       "theme_footprint_every_four_switches_bytes": themeMemory,
                       "runtime_version_fixture":args.contains("--runtime-version-fixture"),
                       "beta_ui_record_fixture": args.contains("--beta-ui-review"),
+                      "metalfx_review_has_metrics": args.contains("--metalfx-ui-review") && state.lastFrameRateRecord != nil,
                       "beta_ui_tuning_initial": interactiveBeta ? initialTuning : [:],
                       "beta_ui_tuning_final": interactiveBeta ? state.visualEffectTuning.preferences : [:]]
         } catch { result = ["result":"FAIL", "code":(error as? ErrorState)?.code ?? "README_CAPTURE_FAILED"] }

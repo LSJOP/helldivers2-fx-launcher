@@ -85,6 +85,19 @@ struct NativeOperation: Identifiable {
         return false
         #endif
     }
+    /// Render the Beta-only control in a throwaway no-credential DEBUG capture.
+    static var isolatedMetalFXReview: Bool {
+        #if DEBUG
+        return isolatedUXSmoke
+            && ProcessInfo.processInfo.arguments.contains("--metalfx-ui-review")
+            && (Bundle.main.bundleIdentifier ?? "").hasPrefix("com.lsjop.helldivers2fx.native.readme.metalfx-")
+            && Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+            && UserDefaults.standard.bool(forKey: "NativeCredentialAutoLoadDisabled")
+            && (UserDefaults.standard.string(forKey: "NativeRememberedRuntimeRoot") ?? "").isEmpty
+        #else
+        return false
+        #endif
+    }
     static let languages: [(String, String)] = [("zh-CN","简体中文"),("en","English"),("ja","日本語"),("ko","한국어"),("ru","Русский"),("es","Español"),("de","Deutsch"),("fr","Français"),("pt-BR","Português (Brasil)"),("zh-TW","繁體中文")]
     static let systemLanguage = "system"
 

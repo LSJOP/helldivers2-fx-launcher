@@ -36,7 +36,7 @@ struct DashboardView: View {
                 } second: {
                     DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
                         fillsHeight: wideOverview,
-                        metalFX: LauncherDistribution.isBeta
+                        metalFX: state.showsMetalFXPreference
                             ? Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }) : nil,
                         metalFXState: state.metalFXPresentationState,
                         completedDisplayRates: state.metalFXCompletedDisplayRates)

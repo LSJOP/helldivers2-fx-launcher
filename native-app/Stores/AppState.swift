@@ -146,8 +146,10 @@ final class AppState: ObservableObject {
     }
     var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
 
+    var showsMetalFXPreference: Bool { LauncherDistribution.isBeta || NativeLocalization.isolatedMetalFXReview }
+
     func requestMetalFX(_ requested: Bool) {
-        guard LauncherDistribution.isBeta, metalFXRequested != requested else { return }
+        guard showsMetalFXPreference, metalFXRequested != requested else { return }
         metalFXRequested = requested
         if !NativeLocalization.isolatedUXSmoke {
             FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: true)
