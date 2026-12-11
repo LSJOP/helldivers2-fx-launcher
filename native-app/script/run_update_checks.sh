@@ -11,7 +11,7 @@ xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -module-cache-path b
 xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -module-cache-path build/ModuleCache \
     -F "$FRAMEWORK_ROOT" -framework Sparkle -Xlinker -rpath -Xlinker "$FRAMEWORK_ROOT" \
     Models/BridgeModels.swift Core/*.swift \
-    UpdateHelper/ArchivePathPolicy.swift UpdateHelper/UpdateZIPPreflight.swift Services/UpdateReleaseService.swift Services/AppUpdateManager.swift checks/UpdateManagerChecks.swift \
+    UpdateHelper/ArchivePathPolicy.swift UpdateHelper/UpdateZIPPreflight.swift Services/UpdateReleaseService.swift Services/AppUpdateManager.swift Services/FXGamePerformance.swift checks/UpdateManagerChecks.swift \
     -o build/UpdateManagerChecks >evidence/update-manager-compile.txt 2>&1
 ./build/UpdateManagerChecks >evidence/update-manager-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/update_resources_checks.py >evidence/update-resources-checks.txt 2>&1
