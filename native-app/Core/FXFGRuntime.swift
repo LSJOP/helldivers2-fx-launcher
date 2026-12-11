@@ -100,7 +100,7 @@ enum FXFGRuntime {
         try context.check()
         let compatible: Bool
         if let tool = lease.protonMode, let host = try? host(fx: fx, tool: tool, supportsMetalFX: deviceSupported) {
-            compatible = (try? store.compatibleVersion(lease.version, host: host)) == true
+            compatible = (try? store.compatibleVersion(lease.version, libraryPath: library, host: host)) == true
         } else { compatible = false }
         if !compatible || (try? store.isRevoked(lease.version)) == true {
             _ = try store.control(lease, enabled: false)

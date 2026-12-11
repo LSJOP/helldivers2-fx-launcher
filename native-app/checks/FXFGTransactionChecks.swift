@@ -72,6 +72,9 @@ import Darwin
         fputs("fixture: first install\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: fetch)
         verify(try store.selected(host: host)?.1.version == "1.0.0")
+        let installedLibrary = root.appendingPathComponent("versions/1.0.0/libwmtr_host.dylib").path
+        verify(try store.compatibleVersion("1.0.0", libraryPath: installedLibrary, host: host))
+        verify(try !store.compatibleVersion("1.0.0", libraryPath: "/wrong/libwmtr_host.dylib", host: host))
         fputs("fixture: failure transactions\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: { _, _ in preconditionFailure("must reuse verified installed version") })
         // A correctly signed but incomplete payload must not enter the catalog,
@@ -162,8 +165,19 @@ import Darwin
         try fm.createDirectory(at: bundledPayload, withIntermediateDirectories: true)
         for name in ["libwmtr_host.dylib", "FXFGInputs.metallib"] { try payload.write(to: bundledPayload.appendingPathComponent(name)) }
         try JSONEncoder().encode(one).write(to: bundle.appendingPathComponent("receipt.json"))
-        let bundledStore = try C.Store(root: sandbox.appendingPathComponent("bundled-test/beta"), trust: trust, bundled: bundle)
-        verify(try bundledStore.selected(host: host)?.1.version == "1.0.0")
+        let bundledRoot = sandbox.appendingPathComponent("bundled-test/beta")
+        let bundledStore = try C.Store(root: bundledRoot, trust: trust, bundled: bundle)
+        let bundledLibrary = bundledPayload.appendingPathComponent("libwmtr_host.dylib").path
+        verify(try !bundledStore.compatibleVersion("1.0.0", libraryPath: bundledLibrary, host: host))
+        let bundledLease = try bundledStore.reserveSelected(host: host, fxPath: "fixture", diskIdentity: "bundled", control: control)!.2
+        verify(bundledLease.libraryPath == bundledLibrary)
+        let bundledReopened = try C.Store(root: bundledRoot, trust: trust, bundled: bundle)
+        verify(try bundledReopened.compatibleVersion(bundledLease.version, libraryPath: bundledLibrary, host: host))
+        verify(try !bundledReopened.compatibleVersion("1.0.0", libraryPath: "/wrong/libwmtr_host.dylib", host: host))
+        verify(try !bundledReopened.compatibleVersion("1.0.1", libraryPath: bundledLibrary, host: host))
+        try bundledReopened.accept(try signed(2, nil, revoked: ["1.0.0"]))
+        verify(try !bundledReopened.compatibleVersion("1.0.0", libraryPath: bundledLibrary, host: host))
+        verify(try bundledReopened.selected(host: host) == nil)
         let stableRoot = sandbox.appendingPathComponent("stable")
         let stable = try C.Store(root: stableRoot, trust: .init(key: trust.key, channel: "stable"))
         await reject { try stable.accept(three) }

@@ -252,26 +252,31 @@ extension FXFGComponent {
             let dir = try directory(version); try verifyTree(dir, manifest: m)
             return (dir, m)
         }
+        private func bundledUnlocked(host: Host, seedCatalog: Bool) throws -> (URL, Manifest)? {
+            guard let bundled, fm.fileExists(atPath: bundled.appendingPathComponent("receipt.json").path) else { return nil }
+            let signed = try read(SignedFeed.self, bundled.appendingPathComponent("receipt.json"))
+            let feed = try decode(signed)
+            guard let m = feed.component, compatible(m, host: host) else { return nil }
+            let payload = bundled.appendingPathComponent("payload")
+            if fm.fileExists(atPath: catalogURL.path) {
+                guard !(try catalog()).revoked.contains(m.version) else { return nil }
+                try verifyTree(payload, manifest: m)
+            } else {
+                guard seedCatalog, !feed.revoked.contains(m.version) else { return nil }
+                try verifyTree(payload, manifest: m)
+                try write(signed, catalogURL)
+            }
+            return (payload, m)
+        }
         private func selectedUnlocked(host: Host) throws -> (URL, Manifest)? {
-                let selection = try? read(Selection.self, selectionURL)
-                for version in [selection?.current, selection?.previous].compactMap({ $0 }) {
-                    if let result = try? validated(version, host: host) {
-                        if version != selection?.current { try write(Selection(current: version, previous: nil), selectionURL) }
-                        return result
-                    }
+            let selection = try? read(Selection.self, selectionURL)
+            for version in [selection?.current, selection?.previous].compactMap({ $0 }) {
+                if let result = try? validated(version, host: host) {
+                    if version != selection?.current { try write(Selection(current: version, previous: nil), selectionURL) }
+                    return result
                 }
-                if let bundled, fm.fileExists(atPath: bundled.appendingPathComponent("receipt.json").path) {
-                    let signed = try read(SignedFeed.self, bundled.appendingPathComponent("receipt.json"))
-                    let feed = try decode(signed)
-                    let latest: Feed
-                    if fm.fileExists(atPath: catalogURL.path) { latest = try catalog() }
-                    else { latest = feed; try write(signed, catalogURL) }
-                    if let m = feed.component, !latest.revoked.contains(m.version), compatible(m, host: host) {
-                        let payload = bundled.appendingPathComponent("payload")
-                        try verifyTree(payload, manifest: m); return (payload, m)
-                    }
-                }
-                return nil // missing, withdrawn or incompatible => official WMTR
+            }
+            return try bundledUnlocked(host: host, seedCatalog: true)
         }
         func selected(host: Host) throws -> (URL, Manifest)? { try locked { try selectedUnlocked(host: host) } }
         func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL) throws -> (URL, Manifest, Lease)? {
@@ -285,8 +290,14 @@ extension FXFGComponent {
                 try write(all, root.appendingPathComponent("leases.json")); return (dir, m, lease)
             }
         }
-        func compatibleVersion(_ version: String, host: Host) throws -> Bool {
-            try locked { (try? validated(version, host: host)) != nil }
+        func compatibleVersion(_ version: String, libraryPath: String, host: Host) throws -> Bool {
+            try locked {
+                if let installed = try? validated(version, host: host),
+                   installed.0.appendingPathComponent("libwmtr_host.dylib").path == libraryPath { return true }
+                guard let bundled = try bundledUnlocked(host: host, seedCatalog: false),
+                      bundled.1.version == version else { return false }
+                return bundled.0.appendingPathComponent("libwmtr_host.dylib").path == libraryPath
+            }
         }
         func installedVersion() throws -> String? {
             try locked {
