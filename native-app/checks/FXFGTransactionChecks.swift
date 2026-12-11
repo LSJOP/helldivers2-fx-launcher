@@ -1,0 +1,147 @@
+import Foundation
+import CryptoKit
+import Darwin
+
+/// Isolated protocol fixtures only. Test bytes are never loaded as a WMTR or
+/// represented as an owner-certified component; no production key is generated.
+@main @MainActor struct FXFGTransactionChecks {
+    enum Injected: Error { case interruption, network }
+    static func reject(_ action: () async throws -> Void) async {
+        do { try await action(); preconditionFailure("Expected transaction rejection") } catch {}
+    }
+    static func verify(_ condition: Bool) { precondition(condition) }
+    static func main() async throws {
+        typealias C = FXFGComponent
+        let args = CommandLine.arguments
+        if args.count == 6, args[1] == "--reserve-fixture" {
+            let root = URL(fileURLWithPath: args[2])
+            let publicKey = Data(base64Encoded: args[3])!
+            let store = try C.Store(root: root, trust: .init(key: publicKey, channel: "beta"))
+            let lease = try store.reserve(version: "1.0.0", fxPath: "fixture", diskIdentity: "disk", control: URL(fileURLWithPath: args[5]))
+            try store.attach(lease.token, pid: Int32(args[4])!)
+            return // launcher fixture exits; its leased worker must remain protected
+        }
+        if args.count == 3, args[1] == "--hold-lock" {
+            let fd = open(URL(fileURLWithPath: args[2]).appendingPathComponent("transaction.lock").path, O_RDWR)
+            precondition(fd >= 0 && flock(fd, LOCK_EX) == 0)
+            defer { close(fd) }
+            try FileHandle.standardOutput.write(contentsOf: Data("locked\n".utf8))
+            sleep(3)
+            return
+        }
+        let fm = FileManager.default
+        let sandbox = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("FXFG-transaction-check-" + UUID().uuidString)
+        try fm.createDirectory(at: sandbox, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: sandbox) }
+        let root = sandbox.appendingPathComponent("beta")
+        let key = Curve25519.Signing.PrivateKey()
+        let trust = C.Trust(key: key.publicKey.rawRepresentation, channel: "beta")
+        fputs("fixture: store creation\n", stderr)
+        let store = try C.Store(root: root, trust: trust)
+        let payload = Data("isolated-transaction-fixture-never-executed".utf8)
+        let host = C.Host(fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), macOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", wmtrABI: 1, metalFXSupported: true)
+        func manifest(_ version: String) -> C.Manifest {
+            C.Manifest(schema: 1, version: version, channel: "beta", sourceCommit: String(repeating: "0", count: 40), fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), wmtrABI: 1, minimumMacOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", controlSchema: 1,
+                acceptance: .init(realGame: true, p0Fixed: true, fiveMinutes: true, targetWindow: true, basicQuality: true, dynamicControl: true, safeFallback: true, officialRestore: true, launcherIndependent: true),
+                files: ["libwmtr_host.dylib", "FXFGInputs.metallib"].map { .init(path: $0, sha256: C.digest(payload), bytes: Int64(payload.count)) },
+                payloadBaseURL: URL(string: "https://github.com/owner/fixture/"))
+        }
+        func signed(_ revision: Int, _ version: String?, revoked: [String] = []) throws -> C.SignedFeed {
+            let feed = C.Feed(schema: 1, revision: revision, channel: "beta", expires: Date().addingTimeInterval(3600), revoked: revoked, component: version.map(manifest))
+            let bytes = try JSONEncoder().encode(feed)
+            return .init(bytes: bytes, signature: try key.signature(for: bytes))
+        }
+        let fetch: C.Store.Fetch = { _, _ in payload }
+        let one = try signed(1, "1.0.0"); try store.accept(one)
+        fputs("fixture: first install\n", stderr)
+        try await store.downloadAndInstall(one, host: host, fetch: fetch)
+        verify(try store.selected(host: host)?.1.version == "1.0.0")
+        fputs("fixture: failure transactions\n", stderr)
+        try await store.downloadAndInstall(one, host: host, fetch: { _, _ in preconditionFailure("must reuse verified installed version") })
+        let divergent = try signed(1, "1.0.9")
+        await reject { try store.accept(divergent) }
+        let two = try signed(2, "1.0.1"); try store.accept(two)
+        await reject { try await store.downloadAndInstall(two, host: host, fetch: { _, _ in throw Injected.network }) }
+        await reject { try await store.downloadAndInstall(two, host: host, fetch: { _, _ in Data([0]) }) }
+        await reject { try await store.downloadAndInstall(two, host: host, fetch: { _, _ in throw CancellationError() }) }
+        await reject { try await store.downloadAndInstall(two, host: host, fetch: fetch, beforeActivation: { throw Injected.interruption }) }
+        verify(try store.selected(host: host)?.1.version == "1.0.0")
+        precondition(!fm.fileExists(atPath: root.appendingPathComponent("versions/1.0.1").path))
+        // Simulate process death between rename and pointer commit. Constructor
+        // recovers only a signature/inventory-proven orphan owned by its journal.
+        let orphan = root.appendingPathComponent("versions/1.0.1")
+        try fm.createDirectory(at: orphan, withIntermediateDirectories: false)
+        for name in ["libwmtr_host.dylib", "FXFGInputs.metallib"] { try payload.write(to: orphan.appendingPathComponent(name)) }
+        try JSONEncoder().encode(two).write(to: root.appendingPathComponent("transaction.json"))
+        fputs("fixture: journal recovery\n", stderr)
+        let reopened = try C.Store(root: root, trust: trust)
+        precondition(!fm.fileExists(atPath: orphan.path))
+        let child = Process(); child.executableURL = URL(fileURLWithPath: "/bin/sleep"); child.arguments = ["30"]
+        try child.run(); defer { if child.isRunning { child.terminate(); child.waitUntilExit() } }
+        let control = root.appendingPathComponent("control")
+        try fm.createDirectory(at: control, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        let owner = Process(); owner.executableURL = URL(fileURLWithPath: args[0])
+        owner.arguments = ["--reserve-fixture", root.path, trust.key.base64EncodedString(), String(child.processIdentifier), control.path]
+        try owner.run(); owner.waitUntilExit()
+        precondition(owner.terminationStatus == 0 && child.isRunning)
+        verify(try reopened.active(fxPath: "fixture", diskIdentity: "disk")?.supervisorPID == child.processIdentifier)
+        let lockHolder = Process(); lockHolder.executableURL = URL(fileURLWithPath: args[0])
+        lockHolder.arguments = ["--hold-lock", root.path]
+        let ready = Pipe(); lockHolder.standardOutput = ready
+        try lockHolder.run()
+        precondition(ready.fileHandleForReading.readData(ofLength: 7) == Data("locked\n".utf8))
+        await reject { try reopened.accept(two) }
+        lockHolder.terminate(); lockHolder.waitUntilExit()
+        try await reopened.downloadAndInstall(two, host: host, fetch: fetch)
+        fputs("fixture: lease retention\n", stderr)
+        let three = try signed(3, "1.0.2"); try reopened.accept(three)
+        try await reopened.downloadAndInstall(three, host: host, fetch: fetch)
+        try reopened.cleanup()
+        precondition(fm.fileExists(atPath: root.appendingPathComponent("versions/1.0.0").path))
+        child.terminate(); child.waitUntilExit(); try reopened.cleanup()
+        precondition(!fm.fileExists(atPath: root.appendingPathComponent("versions/1.0.0").path))
+        precondition(fm.fileExists(atPath: root.appendingPathComponent("versions/1.0.1").path))
+        fputs("fixture: withdrawal\n", stderr)
+        let withdrawn = try signed(4, nil, revoked: ["1.0.2"]); try reopened.accept(withdrawn)
+        verify(try reopened.selected(host: host)?.1.version == "1.0.1")
+        await reject { try reopened.accept(one) }
+        // Persisted instance survives a launcher re-open; on/off writes remain
+        // local to that worker's private directory and stale status is refused.
+        fputs("fixture: runtime control\n", stderr)
+        let lease = try reopened.reserve(version: "1.0.1", fxPath: "fixture", diskIdentity: "disk", control: control)
+        try reopened.attach(lease.token, pid: getpid())
+        let status: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
+            "requested": true, "supported": true, "active": true, "state": "image_approximation_generation"]
+        try JSONSerialization.data(withJSONObject: status).write(to: control.appendingPathComponent("status.json"))
+        let again = try C.Store(root: root, trust: trust)
+        let active = try again.active(fxPath: "fixture", diskIdentity: "disk")!
+        _ = try again.control(active, enabled: false)
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        _ = try again.control(active, enabled: true)
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "1\n")
+        var stale = status; stale["updated_at"] = 0.0
+        try JSONSerialization.data(withJSONObject: stale).write(to: control.appendingPathComponent("status.json"))
+        await reject { _ = try again.control(active, enabled: false) }
+        let race = try C.Store(root: sandbox.appendingPathComponent("race/beta"), trust: trust)
+        try race.accept(two)
+        let revokedDuringDownload = try signed(3, nil, revoked: ["1.0.1"])
+        await reject {
+            try await race.downloadAndInstall(two, host: host, fetch: { _, _ in
+                try race.accept(revokedDuringDownload); return payload
+            })
+        }
+        verify(try race.selected(host: host) == nil)
+        let bundle = sandbox.appendingPathComponent("Bundled")
+        let bundledPayload = bundle.appendingPathComponent("payload")
+        try fm.createDirectory(at: bundledPayload, withIntermediateDirectories: true)
+        for name in ["libwmtr_host.dylib", "FXFGInputs.metallib"] { try payload.write(to: bundledPayload.appendingPathComponent(name)) }
+        try JSONEncoder().encode(one).write(to: bundle.appendingPathComponent("receipt.json"))
+        let bundledStore = try C.Store(root: sandbox.appendingPathComponent("bundled-test/beta"), trust: trust, bundled: bundle)
+        verify(try bundledStore.selected(host: host)?.1.version == "1.0.0")
+        let stableRoot = sandbox.appendingPathComponent("stable")
+        let stable = try C.Store(root: stableRoot, trust: .init(key: trust.key, channel: "stable"))
+        await reject { try stable.accept(three) }
+        precondition(C.productionPublicKey == nil && C.productionFeedURL == nil)
+        print("FXFG transactions: download/hash failure, interruption recovery, leases, retention, withdrawal fallback, channel isolation, reattachment and dynamic file control passed; actual FX/MetalFX NOT_TESTED")
+    }
+}

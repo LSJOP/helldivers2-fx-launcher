@@ -2246,3 +2246,8 @@ Beta 必须标记为 GitHub Pre-release。
 ## FXFG independent update checkpoint · dev/dot
 
 User authorized launcher-only architecture and push, no new Beta release. Signed independent feed/compatibility/staging policy and waiting-state Software Update item implemented; production delivery and complete transport/activation/rollback/control lifecycle remain open. Targeted signature rejection and existing performance fixtures/localization passed; reuse Native CI for full build. See existing beta-metalfx-ui handoff. No game/FX/Guest changes.
+
+
+### BFXFG continuation — Beta.8 transaction/runtime implementation
+
+b5ae5e2 CI is user-confirmed passed; prior manifest/localization/compatibility work was reused. Added the independent download/commit/recovery/lease/control paths and focused transaction fixture to existing Native CI. Production loading is closed: owner 9f22328 is only an early contract and the user confirmed no formal key/feed/package. No underlying FXFG edits, game acceptance repetition, VM launch, installed-app mutation or release. This supersedes the earlier list of unimplemented launcher transactions; real package/control acceptance still requires owner delivery. Current evidence and protocol uncertainties stay in the existing beta-metalfx-ui handoff.

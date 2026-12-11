@@ -419,7 +419,7 @@ enum GraphicsModeService {
     }
 
     static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL,
-                      transport: SSHTransport, compatibleEnvironment: [String]? = nil) throws {
+                      transport: SSHTransport, compatibleEnvironment: [String]? = nil, componentTool: String? = nil) throws {
         guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
@@ -446,6 +446,15 @@ enum GraphicsModeService {
         }
         if mode == .dx11 { environment += ["--env", "WMTR_DRAWABLES=3"] }
         for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
+        // Optional, independently admitted component. Any failure keeps official WMTR.
+        let component = mode == .dx11 && componentTool != nil && FXFGRuntime.requested ? (try? FXFGRuntime.prepare(fx: fx, diskIdentity: record.diskIdentity,
+                            tool: componentTool ?? "", supportsMetalFX: FXFGRuntime.deviceSupported)) : nil
+        if let component {
+            if let index = arguments.firstIndex(of: "--wmtr-lib"), index + 1 < arguments.count {
+                arguments.replaceSubrange(index...(index + 1), with: component.arguments)
+            }
+            for value in component.environment { environment += ["--env", value] }
+        }
         let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
                                          timeout: 20, context: request.context)
         guard opened.status == 0 else { throw CoreError("FX_START_FAILED") }
@@ -453,6 +462,7 @@ enum GraphicsModeService {
             (try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
                                                  transport: transport, context: request.context)) != nil
         }
+        try? FXFGRuntime.attach(component, fx: fx, context: request.context)
     }
 
     private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest, persist: Bool = true) throws {

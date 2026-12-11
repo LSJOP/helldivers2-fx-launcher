@@ -8,6 +8,7 @@ struct SoftwareUpdateView: View {
     let protonFXVersion: String
     let protonFXStatus: String?
     let checkProtonFX: () -> Void
+    let installFXFG: () -> Void
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var checkDisabledReason: String? {
         guard !manager.canRequestUpdateCheck else { return nil }
@@ -43,6 +44,11 @@ struct SoftwareUpdateView: View {
                     value: fxfg.version ?? "—")
                 Text(NativeStrings.text(fxfg.stateKey, language: language))
                     .accessibilityIdentifier("updates.fxfg.status")
+                if fxfg.busy { ProgressView().controlSize(.small) }
+                if fxfg.canInstall {
+                    TacticalButton(title: text(.downloadInstall), symbol: "arrow.down.app",
+                                   disabledReason: manager.canRequestUpdateCheck && !fxfg.busy ? nil : text(.checking), action: installFXFG)
+                }
             }
         }
     }

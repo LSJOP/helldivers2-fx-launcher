@@ -32,7 +32,7 @@ struct SettingsView: View {
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode,
                                protonFXVersion: state.protonFXVersionText, protonFXStatus: state.protonFXUpdateStatus,
-                               checkProtonFX: { state.checkProtonFXUpdate(force: true) })
+                               checkProtonFX: { state.checkProtonFXUpdate(force: true) }, installFXFG: state.installFXFGComponent)
             ConfigurationBackupView(state: state)
             BuildIdentityView(state: state)
 

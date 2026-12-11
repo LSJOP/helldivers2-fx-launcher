@@ -22,6 +22,7 @@ actor NativeCoreService {
     struct Operation { let method: String; let scope: String; let confirmation: Bool; let external: Bool }
 
     static let operations: [Operation] = [
+        Operation(method: "fxfg_control", scope: "fx", confirmation: false, external: false),
         Operation(method: "compatible_apply", scope: "performance", confirmation: true, external: true),
         Operation(method: "graphics_apply", scope: "performance", confirmation: true, external: true),
         Operation(method: "first_run_fex_audit", scope: "setup", confirmation: true, external: true),
@@ -79,7 +80,7 @@ actor NativeCoreService {
     static let readMethods: Set<String> = ["handshake", "get_launcher_version", "get_system_info",
                                            "get_environment_status", "get_dependencies", "list_fx_versions",
                                            "get_logs", "inspect_launch_target", "credential_target", "fx_credential_secret", "graphics_status",
-                                           "observe_host_fx_only"]
+                                           "observe_host_fx_only", "fxfg_status", "fxfg_host"]
 
     private static let allowedParams: Set<String> = [
         "fx_path", "confirmed", "runtime_root", "password", "passphrase", "sudo_password",
@@ -89,7 +90,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_game_boot", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "fxfg_enabled", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -215,6 +216,23 @@ actor NativeCoreService {
             return try params["await_launch_ssh"]?.boolean == true
                 ? launchCredentialTarget(params, context: context)
                 : credentialTarget(params, context: context, includeGuest: params["observe_only"]?.boolean != true)
+        case "fxfg_host":
+            let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
+            let fx = try LaunchService.selectedFX(request)
+            guard FXDiscoveryService.launchAllowed(FXDiscoveryService.integrity(app: fx)),
+                  params["graphics_mode"]?.text == "dx11", let tool = params["configured_tool"]?.text else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+            let host = try FXFGRuntime.host(fx: fx, tool: tool, supportsMetalFX: FXFGRuntime.deviceSupported)
+            return try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(host))
+        case "fxfg_status", "fxfg_control":
+            let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
+            let fx = try LaunchService.selectedFX(request)
+            guard FXDiscoveryService.launchAllowed(FXDiscoveryService.integrity(app: fx)) else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+            let rows = try LaunchService.processTable(context: context)
+            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            try LaunchService.enforceFXActionDisk(disk, expectedFile: context.actionExpectedDiskFile, expectedPath: params["expected_disk_path"]?.text, expectedStamp: params["expected_disk_stamp"]?.text)
+            let identity = try GraphicsModeService.id(ofDisk: disk)
+            return try FXFGRuntime.observe(fx: fx, diskIdentity: identity,
+                       enabled: method == "fxfg_control" ? params["fxfg_enabled"]?.boolean : nil, context: context)
         case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),

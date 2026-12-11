@@ -1,0 +1,462 @@
+import Foundation
+import CryptoKit
+import Darwin
+
+/// FXFG is independently versioned. No Proton-FX Latest lookup or App bundle writes.
+/// Trust is supplied by the separately reviewed component delivery, never by its feed.
+enum FXFGComponent {
+    enum Failure: Error { case trust, manifest, expired, replay, revoked, incompatible, integrity, busy }
+    struct Acceptance: Codable, Sendable {
+        let realGame, p0Fixed, fiveMinutes, targetWindow, basicQuality, dynamicControl, safeFallback, officialRestore, launcherIndependent: Bool
+        var passed: Bool { realGame && p0Fixed && fiveMinutes && targetWindow && basicQuality && dynamicControl && safeFallback && officialRestore && launcherIndependent }
+    }
+    struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
+    struct Manifest: Codable, Sendable {
+        let schema: Int
+        let version, channel, sourceCommit, fxVersion, fxBuild, officialWMTRSHA256: String
+        let wmtrABI: Int
+        let minimumMacOS, architecture, protonMode, graphicsMode: String
+        let controlSchema: Int
+        let acceptance: Acceptance
+        let files: [File]
+        var payloadBaseURL: URL? = nil
+    }
+    struct Feed: Codable, Sendable {
+        let schema, revision: Int
+        let channel: String
+        let expires: Date
+        let revoked: [String]
+        let component: Manifest?
+    }
+    struct Host: Codable, Sendable {
+        let fxVersion, fxBuild, officialWMTRSHA256, macOS, architecture, protonMode, graphicsMode: String
+        let wmtrABI: Int
+        let metalFXSupported: Bool
+    }
+    struct Selection: Codable, Sendable { let current: String; let previous: String? }
+    static func dataRoot(applicationSupport: URL, bundleID: String, channel: String) throws -> URL {
+        guard ["beta", "stable"].contains(channel), !bundleID.isEmpty,
+              !bundleID.contains("/"), !bundleID.contains("\\") else { throw Failure.manifest }
+        return applicationSupport.appendingPathComponent(bundleID, isDirectory: true)
+            .appendingPathComponent("FXFG", isDirectory: true).appendingPathComponent(channel, isDirectory: true)
+    }
+    // Remains unconfigured until the owner delivers a reviewed signing identity and package.
+    static let productionPublicKey: Data? = nil
+    static let productionFeedURL: URL? = nil
+    static func safeVersion(_ value: String) -> Bool {
+        value.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$"#, options: .regularExpression) != nil
+    }
+    static func safePath(_ value: String) -> Bool {
+        !value.isEmpty && !value.hasPrefix("/") && !value.contains("\\") && !value.contains(":")
+        && value.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
+    }
+    static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
+                             minimumRevision: Int, now: Date = Date()) throws -> Feed {
+        guard bytes.count <= 2 * 1024 * 1024,
+              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
+              key.isValidSignature(signature, for: bytes) else { throw Failure.trust }
+        let feed = try JSONDecoder().decode(Feed.self, from: bytes)
+        guard feed.schema == 1, feed.channel == channel, ["beta", "stable"].contains(channel) else { throw Failure.manifest }
+        guard feed.expires > now else { throw Failure.expired }
+        guard feed.revision >= minimumRevision else { throw Failure.replay }
+        if let m = feed.component {
+            guard m.schema == 1, m.channel == channel, safeVersion(m.version), m.acceptance.passed,
+                  m.controlSchema == 1, m.architecture == "arm64", !m.fxVersion.isEmpty, !m.fxBuild.isEmpty,
+                  m.officialWMTRSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+                  m.sourceCommit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil, !m.files.isEmpty, m.files.count <= 128,
+                  Set(m.files.map(\.path)).count == m.files.count,
+                  m.files.allSatisfy({ safePath($0.path) && $0.bytes > 0 && $0.bytes <= 256 * 1024 * 1024
+                      && $0.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }),
+                  m.files.contains(where: { $0.path == "libwmtr_host.dylib" }) else { throw Failure.manifest }
+        }
+        return feed
+    }
+    static func compatible(_ m: Manifest, host: Host) -> Bool {
+        m.acceptance.passed && host.metalFXSupported && m.fxVersion == host.fxVersion && m.fxBuild == host.fxBuild
+        && m.officialWMTRSHA256 == host.officialWMTRSHA256 && m.wmtrABI == host.wmtrABI
+        && m.architecture == host.architecture && m.protonMode == host.protonMode && m.graphicsMode == host.graphicsMode
+        && host.macOS.compare(m.minimumMacOS, options: .numeric) != .orderedAscending
+    }
+    static func verifyTree(_ directory: URL, manifest: Manifest) throws {
+        guard directory.resolvingSymlinksInPath().standardizedFileURL.path == directory.standardizedFileURL.path else { throw Failure.integrity }
+        let fm = FileManager.default
+        let expected = Set(manifest.files.map(\.path))
+        guard let tree = fm.enumerator(at: directory, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey]) else { throw Failure.integrity }
+        var actual = Set<String>()
+        for case let file as URL in tree {
+            let values = try file.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+            guard values.isSymbolicLink != true else { throw Failure.integrity }
+            if values.isRegularFile == true {
+                let base = directory.resolvingSymlinksInPath().standardizedFileURL.path
+                let candidate = file.resolvingSymlinksInPath().standardizedFileURL.path
+                guard candidate.hasPrefix(base + "/") else { throw Failure.integrity }
+                actual.insert(String(candidate.dropFirst(base.count + 1)))
+            }
+        }
+        guard actual == expected else { throw Failure.integrity }
+        for file in manifest.files {
+            let url = directory.appendingPathComponent(file.path)
+            let attributes = try fm.attributesOfItem(atPath: url.path)
+            guard (attributes[.referenceCount] as? NSNumber)?.intValue == 1, (attributes[.size] as? NSNumber)?.int64Value == file.bytes else { throw Failure.integrity }
+            guard digest(try Data(contentsOf: url, options: .mappedIfSafe)) == file.sha256 else { throw Failure.integrity }
+        }
+    }
+
+
+}
+
+
+extension FXFGComponent {
+    struct Trust: Sendable { let key: Data; let channel: String; var minimumRevision: Int = 0 }
+    struct SignedFeed: Codable, Sendable { let bytes, signature: Data }
+    struct Lease: Codable, Sendable {
+        let token, version, fxPath, diskIdentity, controlPath: String
+        var supervisorPID: Int32?
+        var workerPID: Int32? = nil
+        var workerStart: String? = nil
+        var supervisorStart: String? = nil
+        var libraryPath: String? = nil
+        var protonMode: String? = nil
+        let created: Date
+    }
+    struct RuntimeStatus: Decodable, Sendable {
+        let schema, worker_pid: Int
+        let updated_at: Double
+        let requested, supported: Bool
+        let active: Int
+        let state: String
+        enum CodingKeys: String, CodingKey { case schema, worker_pid, updated_at, requested, supported, active, state }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            schema = try c.decode(Int.self, forKey: .schema); worker_pid = try c.decode(Int.self, forKey: .worker_pid)
+            updated_at = try c.decode(Double.self, forKey: .updated_at)
+            requested = try c.decode(Bool.self, forKey: .requested); supported = try c.decode(Bool.self, forKey: .supported)
+            if let value = try? c.decode(Bool.self, forKey: .active) { active = value ? 1 : 0 }
+            else { active = try c.decode(Int.self, forKey: .active) }
+            state = try c.decode(String.self, forKey: .state)
+        }
+    }
+    /// One cross-process transaction lock; never held during network I/O.
+    final class Store: @unchecked Sendable {
+        let root: URL
+        let trust: Trust
+        let bundled: URL?
+        private let fm = FileManager.default
+        init(root: URL, trust: Trust, bundled: URL? = nil) throws {
+            guard ["beta", "stable"].contains(trust.channel), root.lastPathComponent == trust.channel else { throw Failure.trust }
+            self.root = root.standardizedFileURL; self.trust = trust; self.bundled = bundled
+            try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try safeDirectory(root)
+            try locked { try recover(); try reclaimTransfers() }
+        }
+        private func safeDirectory(_ url: URL) throws {
+            guard url.resolvingSymlinksInPath().standardizedFileURL.path == url.standardizedFileURL.path else { throw Failure.integrity }
+            let a = try fm.attributesOfItem(atPath: url.path)
+            guard a[.type] as? FileAttributeType == .typeDirectory,
+                  (a[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+                  ((a[.posixPermissions] as? NSNumber)?.intValue ?? 0) & 0o022 == 0 else { throw Failure.integrity }
+        }
+        private func locked<T>(_ body: () throws -> T) throws -> T {
+            try safeDirectory(root)
+            let fd = open(root.appendingPathComponent("transaction.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard fd >= 0 else { throw Failure.busy }
+            defer { close(fd) }
+            guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+            defer { flock(fd, LOCK_UN) }
+            return try body()
+        }
+        private func read<T: Decodable>(_ type: T.Type, _ url: URL) throws -> T {
+            let a = try fm.attributesOfItem(atPath: url.path)
+            guard a[.type] as? FileAttributeType == .typeRegular,
+                  (a[.size] as? NSNumber)?.intValue ?? Int.max <= 2 * 1024 * 1024 else { throw Failure.integrity }
+            return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
+        }
+        private func write<T: Encodable>(_ value: T, _ url: URL) throws {
+            let temporary = url.deletingLastPathComponent().appendingPathComponent(".write-" + UUID().uuidString)
+            defer { try? fm.removeItem(at: temporary) }
+            try JSONEncoder().encode(value).write(to: temporary, options: .withoutOverwriting)
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
+            let handle = try FileHandle(forWritingTo: temporary)
+            do { try handle.synchronize(); try handle.close() }
+            catch { try? handle.close(); throw error }
+            // No throwing operation after rename: callers can unambiguously
+            // distinguish an uncommitted failure from a committed selection.
+            guard Darwin.rename(temporary.path, url.path) == 0 else { throw Failure.integrity }
+        }
+        private func decode(_ signed: SignedFeed, floor: Int = 0, now: Date = Date()) throws -> Feed {
+            try verifiedFeed(signed.bytes, signature: signed.signature, publicKey: trust.key,
+                             channel: trust.channel, minimumRevision: floor, now: now)
+        }
+        private var catalogURL: URL { root.appendingPathComponent("catalog.json") }
+        private var selectionURL: URL { root.appendingPathComponent("selection.json") }
+        private func catalog() throws -> Feed { try decode(read(SignedFeed.self, catalogURL), floor: trust.minimumRevision) }
+        private struct Transfer: Codable { let pid: Int32; let name: String }
+        private func reclaimTransfers() throws {
+            for file in try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+                where file.lastPathComponent.hasPrefix(".download-") && file.pathExtension == "json" {
+                let name = file.deletingPathExtension().lastPathComponent
+                guard UUID(uuidString: String(name.dropFirst(10))) != nil,
+                      let record = try? read(Transfer.self, file), record.name == name, record.pid > 1 else { continue }
+                if kill(record.pid, 0) == 0 || errno == EPERM { continue }
+                let directory = root.appendingPathComponent(name)
+                if fm.fileExists(atPath: directory.path) { try safeDirectory(directory); try fm.removeItem(at: directory) }
+                try fm.removeItem(at: file)
+            }
+        }
+        private func recover() throws {
+            let journal = root.appendingPathComponent("transaction.json")
+            guard fm.fileExists(atPath: journal.path) else { return }
+            let signed = try read(SignedFeed.self, journal)
+            guard let m = try decode(signed, now: .distantPast).component else { throw Failure.trust }
+            let selection = try? read(Selection.self, selectionURL)
+            let protected = try leases().contains { $0.version == m.version && live($0) }
+            if selection?.current != m.version && !protected {
+                let dir = try directory(m.version)
+                if fm.fileExists(atPath: dir.path) {
+                    try verifyTree(dir, manifest: m); try fm.removeItem(at: dir)
+                }
+                try? fm.removeItem(at: root.appendingPathComponent("receipts").appendingPathComponent(m.version + ".json"))
+            }
+            try fm.removeItem(at: journal)
+        }
+        func accept(_ signed: SignedFeed) throws {
+            try locked {
+                let previous = try? read(SignedFeed.self, catalogURL)
+                // An expired previous index still supplies a signed anti-rollback floor.
+                let floor: Int
+                if let previous {
+                    guard let key = try? Curve25519.Signing.PublicKey(rawRepresentation: trust.key),
+                          key.isValidSignature(previous.signature, for: previous.bytes) else { throw Failure.trust }
+                    floor = try JSONDecoder().decode(Feed.self, from: previous.bytes).revision
+                } else { floor = 0 }
+                let incoming = try decode(signed, floor: floor)
+                if let previous, incoming.revision == floor, incoming.revision > 0 {
+                    guard previous.bytes == signed.bytes else { throw Failure.replay }
+                }
+                try write(signed, catalogURL)
+            }
+        }
+        private func directory(_ version: String) throws -> URL {
+            guard safeVersion(version) else { throw Failure.manifest }
+            return root.appendingPathComponent("versions").appendingPathComponent(version)
+        }
+        private func validated(_ version: String, host: Host) throws -> (URL, Manifest) {
+            let current = try catalog()
+            guard !current.revoked.contains(version) else { throw Failure.revoked }
+            let receipt = try read(SignedFeed.self, root.appendingPathComponent("receipts").appendingPathComponent(version + ".json"))
+            let feed = try decode(receipt)
+            guard let m = feed.component, m.version == version, compatible(m, host: host) else { throw Failure.incompatible }
+            let dir = try directory(version); try verifyTree(dir, manifest: m)
+            return (dir, m)
+        }
+        private func selectedUnlocked(host: Host) throws -> (URL, Manifest)? {
+                let selection = try? read(Selection.self, selectionURL)
+                for version in [selection?.current, selection?.previous].compactMap({ $0 }) {
+                    if let result = try? validated(version, host: host) {
+                        if version != selection?.current { try write(Selection(current: version, previous: nil), selectionURL) }
+                        return result
+                    }
+                }
+                if let bundled, fm.fileExists(atPath: bundled.appendingPathComponent("receipt.json").path) {
+                    let signed = try read(SignedFeed.self, bundled.appendingPathComponent("receipt.json"))
+                    let feed = try decode(signed)
+                    let latest: Feed
+                    if fm.fileExists(atPath: catalogURL.path) { latest = try catalog() }
+                    else { latest = feed; try write(signed, catalogURL) }
+                    if let m = feed.component, !latest.revoked.contains(m.version), compatible(m, host: host) {
+                        let payload = bundled.appendingPathComponent("payload")
+                        try verifyTree(payload, manifest: m); return (payload, m)
+                    }
+                }
+                return nil // missing, withdrawn or incompatible => official WMTR
+        }
+        func selected(host: Host) throws -> (URL, Manifest)? { try locked { try selectedUnlocked(host: host) } }
+        func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL) throws -> (URL, Manifest, Lease)? {
+            try locked {
+                guard let (dir, m) = try selectedUnlocked(host: host) else { return nil }
+                var lease = Lease(token: UUID().uuidString, version: m.version, fxPath: fxPath,
+                                  diskIdentity: diskIdentity, controlPath: control.path, supervisorPID: nil, created: Date())
+                lease.libraryPath = dir.appendingPathComponent("libwmtr_host.dylib").path
+                lease.protonMode = m.protonMode
+                var all = try leases().filter(live); all.append(lease)
+                try write(all, root.appendingPathComponent("leases.json")); return (dir, m, lease)
+            }
+        }
+        func compatibleVersion(_ version: String, host: Host) throws -> Bool {
+            try locked { (try? validated(version, host: host)) != nil }
+        }
+        func installedVersion() throws -> String? {
+            try locked {
+                guard let selected = try? read(Selection.self, selectionURL),
+                      !(try catalog()).revoked.contains(selected.current) else { return nil }
+                let signed = try read(SignedFeed.self, root.appendingPathComponent("receipts").appendingPathComponent(selected.current + ".json"))
+                guard let m = try decode(signed).component, m.version == selected.current else { throw Failure.integrity }
+                try verifyTree(directory(m.version), manifest: m); return m.version
+            }
+        }
+        typealias Fetch = @Sendable (URL, Int64) async throws -> Data
+        static func fetch(_ url: URL, maximum: Int64) async throws -> Data {
+            guard url.scheme == "https", ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host ?? "") else { throw Failure.trust }
+            var request = URLRequest(url: url); request.timeoutInterval = 30
+            let (stream, response) = try await URLSession.shared.bytes(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200,
+                  response.url?.scheme == "https", response.expectedContentLength <= maximum else { throw Failure.integrity }
+            var data = Data()
+            for try await byte in stream {
+                try Task.checkCancellation()
+                guard data.count < maximum else { throw Failure.integrity }
+                data.append(byte)
+            }
+            return data
+        }
+        /// Download a complete immutable package before touching selection. All payload
+        /// bytes are authorized by the signed inventory; no ZIP/external extractor is run.
+        func downloadAndInstall(_ signed: SignedFeed, host: Host, fetch: Fetch = { try await Store.fetch($0, maximum: $1) },
+                                beforeActivation: @Sendable () throws -> Void = {}) async throws {
+            let feed = try decode(signed)
+            guard let m = feed.component, compatible(m, host: host), !feed.revoked.contains(m.version),
+                  let base = m.payloadBaseURL, base.scheme == "https",
+                  m.files.reduce(Int64(0), { $0 + $1.bytes }) <= 512 * 1024 * 1024 else { throw Failure.incompatible }
+            let reused = try locked { () -> Bool in
+                try recover()
+                let latest = try catalog()
+                guard latest.revision == feed.revision, !latest.revoked.contains(m.version) else { throw Failure.replay }
+                let destination = try directory(m.version)
+                guard fm.fileExists(atPath: destination.path) else { return false }
+                let receipt = root.appendingPathComponent("receipts").appendingPathComponent(m.version + ".json")
+                let prior = try decode(read(SignedFeed.self, receipt), now: .distantPast).component
+                let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+                guard let prior, try encoder.encode(prior) == encoder.encode(m) else { throw Failure.integrity }
+                try verifyTree(destination, manifest: m)
+                let old = try? read(Selection.self, selectionURL)
+                try write(signed, receipt)
+                try write(Selection(current: m.version, previous: old?.current == m.version ? old?.previous : old?.current), selectionURL)
+                return true
+            }
+            if reused { return }
+            let staging = root.appendingPathComponent(".download-" + UUID().uuidString)
+            let transfer = staging.appendingPathExtension("json")
+            try locked {
+                try write(Transfer(pid: getpid(), name: staging.lastPathComponent), transfer)
+                try fm.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+            }
+            defer { try? fm.removeItem(at: staging); try? fm.removeItem(at: transfer) }
+            for file in m.files {
+                let data = try await fetch(base.appendingPathComponent(file.path), file.bytes)
+                guard data.count == file.bytes, digest(data) == file.sha256 else { throw Failure.integrity }
+                let target = staging.appendingPathComponent(file.path)
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: target, options: .atomic)
+            }
+            try verifyTree(staging, manifest: m)
+            try Task.checkCancellation()
+            try locked {
+                try recover()
+                let latest = try catalog()
+                guard latest.revision == feed.revision, !latest.revoked.contains(m.version) else { throw Failure.replay }
+                let versions = root.appendingPathComponent("versions"), receipts = root.appendingPathComponent("receipts")
+                for dir in [versions, receipts] {
+                    try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]); try safeDirectory(dir)
+                }
+                let destination = try directory(m.version)
+                guard !fm.fileExists(atPath: destination.path) else { throw Failure.busy }
+                let old = try? read(Selection.self, selectionURL)
+                // Moving a same-volume staging tree is atomic; pointer is the commit point.
+                try write(signed, root.appendingPathComponent("transaction.json"))
+                try fm.moveItem(at: staging, to: destination)
+                do {
+                    try write(signed, receipts.appendingPathComponent(m.version + ".json"))
+                    try beforeActivation() // isolated interruption fixture, no production hook
+                    try write(Selection(current: m.version, previous: old?.current), selectionURL)
+                    try? fm.removeItem(at: root.appendingPathComponent("transaction.json"))
+                } catch {
+                    try? fm.removeItem(at: destination)
+                    try? fm.removeItem(at: receipts.appendingPathComponent(m.version + ".json"))
+                    try? fm.removeItem(at: root.appendingPathComponent("transaction.json"))
+                    throw error
+                }
+            }
+        }
+        private func leases() throws -> [Lease] {
+            let path = root.appendingPathComponent("leases.json")
+            guard fm.fileExists(atPath: path.path) else { return [] }
+            return try read([Lease].self, path)
+        }
+        private func live(_ lease: Lease) -> Bool {
+            if let worker = lease.workerPID, kill(worker, 0) == 0 || errno == EPERM { return true }
+            if let pid = lease.supervisorPID { return kill(pid, 0) == 0 || errno == EPERM }
+            // Pending launch: never remove its version during process creation.
+            return true // Unknown launch outcome is protected until a verified reattachment/idle reconciliation.
+        }
+        func reserve(version: String, fxPath: String, diskIdentity: String, control: URL) throws -> Lease {
+            try locked {
+                _ = try directory(version)
+                let lease = Lease(token: UUID().uuidString, version: version, fxPath: fxPath,
+                                  diskIdentity: diskIdentity, controlPath: control.path, supervisorPID: nil, created: Date())
+                var all = try leases().filter(live); all.append(lease)
+                try write(all, root.appendingPathComponent("leases.json")); return lease
+            }
+        }
+        func attach(_ token: String, pid: Int32, lifetime: String? = nil, worker: Int32? = nil, workerLifetime: String? = nil) throws {
+            try locked {
+                guard pid > 1, kill(pid, 0) == 0 else { throw Failure.busy }
+                var all = try leases(); guard let i = all.firstIndex(where: { $0.token == token }) else { throw Failure.busy }
+                all[i].supervisorPID = pid; all[i].supervisorStart = lifetime; all[i].workerPID = worker ?? pid; all[i].workerStart = workerLifetime; try write(all, root.appendingPathComponent("leases.json"))
+            }
+        }
+        func active(fxPath: String, diskIdentity: String) throws -> Lease? {
+            try locked {
+                let matching = try leases().filter { live($0) && $0.fxPath == fxPath && $0.diskIdentity == diskIdentity }
+                guard matching.count <= 1 else { throw Failure.busy }; return matching.first
+            }
+        }
+        /// Caller has just proved this exact FX/image idle under its launch lock.
+        func retireIdle(fxPath: String, diskIdentity: String) throws {
+            try locked {
+                let all = try leases().filter { $0.fxPath != fxPath || $0.diskIdentity != diskIdentity }
+                try write(all, root.appendingPathComponent("leases.json"))
+            }
+        }
+        func cleanup() throws {
+            try locked {
+                try reclaimTransfers()
+                let all = try leases().filter(live)
+                try write(all, root.appendingPathComponent("leases.json"))
+                guard let selection = try? read(Selection.self, selectionURL) else { return }
+                let keep = Set(([selection.current, selection.previous].compactMap { $0 }) + all.map(\.version))
+                let receipts = root.appendingPathComponent("receipts")
+                guard fm.fileExists(atPath: receipts.path) else { return }; try safeDirectory(receipts)
+                for file in try fm.contentsOfDirectory(at: receipts, includingPropertiesForKeys: nil) where file.pathExtension == "json" {
+                    let version = file.deletingPathExtension().lastPathComponent
+                    guard safeVersion(version), !keep.contains(version),
+                          let signed = try? read(SignedFeed.self, file), (try? decode(signed, now: .distantPast)) != nil else { continue }
+                    let dir = try directory(version)
+                    try safeDirectory(dir) // only authenticated managed directories; bundle is never here
+                    guard let m = try decode(signed, now: .distantPast).component else { continue }
+                    try verifyTree(dir, manifest: m)
+                    try fm.removeItem(at: dir); try fm.removeItem(at: file)
+                }
+            }
+        }
+        func isRevoked(_ version: String) throws -> Bool { try catalog().revoked.contains(version) }
+        func status(_ lease: Lease) throws -> RuntimeStatus {
+            let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true); try safeDirectory(dir)
+            let status = try read(RuntimeStatus.self, dir.appendingPathComponent("status.json"))
+            guard status.schema == 1, status.worker_pid > 1, status.worker_pid <= Int(Int32.max),
+                  abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw Failure.busy }
+            return status
+        }
+        func control(_ lease: Lease, enabled: Bool) throws -> RuntimeStatus {
+            if enabled, try catalog().revoked.contains(lease.version) { throw Failure.revoked }
+            let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true); try safeDirectory(dir)
+            let status = try self.status(lease)
+            guard status.schema == 1, status.worker_pid > 1, status.worker_pid <= Int(Int32.max), abs(Date().timeIntervalSince1970-status.updated_at) < 3,
+                  let supervisor = lease.supervisorPID, kill(supervisor, 0) == 0, kill(Int32(status.worker_pid), 0) == 0 else { throw Failure.busy }
+            // Core caller additionally proves exact executable and descendant ownership.
+            try Data((enabled ? "1\n" : "0\n").utf8).write(to: dir.appendingPathComponent("enabled"), options: .atomic)
+            return status
+        }
+    }
+}
+

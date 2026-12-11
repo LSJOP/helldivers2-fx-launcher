@@ -1,8 +1,8 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## FXFG 独立组件架构 · dev/dot
+## Beta.8 FXFG integration — unreleased
 
-已增加独立签名清单、兼容／完整性及暂存选择模型和现有更新页组件项目；生产信任根、源及合格组件缺失时保持等待，不下载、不安装、不加载。当前仍为架构检查点，下载事务、租约清理、完整回滚及运行接线尚未完成。不得视作组件可用或新 Beta。具体界限和交付协议见现有 [MetalFX 交接](handoff/beta-metalfx-ui.md#independent-component-architecture-checkpoint)。
+Launcher-side downloads, journaled atomic installation/recovery, retained-version rollback, persistent leases/cleanup and launch/control adapters now extend the accepted b5ae5e2 checkpoint. Reuse the existing UI, channel isolation and maintenance guards. Production signing key/feed remain nil; no component is bundled or loaded. Owner contract is Proton-FX 9f22328, explicitly early and without an accepted package. Isolated transaction tests are not real FX/game acceptance. No transitional Beta or Stable change is published. See the [current handoff](handoff/beta-metalfx-ui.md#beta8-continuation-transactions-and-runtime-wiring-unreleased) for the implemented paths and external delivery gates.
 
 ## v1.6.1-beta.7 · MetalFX 受限发布
 

@@ -497,7 +497,7 @@ enum LaunchService {
             guard expectedBootDisk != nil, let disk,
                   let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
                   graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
             return true
         }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
@@ -513,12 +513,12 @@ enum LaunchService {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
             }
             try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
-                                          compatibleEnvironment: [])
+                                          compatibleEnvironment: [], componentTool: configuredTool)
             return true
         }
         if graphicsMode == .dx11, let disk,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
             return true
         }
         var arguments = launchArguments(transport: transport)

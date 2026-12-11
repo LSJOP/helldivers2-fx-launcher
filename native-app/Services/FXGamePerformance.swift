@@ -50,7 +50,7 @@ enum FXGamePerformance {
         /// Keep even a verified prior runtime state separate from the current request.
         static func state(requested: Bool, acceptedRuntime: State?) -> State {
             guard requested else { return .off }
-            guard certifiedComponentVersion != nil,
+            guard certifiedComponentVersion != nil || FXFGComponent.productionPublicKey != nil,
                   let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
             return acceptedRuntime
         }
@@ -523,165 +523,45 @@ enum FXGamePerformance {
     }
 }
 
-/// FXFG is independently versioned. No Proton-FX Latest lookup or App bundle writes.
-/// Trust is supplied by the separately reviewed component delivery, never by its feed.
-enum FXFGComponent {
-    enum Failure: Error { case trust, manifest, expired, replay, revoked, incompatible, integrity, busy }
-    struct Acceptance: Codable {
-        let realGame, p0Fixed, fiveMinutes, targetWindow, basicQuality, dynamicControl, safeFallback, officialRestore, launcherIndependent: Bool
-        var passed: Bool { realGame && p0Fixed && fiveMinutes && targetWindow && basicQuality && dynamicControl && safeFallback && officialRestore && launcherIndependent }
-    }
-    struct File: Codable { let path, sha256: String; let bytes: Int64 }
-    struct Manifest: Codable {
-        let schema: Int
-        let version, channel, sourceCommit, fxVersion, fxBuild, officialWMTRSHA256: String
-        let wmtrABI: Int
-        let minimumMacOS, architecture, protonMode, graphicsMode: String
-        let controlSchema: Int
-        let acceptance: Acceptance
-        let files: [File]
-    }
-    struct Feed: Codable {
-        let schema, revision: Int
-        let channel: String
-        let expires: Date
-        let revoked: [String]
-        let component: Manifest?
-    }
-    struct Host {
-        let fxVersion, fxBuild, officialWMTRSHA256, macOS, architecture, protonMode, graphicsMode: String
-        let wmtrABI: Int
-        let metalFXSupported: Bool
-    }
-    struct Selection: Codable { let current: String; let previous: String? }
-    static func dataRoot(applicationSupport: URL, bundleID: String, channel: String) throws -> URL {
-        guard ["beta", "stable"].contains(channel), !bundleID.isEmpty,
-              !bundleID.contains("/"), !bundleID.contains("\\") else { throw Failure.manifest }
-        return applicationSupport.appendingPathComponent(bundleID, isDirectory: true)
-            .appendingPathComponent("FXFG", isDirectory: true).appendingPathComponent(channel, isDirectory: true)
-    }
-    // Remains unconfigured until the owner delivers a reviewed signing identity and package.
-    static let productionPublicKey: Data? = nil
-    static let productionFeedURL: URL? = nil
-    static func safeVersion(_ value: String) -> Bool {
-        value.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$"#, options: .regularExpression) != nil
-    }
-    static func safePath(_ value: String) -> Bool {
-        !value.isEmpty && !value.hasPrefix("/") && !value.contains("\\") && !value.contains(":")
-        && value.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
-    }
-    static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
-    static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
-                             minimumRevision: Int, now: Date = Date()) throws -> Feed {
-        guard bytes.count <= 2 * 1024 * 1024,
-              let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
-              key.isValidSignature(signature, for: bytes) else { throw Failure.trust }
-        let feed = try JSONDecoder().decode(Feed.self, from: bytes)
-        guard feed.schema == 1, feed.channel == channel, ["beta", "stable"].contains(channel) else { throw Failure.manifest }
-        guard feed.expires > now else { throw Failure.expired }
-        guard feed.revision >= minimumRevision else { throw Failure.replay }
-        if let m = feed.component {
-            guard m.schema == 1, m.channel == channel, safeVersion(m.version), m.acceptance.passed,
-                  m.controlSchema == 1, m.architecture == "arm64", !m.fxVersion.isEmpty, !m.fxBuild.isEmpty,
-                  m.officialWMTRSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
-                  m.sourceCommit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil, !m.files.isEmpty, m.files.count <= 128,
-                  Set(m.files.map(\.path)).count == m.files.count,
-                  m.files.allSatisfy({ safePath($0.path) && $0.bytes > 0 && $0.bytes <= 256 * 1024 * 1024
-                      && $0.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }),
-                  m.files.contains(where: { $0.path == "libwmtr_host.dylib" }) else { throw Failure.manifest }
-        }
-        return feed
-    }
-    static func compatible(_ m: Manifest, host: Host) -> Bool {
-        m.acceptance.passed && host.metalFXSupported && m.fxVersion == host.fxVersion && m.fxBuild == host.fxBuild
-        && m.officialWMTRSHA256 == host.officialWMTRSHA256 && m.wmtrABI == host.wmtrABI
-        && m.architecture == host.architecture && m.protonMode == host.protonMode && m.graphicsMode == host.graphicsMode
-        && host.macOS.compare(m.minimumMacOS, options: .numeric) != .orderedAscending
-    }
-    static func verifyTree(_ directory: URL, manifest: Manifest) throws {
-        guard directory.resolvingSymlinksInPath().standardizedFileURL == directory.standardizedFileURL else { throw Failure.integrity }
-        let fm = FileManager.default
-        let expected = Set(manifest.files.map(\.path))
-        guard let tree = fm.enumerator(at: directory, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey]) else { throw Failure.integrity }
-        var actual = Set<String>()
-        for case let file as URL in tree {
-            let values = try file.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
-            guard values.isSymbolicLink != true else { throw Failure.integrity }
-            if values.isRegularFile == true { actual.insert(String(file.path.dropFirst(directory.path.count + 1))) }
-        }
-        guard actual == expected else { throw Failure.integrity }
-        for file in manifest.files {
-            let url = directory.appendingPathComponent(file.path)
-            let attributes = try fm.attributesOfItem(atPath: url.path)
-            guard (attributes[.size] as? NSNumber)?.int64Value == file.bytes else { throw Failure.integrity }
-            guard digest(try Data(contentsOf: url, options: .mappedIfSafe)) == file.sha256 else { throw Failure.integrity }
-        }
-    }
-
-    /// Install into a fresh immutable version directory. A failed activation leaves the
-    /// old pointer intact. Caller owns game/FX lifecycle exclusion and in-use leases.
-    static func install(staged: URL, root: URL, feed: Feed, host: Host, inUse: Set<String>) throws {
-        guard let m = feed.component, !feed.revoked.contains(m.version) else { throw Failure.revoked }
-        guard compatible(m, host: host), productionPublicKey != nil else { throw Failure.incompatible }
-        guard !inUse.contains(m.version) else { throw Failure.busy }
-        try verifyTree(staged, manifest: m)
-        let fm = FileManager.default
-        try fm.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let versions = root.appendingPathComponent("versions", isDirectory: true)
-        try fm.createDirectory(at: versions, withIntermediateDirectories: true)
-        let destination = versions.appendingPathComponent(m.version, isDirectory: true)
-        guard !fm.fileExists(atPath: destination.path) else { throw Failure.busy }
-        let transaction = versions.appendingPathComponent(".staging-" + UUID().uuidString, isDirectory: true)
-        defer { try? fm.removeItem(at: transaction) }
-        try fm.copyItem(at: staged, to: transaction)
-        try verifyTree(transaction, manifest: m)
-        try fm.moveItem(at: transaction, to: destination)
-        let pointer = root.appendingPathComponent("selection.json")
-        let old = (try? Data(contentsOf: pointer)).flatMap { try? JSONDecoder().decode(Selection.self, from: $0) }
-        let selection = Selection(current: m.version, previous: old?.current)
-        try JSONEncoder().encode(selection).write(to: pointer, options: .atomic)
-    }
-
-    /// Only process-scoped launch additions. Missing delivery always means official WMTR.
-    static func launchArguments(requested: Bool, isBeta: Bool, directory: URL?, manifest: Manifest?,
-                                feed: Feed?, host: Host) -> [String] {
-        guard requested, isBeta, let directory, let manifest, let feed, feed.channel == "beta",
-              feed.expires > Date(), !feed.revoked.contains(manifest.version),
-              productionPublicKey != nil, compatible(manifest, host: host),
-              (try? verifyTree(directory, manifest: manifest)) != nil else { return [] }
-        return ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path]
-    }
-}
-
 @MainActor final class FXFGComponentUpdates: ObservableObject {
     static let shared = FXFGComponentUpdates()
     @Published private(set) var stateKey = "ui.fxfg.state.waitingForComponent"
     @Published private(set) var version: String?
     private var task: Task<Void, Never>?
-    private var lastCheck: Date?
+    private var maintenancePaused = true
+    private var startupCheckConsumed = false
+    private var lastCheck = UserDefaults.standard.object(forKey: "FXFGLastCheck.beta") as? Date
+    var onCatalogChanged: (() -> Void)?
+    private var pending: FXFGComponent.SignedFeed?
+    @Published private(set) var canInstall = false
+    @Published private(set) var busy = false
     /// Uses an independent signed feed, never the App/Proton release's Latest.
     /// No timer or service: startup/manual refresh callers coalesce this operation.
     func check(force: Bool = false, maintenanceAllowed: Bool = true, channel: String = "beta") {
-        guard maintenanceAllowed, task == nil,
+        guard maintenanceAllowed, !maintenancePaused, task == nil,
               force || lastCheck.map({ Date().timeIntervalSince($0) >= 86400 }) != false else { return }
         guard let url = FXFGComponent.productionFeedURL, let key = FXFGComponent.productionPublicKey else {
             stateKey = "ui.fxfg.state.waitingForComponent"; return
         }
+        busy = true
         lastCheck = Date()
+        UserDefaults.standard.set(lastCheck, forKey: "FXFGLastCheck." + channel)
         task = Task { [weak self] in
-            defer { self?.task = nil }
+            defer { self?.task = nil; self?.busy = false }
             do {
                 guard url.scheme == "https", url.host == "raw.githubusercontent.com" else { throw FXFGComponent.Failure.trust }
-                var request = URLRequest(url: url); request.timeoutInterval = 15
-                let (bytes, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw FXFGComponent.Failure.manifest }
-                let (signature, signatureResponse) = try await URLSession.shared.data(from: url.appendingPathExtension("sig"))
-                guard (signatureResponse as? HTTPURLResponse)?.statusCode == 200,
-                      let raw = Data(base64Encoded: signature) else { throw FXFGComponent.Failure.trust }
+                let bytes = try await FXFGComponent.Store.fetch(url, maximum: 2 * 1024 * 1024)
+                let signature = try await FXFGComponent.Store.fetch(url.appendingPathExtension("sig"), maximum: 1024)
+                guard let text = String(data: signature, encoding: .utf8), let raw = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw FXFGComponent.Failure.trust }
                 let feed = try FXFGComponent.verifiedFeed(bytes, signature: raw, publicKey: key,
                                                         channel: channel, minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision." + channel))
                 UserDefaults.standard.set(feed.revision, forKey: "FXFGFeedRevision." + channel)
-                self?.version = feed.component?.version
+                let signed = FXFGComponent.SignedFeed(bytes: bytes, signature: raw)
+                if let store = try self?.store() { try store.accept(signed); self?.version = try store.installedVersion() }
+                self?.pending = signed; self?.canInstall = feed.component != nil && feed.component?.version != self?.version && !feed.revoked.contains(feed.component?.version ?? "")
+                self?.stateKey = "ui.fxfg.state.waitingForComponent"
+                self?.onCatalogChanged?()
+            } catch is CancellationError {
                 self?.stateKey = "ui.fxfg.state.waitingForComponent"
             } catch {
                 // An update transport error never enters launch readiness or mutates FX.
@@ -689,4 +569,39 @@ enum FXFGComponent {
             }
         }
     }
+    func setGameplayActive(_ active: Bool) {
+        maintenancePaused = active
+        if active { task?.cancel() }
+        else if !startupCheckConsumed {
+            startupCheckConsumed = true
+            if UserDefaults.standard.object(forKey: "NativeAutomaticUpdateChecks") as? Bool != false { check() }
+        }
+    }
+    private func store() throws -> FXFGComponent.Store? {
+        guard let key = FXFGComponent.productionPublicKey,
+              Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta" else { return nil }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let root = try FXFGComponent.dataRoot(applicationSupport: support,
+                      bundleID: "com.lsjop.helldivers2fx.native.phase1.beta", channel: "beta")
+        return try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta", minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision.beta")))
+    }
+    func install(host: FXFGComponent.Host, maintenanceAllowed: Bool) {
+        guard maintenanceAllowed, !maintenancePaused, task == nil, let pending else { return }
+        busy = true; canInstall = false; stateKey = "ui.integrated.054"
+        task = Task { [weak self] in
+            defer { self?.busy = false; self?.task = nil }
+            do {
+                guard let store = try self?.store() else { throw FXFGComponent.Failure.trust }
+                try await store.downloadAndInstall(pending, host: host)
+                try? store.cleanup()
+                self?.version = try store.selected(host: host)?.1.version
+                self?.stateKey = "ui.fxfg.state.waitingForGame"
+            } catch is CancellationError {
+                self?.stateKey = "ui.fxfg.state.waitingForComponent"; self?.canInstall = true
+            } catch {
+                self?.stateKey = "ui.integrated.068"; self?.canInstall = true
+            }
+        }
+    }
+
 }

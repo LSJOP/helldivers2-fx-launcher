@@ -119,13 +119,18 @@ final class AppState: ObservableObject {
     }
 
     private func refreshGameplaySideEffects() {
+        refreshMetalFXRuntime()
         let activeOrUnverified = gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved)
+        FXFGComponentUpdates.shared.setGameplayActive(gameRunningForUpdate != false)
         InterfaceSound.shared.setGameMuted(activeOrUnverified)
         // Shares the existing game observer, never starts another timer or SSH probe.
         hostMemory.setGameplayActive(activeOrUnverified)
     }
 
     init() {
+        FXFGComponentUpdates.shared.onCatalogChanged = { [weak self] in
+            self?.metalFXObservationScope = nil; self?.refreshMetalFXRuntime()
+        }
         InterfaceSound.shared.configure(enabled: interfaceSounds, volume: interfaceVolume)
         updates.onSessionLog = { [weak self] severity, message in
             self?.appendLog(severity, message, source: "Updates")
@@ -142,8 +147,12 @@ final class AppState: ObservableObject {
     // by saved preferences, an inherited worker or a status JSON. The accepted
     // provider must publish verified worker lifecycle transitions and completed
     // session data; do not substitute aggregate status, FPS polls or the toggle.
+    private var metalFXObservationScope: String?
+    private var metalFXControlTask: Task<Void, Never>?
+    private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool)?
+    @Published private var metalFXRuntimeState: FXGamePerformance.FrameGeneration.State?
     var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {
-        FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: nil)
+        FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: metalFXRuntimeState)
     }
     var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
 
@@ -154,6 +163,59 @@ final class AppState: ObservableObject {
         metalFXRequested = requested
         if !NativeLocalization.isolatedUXSmoke {
             FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: true)
+            refreshMetalFXRuntime(enabled: requested)
+        }
+    }
+
+    private func refreshMetalFXRuntime(enabled: Bool? = nil) {
+        guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
+              !NativeLocalization.isolatedUXSmoke else { return }
+        let captured = capturedFXAction(root: runtimeRoot)
+        let scope = runtimeRoot + "|" + String(describing: gameRuntime) + "|" + (captured["expected_fx_file"]?.text ?? "") + "|" + (captured["expected_disk_stamp"]?.text ?? "")
+        if enabled == nil, metalFXObservationScope == scope { return }
+        metalFXObservationScope = scope
+        if let enabled { metalFXControlPending = (captured, enabled) }
+        guard metalFXControlTask == nil else { return }
+        metalFXControlTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.metalFXControlTask = nil }
+            repeat {
+                let command = self.metalFXControlPending; self.metalFXControlPending = nil
+                var params = command?.params ?? captured
+                if let command { params["fxfg_enabled"] = .bool(command.enabled) }
+                do {
+                    var reply = try await self.core.request(command == nil ? "fxfg_status" : "fxfg_control", timeout: 8, params: params)
+                    // One bounded acknowledgement read, not an FPS polling loop.
+                    if command != nil && self.metalFXControlPending == nil {
+                        try await Task.sleep(for: .milliseconds(350))
+                        params.removeValue(forKey: "fxfg_enabled")
+                        reply = try await self.core.request("fxfg_status", timeout: 8, params: params)
+                    }
+                    guard self.metalFXControlPending == nil else { continue }
+                    switch reply.result["state"]?.text {
+                    case "image_approximation_generation":
+                        self.metalFXRuntimeState = reply.result["active"]?.boolean == true ? .running : .waitingForGame
+                    case "image_fallback": self.metalFXRuntimeState = .fallback
+                    case "unsupported": self.metalFXRuntimeState = .unsupported
+                    case "disabled": self.metalFXRuntimeState = .off
+                    case "waiting_for_present": self.metalFXRuntimeState = .waitingForGame
+                    default: self.metalFXRuntimeState = .waitingForComponent
+                    }
+                } catch { self.metalFXRuntimeState = .waitingForComponent }
+            } while self.metalFXControlPending != nil && !Task.isCancelled
+        }
+    }
+
+    func installFXFGComponent() {
+        guard LauncherDistribution.isBeta, gameRunningForUpdate == false, !tasks.busy,
+              graphicsChoice == .dx11, let tool = steamTool else { return }
+        var params = capturedFXAction(root: runtimeRoot)
+        params["configured_tool"] = .string(tool); params["graphics_mode"] = .string("dx11")
+        Task { [weak self] in
+            guard let self, let result = try? await self.core.request("fxfg_host", timeout: 8, params: params),
+                  let host = try? JSONDecoder().decode(FXFGComponent.Host.self, from: JSONEncoder().encode(result.result)),
+                  self.gameRunningForUpdate == false else { return }
+            FXFGComponentUpdates.shared.install(host: host, maintenanceAllowed: true)
         }
     }
 
@@ -3711,6 +3773,7 @@ final class AppState: ObservableObject {
         observedAt = snapshotTime
         fieldErrors = failures
         hasLoaded = true
+        metalFXObservationScope = nil; refreshMetalFXRuntime()
         if fxSelection.selected == nil { updates.setGameplayActive(false) }
         else if !gameMaintenancePaused { restoreRememberedGraphicsUI() }
         if snapshot.isEmpty { self.error = ErrorState("CORE_UNAVAILABLE"); stale = true } else { stale = false }
