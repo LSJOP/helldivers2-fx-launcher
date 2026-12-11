@@ -1,5 +1,7 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+Beta 通用流程只引用 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)。以下旧 Beta 专项矩阵保留原阶段事实，不是新版本重复游戏、安装或原地升级的默认门槛；当前范围以最新状态、台账和用户授权为准。
+
 ## v1.6.1 · dev/core
 
 继续使用现有 dev/core 工作目录。将 [Beta.5 精确标签](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) 从 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) 接入。按[当前开发状态](DEVELOPMENT_STATUS.md)核对云端候选与正式版门槛。先复用历史 DX12 和 Thin JE 最相关证据，以现有物理盘和原 FX 配置验证受影响路径，维持 Proton-FX 独立保护。
@@ -16,7 +18,7 @@
 
 ## Beta.8 · dev/dot → PR #24
 
-- 复用[独立测试盘实机证据](reports/v1.6.0-beta.8-AUDIT.md)和[完整范围核对](reports/beta8-final-scope-matrix.md)。Beta App 仍须独立签名与隔离安装验收；不要以 Debug 代替正式产物。
+- 复用[独立测试盘实机证据](reports/v1.6.0-beta.8-AUDIT.md)和[完整范围核对](reports/beta8-final-scope-matrix.md)。该阶段的签名与隔离安装证据见专项审计；后续 Beta 按公共规范选择受影响验收，不以 Debug 代替正式产物。
 - 已暂缓的旧镜像不是发布门槛，不重新认证或重置 FX 共享记录。Proton-FX 与原生内存回收保留各自的上游条件；JE 双向通过不替代它们。
 
 
@@ -30,7 +32,7 @@ The Beta work stays on dev/dot. Use the independent Stable branch as directed by
 - 现有 PR #24 交付至 dev/core。Dot 使用同一源码和 Native CI 发布独立 Beta Pre-release，不更新 Stable 或 Latest；Codex 继续负责 Mac 验证和 Stable。历史分支删除不作为 Beta 门槛。
 - Beta 首次只读取可移植的非敏感 Stable 偏好，不复制 AES-GCM 密文、Host keys 或未能证明绑定的旧部署记录。Beta 可重用已有兼容 Guest 环境，但要实际检查确认；回归时优先选择专用测试 FX 实例。实机恢复仍以实际磁盘和会话证据为准。
 - 本候选在独立签名与安装证据齐备前只允许手动安装，不读取 Stable feed，不运行 Stable 更新恢复。必须区分 ad-hoc 签名和安全的 Ed25519 自动更新。
-- Mac 最小验收：两个 App 并存；旧偏好单向继承；同镜像 SSH 地址或端口变更后重连；新镜像不继承凭据；检查环境后状态持久化；单次 FX 1.10.1 冷启动和舰桥正常退出。如失败保留同会话日志，不加联机或性能矩阵。
+- 历史专项实机范围（非新 Beta 默认门槛）：两个 App 并存；旧偏好单向继承；同镜像 SSH 地址或端口变更后重连；新镜像不继承凭据；检查环境后状态持久化；单次 FX 1.10.1 冷启动和舰桥正常退出。如失败保留同会话日志，不加联机或性能矩阵。
 
 
 ### 历史分支审查

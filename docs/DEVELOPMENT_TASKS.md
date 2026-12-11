@@ -1,6 +1,6 @@
 # Persistent development ledger / 开发任务台账
 
-Beta.5 and Beta.6 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; normal-environment installation/restart and remaining runtime acceptance are tracked below. The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
+Beta.5, Beta.6 and the restricted Beta.7 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; historical installation/restart and runtime evidence remain recorded below; current Beta acceptance follows [Beta rules](../BETA_DEVELOPMENT_RULES.md). The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 
 - Repository: `LSJOP/helldivers2-fx-launcher`, `dev/dot`, [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24).
 - Baseline: [Beta.3 / 44db25c](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.0-beta.3), [macOS CI #178](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909933708), [reused PR validation #179](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/47909949824).
@@ -15,17 +15,12 @@ Beta.5 and Beta.6 public signed Pre-releases are delivered. The production publi
 | ID | 当前结果 |
 |---|---|
 | BFXFG-UI | 复用已完成卡片；默认关闭、Beta 持久化、等待兼容组件和缺失数据投影保留。 |
-| BFXFG-RELEASE | 1.6.1-beta.7 / 2026121103；制品及状态双门禁，无已批准组件。原生 CI / 签名 / 隔离更新 / 发布验收进行中。 |
+| BFXFG-RELEASE | 1.6.1-beta.7 / 2026121103，源码 `5c741ca`；[Native CI / 签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48781823714)、[同件发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48785386259)及[Pre-release](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.7)均已完成。制品及状态双门禁关闭，无已批准组件。 |
 | BFXFG-ACCEPT | Proton-FX 794f57b 仍有 P0 与游戏绑定/统计缺口，实际功能保持受限。组件加载、动态控制、UI 生命周期及回退实机未验收；由组件 owner 完成底层后接续。 |
 
 本轮用户明确允许发布受限成果，覆盖历史“不得预装实验组件／不发布”中的发布限制；依然不预装未经验证组件。开发范围见[现有交接](handoff/beta-metalfx-ui.md)，Stable / Latest / main / dev/core 不变。
 
-## 联合 MetalFX · Beta.6 后续
-
-| ID | 范围与状态 |
-|---|---|
-| BFXFG-UI | Beta 专属开关、六状态与中英显示；关闭默认和最近会话投影已有针对性测试。 |
-| BFXFG-ACCEPT | 等待底层游戏实机及回退验收，随后对接同一经过游戏流绑定的控制和统计协议，验证 Beta 真机中英及切换。不得预装实验组件。 |
+Beta.6 的 BFXFG-UI / BFXFG-ACCEPT 接续到上述同一任务。最终 Release 中英实窗通过实验标签、等待状态、关闭隐藏生成数据、缺失值及重开保留；App 文件树与独立签名清单相同，复用 CI 的最终 DMG 挂载和安装器边界验收。本机按签名 Core 与精确匹配的原模块组装验收，无重复本地 App 构建。Beta.3 隔离副本在 GitHub 限流冷却后已发现并验证 Beta.7；用户取消 Agent 的原地升级测试（隔离副本未进入安装事务），随后独立确认“升级测试通过”并提供当前 App 为 Beta.7 的截图；按用户确认记录升级通过，不冒充 Agent 安装／重启实测，不再复测。Stable / Latest 仍为 v1.6.1，main / dev/core 的 refs 已复核不变。
 
 ## Beta.5 本地专项
 
@@ -130,6 +125,8 @@ The Beta.4 snapshot above is historical; do not count unchanged screenshots or t
 - Two signed releases and new package registration are separate from the existing isolated-signature fixture; verify source, installation/relaunch and selected transfer counters before reporting production update success.
 
 ## Active release checks and remaining acceptance
+
+These rows retain historical version evidence and gaps. Current Beta release gates follow [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md); historical install/game matrices are not repeated automatically.
 
 | ID | Scope | Current evidence | Open evidence |
 |---|---|---|---|

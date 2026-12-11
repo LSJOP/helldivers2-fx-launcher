@@ -29,6 +29,9 @@ Updated **2026-12-10**
 
 ## Permanent Stable and Beta release roles
 
+- Beta development, acceptance, builds and publication follow [BETA_DEVELOPMENT_RULES.md](BETA_DEVELOPMENT_RULES.md). Specialized documents reference that policy and retain only their own scope, protocol and evidence.
+- Stable development and release acceptance remain governed by the existing rules and [Stable release policy](docs/NATIVE_UPDATES.md#current-release-policy--发布规则); publishing Beta does not promote or merge it into Stable.
+
 ## FX, components and network
 
 - On first use default to Proton-JE and DX11, with Thin JE on compatible FX and Legacy JE where required. Default to Wings of Annihilation with effects, particles and border glow enabled, and follow the macOS language preference. Preserve deliberate saved choices. After an explicit launch or environment check, reuse a verified setup, adapt real changes and repair only the affected components. Resume the original task after bounded, identity-verified recovery. Check Environment never starts the game. Keep component updates independent of App updates.

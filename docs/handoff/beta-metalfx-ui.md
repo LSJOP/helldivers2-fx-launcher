@@ -18,4 +18,8 @@ Required acceptance before opening: five sustained minutes, camera/HUD/menu/cut 
 
 ## Release verification
 
-Use the existing Native CI to compile, test, package and sign; accept the exact frozen DMG and signed Beta manifest, then publish that same artifact through its existing dispatch. Reuse the Beta installer boundary suite for settings/channel preservation and perform the signed prior-Beta installation check on an isolated copy. Record actual CI/publication/evidence in the task ledger; do not retest unchanged gameplay to imply component acceptance.
+Common process and acceptance scope: [BETA_DEVELOPMENT_RULES.md](../../BETA_DEVELOPMENT_RULES.md). This handoff retains only the MetalFX-specific gates above.
+
+Released source `5c741ca`, v1.6.1-beta.7 / 2026121103: [CI and signing](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48781823714), [same-artifact publication](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48785386259), [Pre-release](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.7). Final signed App inventory and bilingual restricted-state UI passed. Anonymous public manifest/signature bytes match the accepted artifact. Stable remains v1.6.1.
+
+The owner cancelled the agent-run in-place upgrade test on 2026-12-11, then independently confirmed the upgrade passed and supplied a screenshot showing Beta channel / current App 1.6.1-beta.7. Record this as user-confirmed upgrade evidence; the agent copy remained on the old build without an installation transaction. Do not repeat the test. Future Beta upgrade tests follow the common policy.

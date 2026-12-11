@@ -2,9 +2,9 @@
 
 ## Cloud and Mac collaboration
 
-Dot uses the single `dev/dot` branch for research, code, feedback fixes and independent Beta builds; send implementation to `dev/core` by PR. Reuse Native CI, pinned inputs and scoped checks. Codex uses `dev/core` for FX, SteamOS and game acceptance on Mac, addresses only remaining evidence, then integrates and publishes Stable via the existing main workflow. No extra user approval is needed for the already authorized Stable release after necessary evidence. Sync the released source into `dev/dot` without rewriting history or discarding work. `legacy-script` stays the historical launcher archive. [Permanent roles and safety requirements](../AGENTS.md#permanent-stable-and-beta-release-roles).
+Dot uses the single `dev/dot` branch for research, code, feedback fixes and independent Beta builds under [Beta development rules](../BETA_DEVELOPMENT_RULES.md). Beta publication does not automatically merge into Stable; any separately authorized integration uses the existing PR process. Codex uses `dev/core` for FX, SteamOS and game acceptance on Mac, addresses only remaining evidence, then integrates and publishes Stable via the existing main workflow. No extra user approval is needed for the already authorized Stable release after necessary evidence. Sync the released source into `dev/dot` without rewriting history or discarding work. `legacy-script` stays the historical launcher archive. [Permanent roles and safety requirements](../AGENTS.md#permanent-stable-and-beta-release-roles).
 
-Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Reuse the macOS update-isolation acceptance fixture before publishing; a failed or missing result is a release blocker.
+Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Beta isolation evidence and acceptance scope follow [Beta development rules](../BETA_DEVELOPMENT_RULES.md); preserve the existing automated installer safeguards.
 
 ## FX discovery and environment maintenance
 
@@ -39,7 +39,7 @@ Native CI executed branch jobs for the same `2c32007` commit on both `dev/core` 
 
 ## Source and build
 
-- 从对应的 `dev/environment`、`dev/ui` 或 `dev/core` 继续开发并复用其工作区；先同步核对 main、保护其他工作区。临时分支须用户事先授权，发布从 main 打 Tag。未合并候选不等于 main 已实现。
+- 从对应的 `dev/environment`、`dev/ui` 或 `dev/core` 继续开发并复用其工作区；先同步核对 main、保护其他工作区。临时分支须用户事先授权，Stable 发布从 main 打 Tag；Beta 流程引用 [Beta 规范](../BETA_DEVELOPMENT_RULES.md)。未合并候选不等于 main 已实现。
 - 当前为 Swift Native Core，CoreSnapshot/legacy-script 保留历史，不重新引入 Python Bridge。
 - Apple Silicon / macOS 14+、完整 Xcode、Python 3 检查工具及固定 Sparkle SPM。使用 `bash native-app/script/build_and_run.sh --build-only` 仅编译。
 - Release 命令及签名流程见[更新指南](NATIVE_UPDATES.md)。
