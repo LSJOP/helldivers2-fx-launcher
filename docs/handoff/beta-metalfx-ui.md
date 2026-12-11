@@ -1,6 +1,6 @@
 # Beta MetalFX 2× launcher handoff
 
-## v1.6.1-beta.7 / 2026121102 — restricted release
+## v1.6.1-beta.7 / 2026121103 — restricted release
 
 The 2026-12-11 user authorization supersedes the earlier UI-only publication hold: publish the integrated preference and closed safety gate, without opening unaccepted frame generation. Reuse `dev/dot` UI `1571c11`; Proton-FX was fetched and reviewed at `794f57bb0d03898d00a6063b1dc27d8beb299331`. Its owning [P0 status](https://github.com/LSJOP/Proton-FX/blob/794f57bb0d03898d00a6063b1dc27d8beb299331/PROJECT_STATUS.md) and [acceptance handoff](https://github.com/LSJOP/Proton-FX/blob/794f57bb0d03898d00a6063b1dc27d8beb299331/docs/handoff/fxfg.md) retain failed five-minute/quality acceptance and unfinished game binding/exit statistics. Latest source is not an approved component. Do not modify that repository or repeat its bottom-layer research.
 
