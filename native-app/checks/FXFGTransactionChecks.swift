@@ -245,6 +245,33 @@ import Darwin
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
         await reject { _ = try again.control(active, observed: observation, enabled: true) }
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        let boot = UUID().uuidString, digest = String(repeating: "a", count: 64)
+        let tag = String(repeating: "b", count: 64)
+        let sample: [String: Any] = ["schema":1, "pid":23, "start":456, "xid":7, "hwnd":8,
+                                     "sequence":1, "boot":boot, "sha256":digest, "tag":tag]
+        let layer: [String: Any] = ["layer":12, "hwnd":8, "session_attach_tag":tag,
+                                    "visible":true, "foreground":true, "drawable_width":1920, "drawable_height":1080]
+        func witness(_ sample: [String:Any], _ layers: [[String:Any]]) throws {
+            var snap = status
+            snap["wmtr_session_receipts"] = ["sequence":42, "loss":0, "layers":layers]
+            try JSONSerialization.data(withJSONObject: snap).write(to: control.appendingPathComponent("status.json"))
+            try again.admitGuestWitness(JSONSerialization.data(withJSONObject: sample), lease: active,
+                                        status: observation, boot: boot, digest: digest)
+        }
+        let target = control.appendingPathComponent("target.json")
+        try witness(sample, [layer])
+        let claim = try JSONSerialization.jsonObject(with: Data(contentsOf: target)) as! [String:Any]
+        verify(claim.count == 6 && claim["session_attach_tag"] as? String == tag && claim["receipt_sequence"] as? Int == 42)
+        verify(try fm.attributesOfItem(atPath: target.path)[.posixPermissions] as? Int == 0o600)
+        await reject { try witness([:], [layer]) }
+        verify(!fm.fileExists(atPath: target.path))
+        await reject { try witness(sample, [layer, layer]) }
+        for key in ["boot", "sha256", "tag"] {
+            var wrong = sample; wrong[key] = "stale"
+            await reject { try witness(wrong, [layer]) }
+        }
+        var wrong = layer; wrong["drawable_height"] = 720
+        await reject { try witness(sample, [wrong]) }
         var admitted = status; admitted["target_admitted"] = true
         try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
         let admittedObservation = try again.status(active)

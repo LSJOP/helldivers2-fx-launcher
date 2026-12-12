@@ -43,7 +43,7 @@ enum FXFGComponent {
     }
     /// Emitted by the authenticated Guest installation path, not by catalog
     /// verification or the UI. Preparing the Host cannot substitute for this.
-    struct GuestBootPreparation: Equatable, Sendable {
+    struct GuestBootPreparation: Equatable, Sendable, Codable {
         let fxPath, diskIdentity, baseTool, version, deploymentSHA256: String
         let deployedFiles: [String: String]
 
@@ -261,7 +261,7 @@ extension FXFGComponent {
         try verifyTree(payload, manifest: manifest)
         return .init(signed: signed, manifest: manifest, payload: payload, receiptSHA256: digest(raw))
     }
-    struct Lease: Codable, Sendable {
+    struct Lease: Codable, Sendable, Equatable {
         let token, version, fxPath, diskIdentity, controlPath: String
         var supervisorPID: Int32?
         var workerPID: Int32? = nil
@@ -637,6 +637,63 @@ extension FXFGComponent {
                   UUID(uuidString: status.worker_nonce) != nil,
                   abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw Failure.busy }
             return status
+        }
+        private struct Witness: Decodable {
+            let schema, pid, start, xid, hwnd, sequence: Int
+            let boot, sha256, tag: String
+        }
+        private struct Snapshot: Decodable {
+            struct Layer: Decodable {
+                let layer, hwnd, drawable_width, drawable_height: Int
+                let visible, foreground: Bool
+                let session_attach_tag: String
+            }
+            struct Batch: Decodable {
+                let sequence, loss: Int
+                let layers: [Layer]
+            }
+            let wmtr_session_receipts: Batch
+            let worker_nonce: String
+            let worker_pid, schema: Int
+            let supported: Bool
+            let updated_at: Double
+        }
+        private struct Claim: Encodable {
+            let schema = 1
+            let worker_pid, layer, receipt_sequence: Int
+            let worker_nonce, session_attach_tag: String
+        }
+        func admitGuestWitness(_ bytes: Data, lease: Lease, status: RuntimeStatus,
+                               boot: String, digest: String) throws {
+            try locked {
+                guard try leases().contains(lease), let pid = lease.workerPID, pid > 1,
+                      Int(pid) == status.worker_pid, kill(pid, 0) == 0,
+                      let supervisor = lease.supervisorPID, supervisor > 1, kill(supervisor, 0) == 0
+                else { throw Failure.busy }
+                let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true)
+                try safeDirectory(dir)
+                let target = dir.appendingPathComponent("target.json")
+                guard let snap = try? read(Snapshot.self, dir.appendingPathComponent("status.json")),
+                      snap.worker_nonce == status.worker_nonce, snap.worker_pid == status.worker_pid,
+                      UUID(uuidString: snap.worker_nonce) != nil else { throw Failure.busy }
+                let batch = snap.wmtr_session_receipts
+                let now = Date().timeIntervalSince1970
+                guard snap.schema == 1, snap.supported, status.supported,
+                      abs(now - snap.updated_at) < 1, abs(now - status.updated_at) < 3,
+                      bytes.count <= 2048, let w = try? JSONDecoder().decode(Witness.self, from: bytes),
+                      w.schema == 1, w.boot == boot, UUID(uuidString: boot) != nil, w.sha256 == digest,
+                      w.pid > 1, w.start > 0, w.xid > 0, w.hwnd > 0, w.sequence > 0,
+                      w.tag.utf8.count == 64, w.tag.allSatisfy({ $0.isHexDigit && !$0.isUppercase }),
+                      batch.sequence > 1, batch.loss == 0, batch.layers.count == 1,
+                      let layer = batch.layers.first, layer.layer > 0, layer.hwnd == w.hwnd,
+                      layer.visible, layer.foreground, layer.session_attach_tag == w.tag,
+                      layer.drawable_width == 1920, layer.drawable_height == 1080 else {
+                    _ = Darwin.unlink(target.path)
+                    throw Failure.busy
+                }
+                try write(Claim(worker_pid: snap.worker_pid, layer: layer.layer, receipt_sequence: batch.sequence,
+                                worker_nonce: snap.worker_nonce, session_attach_tag: w.tag), target)
+            }
         }
         func control(_ lease: Lease, observed: RuntimeStatus, enabled: Bool) throws -> RuntimeStatus {
             try locked {
