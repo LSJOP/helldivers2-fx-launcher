@@ -1048,6 +1048,25 @@ enum GraphicsModeService {
                     throw recovered(error)
                 }
             }
+            // A pre-existing stock DX11 instance never took the DX12→DX11
+            // branch above. Stage first on the existing authenticated Guest;
+            // only a verified prepared pair warrants one same-mode restart.
+            if launch && initialMode == .dx11 && runningMode == .dx11 && previousBoot == session.boot
+                && FXFGRuntime.requested {
+                let live = try? FXFGRuntime.observe(fx: fx, diskIdentity: binding.diskIdentity,
+                                                   enabled: nil, context: request.context)
+                if live?["component_version"]?.text == nil {
+                    try verifyCompatibleMapping()
+                    if let prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity,
+                                                            session: session, transport: transport,
+                                                            context: request.context) {
+                        try restartCompatibleHost(.dx11, record: binding, guest: prepared)
+                        try verifyCompatibleMapping()
+                    }
+                    // A missing or failed Guest preparation leaves the stock
+                    // worker and its ordinary Steam launch intact.
+                }
+            }
             if launch {
                 try waitForSteam(session)
                 try verifyCompatibleMapping()

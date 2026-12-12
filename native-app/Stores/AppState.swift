@@ -2336,7 +2336,11 @@ final class AppState: ObservableObject {
                         image: connection.binding["ssh_image_identity"]?.text, profile: $0,
                         tool: requestedTool, mode: requestedMode) } : nil)
                 var triedConfiguredLaunch = false
-                if let remembered {
+                // A saved DX11 mapping cannot attest an FXFG Host/Guest pair.
+                // Let the verified Compatible launch path prepare it before
+                // normal Steam dispatch, rather than bypassing it here.
+                if let remembered, !(remembered.tool == GuestService.protonFX
+                                    && FXFGRuntime.requested && FXFGRuntime.deviceSupported) {
                     guard let generation = remembered.mutationGeneration,
                           remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
                           remembered.diskFileIdentity == connection.binding["disk_file_identity"]?.text else {
