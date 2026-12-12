@@ -45,8 +45,15 @@ enum FXFGComponent {
         return applicationSupport.appendingPathComponent(bundleID, isDirectory: true)
             .appendingPathComponent("FXFG", isDirectory: true).appendingPathComponent(channel, isDirectory: true)
     }
-    // Remains unconfigured until the owner delivers a reviewed signing identity and package.
-    static let productionPublicKey: Data? = nil
+    // Pinned out of band from the owner's verified FXFG recovery and the
+    // separately protected FXFG signer. Never accept a root from a payload.
+    static let productionPublicKey: Data? = {
+        guard let publicKey = Data(base64Encoded: "k5FO0Y+VSucRiCEJ40/hdpy7IdbDnsLvyudjyaj78XY="), publicKey.count == 32,
+              digest(publicKey) == "52513d198add47a845e4a6301085146d6e687a4498671b51a82a563a47bfb7da" else { return nil }
+        return publicKey
+    }()
+    // Independent updates remain off until the exact signed feed is published
+    // and independently verified. The Beta.8 package itself is still gated.
     static let productionFeedURL: URL? = nil
     /// A UI preference can select the component for the next launch, but may
     /// not skip the authenticated window's initial OFF baseline.
