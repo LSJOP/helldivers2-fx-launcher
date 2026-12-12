@@ -159,6 +159,7 @@ jobs:
     runs-on: macos-26
     outputs:
       beta_isolation_verified: ${{ steps.beta_boundary.outputs.verified }}
+      fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}
     # Only supersede ordinary CI for the same ref. An isolated group also prevents
     # GitHub's pending-job replacement from disrupting explicit/packaging runs.
     concurrency:
@@ -222,6 +223,7 @@ jobs:
         if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Stage the exact production-signed FXFG Beta.1 artifact
+        id: fxfg_intake
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && needs.checks.outputs.beta_version == '1.6.1-beta.8' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
@@ -233,6 +235,7 @@ jobs:
         run: |
           python3 -I -B -c 'import runpy,sys; sys.path.insert(0,"script"); runpy.run_path("script/fxfg_ci_intake.py",run_name="__main__")' \
             --run "$FXFG_RUN" --head "$FXFG_HEAD" --artifact "$FXFG_ARTIFACT" --sha256 "$FXFG_SHA256"
+          echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Build and verify internal DMG, ZIP and SHA-256
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
         env:
@@ -295,7 +298,15 @@ jobs:
   sign-beta:
     name: Sign exact arm64 Beta update
     needs: [checks, macos]
-    if: github.repository == 'LSJOP/helldivers2-fx-launcher' && github.event_name == 'push' && github.ref == 'refs/heads/dev/dot' && needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true'
+    # Beta.8 obtains the protected FXFG input only on explicit package dispatch.
+    # A push stays the signing source for all other Beta versions.
+    if: >-
+      github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
+      needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true' &&
+      ((needs.checks.outputs.beta_version == '1.6.1-beta.8' &&
+        github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
+        !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.fxfg_input_verified == 'true') ||
+       (needs.checks.outputs.beta_version != '1.6.1-beta.8' && github.event_name == 'push'))
     runs-on: macos-26
     timeout-minutes: 20
     environment: beta-release-signing

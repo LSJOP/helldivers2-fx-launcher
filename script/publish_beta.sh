@@ -34,7 +34,7 @@ fi
 package="$tmp/package"
 signed="$tmp/signed"
 gh api "repos/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID" >"$tmp/candidate-run.json"
-python3 script/verify_beta_acceptance.py run "$tmp/candidate-run.json" "$BETA_CANDIDATE_RUN_ID" "$GITHUB_SHA"
+python3 script/verify_beta_acceptance.py run "$tmp/candidate-run.json" "$BETA_CANDIDATE_RUN_ID" "$GITHUB_SHA" "$BETA_VERSION"
 gh run download "$BETA_CANDIDATE_RUN_ID" --repo "$repo" --name internal-arm64-package --dir "$package"
 gh run download "$BETA_CANDIDATE_RUN_ID" --repo "$repo" --name signed-beta-update --dir "$signed"
 dmg="HELLDIVERS2-FX-Launcher-$tag-arm64.dmg"

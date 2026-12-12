@@ -14,7 +14,7 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
                          repository={"full_name": REPO}, head_repository={"full_name": REPO})
 
     def test_only_the_exact_successful_native_push_qualifies(self):
-        verify_run(self.meta, "123", self.commit)
+        verify_run(self.meta, "123", self.commit, "1.6.1-beta.7")
         for field, wrong in (
             ("id", 124), ("head_sha", "b" * 40), ("head_branch", "dev/core"), ("event", "workflow_dispatch"),
             ("event", "pull_request"), ("path", ".github/workflows/other.yml"), ("status", "in_progress"),
@@ -23,13 +23,34 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
         ):
             with self.subTest(field=field, wrong=wrong):
                 with self.assertRaises(ValueError):
-                    verify_run(dict(self.meta, **{field: wrong}), "123", self.commit)
+                    verify_run(dict(self.meta, **{field: wrong}), "123", self.commit, "1.6.1-beta.7")
+
+    def test_beta8_requires_exact_successful_package_dispatch(self):
+        accepted = dict(self.meta, event="workflow_dispatch")
+        verify_run(accepted, "123", self.commit, "1.6.1-beta.8")
+        for bad, release in ((self.meta, "1.6.1-beta.8"),
+                             (accepted, "1.6.1-beta.9"),
+                             (dict(accepted, head_sha="b"*40), "1.6.1-beta.8"),
+                             (dict(accepted, conclusion="failure"), "1.6.1-beta.8"),
+                             (accepted, "1.6.1")):
+            with self.assertRaises(ValueError):
+                verify_run(bad, "123", self.commit, release)
+
+    def test_beta8_signer_requires_verified_package_intake(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/native-ci.yml").read_text()
+        signer = workflow.split("\n  sign-beta:", 1)[1].split("\n  publish-beta:", 1)[0]
+        for required in ("needs.macos.outputs.fxfg_input_verified == 'true'",
+                         "github.event_name == 'workflow_dispatch' && inputs.package",
+                         "inputs.beta_run_id == ''", "environment: beta-release-signing",
+                         "needs.macos.outputs.beta_isolation_verified == 'true'"):
+            self.assertIn(required, signer)
+        self.assertIn("fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}", workflow)
 
     def test_malformed_run_selector_and_commit_fail_closed(self):
         for run_id, commit in (("0123", self.commit), ("123/other", self.commit),
                                ("123", self.commit.upper()), ("123", "HEAD")):
             with self.assertRaises(ValueError):
-                verify_run(self.meta, run_id, commit)
+                verify_run(self.meta, run_id, commit, "1.6.1-beta.7")
 
     def test_accepted_bytes_not_substituted_after_review(self):
         with tempfile.TemporaryDirectory() as directory:
