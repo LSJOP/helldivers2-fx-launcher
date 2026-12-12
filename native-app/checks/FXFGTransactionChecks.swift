@@ -120,6 +120,7 @@ import Darwin
         var illegalVendorPayload = manifest(companionVersion, paths: paths + ["Guest/x86_64-unix/winemetal.so"])
         illegalVendorPayload.guestRuntime = guest()
         await reject { try C.requireProductionGuest(illegalVendorPayload) }
+        verify(try store.selected(host: host) == nil)
         let one = try signed(1, "1.0.0"); try store.accept(one)
         fputs("fixture: first install\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: fetch)
@@ -127,6 +128,19 @@ import Darwin
         let installedLibrary = root.appendingPathComponent("versions/1.0.0/libwmtr_host.dylib").path
         verify(try store.compatibleVersion("1.0.0", libraryPath: installedLibrary, host: host))
         verify(try !store.compatibleVersion("1.0.0", libraryPath: "/wrong/libwmtr_host.dylib", host: host))
+        // An incompatible environment cannot select the installed runtime
+        // or mutate selection for the original, compatible environment.
+        let mismatches: [(String, Any)] = [("fxVersion", "other"), ("fxBuild", "2"),
+                ("fxGitCommit", "9876543210"), ("protonMode", "other"),
+                ("graphicsMode", "dx12"), ("architecture", "x86_64"),
+                ("macOS", "25.0"), ("wmtrABI", 2), ("metalFXSupported", false)]
+        for (field, replacement) in mismatches {
+            var values = try JSONSerialization.jsonObject(with: JSONEncoder().encode(host)) as! [String: Any]
+            values[field] = replacement
+            let incompatible = try JSONDecoder().decode(C.Host.self, from: JSONSerialization.data(withJSONObject: values))
+            verify(try store.selected(host: incompatible) == nil)
+        }
+        verify(try store.selected(host: host)?.1.version == "1.0.0")
         fputs("fixture: failure transactions\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: { _, _ in preconditionFailure("must reuse verified installed version") })
         // A correctly signed but incomplete payload must not enter the catalog,
@@ -141,6 +155,14 @@ import Darwin
         }
         let divergent = try signed(1, "1.0.9")
         await reject { try store.accept(divergent) }
+        // A valid signature for a different manifest is not catalog admission.
+        await reject { try await store.downloadAndInstall(divergent, host: host, fetch: fetch) }
+        verify(try store.selected(host: host)?.1.version == "1.0.0")
+        let zeroStore = try C.Store(root: sandbox.appendingPathComponent("zero/beta"), trust: trust)
+        let zero = try signed(0, nil)
+        try zeroStore.accept(zero)
+        try zeroStore.accept(zero)
+        await reject { try zeroStore.accept(signed(0, "1.0.9")) }
         let two = try signed(2, "1.0.1"); try store.accept(two)
         await reject { try await store.downloadAndInstall(two, host: host, fetch: { _, _ in throw Injected.network }) }
         await reject { try await store.downloadAndInstall(two, host: host, fetch: { _, _ in Data([0]) }) }
@@ -293,6 +315,19 @@ import Darwin
         try bundledReopened.accept(try signed(2, nil, revoked: ["1.0.0"]))
         verify(try !bundledReopened.compatibleVersion("1.0.0", libraryPath: bundledLibrary, host: host))
         verify(try bundledReopened.selected(host: host) == nil)
+        // Losing the catalog must not undo a persisted withdrawal floor.
+        let lostRoot = sandbox.appendingPathComponent("lost/beta")
+        let floor = C.Trust(key: trust.key, channel: "beta", minimumRevision: 2)
+        let lost = try C.Store(root: lostRoot, trust: floor, bundled: bundle)
+        await reject { try lost.accept(one) }
+        verify(try lost.selected(host: host) == nil)
+        let catalog = lostRoot.appendingPathComponent("catalog.json")
+        verify(!fm.fileExists(atPath: catalog.path))
+        try lost.accept(withdrawn)
+        verify(try lost.selected(host: host)?.1.version == "1.0.0")
+        try Data("partial".utf8).write(to: catalog)
+        await reject { try lost.accept(two) }
+        verify(try Data(contentsOf: catalog) == Data("partial".utf8))
         let stableRoot = sandbox.appendingPathComponent("stable")
         let stable = try C.Store(root: stableRoot, trust: .init(key: trust.key, channel: "stable"))
         await reject { try stable.accept(three) }

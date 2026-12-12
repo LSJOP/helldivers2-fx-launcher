@@ -361,7 +361,9 @@ extension FXFGComponent {
         @discardableResult
         func accept(_ signed: SignedFeed) throws -> Feed {
             try locked {
-                let previous = try? read(SignedFeed.self, catalogURL)
+                let previous: SignedFeed?
+                do { previous = try read(SignedFeed.self, catalogURL) }
+                catch CocoaError.fileReadNoSuchFile { previous = nil }
                 // An expired previous index still supplies a signed anti-rollback floor.
                 let floor: Int
                 if let previous {
@@ -369,8 +371,8 @@ extension FXFGComponent {
                           key.isValidSignature(previous.signature, for: previous.bytes) else { throw Failure.trust }
                     floor = try JSONDecoder().decode(Feed.self, from: previous.bytes).revision
                 } else { floor = 0 }
-                let incoming = try decode(signed, floor: floor)
-                if let previous, incoming.revision == floor, incoming.revision > 0 {
+                let incoming = try decode(signed, floor: max(floor, trust.minimumRevision))
+                if let previous, incoming.revision == floor {
                     guard previous.bytes == signed.bytes else { throw Failure.replay }
                 }
                 try write(signed, catalogURL)
@@ -398,7 +400,7 @@ extension FXFGComponent {
             if fm.fileExists(atPath: catalogURL.path) {
                 guard !(try catalog()).revoked.contains(m.version) else { return nil }
             } else {
-                guard seedCatalog else { return nil }
+                guard seedCatalog, try decode(verified.signed).revision >= trust.minimumRevision else { return nil }
                 try write(verified.signed, catalogURL)
             }
             return (verified.payload, m)
@@ -470,6 +472,11 @@ extension FXFGComponent {
             }
             return data
         }
+        private func requireCurrent(_ signed: SignedFeed) throws {
+            let current = try read(SignedFeed.self, catalogURL)
+            guard current.bytes == signed.bytes else { throw Failure.replay }
+            _ = try decode(current, floor: trust.minimumRevision)
+        }
         /// Download a complete immutable package before touching selection. All payload
         /// bytes are authorized by the signed inventory; no ZIP/external extractor is run.
         func downloadAndInstall(_ signed: SignedFeed, host: Host, fetch: Fetch = { try await Store.fetch($0, maximum: $1) },
@@ -480,8 +487,7 @@ extension FXFGComponent {
                   m.files.reduce(Int64(0), { $0 + $1.bytes }) <= 512 * 1024 * 1024 else { throw Failure.incompatible }
             let reused = try locked { () -> Bool in
                 try recover()
-                let latest = try catalog()
-                guard latest.revision == feed.revision, !latest.revoked.contains(m.version) else { throw Failure.replay }
+                try requireCurrent(signed)
                 let destination = try directory(m.version)
                 guard fm.fileExists(atPath: destination.path) else { return false }
                 let receipt = root.appendingPathComponent("receipts").appendingPathComponent(m.version + ".json")
@@ -513,8 +519,7 @@ extension FXFGComponent {
             try Task.checkCancellation()
             try locked {
                 try recover()
-                let latest = try catalog()
-                guard latest.revision == feed.revision, !latest.revoked.contains(m.version) else { throw Failure.replay }
+                try requireCurrent(signed)
                 let versions = root.appendingPathComponent("versions"), receipts = root.appendingPathComponent("receipts")
                 for dir in [versions, receipts] {
                     try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]); try safeDirectory(dir)
