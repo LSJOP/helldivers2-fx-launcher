@@ -85,6 +85,34 @@ enum FXFGComponent {
         "Guest/x86_64-windows/fxfg_window_v1.dll",
         "Guest/x86_64-unix/fxfg_window_v1.so",
     ]
+    /// Relative paths are policy, not instructions supplied by a release.
+    /// The signed receipt binds the files handed to the Guest installer, not a
+    /// proposed target directory and not evidence that they have been loaded.
+    struct GuestDeployment: Codable, Sendable, Equatable {
+        let schema, windowProtocol, wineMetalSlots: Int
+        let componentVersion, baseTool, wineMetalPESHA256, wineMetalELFSHA256: String
+        let files: [String: String]
+    }
+    static func decodeGuestDeployment(_ bytes: Data, manifest: Manifest) throws -> GuestDeployment {
+        try requireProductionGuest(manifest)
+        guard let guest = manifest.guestRuntime,
+              (1...16_384).contains(bytes.count), digest(bytes) == guest.deploymentManifestSHA256 else {
+            throw Failure.integrity
+        }
+        let receipt = try JSONDecoder().decode(GuestDeployment.self, from: bytes)
+        let entries = manifest.files.filter { requiredGuestFiles.contains($0.path) }
+        let expected = entries.reduce(into: [String: String]()) {
+            $0[String($1.path.dropFirst("Guest/".count))] = $1.sha256
+        }
+        guard entries.count == requiredGuestFiles.count, receipt.files == expected,
+              receipt.schema == guest.schema, receipt.windowProtocol == guest.windowProtocol,
+              receipt.wineMetalSlots == guest.wineMetalSlots,
+              receipt.componentVersion == guest.componentVersion, receipt.baseTool == guest.baseTool,
+              receipt.wineMetalPESHA256 == guest.wineMetalPESHA256,
+              receipt.wineMetalELFSHA256 == guest.wineMetalELFSHA256 else { throw Failure.incompatible }
+        return receipt
+    }
+
     static func requireProductionGuest(_ manifest: Manifest) throws {
         guard let guest = manifest.guestRuntime, guest.schema == 1,
               guest.windowProtocol == 1, guest.wineMetalSlots == 147,
@@ -165,6 +193,12 @@ enum FXFGComponent {
             let attributes = try fm.attributesOfItem(atPath: url.path)
             guard (attributes[.referenceCount] as? NSNumber)?.intValue == 1, (attributes[.size] as? NSNumber)?.int64Value == file.bytes else { throw Failure.integrity }
             guard digest(try Data(contentsOf: url, options: .mappedIfSafe)) == file.sha256 else { throw Failure.integrity }
+        }
+        if manifest.guestRuntime != nil {
+            guard let file = manifest.files.first(where: { $0.path == guestDeploymentManifest }),
+                  (1...16_384).contains(file.bytes) else { throw Failure.integrity }
+            _ = try decodeGuestDeployment(Data(contentsOf: directory.appendingPathComponent(guestDeploymentManifest)),
+                                          manifest: manifest)
         }
     }
 

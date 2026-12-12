@@ -90,6 +90,33 @@ import Darwin
         await reject { try C.requireProductionGuest(paired) }
         paired.guestRuntime = guest()
         try C.requireProductionGuest(paired)
+        func checkGuestDeployment(files: [String: String], base: String = "fixture",
+                                  wineMetal: String? = nil, corrupt: Bool = false) throws {
+            let typed = C.GuestDeployment(schema: 1, windowProtocol: 1, wineMetalSlots: 147,
+                componentVersion: companionVersion, baseTool: base, wineMetalPESHA256: wineMetal ?? h,
+                wineMetalELFSHA256: h, files: files)
+            let data = try JSONEncoder().encode(typed)
+            let receiptEntry = C.File(path: C.guestDeploymentManifest, sha256: C.digest(data), bytes: Int64(data.count))
+            let description = manifest(companionVersion, paths: paths)
+            let candidate = C.Manifest(schema: description.schema, version: description.version, channel: description.channel,
+                sourceCommit: description.sourceCommit, fxVersion: description.fxVersion, fxBuild: description.fxBuild,
+                fxGitCommit: description.fxGitCommit, officialWMTRSHA256: description.officialWMTRSHA256,
+                wmtrABI: description.wmtrABI, minimumMacOS: description.minimumMacOS, architecture: description.architecture,
+                protonMode: description.protonMode, graphicsMode: description.graphicsMode, controlSchema: description.controlSchema,
+                acceptance: description.acceptance, files: description.files.map { $0.path == receiptEntry.path ? receiptEntry : $0 },
+                renderExtent: .beta1080p, guestRuntime: guest(deployment: receiptEntry.sha256))
+            let received = try C.decodeGuestDeployment(corrupt ? data + Data([0]) : data, manifest: candidate)
+            verify(received == typed)
+        }
+        let roles = Dictionary(uniqueKeysWithValues: C.requiredGuestFiles.map { (String($0.dropFirst("Guest/".count)), h) })
+        try checkGuestDeployment(files: roles)
+        await reject { try checkGuestDeployment(files: roles, base: "different-tool") }
+        await reject { try checkGuestDeployment(files: roles, wineMetal: String(repeating: "1", count: 64)) }
+        await reject { try checkGuestDeployment(files: roles, corrupt: true) }
+        var extraRole = roles
+        extraRole["../steamapps/foreign"] = h
+        await reject { try checkGuestDeployment(files: extraRole) }
+        await reject { try checkGuestDeployment(files: [:]) }
         var illegalVendorPayload = manifest(companionVersion, paths: paths + ["Guest/x86_64-unix/winemetal.so"])
         illegalVendorPayload.guestRuntime = guest()
         await reject { try C.requireProductionGuest(illegalVendorPayload) }
