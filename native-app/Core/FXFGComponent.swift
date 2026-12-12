@@ -222,7 +222,8 @@ extension FXFGComponent {
             }
             try fm.removeItem(at: journal)
         }
-        func accept(_ signed: SignedFeed) throws {
+        @discardableResult
+        func accept(_ signed: SignedFeed) throws -> Feed {
             try locked {
                 let previous = try? read(SignedFeed.self, catalogURL)
                 // An expired previous index still supplies a signed anti-rollback floor.
@@ -237,6 +238,7 @@ extension FXFGComponent {
                     guard previous.bytes == signed.bytes else { throw Failure.replay }
                 }
                 try write(signed, catalogURL)
+                return incoming
             }
         }
         private func directory(_ version: String) throws -> URL {

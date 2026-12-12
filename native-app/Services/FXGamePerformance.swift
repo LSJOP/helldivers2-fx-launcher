@@ -538,9 +538,10 @@ enum FXGamePerformance {
     /// Uses an independent signed feed, never the App/Proton release's Latest.
     /// No timer or service: startup/manual refresh callers coalesce this operation.
     func check(force: Bool = false, maintenanceAllowed: Bool = true, channel: String = "beta") {
-        guard maintenanceAllowed, !maintenancePaused, task == nil,
+        guard channel == "beta", Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
+              maintenanceAllowed, !maintenancePaused, task == nil,
               force || lastCheck.map({ Date().timeIntervalSince($0) >= 86400 }) != false else { return }
-        guard let url = FXFGComponent.productionFeedURL, let key = FXFGComponent.productionPublicKey else {
+        guard let url = FXFGComponent.productionFeedURL, FXFGComponent.productionPublicKey != nil else {
             stateKey = "ui.fxfg.state.waitingForComponent"; return
         }
         busy = true
@@ -553,14 +554,17 @@ enum FXGamePerformance {
                 let bytes = try await FXFGComponent.Store.fetch(url, maximum: 2 * 1024 * 1024)
                 let signature = try await FXFGComponent.Store.fetch(url.appendingPathExtension("sig"), maximum: 1024)
                 guard let text = String(data: signature, encoding: .utf8), let raw = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw FXFGComponent.Failure.trust }
-                let feed = try FXFGComponent.verifiedFeed(bytes, signature: raw, publicKey: key,
-                                                        channel: channel, minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision." + channel))
-                UserDefaults.standard.set(feed.revision, forKey: "FXFGFeedRevision." + channel)
+                try Task.checkCancellation()
+                guard let self else { return }
+                guard let store = try self.store() else { throw FXFGComponent.Failure.trust }
                 let signed = FXFGComponent.SignedFeed(bytes: bytes, signature: raw)
-                if let store = try self?.store() { try store.accept(signed); self?.version = try store.installedVersion() }
-                self?.pending = signed; self?.canInstall = feed.component != nil && feed.component?.version != self?.version && !feed.revoked.contains(feed.component?.version ?? "")
-                self?.stateKey = "ui.fxfg.state.waitingForComponent"
-                self?.onCatalogChanged?()
+                // Advance the mirrored revision only after the signed catalog has committed.
+                let feed = try store.accept(signed)
+                UserDefaults.standard.set(feed.revision, forKey: "FXFGFeedRevision." + channel)
+                self.version = try store.installedVersion()
+                self.pending = signed; self.canInstall = feed.component != nil && feed.component?.version != self.version && !feed.revoked.contains(feed.component?.version ?? "")
+                self.stateKey = "ui.fxfg.state.waitingForComponent"
+                self.onCatalogChanged?()
             } catch is CancellationError {
                 self?.stateKey = "ui.fxfg.state.waitingForComponent"
             } catch {

@@ -119,8 +119,13 @@ import Darwin
         let ready = Pipe(); lockHolder.standardOutput = ready
         try lockHolder.run()
         precondition(ready.fileHandleForReading.readData(ofLength: 7) == Data("locked\n".utf8))
-        await reject { try reopened.accept(two) }
+        let future = try signed(99, "1.0.99")
+        do {
+            _ = try reopened.accept(future)
+            preconditionFailure("Reported an accepted revision without committing the catalog")
+        } catch C.Failure.busy {}
         lockHolder.terminate(); lockHolder.waitUntilExit()
+        verify(try reopened.accept(two).revision == 2)
         try await reopened.downloadAndInstall(two, host: host, fetch: fetch)
         fputs("fixture: lease retention\n", stderr)
         let three = try signed(3, "1.0.2"); try reopened.accept(three)
