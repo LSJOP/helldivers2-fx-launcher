@@ -52,7 +52,7 @@ on:
         type: string
         default: ''
       beta_accepted:
-        description: Final candidate integrity, signatures and installation verified
+        description: Installed exact DMG; checked integrity, signatures, before/after Mac screenshots, controls and sound
         type: boolean
         default: false
 
@@ -322,6 +322,7 @@ jobs:
           ditto -x -k "$input/HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip" "$RUNNER_TEMP/hd2-sign-app"
           app="$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app"
           codesign --verify --deep --strict "$app"
+          python3 -I -B script/ui_release_gate.py --app "$app" --expected-commit "$GITHUB_SHA" --expected-beta "$BETA_VERSION"
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = "$(cat native-app/Config/BetaUpdatePublicKey.txt)"
       - name: Sign the Beta manifest and application archives
         shell: bash

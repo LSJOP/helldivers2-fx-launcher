@@ -74,6 +74,9 @@ expected_bid="com.lsjop.helldivers2fx.native.phase1"
 if [[ "${2:-}" != --legacy-release && "$(/usr/libexec/PlistBuddy -c 'Print :HD2UpdateChannel' "$plist" 2>/dev/null)" == beta ]]; then
   product+=" Beta"
   expected_bid+=".beta"
+  # Check the actual product, mounted DMG installation copy and update input.
+  /usr/bin/python3 -I -B "$root/../script/ui_release_gate.py" --app "$APP" \
+    && ok "APPROVED BETA UI RESOURCES" || bad "APPROVED BETA UI RESOURCES"
 fi
 [ "$bid" = "$expected_bid" ] && ok "BUNDLE IDENTIFIER" || bad "BUNDLE IDENTIFIER"
 ver=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist" 2>/dev/null)
