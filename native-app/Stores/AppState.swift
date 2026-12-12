@@ -198,7 +198,7 @@ final class AppState: ObservableObject {
                     case "image_fallback": self.metalFXRuntimeState = .fallback
                     case "unsupported": self.metalFXRuntimeState = .unsupported
                     case "disabled": self.metalFXRuntimeState = .off
-                    case "waiting_for_present": self.metalFXRuntimeState = .waitingForGame
+                    case "waiting_for_present", "waiting_for_target": self.metalFXRuntimeState = .waitingForGame
                     default: self.metalFXRuntimeState = .waitingForComponent
                     }
                 } catch { self.metalFXRuntimeState = .waitingForComponent }

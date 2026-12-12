@@ -132,15 +132,19 @@ extension FXFGComponent {
     struct RuntimeStatus: Decodable, Sendable {
         let schema, worker_pid: Int
         let updated_at: Double
-        let requested, supported: Bool
+        let requested, supported, targetAdmitted: Bool
         let active: Int
         let state: String
-        enum CodingKeys: String, CodingKey { case schema, worker_pid, updated_at, requested, supported, active, state }
+        enum CodingKeys: String, CodingKey {
+            case schema, worker_pid, updated_at, requested, supported, active, state
+            case targetAdmitted = "target_admitted"
+        }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             schema = try c.decode(Int.self, forKey: .schema); worker_pid = try c.decode(Int.self, forKey: .worker_pid)
             updated_at = try c.decode(Double.self, forKey: .updated_at)
             requested = try c.decode(Bool.self, forKey: .requested); supported = try c.decode(Bool.self, forKey: .supported)
+            targetAdmitted = try c.decodeIfPresent(Bool.self, forKey: .targetAdmitted) ?? false
             if let value = try? c.decode(Bool.self, forKey: .active) { active = value ? 1 : 0 }
             else { active = try c.decode(Int.self, forKey: .active) }
             state = try c.decode(String.self, forKey: .state)
@@ -487,6 +491,7 @@ extension FXFGComponent {
             let status = try self.status(lease)
             guard status.schema == 1, status.worker_pid > 1, status.worker_pid <= Int(Int32.max), abs(Date().timeIntervalSince1970-status.updated_at) < 3,
                   let supervisor = lease.supervisorPID, kill(supervisor, 0) == 0, kill(Int32(status.worker_pid), 0) == 0 else { throw Failure.busy }
+            guard !enabled || status.targetAdmitted else { throw Failure.busy }
             // Core caller additionally proves exact executable and descendant ownership.
             try Data((enabled ? "1\n" : "0\n").utf8).write(to: dir.appendingPathComponent("enabled"), options: .atomic)
             return status

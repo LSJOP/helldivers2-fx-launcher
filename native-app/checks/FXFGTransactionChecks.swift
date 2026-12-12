@@ -154,8 +154,16 @@ import Darwin
         let active = try again.active(fxPath: "fixture", diskIdentity: "disk")!
         _ = try again.control(active, enabled: false)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        await reject { _ = try again.control(active, enabled: true) }
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        var admitted = status; admitted["target_admitted"] = true
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
         _ = try again.control(active, enabled: true)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "1\n")
+        admitted["target_admitted"] = false
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        _ = try again.control(active, enabled: false)
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
         var stale = status; stale["updated_at"] = 0.0
         try JSONSerialization.data(withJSONObject: stale).write(to: control.appendingPathComponent("status.json"))
         await reject { _ = try again.control(active, enabled: false) }

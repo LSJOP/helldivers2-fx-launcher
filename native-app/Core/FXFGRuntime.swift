@@ -108,6 +108,10 @@ enum FXFGRuntime {
             return ["state": .string("image_fallback"), "active": .bool(false), "requested": .bool(status.requested),
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
+        if enabled == true && !status.targetAdmitted {
+            return ["state": .string("waiting_for_target"), "active": .bool(false), "requested": .bool(false),
+                    "supported": .bool(status.supported), "component_version": .string(lease.version)]
+        }
         if let enabled { _ = try store.control(lease, enabled: enabled) }
         guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
         return ["state": .string(status.state), "active": .bool(status.active != 0),
