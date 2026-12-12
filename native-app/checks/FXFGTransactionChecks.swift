@@ -71,6 +71,28 @@ import Darwin
         }
         let fetch: C.Store.Fetch = { _, _ in payload }
         verify(!C.compatible(manifest("1.0.0", fxGitCommit: "9876543210"), host: host))
+        fputs("fixture: signed Guest pairing contract\n", stderr)
+        let companionVersion = "0.1.0-beta.1"
+        let paths = ["libwmtr_host.dylib", "FXFGInputs.metallib", C.guestDeploymentManifest]
+            + C.requiredGuestFiles.sorted()
+        let h = C.digest(payload)
+        func guest(baseTool: String = "fixture", deployment: String? = nil) -> C.GuestRuntime {
+            .init(schema: 1, windowProtocol: 1, wineMetalSlots: 147,
+                  componentVersion: companionVersion, baseTool: baseTool,
+                  wineMetalPESHA256: h, wineMetalELFSHA256: h,
+                  deploymentManifestSHA256: deployment ?? h, productionWindowEvidenceSHA256: h)
+        }
+        var paired = manifest(companionVersion, paths: paths, renderExtent: .beta1080p)
+        await reject { try C.requireProductionGuest(paired) }
+        paired.guestRuntime = guest(baseTool: "different-tool")
+        await reject { try C.requireProductionGuest(paired) }
+        paired.guestRuntime = guest(deployment: String(repeating: "0", count: 64))
+        await reject { try C.requireProductionGuest(paired) }
+        paired.guestRuntime = guest()
+        try C.requireProductionGuest(paired)
+        var illegalVendorPayload = manifest(companionVersion, paths: paths + ["Guest/x86_64-unix/winemetal.so"])
+        illegalVendorPayload.guestRuntime = guest()
+        await reject { try C.requireProductionGuest(illegalVendorPayload) }
         let one = try signed(1, "1.0.0"); try store.accept(one)
         fputs("fixture: first install\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: fetch)

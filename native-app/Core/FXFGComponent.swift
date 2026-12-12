@@ -15,6 +15,13 @@ enum FXFGComponent {
         let width, height: Int
         static let beta1080p = Self(width: 1920, height: 1080)
     }
+    /// This receipt describes the exact Guest counterpart of the signed Host
+    /// release. It does not attest that any currently running VM loaded it.
+    struct GuestRuntime: Codable, Sendable {
+        let schema, windowProtocol, wineMetalSlots: Int
+        let componentVersion, baseTool, wineMetalPESHA256, wineMetalELFSHA256: String
+        let deploymentManifestSHA256, productionWindowEvidenceSHA256: String
+    }
     struct Manifest: Codable, Sendable {
         let schema: Int
         let version, channel, sourceCommit, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256: String
@@ -25,6 +32,7 @@ enum FXFGComponent {
         let files: [File]
         var payloadBaseURL: URL? = nil
         var renderExtent: RenderExtent? = nil
+        var guestRuntime: GuestRuntime? = nil
     }
     struct Feed: Codable, Sendable {
         let schema, revision: Int
@@ -70,6 +78,31 @@ enum FXFGComponent {
         && value.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
     }
     static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    static let guestDeploymentManifest = "Guest/compatibility.json"
+    static let requiredGuestFiles: Set<String> = [
+        "Guest/x86_64-windows/d3d11.dll",
+        "Guest/x86_64-unix/winepulse.so",
+        "Guest/x86_64-windows/fxfg_window_v1.dll",
+        "Guest/x86_64-unix/fxfg_window_v1.so",
+    ]
+    static func requireProductionGuest(_ manifest: Manifest) throws {
+        guard let guest = manifest.guestRuntime, guest.schema == 1,
+              guest.windowProtocol == 1, guest.wineMetalSlots == 147,
+              guest.componentVersion == manifest.version, guest.baseTool == manifest.protonMode,
+              guest.baseTool.range(of: #"^[a-z0-9][a-z0-9.-]{0,95}$"#, options: .regularExpression) != nil,
+              [guest.wineMetalPESHA256, guest.wineMetalELFSHA256, guest.deploymentManifestSHA256,
+               guest.productionWindowEvidenceSHA256].allSatisfy({
+                   $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil
+               }),
+              manifest.files.contains(where: {
+                  $0.path == guestDeploymentManifest && $0.sha256 == guest.deploymentManifestSHA256
+              }),
+              requiredGuestFiles.isSubset(of: Set(manifest.files.map(\.path))),
+              !manifest.files.contains(where: {
+                  $0.path.lowercased().hasPrefix("guest/") &&
+                    ["winemetal.dll", "winemetal.so"].contains($0.path.lowercased().split(separator: "/").last ?? "")
+              }) else { throw Failure.incompatible }
+    }
     static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
                              minimumRevision: Int, now: Date = Date()) throws -> Feed {
         guard bytes.count <= 2 * 1024 * 1024,
@@ -99,6 +132,7 @@ enum FXFGComponent {
                       m.minimumMacOS.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,
                       m.minimumMacOS.compare("26.0", options: .numeric) != .orderedAscending
                       else { throw Failure.incompatible }
+                try requireProductionGuest(m)
             }
         }
         return feed
