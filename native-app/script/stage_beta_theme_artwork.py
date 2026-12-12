@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage the exact reviewed art in the matching Stable or Beta Release build."""
+"""Stage reviewed art for distribution or the isolated FXFG acceptance App."""
 import argparse
 import hashlib
 import os
@@ -10,6 +10,7 @@ import tempfile
 
 STABLE_ID = "com.lsjop.helldivers2fx.native.phase1"
 BETA_ID = STABLE_ID + ".beta"
+ACCEPTANCE_ID = BETA_ID + ".fxfg-dev-acceptance"
 ART = "BetaThemeArtworkV1"
 PRIVATE = "HD2LocalThemeArtworkV2"
 NATIVE = Path(__file__).resolve().parents[1]
@@ -58,11 +59,18 @@ def stage(resources, env, native=NATIVE):
     if resources.is_symlink() or not resources.is_dir():
         raise ValueError("Expected an existing app resources directory")
     target = resources / ART
-    if env.get("CONFIGURATION") == "Release" and exists(resources / PRIVATE):
-        raise ValueError("A private review pack must never enter a Release bundle")
-    if env.get("CONFIGURATION") != "Release" or not is_release_identity(
-            env.get("PRODUCT_BUNDLE_IDENTIFIER"), env.get("HD2_UPDATE_CHANNEL")):
-        # Remove stale public assets from unrecognized and Debug builds.
+    bundle_id = env.get("PRODUCT_BUNDLE_IDENTIFIER")
+    channel = env.get("HD2_UPDATE_CHANNEL")
+    release = env.get("CONFIGURATION") == "Release"
+    internal = "FXFG_INTERNAL_ACCEPTANCE" in env.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "").split()
+    acceptance = (internal and env.get("CONFIGURATION") == "Debug" and bundle_id == ACCEPTANCE_ID
+                  and channel == "beta" and env.get("HD2_UPDATE_ENABLED") == "NO")
+    if (release or acceptance) and exists(resources / PRIVATE):
+        raise ValueError("A private review pack must never enter a distribution or FXFG acceptance bundle")
+    if not acceptance and (internal or bundle_id == ACCEPTANCE_ID):
+        raise ValueError("Mismatched FXFG acceptance artwork identity")
+    if not acceptance and not (release and is_release_identity(bundle_id, channel)):
+        # Remove stale public assets from unrecognized and ordinary Debug builds.
         if exists(target):
             if target.is_symlink() or not target.is_dir():
                 raise ValueError("Unexpected Beta artwork staging path")
@@ -81,7 +89,7 @@ def stage(resources, env, native=NATIVE):
         for name, data in payload.items():
             (ready / name).write_bytes(data)
         ready.rename(target)
-    print(f"Verified and staged {len(payload)} release art files ({sum(map(len, payload.values()))} bytes)")
+    print(f"Verified and staged {len(payload)} reviewed art files ({sum(map(len, payload.values()))} bytes)")
 
 
 def verify_app(app):

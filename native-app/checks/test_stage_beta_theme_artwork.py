@@ -12,6 +12,9 @@ SPEC.loader.exec_module(art)
 
 BETA = {"CONFIGURATION": "Release", "PRODUCT_BUNDLE_IDENTIFIER": art.BETA_ID,
         "HD2_UPDATE_CHANNEL": "beta"}
+ACCEPTANCE = {"CONFIGURATION": "Debug", "PRODUCT_BUNDLE_IDENTIFIER": art.BETA_ID + ".fxfg-dev-acceptance",
+              "HD2_UPDATE_CHANNEL": "beta", "HD2_UPDATE_ENABLED": "NO",
+              "SWIFT_ACTIVE_COMPILATION_CONDITIONS": "FXFG_INTERNAL_ACCEPTANCE"}
 
 
 class BetaThemeStaging(unittest.TestCase):
@@ -41,6 +44,29 @@ class BetaThemeStaging(unittest.TestCase):
                                   "HD2_UPDATE_CHANNEL": "stable"})
             art.verify_app(app)
             self.assertFalse((resources / art.PRIVATE).exists())
+
+    def test_isolated_fxfg_acceptance_matches_release_but_cannot_ship(self):
+        with tempfile.TemporaryDirectory() as path:
+            app, resources = self.app_fixture(path, bundle_id=ACCEPTANCE["PRODUCT_BUNDLE_IDENTIFIER"])
+            for flags in ("FXFG_INTERNAL_ACCEPTANCE", "DEBUG FXFG_INTERNAL_ACCEPTANCE"):
+                art.stage(resources, {**ACCEPTANCE, "SWIFT_ACTIVE_COMPILATION_CONDITIONS": flags})
+                self.assertEqual(art.validate(resources / art.ART), art.validate(art.NATIVE / art.ART))
+                with self.assertRaisesRegex(ValueError, "matching Stable or Beta"):
+                    art.verify_app(app)
+            (resources / art.PRIVATE).mkdir()
+            with self.assertRaisesRegex(ValueError, "private review"):
+                art.stage(resources, ACCEPTANCE)
+
+    def test_fxfg_acceptance_does_not_silently_fall_back_on_misconfiguration(self):
+        for delta in ({"CONFIGURATION": "Release"}, {"PRODUCT_BUNDLE_IDENTIFIER": art.BETA_ID},
+                      {"HD2_UPDATE_CHANNEL": "stable"}, {"HD2_UPDATE_ENABLED": "YES"},
+                      {"SWIFT_ACTIVE_COMPILATION_CONDITIONS": "NOT_FXFG_INTERNAL_ACCEPTANCE"},
+                      {"SWIFT_ACTIVE_COMPILATION_CONDITIONS": ""}):
+            with self.subTest(delta=delta), tempfile.TemporaryDirectory() as path:
+                _, resources = self.app_fixture(path)
+                with self.assertRaisesRegex(ValueError, "Mismatched FXFG"):
+                    art.stage(resources, {**ACCEPTANCE, **delta})
+                self.assertFalse((resources / art.ART).exists())
 
     def test_changed_beta_payload_and_any_release_private_overlay_are_refused(self):
         with tempfile.TemporaryDirectory() as path:

@@ -20,13 +20,19 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// Release artwork comes from the exact Stable or Beta distribution bundle.
-/// The optional unpublished overlay remains isolated to Debug review copies.
+/// The isolated FXFG acceptance App uses the same reviewed art as distribution.
+/// Keep the optional unpublished overlay exclusive to Debug review copies.
 @MainActor
 enum LocalThemeArtwork {
     private static let images: [String: NSImage] = {
         let directoryName: String
-        #if DEBUG
+        #if FXFG_INTERNAL_ACCEPTANCE
+        guard Bundle.main.bundleIdentifier == LauncherDistribution.stableID + ".beta.fxfg-dev-acceptance",
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta",
+              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+        else { return [:] }
+        directoryName = "BetaThemeArtworkV1"
+        #elseif DEBUG
         guard Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
               Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
         else { return [:] }
@@ -46,7 +52,7 @@ enum LocalThemeArtwork {
             guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
             decoded[name] = image
         }
-        #if DEBUG
+        #if DEBUG && !FXFG_INTERNAL_ACCEPTANCE
         for name in ["super_earth_emblem.png", "fx_badge.png"] {
             guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
             decoded[name] = image
