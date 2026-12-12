@@ -92,7 +92,12 @@ def fetch(artifact_id, run_id, head_sha, digest):
     meta = json.loads(subprocess.check_output(["gh", "api", path], timeout=45))
     check_metadata(meta, artifact_id, run_id, head_sha, digest)
     run = json.loads(subprocess.check_output(["gh", "api", f"repos/{REPOSITORY}/actions/runs/{run_id}"], timeout=45))
-    if run.get("head_sha") != head_sha or run.get("conclusion") != "success":
+    if (run.get("id") != int(run_id) or run.get("head_sha") != head_sha
+            or run.get("head_branch") != "dev/fxfg" or run.get("event") != "workflow_dispatch"
+            or run.get("path") != ".github/workflows/checks.yml"
+            or (run.get("repository") or {}).get("full_name") != REPOSITORY
+            or (run.get("head_repository") or {}).get("full_name") != REPOSITORY
+            or run.get("status") != "completed" or run.get("conclusion") != "success"):
         raise ValueError("FXFG artifact run is not the pinned successful run")
     if PRIVATE_INPUT.exists() or PRIVATE_INPUT.is_symlink() or PRIVATE_INPUT.parent.resolve() != PRIVATE_INPUT.parent:
         raise ValueError("FXFG input path exists or is unsafe")
@@ -121,8 +126,8 @@ def fetch(artifact_id, run_id, head_sha, digest):
         destination.mkdir(mode=0o700)
         extract(archive, destination, digest)
         approval = verify_signed_bundle(destination)
-        if approval["version"] != COMPONENT_VERSION:
-            raise ValueError("Unexpected signed FXFG component version")
+        if approval.get("version") != COMPONENT_VERSION or approval.get("sourceCommit") != head_sha:
+            raise ValueError("Signed FXFG version or source differs from the pinned run")
         os.rename(destination, PRIVATE_INPUT)
     print("Verified pinned FXFG Beta.1 archive and production signature before Beta.8 packaging")
 

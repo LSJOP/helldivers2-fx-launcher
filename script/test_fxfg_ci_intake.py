@@ -1,10 +1,15 @@
 """Offline dispatch, archive and origin tests; not a production signature."""
 import hashlib
+import io
+import json
 from pathlib import Path
 import stat
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import Mock, patch
+
+import fxfg_ci_intake as intake
 
 from fxfg_ci_intake import ARTIFACT, check_metadata, extract
 
@@ -58,6 +63,43 @@ class Intake(unittest.TestCase):
                          {"workflow_run": {"id": 22, "head_sha": "c"*40}}, {"id": 20}):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 check_metadata({**data, **mutation}, "19", "22", sha, digest)
+
+    def test_fetch_binds_verified_source_to_signed_export_run(self):
+        archive, digest = self.make_archive([("receipt.json", b"fixture"), ("payload/runtime", b"test")])
+        sha = "b" * 40
+        meta = {"id": 19, "name": ARTIFACT, "expired": False, "size_in_bytes": archive.stat().st_size,
+                "digest": "sha256:" + digest, "workflow_run": {"id": 22, "head_sha": sha}}
+        owner = {"full_name": intake.REPOSITORY}
+        run = {"id": 22, "head_sha": sha, "head_branch": "dev/fxfg", "event": "workflow_dispatch",
+               "path": ".github/workflows/checks.yml", "repository": owner, "head_repository": owner,
+               "status": "completed", "conclusion": "success"}
+        out = self.root.resolve() / "private" / "FXFG"
+
+        def fetch():
+            intake.fetch("19", "22", sha, digest)
+
+        with patch.object(intake, "PRIVATE_INPUT", out), patch.object(intake.subprocess, "check_output") as api, \
+                patch.object(intake.subprocess, "Popen") as download, patch.object(intake, "verify_signed_bundle") as verify:
+            for change in ({"id": 23}, {"head_branch": "main"}, {"event": "push"}, {"path": "other.yml"},
+                           {"repository": {}}, {"head_repository": None}, {"status": "queued"}, {"conclusion": "failure"}):
+                api.side_effect = [json.dumps(meta), json.dumps({**run, **change})]
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "pinned successful run"):
+                    fetch()
+            download.assert_not_called()
+            for source in ("a" * 40, sha):
+                api.side_effect = [json.dumps(meta), json.dumps(run)]
+                proc = Mock(stdout=io.BytesIO(archive.read_bytes()))
+                proc.wait.return_value = 0
+                download.return_value = proc
+                verify.return_value = {"version": intake.COMPONENT_VERSION, "sourceCommit": source}
+                if source != sha:
+                    with self.assertRaisesRegex(ValueError, "source differs"):
+                        fetch()
+                    self.assertFalse(out.exists())
+                else:
+                    with patch("builtins.print"):
+                        fetch()
+                    self.assertEqual((out / "payload/runtime").read_bytes(), b"test")
 
 
 if __name__ == "__main__":
