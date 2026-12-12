@@ -132,17 +132,19 @@ extension FXFGComponent {
     }
     struct RuntimeStatus: Decodable, Sendable {
         let schema, worker_pid: Int
+        let worker_nonce: String
         let updated_at: Double
         let requested, supported, targetAdmitted: Bool
         let active: Int
         let state: String
         enum CodingKeys: String, CodingKey {
-            case schema, worker_pid, updated_at, requested, supported, active, state
+            case schema, worker_pid, worker_nonce, updated_at, requested, supported, active, state
             case targetAdmitted = "target_admitted"
         }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             schema = try c.decode(Int.self, forKey: .schema); worker_pid = try c.decode(Int.self, forKey: .worker_pid)
+            worker_nonce = try c.decode(String.self, forKey: .worker_nonce)
             updated_at = try c.decode(Double.self, forKey: .updated_at)
             requested = try c.decode(Bool.self, forKey: .requested); supported = try c.decode(Bool.self, forKey: .supported)
             targetAdmitted = try c.decodeIfPresent(Bool.self, forKey: .targetAdmitted) ?? false
@@ -483,19 +485,31 @@ extension FXFGComponent {
             let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true); try safeDirectory(dir)
             let status = try read(RuntimeStatus.self, dir.appendingPathComponent("status.json"))
             guard status.schema == 1, status.worker_pid > 1, status.worker_pid <= Int(Int32.max),
+                  UUID(uuidString: status.worker_nonce) != nil,
                   abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw Failure.busy }
             return status
         }
-        func control(_ lease: Lease, enabled: Bool) throws -> RuntimeStatus {
-            if enabled, try catalog().revoked.contains(lease.version) { throw Failure.revoked }
-            let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true); try safeDirectory(dir)
-            let status = try self.status(lease)
-            guard status.schema == 1, status.worker_pid > 1, status.worker_pid <= Int(Int32.max), abs(Date().timeIntervalSince1970-status.updated_at) < 3,
-                  let supervisor = lease.supervisorPID, kill(supervisor, 0) == 0, kill(Int32(status.worker_pid), 0) == 0 else { throw Failure.busy }
-            guard !enabled || status.targetAdmitted else { throw Failure.busy }
-            // Core caller additionally proves exact executable and descendant ownership.
-            try Data((enabled ? "1\n" : "0\n").utf8).write(to: dir.appendingPathComponent("enabled"), options: .atomic)
-            return status
+        func control(_ lease: Lease, observed: RuntimeStatus, enabled: Bool) throws -> RuntimeStatus {
+            try locked {
+                guard let liveLease = try leases().first(where: { $0.token == lease.token }),
+                      liveLease.version == lease.version, liveLease.controlPath == lease.controlPath,
+                      liveLease.fxPath == lease.fxPath, liveLease.diskIdentity == lease.diskIdentity,
+                      liveLease.libraryPath == lease.libraryPath, liveLease.protonMode == lease.protonMode,
+                      liveLease.supervisorPID == lease.supervisorPID, liveLease.supervisorStart == lease.supervisorStart,
+                      liveLease.workerPID == lease.workerPID, liveLease.workerStart == lease.workerStart else { throw Failure.busy }
+                if enabled, try catalog().revoked.contains(liveLease.version) { throw Failure.revoked }
+                let status = try self.status(liveLease)
+                guard status.worker_pid == observed.worker_pid, status.worker_nonce == observed.worker_nonce,
+                      let worker = liveLease.workerPID, worker == Int32(status.worker_pid), kill(worker, 0) == 0,
+                      let supervisor = liveLease.supervisorPID, kill(supervisor, 0) == 0 else { throw Failure.busy }
+                guard !enabled || status.targetAdmitted else { throw Failure.busy }
+                // The Core caller proves the executable, ancestry and mapped component.
+                // Compare that exact incarnation again under the lease/revocation lock.
+                let dir = URL(fileURLWithPath: liveLease.controlPath, isDirectory: true)
+                try Data((enabled ? "1\n" : "0\n").utf8)
+                    .write(to: dir.appendingPathComponent("enabled"), options: .atomic)
+                return status
+            }
         }
     }
 }

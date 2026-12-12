@@ -150,25 +150,41 @@ import Darwin
         let lease = try reopened.reserve(version: "1.0.1", fxPath: "fixture", diskIdentity: "disk", control: control)
         try reopened.attach(lease.token, pid: getpid())
         let status: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
-            "requested": true, "supported": true, "active": true, "state": "image_approximation_generation"]
+            "worker_nonce": UUID().uuidString.lowercased(), "requested": true, "supported": true,
+            "active": true, "state": "image_approximation_generation"]
         try JSONSerialization.data(withJSONObject: status).write(to: control.appendingPathComponent("status.json"))
         let again = try C.Store(root: root, trust: trust)
         let active = try again.active(fxPath: "fixture", diskIdentity: "disk")!
-        _ = try again.control(active, enabled: false)
+        let observation = try again.status(active)
+        _ = try again.control(active, observed: observation, enabled: false)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
-        await reject { _ = try again.control(active, enabled: true) }
+        await reject { _ = try again.control(active, observed: observation, enabled: true) }
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
         var admitted = status; admitted["target_admitted"] = true
         try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
-        _ = try again.control(active, enabled: true)
+        let admittedObservation = try again.status(active)
+        _ = try again.control(active, observed: admittedObservation, enabled: true)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "1\n")
         admitted["target_admitted"] = false
         try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
-        _ = try again.control(active, enabled: false)
+        _ = try again.control(active, observed: admittedObservation, enabled: false)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        var changedWorker = admitted
+        changedWorker["target_admitted"] = true
+        // A new worker incarnation can reuse the same PID and a fresh status.
+        changedWorker["worker_nonce"] = UUID().uuidString.lowercased()
+        try JSONSerialization.data(withJSONObject: changedWorker).write(to: control.appendingPathComponent("status.json"))
+        await reject { _ = try again.control(active, observed: admittedObservation, enabled: true) }
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        try reopened.retireIdle(fxPath: "fixture", diskIdentity: "disk")
+        await reject { _ = try again.control(active, observed: admittedObservation, enabled: false) }
+        let replacement = try again.reserve(version: "1.0.1", fxPath: "fixture", diskIdentity: "disk", control: control)
+        try again.attach(replacement.token, pid: getpid())
+        let replacementLease = try again.active(fxPath: "fixture", diskIdentity: "disk")!
         var stale = status; stale["updated_at"] = 0.0
         try JSONSerialization.data(withJSONObject: stale).write(to: control.appendingPathComponent("status.json"))
-        await reject { _ = try again.control(active, enabled: false) }
+        await reject { _ = try again.control(replacementLease, observed: admittedObservation, enabled: false) }
         let race = try C.Store(root: sandbox.appendingPathComponent("race/beta"), trust: trust)
         try race.accept(two)
         let revokedDuringDownload = try signed(3, nil, revoked: ["1.0.1"])
