@@ -1339,6 +1339,8 @@ actor NativeCoreService {
                         throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("managed_thin_je_required")])
                     }
                     if configuredTool == GuestService.protonFX {
+                        FXFGRuntime.prepareCompatibleBeta(fx: fx, report: compatibility, session: session,
+                                                          transport: transport, context: context)
                         try GraphicsModeService.verifyProtonFXLaunchLayer(fx, session: session,
                                                                            transport: transport, context: context)
                         guard try verifyHost() == session.identitySignature else { throw CoreError("TARGET_CHANGED") }

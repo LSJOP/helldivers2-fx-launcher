@@ -164,6 +164,15 @@ extension FXFGRuntime {
         """#
     }
 
+    // The 0.3.2 layer contract stays intact. Upgrade only a selected, managed
+    // base and only from the matching authenticated component on Beta.
+    static func prepareCompatibleBeta(fx: URL, report: [String: JSONValue], session: GuestSession,
+                                      transport: SSHTransport, context: CoreContext) {
+        guard requested, report["tool"]?.text == GuestService.protonFX, report["fx_version"]?.text == "0.3.2",
+              let disk = context.verifiedSSHDiskFile else { return }
+        _ = try? stage(fx: fx, disk: disk, session: session, transport: transport, context: context)
+    }
+
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
                       context: CoreContext) throws -> FXFGComponent.GuestBootPreparation? {
         guard requested, context.verifiedSSHDiskFile == disk, !disk.isEmpty,

@@ -90,6 +90,7 @@ import Darwin
         await reject { try C.requireProductionGuest(paired) }
         paired.guestRuntime = guest()
         try C.requireProductionGuest(paired)
+        await reject { try C.requireCompatibleBeta(paired) }
         func checkGuestDeployment(files: [String: String], base: String = "fixture",
                                   wineMetal: String? = nil, corrupt: Bool = false) throws {
             let typed = C.GuestDeployment(schema: 1, windowProtocol: 1, wineMetalSlots: 147,

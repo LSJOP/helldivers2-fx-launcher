@@ -980,6 +980,10 @@ enum GraphicsModeService {
                 }
                 stage("SwitchingEnvironment")
                 do {
+                    if compatibleAction == "fx_verify" && launch && FXFGRuntime.requested && previousCompatibility["fx_version"]?.text == "0.3.2" {
+                        FXFGRuntime.prepareCompatibleBeta(fx: fx, report: previousCompatibility, session: session,
+                                                          transport: transport, context: request.context)
+                    }
                     valueAfterSwitch = try compatibleWorker(compatibleAction)
                 } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
                     && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {

@@ -199,6 +199,36 @@ class GraphicsChecks(unittest.TestCase):
                 verify({"fx": {"dxmt_source_sha256": {"../other.so": actual}}}, payload)
             self.assertEqual(path.read_bytes(), current)
 
+    def test_beta_layer_gate_rejects_local_receipt_rewrite(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            path = root / "run-proton-fx"
+            path.write_bytes(b"verified")
+            path.chmod(0o755)
+            layer = root / "layer"
+            (layer / "x86_64-unix").mkdir(parents=True)
+            (layer / "x86_64-unix/winemetal.so").write_bytes(b"verified")
+            pins = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()}
+            receipt = dict(version="0.3.3-beta.1", sha256=pins)
+            digest = hashlib.sha256(json.dumps(pins, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            contract = dict(inventories={digest}, fx=dict(dxmt_source_sha256={"x86_64-unix/winemetal.so": pins[path.name]}))
+            gate = MODULE["verify_installed_proton_fx_layer"]
+            with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {receipt["version"]: contract}):
+                self.assertTrue(gate(receipt["version"], layer, root, receipt))
+                record = root / ".proton-fx-compatible.json"
+                record.write_text(json.dumps(receipt))
+                variant = MODULE["compatible_variant"](root / "tool")
+                self.assertIn(hashlib.sha256(record.read_bytes()).hexdigest() + "-", str(variant))
+                self.assertTrue(str(variant).endswith("/tool/files/lib/wine"))
+                path.write_bytes(b"corrupt")
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                    gate(receipt["version"], layer, root, receipt)
+                pins[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+                record.write_text(json.dumps(receipt))
+                self.assertIsNone(MODULE["compatible_variant"](root / "tool"))
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                    gate(receipt["version"], layer, root, receipt)
+
     def test_installed_proton_fx_layer_gate_uses_pinned_release_contract_without_writes(self):
         with tempfile.TemporaryDirectory() as directory:
             payload = Path(directory).resolve()

@@ -150,6 +150,17 @@ enum FXFGComponent {
                     ["winemetal.dll", "winemetal.so"].contains($0.path.lowercased().split(separator: "/").last ?? "")
               }) else { throw Failure.incompatible }
     }
+    static func requireCompatibleBeta(_ manifest: Manifest) throws {
+        if manifest.version == "0.1.0-beta.1" {
+            guard let pair = manifest.guestRuntime, manifest.channel == "beta",
+                  manifest.protonMode == "proton-fx-compatible-reclaim",
+                  manifest.fxVersion == "1.10.1", manifest.fxBuild == "1.10.1", manifest.fxGitCommit == "62e3371f3a",
+                  manifest.officialWMTRSHA256 == "aed321f587d985333e8d783c1baa5e4db2e77ee3a00ee9b251f130e05d4f9933",
+                  pair.deploymentManifestSHA256 == "32b47e537ed460c4b68886d04b3405694c613dac0325f71317deecf5393e70b1",
+                  manifest.files.contains(where: { $0.path == "Guest/dispatch.pyz" && $0.sha256 == "43b5677040968293f0c5fb42ed0f3dc98f36b8404e1543390ffbc70a9f404137" })
+            else { throw FXFGComponent.Failure.incompatible }
+        }
+    }
     static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
                              minimumRevision: Int, now: Date = Date()) throws -> Feed {
         guard bytes.count <= 2 * 1024 * 1024,
@@ -180,6 +191,7 @@ enum FXFGComponent {
                       m.minimumMacOS.compare("26.0", options: .numeric) != .orderedAscending
                       else { throw Failure.incompatible }
                 try requireProductionGuest(m)
+                try requireCompatibleBeta(m)
             }
         }
         return feed
