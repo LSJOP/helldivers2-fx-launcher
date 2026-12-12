@@ -160,7 +160,7 @@ extension FXFGRuntime {
         // Verify before running any code from the Guest archive. Isolated Python
         // excludes user packages and working-directory imports.
         #"""
-        /usr/bin/python3 -I -B -c 'import hashlib,os,runpy,sys; p="/run/user/%d/fxfg-%s.pyz"%(os.getuid(),sys.argv.pop(1)); b=open(p,"rb").read(1048577); (len(b)<=1048576 and hashlib.sha256(b).hexdigest()=="\#(pin)") or sys.exit(1); runpy.run_path(p,run_name="__main__")' \#(pin)
+        /usr/bin/python3 -I -B -c 'import hashlib,os,runpy,sys; p="/run/user/%d/fxfg-%s.pyz"%(os.getuid(),sys.argv.pop(1)); f=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK); b=os.read(f,1048577); (len(b)<=1048576 and hashlib.sha256(b).hexdigest()=="\#(pin)") or sys.exit(1); sys.argv.extend([sys.stdin.readline().strip()] if sys.argv[1] in ("arm","witness","disarm") else []); runpy.run_path("/proc/self/fd/%d"%f,run_name="__main__")' \#(pin)
         """#
     }
 
@@ -250,20 +250,21 @@ extension FXFGRuntime {
         let lease: FXFGComponent.Lease
         let boot, digest, epoch, nonce, entryHash: String
         private var command: String { FXFGRuntime.command(entryHash) }
-        private var args: String { "\(boot) \(digest) \(epoch)" }
+        private var args: String { "\(boot) \(digest)" }
+        private var input: String { "printf '%s\\n' '\(epoch)' | " }
 
         var arm: String {
             """
-            if /usr/bin/timeout 6 \(command) arm \(args) >/dev/null 2>&1; then
+            if \(input)/usr/bin/timeout 6 \(command) arm \(args) >/dev/null 2>&1; then
                 fxfg_armed=true
             else
-                /usr/bin/timeout 2 \(command) disarm \(args) >/dev/null 2>&1 || :
+                \(input)/usr/bin/timeout 2 \(command) disarm \(args) >/dev/null 2>&1 || :
             fi
             """
         }
 
         func disarm(_ transport: SSHTransport) {
-            _ = try? transport.run("\(command) disarm \(args)", timeout: 2)
+            _ = try? transport.run("\(input)\(command) disarm \(args)", timeout: 2)
         }
 
         func monitor(_ settings: SSHTransport.Settings) {
@@ -275,7 +276,7 @@ extension FXFGRuntime {
                     defer { Thread.sleep(forTimeInterval: 0.3) }
                     guard let status = try? store.status(lease), status.worker_nonce == nonce,
                           status.worker_pid == Int(worker) else { continue }
-                    let reply = try? transport.run("\(command) witness \(args)", timeout: 2)
+                    let reply = try? transport.run("\(input)\(command) witness \(args)", timeout: 2)
                     let bytes = reply?.status == 0 ? Data((reply?.stdout ?? "").utf8) : Data()
                     do {
                         try store.admitGuestWitness(bytes, lease: lease, status: status, boot: boot, digest: digest)

@@ -115,16 +115,19 @@ func checkFXFGDispatch() {
         for (running, succeeds, expected) in [(0, 0, ""), (1, 0, "as"), (1, 1, "ads")] {
             let input = """
                 HOME=/fixture
-                log=
+                log="\(root.path)/calls"
+                : > "$log"
                 hd2_live_game_pids() { return \(running); }
                 installer() {
+                    read -r session
+                    [ "$session" = "\(ticket.epoch)" ] && [ "$#" = 10 ] || exit 2
                     case "$8" in
-                    arm) log=${log}a; return \(succeeds) ;;
-                    disarm) log=${log}d ;;
+                    arm) printf a >> "$log"; return \(succeeds) ;;
+                    disarm) printf d >> "$log" ;;
                     esac
                 }
-                mockSteam() { log=${log}s; }
-                trap 'echo "$log"' EXIT
+                mockSteam() { printf s >> "$log"; }
+                trap 'cat "$log"; echo' EXIT
                 """ + "\n" + fixture
             let result = try CoreProcess.run("/bin/sh", ["-s"], input: input, timeout: 2)
             check(result.status == 0 && result.stdout.hasSuffix("\n" + expected + "\n"),
