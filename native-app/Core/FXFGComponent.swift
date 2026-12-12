@@ -41,6 +41,25 @@ enum FXFGComponent {
         let revoked: [String]
         let component: Manifest?
     }
+    /// Emitted by the authenticated Guest installation path, not by catalog
+    /// verification or the UI. Preparing the Host cannot substitute for this.
+    struct GuestBootPreparation: Equatable, Sendable {
+        let fxPath, diskIdentity, baseTool, version, deploymentSHA256: String
+        let deployedFiles: [String: String]
+
+        func matches(_ manifest: Manifest, fxPath: String, diskIdentity: String) -> Bool {
+            guard self.fxPath == fxPath, self.diskIdentity == diskIdentity,
+                  let guest = manifest.guestRuntime,
+                  guest.baseTool == baseTool, guest.componentVersion == version,
+                  guest.deploymentManifestSHA256 == deploymentSHA256 else { return false }
+            let entries = manifest.files.filter { requiredGuestFiles.contains($0.path) }
+            let expected = entries.reduce(into: [String: String]()) {
+                $0[String($1.path.dropFirst("Guest/".count))] = $1.sha256
+            }
+            return entries.count == requiredGuestFiles.count && expected == deployedFiles
+        }
+    }
+
     struct Host: Codable, Sendable {
         let fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256, macOS, architecture, protonMode, graphicsMode: String
         let wmtrABI: Int
@@ -416,9 +435,15 @@ extension FXFGComponent {
             return try bundledUnlocked(host: host, seedCatalog: true)
         }
         func selected(host: Host) throws -> (URL, Manifest)? { try locked { try selectedUnlocked(host: host) } }
-        func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL) throws -> (URL, Manifest, Lease)? {
+        func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL,
+                             guest: GuestBootPreparation? = nil) throws -> (URL, Manifest, Lease)? {
             try locked {
+                let production = productionPublicKey == trust.key
+                // A ready, correctly signed Host is never permission to replace
+                // the vendor WMTR if Guest preparation failed or is missing.
+                if production && guest == nil { return nil }
                 guard let (dir, m) = try selectedUnlocked(host: host) else { return nil }
+                if production && guest?.matches(m, fxPath: fxPath, diskIdentity: diskIdentity) != true { return nil }
                 var lease = Lease(token: UUID().uuidString, version: m.version, fxPath: fxPath,
                                   diskIdentity: diskIdentity, controlPath: control.path, supervisorPID: nil, created: Date())
                 lease.libraryPath = dir.appendingPathComponent("libwmtr_host.dylib").path

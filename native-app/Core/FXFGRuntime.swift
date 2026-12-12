@@ -44,15 +44,16 @@ enum FXFGRuntime {
         }
         return false
     }
-    static func prepare(fx: URL, diskIdentity: String, tool: String, supportsMetalFX: Bool) throws -> Plan? {
-        guard UserDefaults.standard.bool(forKey: requestKey), let store = try productionStore() else { return nil }
+    static func prepare(fx: URL, diskIdentity: String, tool: String, supportsMetalFX: Bool,
+                        guest: FXFGComponent.GuestBootPreparation?) throws -> Plan? {
+        guard UserDefaults.standard.bool(forKey: requestKey), let guest, let store = try productionStore() else { return nil }
         try store.retireIdle(fxPath: fx.path, diskIdentity: diskIdentity)
         let control = store.root.appendingPathComponent("sessions").appendingPathComponent(UUID().uuidString)
         let verifiedHost = try host(fx: fx, tool: tool, supportsMetalFX: supportsMetalFX)
         // No session directory is exposed to a worker until immutable selection and
         // lease reservation have committed under the same cross-process lock.
         guard let (directory, manifest, lease) = try store.reserveSelected(host: verifiedHost, fxPath: fx.path,
-                                diskIdentity: diskIdentity, control: control),
+                                diskIdentity: diskIdentity, control: control, guest: guest),
               manifest.files.contains(where: { $0.path == "FXFGInputs.metallib" }) else { return nil }
         try FileManager.default.createDirectory(at: control.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])

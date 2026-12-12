@@ -117,6 +117,19 @@ import Darwin
         extraRole["../steamapps/foreign"] = h
         await reject { try checkGuestDeployment(files: extraRole) }
         await reject { try checkGuestDeployment(files: [:]) }
+        fputs("fixture: Host readiness cannot substitute for Guest preparation\n", stderr)
+        let officialStore = try C.Store(root: sandbox.appendingPathComponent("official/beta"),
+            trust: .init(key: C.productionPublicKey!, channel: "beta"))
+        verify(try officialStore.reserveSelected(host: host, fxPath: "fixture", diskIdentity: "disk",
+                                                 control: sandbox.appendingPathComponent("unused")) == nil)
+        let prepared = C.GuestBootPreparation(fxPath: "fixture", diskIdentity: "disk", baseTool: "fixture",
+            version: companionVersion, deploymentSHA256: h, deployedFiles: roles)
+        verify(prepared.matches(paired, fxPath: "fixture", diskIdentity: "disk"))
+        verify(!prepared.matches(paired, fxPath: "other", diskIdentity: "disk"))
+        verify(!prepared.matches(paired, fxPath: "fixture", diskIdentity: "other"))
+        let partial = C.GuestBootPreparation(fxPath: "fixture", diskIdentity: "disk", baseTool: "fixture",
+            version: companionVersion, deploymentSHA256: h, deployedFiles: [:])
+        verify(!partial.matches(paired, fxPath: "fixture", diskIdentity: "disk"))
         var illegalVendorPayload = manifest(companionVersion, paths: paths + ["Guest/x86_64-unix/winemetal.so"])
         illegalVendorPayload.guestRuntime = guest()
         await reject { try C.requireProductionGuest(illegalVendorPayload) }
