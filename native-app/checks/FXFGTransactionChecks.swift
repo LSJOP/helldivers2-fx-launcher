@@ -108,7 +108,10 @@ import Darwin
         let child = Process(); child.executableURL = URL(fileURLWithPath: "/bin/sleep"); child.arguments = ["30"]
         try child.run(); defer { if child.isRunning { child.terminate(); child.waitUntilExit() } }
         let control = root.appendingPathComponent("control")
-        try fm.createDirectory(at: control, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        try C.initializeBoundControl(at: control)
+        verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")
+        verify(!fm.fileExists(atPath: control.appendingPathComponent("target.json").path))
+        await reject { try C.initializeBoundControl(at: control) }
         let owner = Process(); owner.executableURL = URL(fileURLWithPath: args[0])
         owner.arguments = ["--reserve-fixture", root.path, trust.key.base64EncodedString(), String(child.processIdentifier), control.path]
         try owner.run(); owner.waitUntilExit()

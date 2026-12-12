@@ -43,6 +43,13 @@ enum FXFGComponent {
     // Remains unconfigured until the owner delivers a reviewed signing identity and package.
     static let productionPublicKey: Data? = nil
     static let productionFeedURL: URL? = nil
+    /// A UI preference can select the component for the next launch, but may
+    /// not skip the authenticated window's initial OFF baseline.
+    static func initializeBoundControl(at directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        try Data("0\n".utf8).write(to: directory.appendingPathComponent("enabled"), options: .withoutOverwriting)
+    }
     static func safeVersion(_ value: String) -> Bool {
         value.range(of: #"^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9]+([.-][A-Za-z0-9]+)*)?$"#, options: .regularExpression) != nil
     }

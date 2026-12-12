@@ -53,8 +53,9 @@ enum FXFGRuntime {
         guard let (directory, manifest, lease) = try store.reserveSelected(host: verifiedHost, fxPath: fx.path,
                                 diskIdentity: diskIdentity, control: control),
               manifest.files.contains(where: { $0.path == "FXFGInputs.metallib" }) else { return nil }
-        try FileManager.default.createDirectory(at: control, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        try Data("1\n".utf8).write(to: control.appendingPathComponent("enabled"), options: .atomic)
+        try FileManager.default.createDirectory(at: control.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try FXFGComponent.initializeBoundControl(at: control)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
                     environment: ["PROTON_FX_FXFG_VENDOR=\(fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib").path)",
                         // A signed payload still needs an owned render window before interpolation.
