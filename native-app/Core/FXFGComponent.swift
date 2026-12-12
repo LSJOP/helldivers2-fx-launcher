@@ -60,9 +60,9 @@ enum FXFGComponent {
               digest(publicKey) == "52513d198add47a845e4a6301085146d6e687a4498671b51a82a563a47bfb7da" else { return nil }
         return publicKey
     }()
-    // Independent updates remain off until the exact signed feed is published
-    // and independently verified. The Beta.8 package itself is still gated.
-    static let productionFeedURL: URL? = nil
+    // Separate FXFG Beta channel, never Proton-FX Core Latest. The update
+    // service is Beta-only and accepts no feed without the pinned signature.
+    static let productionFeedURL = URL(string: "https://raw.githubusercontent.com/LSJOP/Proton-FX/fxfg-feed/beta/manifest.json")
     /// A UI preference can select the component for the next launch, but may
     /// not skip the authenticated window's initial OFF baseline.
     static func initializeBoundControl(at directory: URL) throws {

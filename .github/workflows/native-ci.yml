@@ -22,6 +22,23 @@ on:
         type: boolean
         default: false
 
+      fxfg_run_id:
+        description: Reviewed Proton-FX signed artifact run (Beta.8 package only)
+        type: string
+        default: ''
+      fxfg_run_sha:
+        description: Exact Proton-FX Actions run head SHA
+        type: string
+        default: ''
+      fxfg_artifact_id:
+        description: Exact signed FXFG bundle archive ID
+        type: string
+        default: ''
+      fxfg_artifact_sha256:
+        description: Independently verified signed FXFG artifact archive SHA-256
+        type: string
+        default: ''
+
       beta_run_id:
         description: Successful frozen dev/dot build run to publish after acceptance
         type: string
@@ -204,6 +221,18 @@ jobs:
       - name: Build arm64 Release and validate bundle
         if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
+      - name: Stage the exact production-signed FXFG Beta.1 artifact
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && needs.checks.outputs.beta_version == '1.6.1-beta.8' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ secrets.FXFG_ARTIFACTS_READ_TOKEN || github.token }}
+          FXFG_RUN: ${{ inputs.fxfg_run_id }}
+          FXFG_HEAD: ${{ inputs.fxfg_run_sha }}
+          FXFG_ARTIFACT: ${{ inputs.fxfg_artifact_id }}
+          FXFG_SHA256: ${{ inputs.fxfg_artifact_sha256 }}
+        run: |
+          python3 -I -B -c 'import runpy,sys; sys.path.insert(0,"script"); runpy.run_path("script/fxfg_ci_intake.py",run_name="__main__")' \
+            --run "$FXFG_RUN" --head "$FXFG_HEAD" --artifact "$FXFG_ARTIFACT" --sha256 "$FXFG_SHA256"
       - name: Build and verify internal DMG, ZIP and SHA-256
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
         env:
