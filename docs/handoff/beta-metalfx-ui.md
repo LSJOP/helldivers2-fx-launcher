@@ -1,5 +1,11 @@
 # Beta MetalFX 2× launcher handoff
 
+## Beta.8 delivery
+
+2026-12-13 · Launcher `0195db9` and Proton-FX `dd37938`. Production trust and the Beta endpoint are pinned. No accepted signed bundle exists. Optional deployment uses the authenticated SSH master, verifies the signed dispatcher and obtains the matching Guest receipt. A running DX11 Worker without a prepared pair stays on the existing path until a normal cold launch. A new admission needs the current App's in-memory epoch. Quitting before admission stops polling. An admitted Worker retains control independently until native ownership is lost. These lifecycle paths still require real App acceptance.
+
+The existing [Compatible layer preflight](proton-fx-beta7.md#signed-layer-mismatch) returned `proton_fx_layer_mismatch` on the signed FX 1.10.1 layer for all five v0.3.2 hashes. The installed DEV WineMetal pair also fails the proposed Guest receipt. Preserve both checks. The isolated SteamOS tests used temporary fixtures and did not replace any tool. After trusted compatibility is available, verify real Steam dispatch, binding, dynamic control, lifecycle, failure fallback and restoration before production signing. Real hosted artifact intake, update, rollback and the Beta.7 upgrade remain open.
+
 ## v1.6.1-beta.7 / 2026121103 — restricted release
 
 The 2026-12-11 user authorization supersedes the earlier UI-only publication hold: publish the integrated preference and closed safety gate, without opening unaccepted frame generation. Reuse `dev/dot` UI `1571c11`; Proton-FX was fetched and reviewed at `794f57bb0d03898d00a6063b1dc27d8beb299331`. Its owning [P0 status](https://github.com/LSJOP/Proton-FX/blob/794f57bb0d03898d00a6063b1dc27d8beb299331/PROJECT_STATUS.md) and [acceptance handoff](https://github.com/LSJOP/Proton-FX/blob/794f57bb0d03898d00a6063b1dc27d8beb299331/docs/handoff/fxfg.md) retain failed five-minute/quality acceptance and unfinished game binding/exit statistics. Latest source is not an approved component. Do not modify that repository or repeat its bottom-layer research.

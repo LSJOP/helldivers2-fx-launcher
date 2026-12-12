@@ -16,7 +16,7 @@ Beta.5, Beta.6 and the restricted Beta.7 public signed Pre-releases are delivere
 |---|---|
 | BFXFG-UI | 复用已完成卡片；默认关闭、Beta 持久化、等待兼容组件和缺失数据投影保留。 |
 | BFXFG-RELEASE | 1.6.1-beta.7 / 2026121103，源码 `5c741ca`；[Native CI / 签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48781823714)、[同件发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48785386259)及[Pre-release](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.7)均已完成。制品及状态双门禁关闭，无已批准组件。 |
-| BFXFG-ACCEPT | Proton-FX 794f57b 仍有 P0 与游戏绑定/统计缺口，实际功能保持受限。组件加载、动态控制、UI 生命周期及回退实机未验收；由组件 owner 完成底层后接续。 |
+| BFXFG-ACCEPT | Beta.8 接入至 `0195db9`。签名 FX 1.10.1 层和 DEV WineMetal 配对不符，保留拒绝。实机和签名交付见[当前交接](handoff/beta-metalfx-ui.md#beta8-delivery)。 |
 
 本轮用户明确允许发布受限成果，覆盖历史“不得预装实验组件／不发布”中的发布限制；依然不预装未经验证组件。开发范围见[现有交接](handoff/beta-metalfx-ui.md)，Stable / Latest / main / dev/core 不变。
 
