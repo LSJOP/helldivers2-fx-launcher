@@ -2,6 +2,10 @@
 
 ## Beta.8 FXFG integration — unreleased
 
+豆包本地候选 `10edb9e` 已接入 `dev/dot`，[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48951737542) 通过。后续 `c9baa54` 将组件清单中的 `fxGitCommit` 与实际签名 FX 的 `SteamacGitCommit` 对照，并新增同版本号但提交不匹配的拒绝检查。[对应 CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48952930985)
+
+Proton-FX 已在隔离 DEV 舰桥验证真实 1080p 生成帧。独立生成队列的短窗约为 60 原始 + 42 生成 FPS，生成节奏仍未稳定。真实目标的 DEV 见证尚未接入正式 App，五分钟、启动器退出重开和正式独立签名更新均待验收。生产信任仍关闭，Beta.8 没有候选下载。见 [Beta.8 交接](handoff/beta-metalfx-ui.md#beta8-continuation-transactions-and-runtime-wiring-unreleased)。
+
 Launcher-side downloads, journaled atomic installation/recovery, retained-version rollback, persistent leases/cleanup and launch/control adapters now extend the accepted b5ae5e2 checkpoint. Reuse the existing UI, channel isolation and maintenance guards. Production signing key/feed remain nil; no component is bundled or loaded. Owner contract is Proton-FX 9f22328, explicitly early and without an accepted package. Isolated transaction tests are not real FX/game acceptance. No transitional Beta or Stable change is published. See the [current handoff](handoff/beta-metalfx-ui.md#beta8-continuation-transactions-and-runtime-wiring-unreleased) for the implemented paths and external delivery gates.
 
 Implementation `a24d913` + CI correction `38d2797`: [Native CI 48852796203](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48852796203) passed affected fixtures and complete arm64 Release App/bundle validation. No signing, publication or real-game acceptance was performed.

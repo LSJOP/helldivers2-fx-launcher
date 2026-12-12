@@ -39,6 +39,10 @@ launcher; do not restart an active user session to add a component.
 
 ## Beta.8 continuation: transactions and runtime wiring (unreleased)
 
+The takeover integrated `10edb9e` and added a mandatory match between the signed manifest's `fxGitCommit` and the selected FX App's `SteamacGitCommit` in `c9baa54`. [Takeover CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48951737542) · [Exact FX build CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48952930985)
+
+Proton-FX candidate `0894cfc` displayed real 1080p MetalFX frames in the private DEV harness. The short result averaged about 60 original and 42 generated FPS with varying midpoint throughput. The DEV ownership witness uses a test-only Guest adapter. Beta.8 still needs the production target witness, five-minute and quality acceptance, real App lifecycle and rollback checks, and an owner-signed package with its own trusted feed.
+
 The b5ae5e2 architecture checkpoint below is historical. The implementation now resides in `Core/FXFGComponent.swift` and `Core/FXFGRuntime.swift`, with the existing update manager/card, AppState preference and Core launch routes as callers. It adds:
 
 - Bounded HTTPS file-inventory downloads into private staging; hash verification before activation; immutable version directories; one nonblocking cross-process lock and an atomic pointer as the commit point. Verified existing payloads are reused. Signed revision reuse with divergent JSON is rejected. A known revision floor also prevents stale cached selection after a failed catalog write.
