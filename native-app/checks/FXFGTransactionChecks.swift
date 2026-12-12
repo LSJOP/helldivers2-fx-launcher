@@ -39,9 +39,10 @@ import Darwin
         fputs("fixture: store creation\n", stderr)
         let store = try C.Store(root: root, trust: trust)
         let payload = Data("isolated-transaction-fixture-never-executed".utf8)
-        let host = C.Host(fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), macOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", wmtrABI: 1, metalFXSupported: true)
-        func manifest(_ version: String, paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"]) -> C.Manifest {
-            C.Manifest(schema: 1, version: version, channel: "beta", sourceCommit: String(repeating: "0", count: 40), fxVersion: "fixture", fxBuild: "1", officialWMTRSHA256: String(repeating: "0", count: 64), wmtrABI: 1, minimumMacOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", controlSchema: 1,
+        let host = C.Host(fxVersion: "fixture", fxBuild: "1", fxGitCommit: "0123456789", officialWMTRSHA256: String(repeating: "0", count: 64), macOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", wmtrABI: 1, metalFXSupported: true)
+        func manifest(_ version: String, paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"],
+                      fxGitCommit: String = "0123456789") -> C.Manifest {
+            C.Manifest(schema: 1, version: version, channel: "beta", sourceCommit: String(repeating: "0", count: 40), fxVersion: "fixture", fxBuild: "1", fxGitCommit: fxGitCommit, officialWMTRSHA256: String(repeating: "0", count: 64), wmtrABI: 1, minimumMacOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", controlSchema: 1,
                 acceptance: .init(realGame: true, p0Fixed: true, fiveMinutes: true, targetWindow: true, basicQuality: true, dynamicControl: true, safeFallback: true, officialRestore: true, launcherIndependent: true),
                 files: paths.map { .init(path: $0, sha256: C.digest(payload), bytes: Int64(payload.count)) },
                 payloadBaseURL: URL(string: "https://github.com/owner/fixture/"))
@@ -68,6 +69,7 @@ import Darwin
             precondition(result == nil)
         }
         let fetch: C.Store.Fetch = { _, _ in payload }
+        verify(!C.compatible(manifest("1.0.0", fxGitCommit: "9876543210"), host: host))
         let one = try signed(1, "1.0.0"); try store.accept(one)
         fputs("fixture: first install\n", stderr)
         try await store.downloadAndInstall(one, host: host, fetch: fetch)

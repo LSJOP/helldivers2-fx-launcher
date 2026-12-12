@@ -31,6 +31,7 @@ enum FXFGRuntime {
         let vendor = fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib")
         return .init(fxVersion: bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
                      fxBuild: bundle?.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "",
+                     fxGitCommit: bundle?.object(forInfoDictionaryKey: "SteamacGitCommit") as? String ?? "",
                      officialWMTRSHA256: FXFGComponent.digest(try Data(contentsOf: vendor, options: .mappedIfSafe)),
                      macOS: { let v = ProcessInfo.processInfo.operatingSystemVersion; return "\(v.majorVersion).\(v.minorVersion).\(v.patchVersion)" }(),
                      architecture: "arm64", protonMode: tool, graphicsMode: "dx11-dxmt", wmtrABI: 1,

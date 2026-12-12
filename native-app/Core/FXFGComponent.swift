@@ -13,7 +13,7 @@ enum FXFGComponent {
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
     struct Manifest: Codable, Sendable {
         let schema: Int
-        let version, channel, sourceCommit, fxVersion, fxBuild, officialWMTRSHA256: String
+        let version, channel, sourceCommit, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256: String
         let wmtrABI: Int
         let minimumMacOS, architecture, protonMode, graphicsMode: String
         let controlSchema: Int
@@ -29,7 +29,7 @@ enum FXFGComponent {
         let component: Manifest?
     }
     struct Host: Codable, Sendable {
-        let fxVersion, fxBuild, officialWMTRSHA256, macOS, architecture, protonMode, graphicsMode: String
+        let fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256, macOS, architecture, protonMode, graphicsMode: String
         let wmtrABI: Int
         let metalFXSupported: Bool
     }
@@ -70,6 +70,7 @@ enum FXFGComponent {
         if let m = feed.component {
             guard m.schema == 1, m.channel == channel, safeVersion(m.version), m.acceptance.passed,
                   m.controlSchema == 1, m.architecture == "arm64", !m.fxVersion.isEmpty, !m.fxBuild.isEmpty,
+                  m.fxGitCommit.range(of: "^[a-f0-9]{10}$", options: .regularExpression) != nil,
                   m.officialWMTRSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
                   m.sourceCommit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil, !m.files.isEmpty, m.files.count <= 128,
                   Set(m.files.map(\.path)).count == m.files.count,
@@ -83,7 +84,7 @@ enum FXFGComponent {
     }
     static func compatible(_ m: Manifest, host: Host) -> Bool {
         m.acceptance.passed && host.metalFXSupported && m.fxVersion == host.fxVersion && m.fxBuild == host.fxBuild
-        && m.officialWMTRSHA256 == host.officialWMTRSHA256 && m.wmtrABI == host.wmtrABI
+        && m.fxGitCommit == host.fxGitCommit && m.officialWMTRSHA256 == host.officialWMTRSHA256 && m.wmtrABI == host.wmtrABI
         && m.architecture == host.architecture && m.protonMode == host.protonMode && m.graphicsMode == host.graphicsMode
         && host.macOS.compare(m.minimumMacOS, options: .numeric) != .orderedAscending
     }
