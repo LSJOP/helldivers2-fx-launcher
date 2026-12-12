@@ -895,7 +895,9 @@ enum GraphicsModeService {
                 guard wasProtonFX else {
                     throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
                 }
-                guard runningMode == .dx11 else {
+                // Only the requested FXFG path may move a cold Compatible
+                // boot from the official Vulkan baseline to bound DX11 here.
+                guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else {
                     throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
                 }
             }
@@ -980,7 +982,16 @@ enum GraphicsModeService {
                 }
                 stage("SwitchingEnvironment")
                 do {
-                    if compatibleAction == "fx_verify" && launch && FXFGRuntime.requested && previousCompatibility["fx_version"]?.text == "0.3.2" {
+                    // FX 1.10.1 rejects the old layer before a launch ticket
+                    // exists. With the experiment requested, allow its bundled,
+                    // authenticated counterpart to satisfy that check on the
+                    // normal launch, explicit selection, or environment check.
+                    let prepareBundledCompatible = (compatibleAction == "fx_verify" && launch)
+                        || compatibleAction == "fx_select" || compatibleAction == "fx_auto"
+                    if prepareBundledCompatible && wasProtonFX && FXFGRuntime.requested
+                        && previousCompatibility["fx_version"]?.text == "0.3.2" {
+                        _ = try compatibleWorker("idle")
+                        try markMutation()
                         FXFGRuntime.prepareCompatibleBeta(fx: fx, report: previousCompatibility, session: session,
                                                           transport: transport, context: request.context)
                     }
