@@ -39,6 +39,14 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('guard owned.hasPrefix(current + "|")', wait)
         self.assertIn('throw CoreError("SSH_CONNECTION_TIMEOUT"', wait)
 
+    def test_passive_fxfg_status_does_not_reserve_foreground_slot(self):
+        refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split(
+            "func installFXFGComponent()", 1
+        )[0]
+        self.assertRegex(refresh, r'request\(command == nil \? "fxfg_status" : "fxfg_control",\s+'
+                          r'timeout: 8, params: params, background: command == nil\)')
+        self.assertIn('while inFlight && backgroundInFlight && !background', CORE)
+
     def test_launch_has_guest_guard_not_just_preference(self):
         self.assertIn('"requested_launch_tools"', CORE)
         self.assertIn('requested_launch_tool_changed', CORE)

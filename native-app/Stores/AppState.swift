@@ -184,7 +184,10 @@ final class AppState: ObservableObject {
                 var params = command?.params ?? captured
                 if let command { params["fxfg_enabled"] = .bool(command.enabled) }
                 do {
-                    var reply = try await self.core.request(command == nil ? "fxfg_status" : "fxfg_control", timeout: 8, params: params)
+                    // Passive status must not report BUSY to an explicitly started workflow.
+                    // Keep user-requested ON/OFF commands serialized as foreground operations.
+                    var reply = try await self.core.request(command == nil ? "fxfg_status" : "fxfg_control",
+                                                            timeout: 8, params: params, background: command == nil)
                     // One bounded acknowledgement read, not an FPS polling loop.
                     if command != nil && self.metalFXControlPending == nil {
                         try await Task.sleep(for: .milliseconds(350))
