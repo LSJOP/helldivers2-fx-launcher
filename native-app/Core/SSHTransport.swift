@@ -412,7 +412,7 @@ final class SSHTransport {
     }
 
     /// Transfers a verified local archive through this process's authenticated SSH master.
-    func upload(_ file: URL, to remote: String, context: CoreContext) throws {
+    func upload(_ file: URL, to remote: String, context: CoreContext, timeout: TimeInterval = 180) throws {
         guard masterPID(context: context) != nil,
               remote.range(of: "^/[A-Za-z0-9/_.-]+$", options: .regularExpression) != nil,
               !file.path.contains(where: \.isNewline) else { throw CoreError("TARGET_CHANGED") }
@@ -422,7 +422,7 @@ final class SSHTransport {
                          "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes"]
             + imageHostKeyOptions + [settings.username + "@" + settings.host]
         let result = try CoreProcess.run("/usr/bin/sftp", arguments, input: "put \"\(escaped)\" \"\(remote)\"\n",
-                                         timeout: 180, context: context, startedCounter: "sftp_upload_processes")
+                                         timeout: timeout, context: context, startedCounter: "sftp_upload_processes")
         guard result.status == 0 else { throw CoreError(result.timedOut ? "TIMEOUT" : "COMPONENT_INSTALL_FAILED") }
     }
 

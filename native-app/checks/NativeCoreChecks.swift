@@ -88,7 +88,74 @@ func checkBoundFXBootDisk() {
     }
 }
 
+func checkFXFGDispatch() {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
+        .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    do {
+        let boot = UUID().uuidString.lowercased()
+        let digest = String(repeating: "a", count: 64)
+        let fx = root.appendingPathComponent("FX.app")
+        let store = try FXFGComponent.Store(root: root.appendingPathComponent("beta"),
+                                            trust: .init(key: Data(), channel: "beta"))
+        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: "0.1.0-beta.1",
+            fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
+        let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
+                                               epoch: String(repeating: "b", count: 64), nonce: "fixture")
+        let normal = GuestScripts.launchGame(boot: boot)
+        check(!normal.contains("fxfg_guest_deploy") && normal.components(separatedBy: "steam -applaunch").count == 2,
+              "ordinary launch has one Steam dispatch and no FXFG installer")
+        let script = GuestScripts.launchGame(boot: boot, ticket: ticket)
+        guard let boundary = script.range(of: "set -u\nboot_now=") else { throw CheckFailure.failed("script") }
+        // Replace every external operation. Never inspect a real Guest or run Steam.
+        let fixture = String(script[boundary.lowerBound...])
+            .replacingOccurrences(of: "cat /proc/sys/kernel/random/boot_id", with: "echo \(boot)")
+            .replacingOccurrences(of: "/usr/bin/timeout", with: "installer")
+            .replacingOccurrences(of: "steam -applaunch", with: "mockSteam -applaunch")
+        for (running, succeeds, expected) in [(0, 0, ""), (1, 0, "as"), (1, 1, "ads")] {
+            let input = """
+                HOME=/fixture
+                log=
+                hd2_live_game_pids() { return \(running); }
+                installer() {
+                    case "$5" in
+                    arm) log=${log}a; return \(succeeds) ;;
+                    disarm) log=${log}d ;;
+                    esac
+                }
+                mockSteam() { log=${log}s; }
+                trap 'echo "$log"' EXIT
+                """ + "\n" + fixture
+            let result = try CoreProcess.run("/bin/sh", ["-s"], input: input, timeout: 2)
+            check(result.status == 0 && result.stdout.hasSuffix("\n" + expected + "\n"),
+                  "FXFG only arms after idle, dispatches once and disarms failed preparation [\(expected)]")
+        }
+        let files = FXFGComponent.requiredGuestFiles.map { FXFGComponent.File(path: $0, sha256: digest, bytes: 1) }
+        let acceptance = FXFGComponent.Acceptance(realGame: false, p0Fixed: false, fiveMinutes: false,
+            targetWindow: false, basicQuality: false, dynamicControl: false, safeFallback: false,
+            officialRestore: false, launcherIndependent: false)
+        let manifest = FXFGComponent.Manifest(schema: 1, version: lease.version, channel: "beta", sourceCommit: "",
+            fxVersion: "", fxBuild: "", fxGitCommit: "", officialWMTRSHA256: "", wmtrABI: 1, minimumMacOS: "",
+            architecture: "", protonMode: GuestService.protonFX, graphicsMode: "", controlSchema: 1,
+            acceptance: acceptance, files: files, guestRuntime: .init(schema: 1, windowProtocol: 1,
+                wineMetalSlots: 147, componentVersion: lease.version, baseTool: GuestService.protonFX,
+                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: digest,
+                productionWindowEvidenceSHA256: ""))
+        let hashes = Dictionary(uniqueKeysWithValues: files.map { (String($0.path.dropFirst(6)), $0.sha256) })
+        let reply = FXFGRuntime.Receipt(boot: boot, sha256: digest, files: hashes)
+        let prepared = try reply.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)
+        let saved = try JSONDecoder().decode(FXFGComponent.GuestBootPreparation.self, from: JSONEncoder().encode(prepared))
+        check(prepared == saved && !saved.matches(manifest, fxPath: fx.path, diskIdentity: "other"),
+              "cached Guest receipt retains dispatch identity across cold boot")
+        let partial = FXFGRuntime.Receipt(boot: boot, sha256: digest, files: [:])
+        check((try? reply.verified(boot: "other", manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil &&
+              (try? partial.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil,
+              "stale boot and incomplete Guest response cannot authorize cold launch")
+    } catch { check(false, "FXFG dispatch fixture completed") }
+}
+
 func runChecks() {
+    checkFXFGDispatch()
     checkStablePreferenceMigration()
     checkBoundFXBootDisk()
     checkFXLifecycle()
@@ -805,6 +872,10 @@ struct NativeCoreChecksEntry {
                 print(error.code)
             } catch { exit(4) }
             return
+        }
+        if CommandLine.arguments.contains("--fxfg-dispatch-only") {
+            checkFXFGDispatch()
+            exit(failed == 0 ? 0 : 1)
         }
         if CommandLine.arguments.contains("--boot-disk-only") {
             checkBoundFXBootDisk()

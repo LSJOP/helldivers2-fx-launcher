@@ -1347,9 +1347,13 @@ actor NativeCoreService {
                     emit("INFO", "Dispatching configured game", FXFrameRateDispatch.event(
                         fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
                         renderer: session.plan["graphics"]?.text, tool: configuredTool, context: context))
-                    let dispatch = try GuestService.launchGame(transport, session: session, context: context)
+                    let ticket = try? FXFGRuntime.ticket(fx: fx, tool: configuredTool, session: session,
+                                                          transport: transport, context: context)
+                    defer { ticket?.disarm(transport) }
+                    let dispatch = try GuestService.launchGame(transport, session: session, context: context, ticket: ticket)
                     stageEmit("WaitingForGame", "running")
                     let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
+                    if count > 0, dispatch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
                     stageEmit("GameProcessDetected", "done")
                     var value = connected
                     value["game_process_detected"] = .bool(count > 0)
@@ -1532,7 +1536,10 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
             fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
             renderer: session.plan["graphics"]?.text, tool: verifiedTool, context: context))
-        let launch = try GuestService.launchGame(transport, session: session, context: context)
+        let ticket = try? FXFGRuntime.ticket(fx: fx, tool: verifiedTool, session: session,
+                                              transport: transport, context: context)
+        defer { ticket?.disarm(transport) }
+        let launch = try GuestService.launchGame(transport, session: session, context: context, ticket: ticket)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),
                                                 "command_succeeded": .bool(launch["started"]?.boolean == true)])
         advance("LaunchingGame", "done")
@@ -1540,6 +1547,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         let count = try GuestService.waitForGame(transport, attempts: 300, timeout: 150, context: context) {
             emit("INFO", "Waiting for game process", ["stage": .string("WaitingForGame"), "status": .string("waiting")])
         }
+        if count > 0, launch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
         advance("WaitingForGame", "done")
         var value = connected
         value["game_launch_command_succeeded"] = .bool(launch["started"]?.boolean == true)

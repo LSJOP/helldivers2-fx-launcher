@@ -258,7 +258,7 @@ hd2_live_game_pids() {
 """#
     static let gameProcess = liveGameProcessFunction + "\nhd2_live_game_pids"
 
-    static func launchGame(boot: String) -> String {
+    static func launchGame(boot: String, ticket: FXFGRuntime.DispatchTicket? = nil) -> String {
         liveGameProcessFunction + "\n" + #"""
 set -u
 boot_now=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
@@ -270,8 +270,10 @@ case "$?" in
     *) printf '{"ok":false,"reason":"game_process_probe_failed"}\n'; exit 0 ;;
 esac
 uid=$(id -u)
+fxfg_armed=false
+\#(ticket?.arm ?? "")
 DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam -applaunch 553850 >/dev/null 2>&1 || { printf '{"ok":false,"reason":"steam_rejected_launch","steam_exit_code":%s}\n' "$?"; exit 0; }
-printf '{"ok":true,"started":true}\n'
+printf '{"ok":true,"started":true,"fxfg_armed":%s}\n' "$fxfg_armed"
 """#
     }
 
@@ -632,8 +634,9 @@ enum GuestService {
         guard result.status == 0 else { throw CoreError("STEAM_RUNTIME_REQUEST_FAILED") }
     }
 
-    static func launchGame(_ transport: SSHTransport, session: GuestSession, context: CoreContext?) throws -> [String: JSONValue] {
-        let result = try transport.run(GuestScripts.launchGame(boot: session.boot), timeout: 40, context: context)
+    static func launchGame(_ transport: SSHTransport, session: GuestSession, context: CoreContext?,
+                           ticket: FXFGRuntime.DispatchTicket? = nil) throws -> [String: JSONValue] {
+        let result = try transport.run(GuestScripts.launchGame(boot: session.boot, ticket: ticket), timeout: ticket == nil ? 40 : 50, context: context)
         guard result.status == 0 else {
             throw CoreError("GAME_START_FAILED", ["reason": .string("guest_launch_command_failed"),
                                                  "exit_code": .number(Double(result.status))])

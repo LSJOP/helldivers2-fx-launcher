@@ -450,7 +450,7 @@ enum GraphicsModeService {
         // Guest preparation is optional. A missing, failed or mismatched result
         // keeps the existing vendor WMTR arguments and ordinary Steam route.
         let component = mode == .dx11 && componentTool != nil && FXFGRuntime.requested ? (try? FXFGRuntime.prepare(fx: fx, diskIdentity: record.diskIdentity,
-                            tool: componentTool ?? "", supportsMetalFX: FXFGRuntime.deviceSupported, guest: preparedFXFGGuest)) : nil
+                            tool: componentTool ?? "", supportsMetalFX: FXFGRuntime.deviceSupported, guest: preparedFXFGGuest ?? FXFGRuntime.cachedGuest(fx: fx, disk: record.diskIdentity))) : nil
         if let component {
             if let index = arguments.firstIndex(of: "--wmtr-lib"), index + 1 < arguments.count {
                 arguments.replaceSubrange(index...(index + 1), with: component.arguments)
@@ -938,7 +938,7 @@ enum GraphicsModeService {
             let standaloneMetal = compatibleReceipt(fx: fx, diskID: binding.diskIdentity)
             let restoringMetal = compatibleAction == "je_select"
                 ? try compatibleMetalRecord(fx: fx, disk: path) : nil
-            func restartCompatibleHost(_ mode: GraphicsMode, record: Transaction) throws {
+            func restartCompatibleHost(_ mode: GraphicsMode, record: Transaction, guest: FXFGComponent.GuestBootPreparation? = nil) throws {
                 var transition = record
                 let fromBoot = session.boot
                 _ = try compatibleWorker("idle")
@@ -947,7 +947,8 @@ enum GraphicsModeService {
                 try stop(&transition, fx: fx, request: request, persist: false)
                 transport.closeMaster()
                 try start(mode, record: record, request: request, fx: fx, transport: transport,
-                          compatibleEnvironment: original.environment)
+                          compatibleEnvironment: original.environment, componentTool: guest?.baseTool,
+                          preparedFXFGGuest: guest)
                 (session, machine, runningMode) = try connect()
                 guard session.boot != fromBoot, machine == binding.machine, runningMode == mode else {
                     throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
@@ -1021,7 +1022,12 @@ enum GraphicsModeService {
                         try CoreFS.atomicWrite(JSONEncoder().encode(binding), to: standaloneMetal)
                         savedMetalReceipt = true
                     }
-                    try restartCompatibleHost(.dx11, record: binding)
+                    var prepared: FXFGComponent.GuestBootPreparation?
+                    if FXFGRuntime.requested, (try? verifyCompatibleMapping()) != nil {
+                        prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
+                                                        transport: transport, context: request.context)
+                    }
+                    try restartCompatibleHost(.dx11, record: binding, guest: prepared)
                     try verifyCompatibleMapping()
                 } catch {
                     stage("RestoringDX12")
@@ -1047,8 +1053,12 @@ enum GraphicsModeService {
                 request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
                     fx: fx, disk: mutationDisk, boot: session.boot, renderer: "dxmt",
                     tool: GuestService.protonFX, context: request.context))
-                let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
+                let ticket = try? FXFGRuntime.ticket(fx: fx, tool: GuestService.protonFX, session: session,
+                                                      transport: transport, context: request.context)
+                defer { ticket?.disarm(transport) }
+                let dispatch = try GuestService.launchGame(transport, session: session, context: request.context, ticket: ticket)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
+                if count > 0, dispatch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
                 value["game_process_detected"] = .bool(count > 0)
                 value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
                 value["game_process_count"] = .number(Double(count))

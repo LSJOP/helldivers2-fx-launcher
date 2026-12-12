@@ -58,10 +58,13 @@ enum FXFGRuntime {
         try FileManager.default.createDirectory(at: control.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try FXFGComponent.initializeBoundControl(at: control)
+        let epoch = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
+        epochs.setObject(epoch as NSString, forKey: (lease.token + ":" + guest.deploymentSHA256) as NSString)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
                     environment: ["PROTON_FX_FXFG_VENDOR=\(fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib").path)",
                         // A signed payload still needs an owned render window before interpolation.
                         "PROTON_FX_FXFG_CONTROL=\(control.path)", "PROTON_FX_FXFG_BOUND_SESSION=1",
+                        "PROTON_FX_FXFG_SESSION_KEY=\(epoch)",
                         "PROTON_FX_FXFG_IMAGE=1", "PROTON_FX_FXFG_OFFSCREEN_REAL=1",
                         "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"])
     }
@@ -118,5 +121,169 @@ enum FXFGRuntime {
         guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
         return ["state": .string(status.state), "active": .bool(status.active != 0),
                 "requested": .bool(status.requested), "supported": .bool(status.supported), "component_version": .string(lease.version)]
+    }
+}
+
+extension FXFGRuntime {
+    // A prior successful deployment only authorizes reserving the matching
+    // signed pair. Every dispatch checks the current boot and actual files.
+    static func receipt(_ store: FXFGComponent.Store, fx: URL, disk: String) -> URL {
+        store.root.appendingPathComponent("guest-" + FXFGComponent.digest(Data((fx.path + "|" + disk).utf8)) + ".json")
+    }
+
+    static func cachedGuest(fx: URL, disk: String) -> FXFGComponent.GuestBootPreparation? {
+        guard requested, let store = try? productionStore() else { return nil }
+        let file = receipt(store, fx: fx, disk: disk)
+        var info = stat()
+        guard lstat(file.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_mode & 0o077 == 0, info.st_nlink == 1, (1...16384).contains(info.st_size) else { return nil }
+        return try? JSONDecoder().decode(FXFGComponent.GuestBootPreparation.self, from: Data(contentsOf: file))
+    }
+
+    struct Receipt: Decodable {
+        let boot, sha256: String
+        let files: [String: String]
+
+        func verified(boot expected: String, manifest: FXFGComponent.Manifest, fx: URL,
+                      disk: String) throws -> FXFGComponent.GuestBootPreparation {
+            let result = FXFGComponent.GuestBootPreparation(fxPath: fx.path, diskIdentity: disk,
+                baseTool: GuestService.protonFX, version: manifest.version, deploymentSHA256: sha256, deployedFiles: files)
+            guard boot == expected, result.matches(manifest, fxPath: fx.path, diskIdentity: disk) else {
+                throw FXFGComponent.Failure.integrity
+            }
+            return result
+        }
+    }
+
+    private static let installer = #""$HOME/.local/share/Steam/compatibilitytools.d/\#(GuestService.protonFX)/fxfg_guest_deploy.py""#
+    private static let command = "/usr/bin/python3 -B " + installer
+
+    static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
+                      context: CoreContext) throws -> FXFGComponent.GuestBootPreparation? {
+        guard requested, context.verifiedSSHDiskFile == disk, !disk.isEmpty,
+              UUID(uuidString: session.boot)?.uuidString.lowercased() == session.boot,
+              let store = try productionStore() else { return nil }
+        let file = receipt(store, fx: fx, disk: disk)
+        var committed = false
+        defer { if !committed { _ = unlink(file.path) } }
+        let host = try host(fx: fx, tool: GuestService.protonFX, supportsMetalFX: deviceSupported)
+        guard let (dir, manifest) = try store.selected(host: host), let pair = manifest.guestRuntime else { return nil }
+        try FXFGComponent.requireProductionGuest(manifest)
+        let boot = session.boot
+        let args = "\(boot) \(pair.deploymentManifestSHA256)"
+        // Bound this optional work independently from the remaining Steam launch budget.
+        let deadline = min(CoreClock.monotonic + 45, context.deadline - 45)
+        func remaining(_ limit: Double) throws -> Double {
+            let seconds = min(limit, deadline - CoreClock.monotonic)
+            guard seconds > 0 else { throw FXFGComponent.Failure.busy }
+            return seconds
+        }
+        var response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
+        if response.status != 0 {
+            let name = "fxfg-upload-" + UUID().uuidString
+            let create = try transport.run("""
+                set -eu
+                [ -f \(installer) ] && [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
+                umask 077
+                uid=$(id -u)
+                base=/run/user/$uid
+                [ "$(stat -c '%u:%a' "$base")" = "$uid:700" ] || exit 1
+                mkdir "$base/\(name)"
+                printf '%s' "$uid"
+                """, timeout: remaining(3), context: context)
+            guard create.status == 0, let uid = UInt32(create.stdout), uid > 0, String(uid) == create.stdout else { return nil }
+            let path = "/run/user/\(uid)/\(name)"
+            let files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
+            let targets = files.map { path + "/" + $0.dropFirst("Guest/".count) }
+            let subdirs = "\(path)/x86_64-unix \(path)/x86_64-windows"
+            defer {
+                _ = try? transport.run("""
+                    [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
+                    rm -f -- \(targets.joined(separator: " "))
+                    rmdir -- \(subdirs) \(path)
+                    """, timeout: 3)
+            }
+            guard try transport.run("umask 077; mkdir \(subdirs)", timeout: remaining(3), context: context).status == 0 else { return nil }
+            for (relative, remote) in zip(files, targets) {
+                try transport.upload(dir.appendingPathComponent(relative), to: remote, context: context, timeout: remaining(10))
+            }
+            response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(35), context: context)
+        }
+        guard response.status == 0, response.stdout.utf8.count <= 16384 else { return nil }
+        let result = try JSONDecoder().decode(Receipt.self, from: Data(response.stdout.utf8))
+            .verified(boot: boot, manifest: manifest, fx: fx, disk: disk)
+        try context.check()
+        try CoreFS.atomicWrite(JSONEncoder().encode(result), to: file)
+        committed = true
+        return result
+    }
+}
+
+extension FXFGRuntime {
+    // Process-local only. Reopening the App may control an already admitted
+    // session through the existing lease, but cannot arm with a recovered key.
+    private static let epochs = NSCache<NSString, NSString>()
+
+    struct DispatchTicket: Sendable {
+        let store: FXFGComponent.Store
+        let lease: FXFGComponent.Lease
+        let boot, digest, epoch, nonce: String
+        private var args: String { "\(boot) \(digest) \(epoch)" }
+
+        var arm: String {
+            """
+            if /usr/bin/timeout 6 \(command) arm \(args) >/dev/null 2>&1; then
+                fxfg_armed=true
+            else
+                /usr/bin/timeout 2 \(command) disarm \(args) >/dev/null 2>&1 || :
+            fi
+            """
+        }
+
+        func disarm(_ transport: SSHTransport) {
+            _ = try? transport.run("\(command) disarm \(args)", timeout: 2)
+        }
+
+        func monitor(_ settings: SSHTransport.Settings) {
+            DispatchQueue.global(qos: .utility).async {
+                let transport = SSHTransport(settings: settings)
+                let deadline = CoreClock.monotonic + 240
+                while CoreClock.monotonic < deadline, requested,
+                      let worker = lease.workerPID, kill(worker, 0) == 0 {
+                    defer { Thread.sleep(forTimeInterval: 0.3) }
+                    guard let status = try? store.status(lease), status.worker_nonce == nonce,
+                          status.worker_pid == Int(worker) else { continue }
+                    let reply = try? transport.run("\(command) witness \(args)", timeout: 2)
+                    let bytes = reply?.status == 0 ? Data((reply?.stdout ?? "").utf8) : Data()
+                    do {
+                        try store.admitGuestWitness(bytes, lease: lease, status: status, boot: boot, digest: digest)
+                        guard status.targetAdmitted, requested else { continue }
+                        _ = try store.control(lease, observed: status, enabled: true)
+                        return
+                    } catch { continue }
+                }
+            }
+        }
+    }
+
+    static func ticket(fx: URL, tool: String?, session: GuestSession, transport: SSHTransport,
+                       context: CoreContext) throws -> DispatchTicket? {
+        guard requested, tool == GuestService.protonFX, session.plan["graphics"]?.text == "dxmt",
+              let disk = context.verifiedSSHDiskFile,
+              let guest = try stage(fx: fx, disk: disk, session: session, transport: transport, context: context),
+              let store = try productionStore(),
+              let active = try store.active(fxPath: fx.path, diskIdentity: disk),
+              let key = epochs.object(forKey: (active.token + ":" + guest.deploymentSHA256) as NSString),
+              case let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context),
+              state["component_version"]?.text == guest.version,
+              state["state"]?.text != "image_fallback",
+              let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
+              lease.version == guest.version, lease.protonMode == guest.baseTool,
+              try !store.isRevoked(lease.version) else { return nil }
+        let status = try store.status(lease)
+        guard status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
+              requested else { return nil }
+        return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
+                     epoch: key as String, nonce: status.worker_nonce)
     }
 }
