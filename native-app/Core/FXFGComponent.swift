@@ -728,7 +728,29 @@ extension FXFGComponent {
                                 worker_nonce: snap.worker_nonce, session_attach_tag: w.tag), target)
             }
         }
-        func control(_ lease: Lease, observed: RuntimeStatus, enabled: Bool) throws -> RuntimeStatus {
+        // The App records intent separately from the worker's enable bit. A fresh
+        // foreground witness is always required before a deferred ON can commit.
+        func wantsAdmission(_ lease: Lease, nonce: String) throws -> Bool {
+            let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true)
+            try safeDirectory(dir)
+            return try read(String.self, dir.appendingPathComponent("intent.json")) == nonce
+        }
+        func stopWitness(_ lease: Lease, nonce: String) throws {
+            try locked {
+                // EOF can coincide with stale worker status. OFF only: the lease
+                // and worker nonce must still match, but freshness is not required.
+                guard try leases().contains(lease) else { throw Failure.busy }
+                let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true)
+                try safeDirectory(dir)
+                let s = try read(RuntimeStatus.self, dir.appendingPathComponent("status.json"))
+                guard s.worker_nonce == nonce, s.worker_pid == lease.workerPID.map(Int.init) else { throw Failure.busy }
+                try Data("0\n".utf8).write(to: dir.appendingPathComponent("enabled"), options: .atomic)
+                _ = Darwin.unlink(dir.appendingPathComponent("target.json").path)
+            }
+        }
+        enum Origin { case direct, deferred, monitor, bootstrap }
+        func control(_ lease: Lease, observed: RuntimeStatus, enabled: Bool,
+                     origin: Origin = .direct) throws -> RuntimeStatus {
             try locked {
                 guard let liveLease = try leases().first(where: { $0.token == lease.token }),
                       liveLease.version == lease.version, liveLease.controlPath == lease.controlPath,
@@ -741,7 +763,20 @@ extension FXFGComponent {
                 guard status.worker_pid == observed.worker_pid, status.worker_nonce == observed.worker_nonce,
                       let worker = liveLease.workerPID, worker == Int32(status.worker_pid), kill(worker, 0) == 0,
                       let supervisor = liveLease.supervisorPID, kill(supervisor, 0) == 0 else { throw Failure.busy }
+                let intent = URL(fileURLWithPath: liveLease.controlPath).appendingPathComponent("intent.json")
+                if origin == .bootstrap {
+                    guard enabled, !status.targetAdmitted else { throw Failure.busy }
+                    if !fm.fileExists(atPath: intent.path) { try write(status.worker_nonce, intent) }
+                    return status
+                } else if origin == .monitor {
+                    // Re-read under the same lock as OFF. Never overwrite the user's choice.
+                    if enabled { guard try wantsAdmission(liveLease, nonce: status.worker_nonce) else { throw Failure.busy } }
+                } else if enabled && origin == .deferred && !status.targetAdmitted {
+                    try write(status.worker_nonce, intent)
+                    return status
+                }
                 guard !enabled || status.targetAdmitted else { throw Failure.busy }
+                if origin != .monitor { try write(enabled ? status.worker_nonce : "", intent) }
                 // The Core caller proves the executable, ancestry and mapped component.
                 // Compare that exact incarnation again under the lease/revocation lock.
                 let dir = URL(fileURLWithPath: liveLease.controlPath, isDirectory: true)

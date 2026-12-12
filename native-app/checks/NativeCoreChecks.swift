@@ -157,7 +157,89 @@ func checkFXFGDispatch() {
     } catch { check(false, "FXFG dispatch fixture completed") }
 }
 
+func checkFXFGWatch() {
+    typealias C = FXFGComponent
+    let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    do {
+        let key = Curve25519.Signing.PrivateKey()
+        let trust = C.Trust(key: key.publicKey.rawRepresentation, channel: "beta")
+        let store = try C.Store(root: folder.appendingPathComponent("beta"), trust: trust)
+        let feed = C.Feed(schema: 1, revision: 1, channel: "beta", expires: Date().addingTimeInterval(300),
+                          revoked: [], component: nil)
+        let bytes = try JSONEncoder().encode(feed)
+        try store.accept(.init(bytes: bytes, signature: key.signature(for: bytes)))
+        let control = folder.appendingPathComponent("session")
+        try C.initializeBoundControl(at: control)
+        let lease = try store.reserve(version: "0.1.0-beta.1", fxPath: "fixture", diskIdentity: "disk", control: control)
+        try store.attach(lease.token, pid: getpid())
+        let active = try store.active(fxPath: "fixture", diskIdentity: "disk")!
+        let nonce = UUID().uuidString.lowercased()
+        func sample(_ admitted: Bool) throws -> C.RuntimeStatus {
+            let value: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
+                "worker_nonce": nonce, "requested": false, "supported": true,
+                "active": 0, "state": "waiting_for_target", "target_admitted": admitted]
+            try JSONSerialization.data(withJSONObject: value).write(to: control.appendingPathComponent("status.json"))
+            return try store.status(active)
+        }
+        func bit() throws -> String { try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) }
+        let off = try sample(false)
+        _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
+        check(try bit() == "0\n", "bootstrap cannot pre-enable an unadmitted target")
+        let second = try C.Store(root: store.root, trust: trust)
+        _ = try second.control(active, observed: off, enabled: false)
+        _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
+        check(try !store.wantsAdmission(active, nonce: nonce), "reopened App OFF wins over racing bootstrap")
+        let admitted = try sample(true)
+        check((try? store.control(active, observed: admitted, enabled: true, origin: .monitor)) == nil,
+              "stale monitor ON rejected even after admission")
+        let revoked = try sample(false)
+        _ = try second.control(active, observed: revoked, enabled: true, origin: .deferred)
+        check(try bit() == "0\n" && store.wantsAdmission(active, nonce: nonce), "deferred ON keeps original frames until fresh admission")
+        check((try? store.control(active, observed: revoked, enabled: true, origin: .monitor)) == nil,
+              "observer cannot switch on before foreground admission")
+        _ = try store.control(active, observed: sample(true), enabled: true, origin: .monitor)
+        check(try bit() == "1\n", "new admission fulfills pending ON")
+        check((try? store.stopWitness(active, nonce: UUID().uuidString)) == nil,
+              "different incarnation cannot stop a session")
+        try store.stopWitness(active, nonce: nonce)
+        check(try bit() == "0\n", "loss of monitor channel ends generation")
+        let boot = UUID().uuidString.lowercased(), digest = String(repeating: "a", count: 64)
+        let ticket = FXFGRuntime.DispatchTicket(store: store, lease: active, boot: boot, digest: digest,
+                    epoch: String(repeating: "b", count: 64), nonce: nonce, entryHash: digest)
+        check(!ticket.watchCommand.contains(ticket.epoch), "session key absent from command line")
+        let mock = ticket.watchCommand.replacingOccurrences(of: GuestScripts.liveGameProcessFunction,
+            with: "hd2_live_game_pids() { echo 23; }\nprobe() { read -r sample; [ \"$sample\" = expected ] && echo witness; }")
+            .replacingOccurrences(of: "/usr/bin/timeout 2", with: "probe")
+            .replacingOccurrences(of: "/proc/$game/stat", with: folder.appendingPathComponent("stat").path)
+        try ("23 (fixture) S " + String(repeating: "0 ", count: 18) + "1234\n")
+            .write(to: folder.appendingPathComponent("stat"), atomically: true, encoding: .utf8)
+        let probe = try CoreProcess.run("/bin/sh", ["-c", SSHTransport.quoteWitness(mock)],
+                                        input: "expected\np\nw\ninvalid\n", timeout: 3)
+        check(probe.status == 1 && probe.stdout == "alive\nwitness\n", "fixed witness and heartbeat only; unknown operation closes channel")
+        let child = Process(), requests = Pipe(), replies = Pipe()
+        child.executableURL = Bundle.main.executableURL
+        child.arguments = ["--fxfg-watch-probe"]
+        child.standardInput = requests; child.standardOutput = replies
+        try child.run()
+        try requests.fileHandleForWriting.write(contentsOf: Data("probe\n".utf8))
+        try requests.fileHandleForWriting.close()
+        let echoed = try FXFGRuntime.watchReply(replies.fileHandleForReading.fileDescriptor, limit: 16, timeout: 3)
+        child.waitUntilExit()
+        check(echoed == Data("accepted".utf8) && child.terminationStatus == 0, "identical child executable with anonymous pipes accepted")
+        for (text, valid) in [("alive\n", true), ("bad\nnew\n", false), ("toolong\n", false), ("", false)] {
+            let pipe = Pipe()
+            try pipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
+            try pipe.fileHandleForWriting.close()
+            let reply = try? FXFGRuntime.watchReply(pipe.fileHandleForReading.fileDescriptor, limit: 5, timeout: 0.1)
+            check((reply != nil) == valid, "bounded watch response: \(text.utf8.count) bytes")
+        }
+    } catch { check(false, "isolated session reentry: \(error)") }
+}
+
 func runChecks() {
+    checkFXFGWatch()
     checkFXFGDispatch()
     checkStablePreferenceMigration()
     checkBoundFXBootDisk()
@@ -875,6 +957,16 @@ struct NativeCoreChecksEntry {
                 print(error.code)
             } catch { exit(4) }
             return
+        }
+        if CommandLine.arguments.contains("--fxfg-watch-probe") {
+            guard FXFGRuntime.trustedWatchParent,
+                  (try? FXFGRuntime.watchReply(STDIN_FILENO, limit: 16, timeout: 2)) == Data("probe".utf8) else { exit(2) }
+            print("accepted")
+            return
+        }
+        if CommandLine.arguments.contains("--fxfg-watch-only") {
+            checkFXFGWatch()
+            exit(failed == 0 ? 0 : 1)
         }
         if CommandLine.arguments.contains("--fxfg-dispatch-only") {
             checkFXFGDispatch()

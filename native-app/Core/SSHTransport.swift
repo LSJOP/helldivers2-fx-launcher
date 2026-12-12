@@ -33,9 +33,22 @@ final class SSHTransport {
     private static let ownershipLock = NSLock()
     private static var owned: Set<String> = []
     private static var reconnected: [String: Settings] = [:]
-    static func closeOwnedMasters() {
-        ownershipLock.lock(); let paths = owned; owned = []; reconnected = [:]; ownershipLock.unlock()
+    private static var witnessChannels: [String: (pid: Int32, port: Int)] = [:]
+    static func closeOwnedMasters(finishingApp: Bool = false) {
+        ownershipLock.lock()
+        let paths = owned, channels = witnessChannels
+        owned = []; reconnected = [:]; witnessChannels = [:]
+        ownershipLock.unlock()
         for path in paths {
+            // Normal GUI exit only. Remove CDP forwarding and the listening socket;
+            // OpenSSH -N exits after the already-open read-only channel ends.
+            // Explicit credential revocation still terminates all channels immediately.
+            if finishingApp, let channel = channels[path], kill(channel.pid, 0) == 0,
+               (try? CoreProcess.run("/usr/bin/ssh", ["-S", path, "-O", "cancel", "-L",
+                  "127.0.0.1:\(channel.port):127.0.0.1:8080", "127.0.0.1"], timeout: 3).status) == 0,
+               (try? CoreProcess.run("/usr/bin/ssh", ["-S", path, "-O", "stop", "127.0.0.1"], timeout: 3).status) == 0 {
+                continue
+            }
             _ = try? CoreProcess.run("/usr/bin/ssh", ["-S", path, "-O", "exit", "127.0.0.1"], timeout: 3)
         }
     }
@@ -398,12 +411,34 @@ final class SSHTransport {
         if let passphrase { self.passphrase = passphrase }
     }
 
+    static func quoteWitness(_ script: String) -> String { "sh -c " + "'" + script.replacingOccurrences(of: "'", with: #"'\''"#) + "'" }
+
+    /// One fixed Guest command over the existing authenticated master. No auth
+    /// fallback, no new forwards; the child's stdin contains only a session key
+    /// followed by single-letter witness/heartbeat requests.
+    func openWitnessChannel(_ script: String, input: FileHandle, output: FileHandle) throws -> Process {
+        Self.ownershipLock.lock()
+        defer { Self.ownershipLock.unlock() }
+        guard Self.owned.contains(settings.socketPath) else { throw CoreError("SSH_UNAVAILABLE") }
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+        child.arguments = ["-T"] + multiplexArguments + [Self.quoteWitness(script)]
+        child.standardInput = input; child.standardOutput = output; child.standardError = FileHandle.nullDevice
+        try child.run()
+        Self.witnessChannels[settings.socketPath] = (child.processIdentifier, settings.cdpLocalPort)
+        return child
+    }
+
+    private var multiplexArguments: [String] {
+        ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
+         "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
+            + imageHostKeyOptions + [settings.host]
+    }
+
     /// Runs a command through the existing master with BatchMode (never prompts).
     func run(_ script: String, timeout: TimeInterval = 30, context: CoreContext? = nil,
              onStderrLine: ((String) -> Void)? = nil) throws -> CoreProcessResult {
-        let arguments = ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
-                         "-o", "BatchMode=yes", "-o", "ProxyCommand=false", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=8"]
-            + imageHostKeyOptions + [settings.host, "sh", "-s"]
+        let arguments = multiplexArguments + ["sh", "-s"]
         let result = try CoreProcess.run("/usr/bin/ssh", arguments, input: script, timeout: timeout, context: context,
                                          startedCounter: "ssh_guest_command_processes", onStderrLine: onStderrLine)
         if result.timedOut { throw CoreError("TIMEOUT") }

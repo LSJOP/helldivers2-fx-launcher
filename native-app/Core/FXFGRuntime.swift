@@ -121,6 +121,7 @@ enum FXFGRuntime {
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
         if enabled == true && !status.targetAdmitted {
+            _ = try store.control(lease, observed: status, enabled: true, origin: .deferred)
             return ["state": .string("waiting_for_target"), "active": .bool(false), "requested": .bool(false),
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
@@ -286,26 +287,148 @@ extension FXFGRuntime {
             _ = try? transport.run("\(input)\(command) disarm \(args)", timeout: 2)
         }
 
+        // No session key is put into the command line or transferred to the
+        // local reader. Only this already-authenticated Guest sees that key.
+        var watchCommand: String {
+            GuestScripts.liveGameProcessFunction + "\n" + #"""
+            IFS= read -r key || exit 1
+            game=$(hd2_live_game_pids) || exit 1
+            case "$game" in ''|*[!0-9]*) exit 1 ;; esac
+            game_start() {
+                read -r stat < "/proc/$game/stat" || return 1
+                set -- ${stat##*) }
+                case "$1" in Z|X|x) return 1 ;; esac
+                [ -n "${20}" ] && printf '%s' "${20}"
+            }
+            birth=$(game_start) || exit 1
+            while IFS= read -r op; do
+                [ "$(game_start)" = "$birth" ] || exit 1
+                case "$op" in
+                  w) printf '%s\n' "$key" | /usr/bin/timeout 2 \#(command) witness \#(args) 2>/dev/null || exit 1 ;;
+                  p) printf 'alive\n' ;;
+                  *) exit 1 ;;
+                esac
+            done
+            """#
+        }
+
         func monitor(_ settings: SSHTransport.Settings) {
-            DispatchQueue.global(qos: .utility).async {
-                let transport = SSHTransport(settings: settings)
-                let deadline = CoreClock.monotonic + 240
-                while CoreClock.monotonic < deadline, requested,
-                      let worker = lease.workerPID, kill(worker, 0) == 0 {
-                    defer { Thread.sleep(forTimeInterval: 0.3) }
-                    guard let status = try? store.status(lease), status.worker_nonce == nonce,
-                          status.worker_pid == Int(worker) else { continue }
-                    let reply = try? transport.run("\(input)\(command) witness \(args)", timeout: 2)
-                    let bytes = reply?.status == 0 ? Data((reply?.stdout ?? "").utf8) : Data()
-                    do {
-                        try store.admitGuestWitness(bytes, lease: lease, status: status, boot: boot, digest: digest)
-                        guard status.targetAdmitted, requested else { continue }
-                        _ = try store.control(lease, observed: status, enabled: true)
-                        return
-                    } catch { continue }
+            guard requested, let executable = Bundle.main.executableURL,
+                  let status = try? store.status(lease), status.worker_nonce == nonce,
+                  !status.targetAdmitted else { return }
+            let requests = Pipe(), replies = Pipe()
+            defer {
+                for pipe in [requests, replies] {
+                    try? pipe.fileHandleForReading.close()
+                    try? pipe.fileHandleForWriting.close()
                 }
             }
+            do {
+                let header = SessionWatch(lease: lease, boot: boot, digest: digest, nonce: nonce)
+                let data = try JSONEncoder().encode(header)
+                guard data.count <= 4096 else { return }
+                try replies.fileHandleForWriting.write(contentsOf: data + Data([10]))
+                try requests.fileHandleForWriting.write(contentsOf: Data((epoch + "\n").utf8))
+                let channel = try SSHTransport(settings: settings).openWitnessChannel(
+                    watchCommand, input: requests.fileHandleForReading, output: replies.fileHandleForWriting)
+                let reader = Process()
+                reader.executableURL = executable
+                reader.arguments = [watchArgument]
+                reader.standardInput = replies.fileHandleForReading
+                reader.standardOutput = requests.fileHandleForWriting
+                reader.standardError = FileHandle.nullDevice
+                do {
+                    _ = try store.control(lease, observed: status, enabled: true, origin: .bootstrap)
+                    try reader.run()
+                } catch {
+                    if channel.isRunning { channel.terminate() }
+                    throw error
+                }
+            } catch { _ = try? store.control(lease, observed: status, enabled: false, origin: .monitor) }
         }
+    }
+
+    static let watchArgument = "--fxfg-session-witness"
+    private struct SessionWatch: Codable {
+        let lease: FXFGComponent.Lease
+        let boot, digest, nonce: String
+    }
+
+    // One outstanding request. No backlog can replay stale samples after
+    // sleep or scheduling stalls, and EOF/oversize/timeout fails closed.
+    static func watchReply(_ fd: Int32, limit: Int, timeout: Double) throws -> Data {
+        var result = Data()
+        let deadline = CoreClock.monotonic + timeout
+        var pollFD = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        while result.count <= limit {
+            let remaining = deadline - CoreClock.monotonic
+            guard remaining > 0, poll(&pollFD, 1, Int32(remaining * 1000)) == 1,
+                  pollFD.revents & Int16(POLLIN) != 0 else { throw FXFGComponent.Failure.busy }
+            var buffer = [UInt8](repeating: 0, count: limit + 1)
+            let count = read(fd, &buffer, buffer.count)
+            guard count > 0, result.count + count <= limit + 1 else { throw FXFGComponent.Failure.integrity }
+            result.append(contentsOf: buffer.prefix(count))
+            if let newline = result.firstIndex(of: 10) {
+                guard newline == result.count - 1 else { throw FXFGComponent.Failure.integrity }
+                return result.prefix(newline)
+            }
+        }
+        throw FXFGComponent.Failure.integrity
+    }
+
+    static var trustedWatchParent: Bool {
+        // Not a general CLI. Require the identical executable as parent, two
+        // anonymous pipes, and the exact active lease before accepting input.
+        var parent = [CChar](repeating: 0, count: 4096), info = stat()
+        guard getppid() > 1, proc_pidpath(getppid(), &parent, UInt32(parent.count)) > 0,
+              String(cString: parent) == Bundle.main.executableURL?.path,
+              fstat(STDIN_FILENO, &info) == 0, info.st_mode & S_IFMT == S_IFIFO,
+              fstat(STDOUT_FILENO, &info) == 0, info.st_mode & S_IFMT == S_IFIFO else { return false }
+        return true
+    }
+
+    static func watchSession() {
+        guard trustedWatchParent else { return }
+        signal(SIGPIPE, SIG_IGN)
+        guard let data = try? watchReply(STDIN_FILENO, limit: 4096, timeout: 2),
+              let header = try? JSONDecoder().decode(SessionWatch.self, from: data),
+              let store = try? productionStore() else { return }
+        let lease = header.lease
+        guard (try? store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity)) == lease,
+              let worker = lease.workerPID else { return }
+        defer { try? store.stopWitness(lease, nonce: header.nonce) }
+        var revalidate = true
+        do {
+            while kill(worker, 0) == 0 {
+                let s = try store.status(lease)
+                guard s.worker_pid == Int(worker), s.worker_nonce == header.nonce,
+                      s.supported, try store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity) == lease else { return }
+                let wanted = try store.wantsAdmission(lease, nonce: header.nonce)
+                let prove = wanted && !s.targetAdmitted
+                if prove && revalidate {
+                    let check = try observe(fx: URL(fileURLWithPath: lease.fxPath), diskIdentity: lease.diskIdentity,
+                                            enabled: nil, context: CoreContext(timeout: 8))
+                    guard check["component_version"]?.text == lease.version,
+                          check["state"]?.text != "image_fallback" else { return }
+                    revalidate = false
+                }
+                if !wanted || s.targetAdmitted { revalidate = true }
+                let start = CoreClock.monotonic
+                try FileHandle.standardOutput.write(contentsOf: Data((prove ? "w\n" : "p\n").utf8))
+                let response = try watchReply(STDIN_FILENO, limit: 2048, timeout: 4)
+                if prove {
+                    let fresh = CoreClock.monotonic - start < 0.75
+                    try? store.admitGuestWitness(fresh ? response : Data(), lease: lease, status: s,
+                                                boot: header.boot, digest: header.digest)
+                } else {
+                    guard response == Data("alive".utf8) else { return }
+                    if wanted && !s.requested {
+                        _ = try? store.control(lease, observed: s, enabled: true, origin: .monitor)
+                    }
+                }
+                Thread.sleep(forTimeInterval: prove ? 0.3 : 0.9)
+            }
+        } catch { return }
     }
 
     static func ticket(fx: URL, tool: String?, session: GuestSession, transport: SSHTransport,

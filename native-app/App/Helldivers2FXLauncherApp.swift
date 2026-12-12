@@ -127,6 +127,15 @@ import AppKit
 }
 
 @main
+enum LauncherEntry {
+    @MainActor static func main() {
+        if CommandLine.arguments.dropFirst().first == FXFGRuntime.watchArgument {
+            FXFGRuntime.watchSession()
+            return
+        }
+        Helldivers2FXLauncherApp.main()
+    }
+}
 struct Helldivers2FXLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state: AppState

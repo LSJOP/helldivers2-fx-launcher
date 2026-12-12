@@ -3735,6 +3735,7 @@ final class AppState: ObservableObject {
         protonFXCheck = nil
         protonFXUpdateChecking = false
         stopFXConnectionObservation()
+        SSHTransport.closeOwnedMasters(finishingApp: true)
         clearSessionCredentials()
     }
     func value(_ method: String, _ key: String) -> String { results[method]?[key]?.text ?? t("ui.366") }
