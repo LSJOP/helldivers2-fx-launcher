@@ -101,7 +101,7 @@ func checkFXFGDispatch() {
         let lease = FXFGComponent.Lease(token: UUID().uuidString, version: "0.1.0-beta.1",
             fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
         let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
-                                               epoch: String(repeating: "b", count: 64), nonce: "fixture")
+                                               epoch: String(repeating: "b", count: 64), nonce: "fixture", entryHash: digest)
         let normal = GuestScripts.launchGame(boot: boot)
         check(!normal.contains("fxfg_guest_deploy") && normal.components(separatedBy: "steam -applaunch").count == 2,
               "ordinary launch has one Steam dispatch and no FXFG installer")
@@ -118,7 +118,7 @@ func checkFXFGDispatch() {
                 log=
                 hd2_live_game_pids() { return \(running); }
                 installer() {
-                    case "$5" in
+                    case "$8" in
                     arm) log=${log}a; return \(succeeds) ;;
                     disarm) log=${log}d ;;
                     esac

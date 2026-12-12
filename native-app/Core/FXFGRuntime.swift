@@ -155,8 +155,14 @@ extension FXFGRuntime {
         }
     }
 
-    private static let installer = #""$HOME/.local/share/Steam/compatibilitytools.d/\#(GuestService.protonFX)/fxfg_guest_deploy.py""#
-    private static let command = "/usr/bin/python3 -B " + installer
+    private static let dispatcher = "Guest/dispatch.pyz"
+    private static func command(_ pin: String) -> String {
+        // Verify before running any code from the Guest archive. Isolated Python
+        // excludes user packages and working-directory imports.
+        #"""
+        /usr/bin/python3 -I -B -c 'import hashlib,os,runpy,sys; p="/run/user/%d/fxfg-%s.pyz"%(os.getuid(),sys.argv.pop(1)); b=open(p,"rb").read(1048577); (len(b)<=1048576 and hashlib.sha256(b).hexdigest()=="\#(pin)") or sys.exit(1); runpy.run_path(p,run_name="__main__")' \#(pin)
+        """#
+    }
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
                       context: CoreContext) throws -> FXFGComponent.GuestBootPreparation? {
@@ -178,12 +184,14 @@ extension FXFGRuntime {
             guard seconds > 0 else { throw FXFGComponent.Failure.busy }
             return seconds
         }
+        guard let entry = manifest.files.first(where: { $0.path == dispatcher }), entry.bytes <= 1048576 else { return nil }
+        let command = command(entry.sha256)
         var response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
         if response.status != 0 {
             let name = "fxfg-upload-" + UUID().uuidString
             let create = try transport.run("""
                 set -eu
-                [ -f \(installer) ] && [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
+                [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
                 umask 077
                 uid=$(id -u)
                 base=/run/user/$uid
@@ -193,21 +201,34 @@ extension FXFGRuntime {
                 """, timeout: remaining(3), context: context)
             guard create.status == 0, let uid = UInt32(create.stdout), uid > 0, String(uid) == create.stdout else { return nil }
             let path = "/run/user/\(uid)/\(name)"
-            let files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
-            let targets = files.map { path + "/" + $0.dropFirst("Guest/".count) }
-            let subdirs = "\(path)/x86_64-unix \(path)/x86_64-windows"
-            defer {
-                _ = try? transport.run("""
-                    [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
-                    rm -f -- \(targets.joined(separator: " "))
-                    rmdir -- \(subdirs) \(path)
-                    """, timeout: 3)
+            let archive = path + "/dispatch.pyz"
+            defer { _ = try? transport.run("rm -f -- \(archive); rmdir -- \(path)", timeout: 2) }
+            try transport.upload(dir.appendingPathComponent(dispatcher), to: archive, context: context, timeout: remaining(5))
+            guard try transport.run("""
+                set -eu
+                [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ]
+                chmod 600 \(archive)
+                echo '\(entry.sha256)  \(archive)' | sha256sum -c - >/dev/null
+                mv -T -- \(archive) /run/user/\(uid)/fxfg-\(entry.sha256).pyz
+                """, timeout: remaining(3), context: context).status == 0 else { return nil }
+            response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
+            if response.status != 0 {
+                let files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
+                let targets = files.map { path + "/" + $0.dropFirst("Guest/".count) }
+                let subdirs = "\(path)/x86_64-unix \(path)/x86_64-windows"
+                defer {
+                    _ = try? transport.run("""
+                        [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
+                        rm -f -- \(targets.joined(separator: " "))
+                        rmdir -- \(subdirs)
+                        """, timeout: 3)
+                }
+                guard try transport.run("umask 077; mkdir \(subdirs)", timeout: remaining(3), context: context).status == 0 else { return nil }
+                for (relative, remote) in zip(files, targets) {
+                    try transport.upload(dir.appendingPathComponent(relative), to: remote, context: context, timeout: remaining(10))
+                }
+                response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(35), context: context)
             }
-            guard try transport.run("umask 077; mkdir \(subdirs)", timeout: remaining(3), context: context).status == 0 else { return nil }
-            for (relative, remote) in zip(files, targets) {
-                try transport.upload(dir.appendingPathComponent(relative), to: remote, context: context, timeout: remaining(10))
-            }
-            response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(35), context: context)
         }
         guard response.status == 0, response.stdout.utf8.count <= 16384 else { return nil }
         let result = try JSONDecoder().decode(Receipt.self, from: Data(response.stdout.utf8))
@@ -227,7 +248,8 @@ extension FXFGRuntime {
     struct DispatchTicket: Sendable {
         let store: FXFGComponent.Store
         let lease: FXFGComponent.Lease
-        let boot, digest, epoch, nonce: String
+        let boot, digest, epoch, nonce, entryHash: String
+        private var command: String { FXFGRuntime.command(entryHash) }
         private var args: String { "\(boot) \(digest) \(epoch)" }
 
         var arm: String {
@@ -279,11 +301,14 @@ extension FXFGRuntime {
               state["state"]?.text != "image_fallback",
               let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
               lease.version == guest.version, lease.protonMode == guest.baseTool,
+              let host = try? host(fx: fx, tool: guest.baseTool, supportsMetalFX: deviceSupported),
+              let (_, manifest) = try store.selected(host: host), manifest.version == guest.version,
+              let entry = manifest.files.first(where: { $0.path == dispatcher }),
               try !store.isRevoked(lease.version) else { return nil }
         let status = try store.status(lease)
         guard status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
               requested else { return nil }
         return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
-                     epoch: key as String, nonce: status.worker_nonce)
+                     epoch: key as String, nonce: status.worker_nonce, entryHash: entry.sha256)
     }
 }
