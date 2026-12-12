@@ -45,6 +45,8 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
                          "needs.macos.outputs.beta_isolation_verified == 'true'"):
             self.assertIn(required, signer)
         self.assertIn("fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}", workflow)
+        beta8_package = "needs.checks.outputs.beta_version == '1.6.1-beta.8' && github.event_name == 'workflow_dispatch' && inputs.package"
+        self.assertIn("PACKAGE_INTERNAL: ${{ (" + beta8_package + ")", workflow)
 
     def test_malformed_run_selector_and_commit_fail_closed(self):
         for run_id, commit in (("0123", self.commit), ("123/other", self.commit),

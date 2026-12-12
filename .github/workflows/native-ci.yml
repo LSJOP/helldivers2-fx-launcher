@@ -170,7 +170,9 @@ jobs:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
-      PACKAGE_INTERNAL: ${{ inputs.package || needs.checks.outputs.internal == 'true' }}
+      # Beta.8 production components enter only a separately requested package.
+      # A normal dev/dot push can still compile and test without signing inputs.
+      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.8' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version != '1.6.1-beta.8' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
