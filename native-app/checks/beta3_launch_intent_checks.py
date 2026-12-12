@@ -24,6 +24,21 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('requestedTool == .protonJE && requestedMode == .dx11 && transaction.armed', APP)
         self.assertIn('transaction.present && !transaction.armed', APP)
 
+    def test_explicit_environment_check_waits_for_owned_cold_boot_endpoint(self):
+        connect = APP.split("var credentialQuery = launch", 1)[1].split(
+            "var connection = try await self.credentialInput(credentialQuery)", 1
+        )[0]
+        self.assertRegex(connect, r'if resumeGraphics && !startArmedFX.*"observe_only"')
+        self.assertIn('else if launchGame || explicitCheck {', connect)
+        self.assertIn('credentialQuery["await_launch_ssh"] = .bool(true)', connect)
+        wait = CORE.split("private static func launchCredentialTarget(", 1)[1].split(
+            "func reopenKnownGameObservation(", 1
+        )[0]
+        self.assertIn("allowUnopenedExpectedDisk: true", wait)
+        self.assertIn("LaunchService.endpointIdentity(", wait)
+        self.assertIn('guard owned.hasPrefix(current + "|")', wait)
+        self.assertIn('throw CoreError("SSH_CONNECTION_TIMEOUT"', wait)
+
     def test_launch_has_guest_guard_not_just_preference(self):
         self.assertIn('"requested_launch_tools"', CORE)
         self.assertIn('requested_launch_tool_changed', CORE)
@@ -72,10 +87,11 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertLess(after_connect.index("guard verifiedChoiceScope == capturedScope"),
                         after_connect.index("self.launchToolAnchor[scope] = requestedTool"))
 
-    def test_fx_launch_uses_verify_without_install_or_backend_restart(self):
+    def test_fx_launch_verifies_bound_tool_and_limits_cold_transition_to_fxfg(self):
         self.assertIn('applyCompatible("fx_verify", launch: true', APP)
         self.assertIn('!launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX]', GRAPHICS)
-        self.assertIn('guard runningMode == .dx11 else', GRAPHICS)
+        self.assertIn('guard wasProtonFX else', GRAPHICS)
+        self.assertIn('guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else', GRAPHICS)
         self.assertNotIn('applyCompatible("fx_auto", launch: true', APP)
 
     def test_live_process_probe_distinguishes_zombie_and_unknown(self):

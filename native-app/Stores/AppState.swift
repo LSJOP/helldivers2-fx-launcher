@@ -2308,7 +2308,11 @@ final class AppState: ObservableObject {
                 self.graphicsStage = "ConnectingSteamOS"
                 var credentialQuery = launch
                 if resumeGraphics && !startArmedFX { credentialQuery["observe_only"] = .bool(true) }
-                else if launchGame { credentialQuery["await_launch_ssh"] = .bool(true) }
+                else if launchGame || explicitCheck {
+                    // An explicit check can cold-boot FX too. Wait for the
+                    // captured disk and its owned forward before reading credentials.
+                    credentialQuery["await_launch_ssh"] = .bool(true)
+                }
                 var connection = try await self.credentialInput(credentialQuery)
                 self.bindDiagnosticEnvironment(taskID, binding: connection.binding)
                 verifiedChoiceScope = self.graphicsChoiceScope(fx: captured["expected_fx_file"]?.text,
