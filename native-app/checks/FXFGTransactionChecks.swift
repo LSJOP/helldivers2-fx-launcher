@@ -41,15 +41,16 @@ import Darwin
         let payload = Data("isolated-transaction-fixture-never-executed".utf8)
         let host = C.Host(fxVersion: "fixture", fxBuild: "1", fxGitCommit: "0123456789", officialWMTRSHA256: String(repeating: "0", count: 64), macOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", wmtrABI: 1, metalFXSupported: true)
         func manifest(_ version: String, paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"],
-                      fxGitCommit: String = "0123456789") -> C.Manifest {
+                      fxGitCommit: String = "0123456789", renderExtent: C.RenderExtent? = nil) -> C.Manifest {
             C.Manifest(schema: 1, version: version, channel: "beta", sourceCommit: String(repeating: "0", count: 40), fxVersion: "fixture", fxBuild: "1", fxGitCommit: fxGitCommit, officialWMTRSHA256: String(repeating: "0", count: 64), wmtrABI: 1, minimumMacOS: "26.0", architecture: "arm64", protonMode: "fixture", graphicsMode: "dx11-dxmt", controlSchema: 1,
                 acceptance: .init(realGame: true, p0Fixed: true, fiveMinutes: true, targetWindow: true, basicQuality: true, dynamicControl: true, safeFallback: true, officialRestore: true, launcherIndependent: true),
                 files: paths.map { .init(path: $0, sha256: C.digest(payload), bytes: Int64(payload.count)) },
-                payloadBaseURL: URL(string: "https://github.com/owner/fixture/"))
+                payloadBaseURL: URL(string: "https://github.com/owner/fixture/"), renderExtent: renderExtent)
         }
         func signed(_ revision: Int, _ version: String?, revoked: [String] = [],
-                    paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"]) throws -> C.SignedFeed {
-            let feed = C.Feed(schema: 1, revision: revision, channel: "beta", expires: Date().addingTimeInterval(3600), revoked: revoked, component: version.map { manifest($0, paths: paths) })
+                    paths: [String] = ["libwmtr_host.dylib", "FXFGInputs.metallib"],
+                    renderExtent: C.RenderExtent? = nil) throws -> C.SignedFeed {
+            let feed = C.Feed(schema: 1, revision: revision, channel: "beta", expires: Date().addingTimeInterval(3600), revoked: revoked, component: version.map { manifest($0, paths: paths, renderExtent: renderExtent) })
             let bytes = try JSONEncoder().encode(feed)
             return .init(bytes: bytes, signature: try key.signature(for: bytes))
         }
@@ -198,7 +199,38 @@ import Darwin
         let bundledPayload = bundle.appendingPathComponent("payload")
         try fm.createDirectory(at: bundledPayload, withIntermediateDirectories: true)
         for name in ["libwmtr_host.dylib", "FXFGInputs.metallib"] { try payload.write(to: bundledPayload.appendingPathComponent(name)) }
-        try JSONEncoder().encode(one).write(to: bundle.appendingPathComponent("receipt.json"))
+        let receipt = bundle.appendingPathComponent("receipt.json")
+        let signedExtent = try signed(1, "1.0.0", renderExtent: .beta1080p)
+        let rawReceipt = try JSONEncoder().encode(signedExtent)
+        try rawReceipt.write(to: receipt)
+        let verifiedBundle = try C.verifyBundledReceipt(at: bundle, trust: trust)
+        verify(verifiedBundle.receiptSHA256 == C.digest(rawReceipt))
+        verify(verifiedBundle.manifest.renderExtent == .beta1080p)
+        // The declared bundle fields are never accepted in place of the signed envelope.
+        var tamperedReceipt = signedExtent.bytes
+        tamperedReceipt.append(32)
+        try JSONEncoder().encode(C.SignedFeed(bytes: tamperedReceipt, signature: signedExtent.signature)).write(to: receipt)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust) }
+        try JSONEncoder().encode(signed(2, "1.0.0", revoked: ["1.0.0"])).write(to: receipt)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust) }
+        try rawReceipt.write(to: receipt)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: .init(key: trust.key, channel: "stable")) }
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust, now: Date().addingTimeInterval(7200)) }
+        let extra = bundle.appendingPathComponent("public-key.txt")
+        try payload.write(to: extra)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust) }
+        try fm.removeItem(at: extra)
+        let bundledInputs = bundledPayload.appendingPathComponent("FXFGInputs.metallib")
+        try Data("tamper".utf8).write(to: bundledInputs)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust) }
+        try payload.write(to: bundledInputs)
+        try fm.removeItem(at: receipt)
+        let external = sandbox.appendingPathComponent("external-receipt.json")
+        try rawReceipt.write(to: external)
+        try fm.createSymbolicLink(at: receipt, withDestinationURL: external)
+        await reject { _ = try C.verifyBundledReceipt(at: bundle, trust: trust) }
+        try fm.removeItem(at: receipt)
+        try rawReceipt.write(to: receipt)
         let bundledRoot = sandbox.appendingPathComponent("bundled-test/beta")
         let bundledStore = try C.Store(root: bundledRoot, trust: trust, bundled: bundle)
         let bundledLibrary = bundledPayload.appendingPathComponent("libwmtr_host.dylib").path
@@ -215,7 +247,7 @@ import Darwin
         let stableRoot = sandbox.appendingPathComponent("stable")
         let stable = try C.Store(root: stableRoot, trust: .init(key: trust.key, channel: "stable"))
         await reject { try stable.accept(three) }
-        precondition(C.productionPublicKey == nil && C.productionFeedURL == nil)
+        precondition(C.productionPublicKey != trust.key)
         print("FXFG transactions: download/hash failure, interruption recovery, leases, retention, withdrawal fallback, channel isolation, reattachment and dynamic file control passed; actual FX/MetalFX NOT_TESTED")
     }
 }

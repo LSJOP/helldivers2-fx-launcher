@@ -175,7 +175,7 @@ import CryptoKit
                 preconditionFailure("Must reject tamper, cross-channel, rollback or expiry")
             } catch {}
         }
-        precondition(C.productionPublicKey == nil && C.productionFeedURL == nil)
+        precondition(C.productionPublicKey != key.publicKey.rawRepresentation)
     }
 
     static func main() throws {

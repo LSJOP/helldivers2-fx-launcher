@@ -60,9 +60,9 @@ if [[ -e "$deployment/RF-FEX" || -L "$deployment/RF-FEX" || -e "$deployment/Prot
   fi
 fi
 
-# The restricted Beta cannot admit an unaccepted custom Host through packaging.
+# Only Beta.8 may ship the independently production-signed 1080p payload.
 if [[ "${2:-}" != --legacy-release ]]; then
-  /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" "$resources" \
+  /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" "$APP/Contents/Resources" \
     && ok "METALFX COMPONENT RELEASE GATE" || bad "METALFX COMPONENT RELEASE GATE"
 fi
 

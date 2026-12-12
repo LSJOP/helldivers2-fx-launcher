@@ -1,41 +1,169 @@
-"""Reject an experimental payload in the restricted MetalFX Beta release.
-
-The in-bundle status document is informational, never an approval mechanism.
-Opening the gate requires a separately reviewed implementation and exact payload.
-"""
+"""Verify the release's held or production-signed MetalFX bundle."""
 import argparse
 import json
 from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import tempfile
 
+ROOT = Path(__file__).resolve().parent.parent
 SOURCE = "794f57bb0d03898d00a6063b1dc27d8beb299331"
+BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
+BETA_VERSION = "1.6.1-beta.8"
+COMPONENT_VERSION = "0.1.0-beta.1"
+HELD_GATES = {
+    "five_minute_stability", "fast_camera_image_quality", "safe_fallback",
+    "single_game_stream_binding", "ui_independent_completed_statistics",
+}
+PRIVATE_INPUT = ROOT / "native-app/PrivateResources/FXFG"
+
+
+def info_if_present(resources):
+    info = resources.parent / "Info.plist"
+    if info.is_symlink() or (info.exists() and not info.is_file()):
+        raise ValueError("Unsafe App Info.plist")
+    if not info.exists():
+        return {}
+    if info.stat().st_size > 1024 * 1024:
+        raise ValueError("Unsafe App Info.plist")
+    contents = plistlib.loads(info.read_bytes())
+    if not isinstance(contents, dict):
+        raise ValueError("Invalid App Info.plist")
+    return contents
+
+
+def verify_signed_bundle(directory):
+    # Compile the runtime's verifier and compiled-in trust with reviewed checkout
+    # source. No key argument, fixture key, or executable supplied by the bundle.
+    if directory.is_symlink():
+        raise ValueError("Unsafe FXFG bundle directory")
+    with tempfile.TemporaryDirectory(prefix="fxfg-release-check-") as scratch:
+        executable = Path(scratch) / "verify"
+        try:
+            subprocess.run([
+                "/usr/bin/xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
+                str(ROOT / "native-app/Core/FXFGComponent.swift"),
+                str(ROOT / "native-app/checks/FXFGBundledReleaseCheck.swift"),
+                "-o", str(executable),
+            ], check=True, timeout=180)
+            result = subprocess.run(
+                [str(executable), str(directory.resolve())], check=True, timeout=90, stdout=subprocess.PIPE
+            )
+            return json.loads(result.stdout)
+        except (subprocess.SubprocessError, OSError) as exc:
+            raise ValueError("Production FXFG receipt, trust or tree did not verify") from exc
 
 
 def verify(resources):
     resources = Path(resources)
+    if resources.is_symlink() or (resources.name == "Resources" and resources.parent.is_symlink()):
+        raise ValueError("Unsafe App Resources")
     declaration = resources / "metalfx-component-status-v1.json"
-    if declaration.is_symlink() or not declaration.is_file() or declaration.stat().st_size > 8192:
+    if declaration.is_symlink() or not declaration.is_file() or declaration.stat().st_size > 16384:
         raise ValueError("MetalFX release declaration missing or unsafe")
     row = json.loads(declaration.read_bytes())
-    if (row.get("schema") != 1 or row.get("availability") != "held"
-            or row.get("approvedComponent") is not None or row.get("payloads") != []
-            or row.get("reviewedSource", {}).get("commit") != SOURCE
-            or set(row.get("openGates", [])) != {
-                "five_minute_stability", "fast_camera_image_quality", "safe_fallback",
-                "single_game_stream_binding", "ui_independent_completed_statistics"}):
-        raise ValueError("Restricted Beta cannot contain a component approval or payload")
-    # Inspect the complete App when given its Resources directory, including
-    # Frameworks and MacOS. Exact known experiment names cannot ride in a Core ZIP.
+    if not isinstance(row, dict) or type(row.get("schema")) is not int or row["schema"] != 1:
+        raise ValueError("Invalid MetalFX release declaration")
+    source = row.get("reviewedSource")
+    if not isinstance(source, dict):
+        raise ValueError("Missing reviewed MetalFX source")
+    identity = info_if_present(resources)
+    is_beta = identity.get("CFBundleIdentifier") == BETA_ID and identity.get("HD2UpdateChannel") == "beta"
+    first_beta = identity.get("HD2BetaReleaseVersion") == BETA_VERSION
+    directory = resources / "FXFG"
+    # Inspect Contents, including Frameworks and MacOS, for runtime payloads
+    # outside the sole signed location (whose complete tree will be verified).
     root = resources.parent if resources.name == "Resources" else resources
+    ready = row.get("availability") == "ready"
     for path in root.rglob("*"):
+        if ready and directory in path.parents:
+            continue
         name = path.name.lower()
         if (name.startswith("fxfg") or "wmtr" in name) and path.suffix.lower() in {
-                ".dylib", ".metallib", ".so", ".bundle"}:
+                ".dylib", ".metallib", ".so", ".bundle", ".dll"}:
             raise ValueError("Unaccepted MetalFX/WMTR runtime payload: " + path.name)
+    if not ready:
+        open_gates = row.get("openGates")
+        if (row.get("availability") != "held" or row.get("approvedComponent") is not None
+                or row.get("payloads") != [] or source.get("commit") != SOURCE
+                or not isinstance(open_gates, list) or len(open_gates) != len(HELD_GATES)
+                or any(not isinstance(gate, str) for gate in open_gates)
+                or set(open_gates) != HELD_GATES
+                or "receiptSHA256" in row or directory.exists() or directory.is_symlink()):
+            raise ValueError("Restricted Beta cannot contain a component approval or payload")
+        if is_beta and first_beta:
+            raise ValueError("Beta.8 requires an accepted production FXFG component, not a held declaration")
+        return row
+
+    if (resources.name != "Resources" or not is_beta or not first_beta
+            or row.get("approvedComponent") != COMPONENT_VERSION or row.get("openGates") != []
+            or source.get("repository") != "https://github.com/LSJOP/Proton-FX"
+            or directory.is_symlink() or not directory.is_dir()):
+        raise ValueError("Ready FXFG is restricted to the exact Beta.8 App and component")
+    approval = verify_signed_bundle(directory)
+    if (approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
+            or source.get("commit") != approval["sourceCommit"]
+            or row.get("receiptSHA256") != approval["receiptSHA256"]
+            or row.get("payloads") != approval["payloads"]):
+        raise ValueError("MetalFX release declaration does not match the signed bundle")
     return row
+
+
+def stage_signed_beta8(resources):
+    """Install only the separately staged, exact signed input, before signing the App."""
+    resources = Path(resources)
+    if resources.name != "Resources" or resources.is_symlink() or resources.parent.is_symlink():
+        raise ValueError("Unsafe App Resources")
+    identity = info_if_present(resources)
+    if (identity.get("CFBundleIdentifier"), identity.get("HD2UpdateChannel"),
+            identity.get("HD2BetaReleaseVersion")) != (BETA_ID, "beta", BETA_VERSION):
+        raise ValueError("Can only stage FXFG in a new Beta.8 App")
+    if PRIVATE_INPUT.is_symlink() or not PRIVATE_INPUT.is_dir():
+        raise ValueError("No independently signed Beta.1 input was staged")
+    if PRIVATE_INPUT.resolve() != PRIVATE_INPUT:
+        raise ValueError("Unsafe FXFG input directory")
+    destination = resources / "FXFG"
+    declaration = resources / "metalfx-component-status-v1.json"
+    if destination.exists() or destination.is_symlink() or declaration.is_symlink() or not declaration.is_file():
+        raise ValueError("Beta.8 staging will not replace an existing payload or unsafe declaration")
+    source_approval = verify_signed_bundle(PRIVATE_INPUT)
+    with tempfile.TemporaryDirectory(prefix=".fxfg-stage-", dir=resources.parent) as scratch:
+        tree = Path(scratch) / "FXFG"
+        # Never dereference links from an input bundle. Validate the staged
+        # snapshot before it is copied into or signed with the App.
+        shutil.copytree(PRIVATE_INPUT, tree, symlinks=True)
+        approval = verify_signed_bundle(tree)
+        if approval != source_approval or approval["version"] != COMPONENT_VERSION:
+            raise ValueError("Unexpected FXFG release version")
+        row = {
+            "schema": 1, "feature": "MetalFX 2x", "availability": "ready",
+            "approvedComponent": approval["version"],
+            "reviewedSource": {"repository": "https://github.com/LSJOP/Proton-FX", "commit": approval["sourceCommit"]},
+            "receiptSHA256": approval["receiptSHA256"], "openGates": [], "payloads": approval["payloads"],
+        }
+        staged_declaration = Path(scratch) / declaration.name
+        staged_declaration.write_text(json.dumps(row, indent=2) + "\n")
+        tree.rename(destination)
+        try:
+            staged_declaration.replace(declaration)
+        except BaseException:
+            destination.rename(tree)
+            raise
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("resources", type=Path)
-    verify(parser.parse_args().resources)
-    print("MetalFX release gate: HELD; no experimental runtime payload")
+    parser.add_argument("--stage-signed-beta8", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.stage_signed_beta8:
+            stage_signed_beta8(args.resources)
+            print("MetalFX staging: production-signed 1080p component verified")
+            parser.exit(0)
+        row = verify(args.resources)
+    except (ValueError, OSError) as exc:
+        parser.exit(1, f"MetalFX release gate: {exc}\n")
+    print("MetalFX release gate:", "READY; production-signed 1080p component verified"
+          if row["availability"] == "ready" else "HELD; no experimental runtime payload")

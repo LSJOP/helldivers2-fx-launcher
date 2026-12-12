@@ -11,6 +11,10 @@ enum FXFGComponent {
         var passed: Bool { realGame && p0Fixed && fiveMinutes && targetWindow && basicQuality && dynamicControl && safeFallback && officialRestore && launcherIndependent }
     }
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
+    struct RenderExtent: Codable, Equatable, Sendable {
+        let width, height: Int
+        static let beta1080p = Self(width: 1920, height: 1080)
+    }
     struct Manifest: Codable, Sendable {
         let schema: Int
         let version, channel, sourceCommit, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256: String
@@ -20,6 +24,7 @@ enum FXFGComponent {
         let acceptance: Acceptance
         let files: [File]
         var payloadBaseURL: URL? = nil
+        var renderExtent: RenderExtent? = nil
     }
     struct Feed: Codable, Sendable {
         let schema, revision: Int
@@ -79,6 +84,15 @@ enum FXFGComponent {
                   Set(["libwmtr_host.dylib", "FXFGInputs.metallib"]).isSubset(of: Set(m.files.map(\.path))) else {
                 throw Failure.manifest
             }
+            // This is a signed contract, never a resolution override. The Host
+            // must independently verify the live drawable and fail closed.
+            if let productionPublicKey, publicKey == productionPublicKey {
+                guard m.renderExtent == .beta1080p, m.wmtrABI == 1, m.graphicsMode == "dx11-dxmt",
+                      !m.protonMode.isEmpty,
+                      m.minimumMacOS.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,
+                      m.minimumMacOS.compare("26.0", options: .numeric) != .orderedAscending
+                      else { throw Failure.incompatible }
+            }
         }
         return feed
     }
@@ -120,6 +134,39 @@ enum FXFGComponent {
 extension FXFGComponent {
     struct Trust: Sendable { let key: Data; let channel: String; var minimumRevision: Int = 0 }
     struct SignedFeed: Codable, Sendable { let bytes, signature: Data }
+    struct VerifiedBundle {
+        let signed: SignedFeed
+        let manifest: Manifest
+        let payload: URL
+        let receiptSHA256: String
+    }
+    /// Runtime and packaging use the same trust, exact receipt and immutable tree.
+    /// The bundle supplies bytes, never its own trusted key.
+    static func verifyBundledReceipt(at directory: URL, trust: Trust, now: Date = Date()) throws -> VerifiedBundle {
+        let fm = FileManager.default
+        let directory = directory.standardizedFileURL
+        let receipt = directory.appendingPathComponent("receipt.json")
+        let payload = directory.appendingPathComponent("payload", isDirectory: true)
+        guard directory.resolvingSymlinksInPath().path == directory.path,
+              try Set(fm.contentsOfDirectory(atPath: directory.path)) == ["receipt.json", "payload"],
+              receipt.resolvingSymlinksInPath().path == receipt.path,
+              payload.resolvingSymlinksInPath().path == payload.path else { throw Failure.integrity }
+        let attributes = try fm.attributesOfItem(atPath: receipt.path)
+        let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        guard attributes[.type] as? FileAttributeType == .typeRegular,
+              (1...(2 * 1024 * 1024)).contains(size),
+              try fm.attributesOfItem(atPath: payload.path)[.type] as? FileAttributeType == .typeDirectory
+              else { throw Failure.integrity }
+        let raw = try Data(contentsOf: receipt)
+        guard raw.count == size else { throw Failure.integrity }
+        let signed = try JSONDecoder().decode(SignedFeed.self, from: raw)
+        let feed = try verifiedFeed(signed.bytes, signature: signed.signature, publicKey: trust.key,
+                                     channel: trust.channel, minimumRevision: 0, now: now)
+        guard let manifest = feed.component else { throw Failure.incompatible }
+        guard !feed.revoked.contains(manifest.version) else { throw Failure.revoked }
+        try verifyTree(payload, manifest: manifest)
+        return .init(signed: signed, manifest: manifest, payload: payload, receiptSHA256: digest(raw))
+    }
     struct Lease: Codable, Sendable {
         let token, version, fxPath, diskIdentity, controlPath: String
         var supervisorPID: Int32?
@@ -270,19 +317,16 @@ extension FXFGComponent {
         }
         private func bundledUnlocked(host: Host, seedCatalog: Bool) throws -> (URL, Manifest)? {
             guard let bundled, fm.fileExists(atPath: bundled.appendingPathComponent("receipt.json").path) else { return nil }
-            let signed = try read(SignedFeed.self, bundled.appendingPathComponent("receipt.json"))
-            let feed = try decode(signed)
-            guard let m = feed.component, compatible(m, host: host) else { return nil }
-            let payload = bundled.appendingPathComponent("payload")
+            let verified = try verifyBundledReceipt(at: bundled, trust: trust)
+            let m = verified.manifest
+            guard compatible(m, host: host) else { return nil }
             if fm.fileExists(atPath: catalogURL.path) {
                 guard !(try catalog()).revoked.contains(m.version) else { return nil }
-                try verifyTree(payload, manifest: m)
             } else {
-                guard seedCatalog, !feed.revoked.contains(m.version) else { return nil }
-                try verifyTree(payload, manifest: m)
-                try write(signed, catalogURL)
+                guard seedCatalog else { return nil }
+                try write(verified.signed, catalogURL)
             }
-            return (payload, m)
+            return (verified.payload, m)
         }
         private func selectedUnlocked(host: Host) throws -> (URL, Manifest)? {
             let selection = try? read(Selection.self, selectionURL)

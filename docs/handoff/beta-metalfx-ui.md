@@ -39,6 +39,19 @@ launcher; do not restart an active user session to add a component.
 
 ## Beta.8 continuation: transactions and runtime wiring (unreleased)
 
+The Beta.8 packaging gate shares the App's `FXFGComponent` receipt and tree
+validation. The separately staged input is the production-signed
+`PrivateResources/FXFG/{receipt.json,payload/}`. Build preparation verifies the
+input and the copied tree before putting them in the Beta.8 App; release bundle
+and update archive checks revalidate the signed tree. The App's dedicated
+production public-key pin is the only trust source; the signed component must
+be version `0.1.0-beta.1` with `renderExtent: {"width":1920,"height":1080}`.
+Stable and Beta.7 do not accept this payload. An unsigned candidate, a held
+declaration on Beta.8 or an unprovisioned production key cannot yield a release.
+This gate does not certify Guest compatibility, install an authorized key or
+acquire the trusted input for hosted CI. The signing/source handoff and final
+matched Guest/Host, game and App-lifecycle checks remain separate prerequisites.
+
 The takeover integrated `10edb9e` and added a mandatory match between the signed manifest's `fxGitCommit` and the selected FX App's `SteamacGitCommit` in `c9baa54`. [Takeover CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48951737542) · [Exact FX build CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48952930985)
 
 Proton-FX candidate `0894cfc` displayed real 1080p MetalFX frames in the private DEV harness. The short result averaged about 60 original and 42 generated FPS with varying midpoint throughput. The DEV ownership witness uses a test-only Guest adapter. Beta.8 still needs the production target witness, five-minute and quality acceptance, real App lifecycle and rollback checks, and an owner-signed package with its own trusted feed.
