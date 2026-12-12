@@ -19,7 +19,11 @@ enum FXFGRuntime {
     static func productionStore() throws -> FXFGComponent.Store? {
         guard Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
               let key = FXFGComponent.productionPublicKey else { return nil }
+        #if FXFG_INTERNAL_ACCEPTANCE
+        let base = CandidateIdentity.storage
+        #else
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #endif
         let root = try FXFGComponent.dataRoot(applicationSupport: base,
                      bundleID: "com.lsjop.helldivers2fx.native.phase1.beta", channel: "beta")
         let store = try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta", minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision.beta")), bundled: Bundle.main.resourceURL?.appendingPathComponent("FXFG"))
@@ -46,6 +50,9 @@ enum FXFGRuntime {
     }
     static func prepare(fx: URL, diskIdentity: String, tool: String, supportsMetalFX: Bool,
                         guest: FXFGComponent.GuestBootPreparation?) throws -> Plan? {
+        #if FXFG_INTERNAL_ACCEPTANCE
+        guard CandidateIdentity.bound(fx, diskIdentity) else { return nil }
+        #endif
         guard UserDefaults.standard.bool(forKey: requestKey), let guest, let store = try productionStore() else { return nil }
         try store.retireIdle(fxPath: fx.path, diskIdentity: diskIdentity)
         let control = store.root.appendingPathComponent("sessions").appendingPathComponent(UUID().uuidString)
@@ -175,6 +182,9 @@ extension FXFGRuntime {
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
                       context: CoreContext) throws -> FXFGComponent.GuestBootPreparation? {
+        #if FXFG_INTERNAL_ACCEPTANCE
+        guard CandidateIdentity.bound(fx, disk) else { return nil }
+        #endif
         guard requested, context.verifiedSSHDiskFile == disk, !disk.isEmpty,
               UUID(uuidString: session.boot)?.uuidString.lowercased() == session.boot,
               let store = try productionStore() else { return nil }

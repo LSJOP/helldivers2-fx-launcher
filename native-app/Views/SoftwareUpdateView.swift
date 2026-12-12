@@ -38,7 +38,7 @@ struct SoftwareUpdateView: View {
             TacticalDivider()
             TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
                 .accessibilityIdentifier("updates.proton-fx")
-            if LauncherDistribution.isBeta {
+            if LauncherDistribution.isBeta && FXFGComponent.remoteUpdatesEnabled {
                 TacticalDivider()
                 TacticalInfoRow(title: NativeStrings.text("ui.fxfg.component.title", language: language),
                     value: fxfg.version ?? "—")

@@ -538,7 +538,7 @@ enum FXGamePerformance {
     /// Uses an independent signed feed, never the App/Proton release's Latest.
     /// No timer or service: startup/manual refresh callers coalesce this operation.
     func check(force: Bool = false, maintenanceAllowed: Bool = true, channel: String = "beta") {
-        guard channel == "beta", Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
+        guard FXFGComponent.remoteUpdatesEnabled, channel == "beta", Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
               maintenanceAllowed, !maintenancePaused, task == nil,
               force || lastCheck.map({ Date().timeIntervalSince($0) >= 86400 }) != false else { return }
         guard let url = FXFGComponent.productionFeedURL, FXFGComponent.productionPublicKey != nil else {
@@ -590,7 +590,7 @@ enum FXGamePerformance {
         return try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta", minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision.beta")))
     }
     func install(host: FXFGComponent.Host, maintenanceAllowed: Bool) {
-        guard maintenanceAllowed, !maintenancePaused, task == nil, let pending else { return }
+        guard FXFGComponent.remoteUpdatesEnabled, maintenanceAllowed, !maintenancePaused, task == nil, let pending else { return }
         busy = true; canInstall = false; stateKey = "ui.integrated.054"
         task = Task { [weak self] in
             defer { self?.busy = false; self?.task = nil }

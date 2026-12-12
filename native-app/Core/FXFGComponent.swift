@@ -74,13 +74,19 @@ enum FXFGComponent {
     }
     // Pinned out of band from the owner's verified FXFG recovery and the
     // separately protected FXFG signer. Never accept a root from a payload.
+    #if FXFG_INTERNAL_ACCEPTANCE
+    // Generated only in the isolated checkout. No runtime key overrides.
+    static let productionPublicKey: Data? = CandidateIdentity.key
+    #else
     static let productionPublicKey: Data? = {
         guard let publicKey = Data(base64Encoded: "k5FO0Y+VSucRiCEJ40/hdpy7IdbDnsLvyudjyaj78XY="), publicKey.count == 32,
               digest(publicKey) == "52513d198add47a845e4a6301085146d6e687a4498671b51a82a563a47bfb7da" else { return nil }
         return publicKey
     }()
+    #endif
     // Separate FXFG Beta channel, never Proton-FX Core Latest. The update
     // service is Beta-only and accepts no feed without the pinned signature.
+    static let remoteUpdatesEnabled = false
     static let productionFeedURL = URL(string: "https://raw.githubusercontent.com/LSJOP/Proton-FX/fxfg-feed/beta/manifest.json")
     /// A UI preference can select the component for the next launch, but may
     /// not skip the authenticated window's initial OFF baseline.
@@ -161,17 +167,29 @@ enum FXFGComponent {
             else { throw FXFGComponent.Failure.incompatible }
         }
     }
+    private static func eligible(_ manifest: Manifest) -> Bool {
+        #if FXFG_INTERNAL_ACCEPTANCE
+        return manifest.sourceCommit == CandidateIdentity.source && manifest.version == "0.1.0-beta.1"
+            && manifest.guestRuntime?.productionWindowEvidenceSHA256 == String(repeating: "0", count: 64)
+            && !manifest.acceptance.passed && manifest.payloadBaseURL == nil
+        #else
+        return manifest.acceptance.passed
+        #endif
+    }
     static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
                              minimumRevision: Int, now: Date = Date()) throws -> Feed {
         guard bytes.count <= 2 * 1024 * 1024,
               let key = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey),
               key.isValidSignature(signature, for: bytes) else { throw Failure.trust }
+        #if FXFG_INTERNAL_ACCEPTANCE
+        guard publicKey == CandidateIdentity.key, digest(bytes) == CandidateIdentity.feed else { throw Failure.trust }
+        #endif
         let feed = try JSONDecoder().decode(Feed.self, from: bytes)
         guard feed.schema == 1, feed.channel == channel, ["beta", "stable"].contains(channel) else { throw Failure.manifest }
         guard feed.expires > now else { throw Failure.expired }
         guard feed.revision >= minimumRevision else { throw Failure.replay }
         if let m = feed.component {
-            guard m.schema == 1, m.channel == channel, safeVersion(m.version), m.acceptance.passed,
+            guard m.schema == 1, m.channel == channel, safeVersion(m.version), eligible(m),
                   m.controlSchema == 1, m.architecture == "arm64", !m.fxVersion.isEmpty, !m.fxBuild.isEmpty,
                   m.fxGitCommit.range(of: "^[a-f0-9]{10}$", options: .regularExpression) != nil,
                   m.officialWMTRSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
@@ -197,7 +215,7 @@ enum FXFGComponent {
         return feed
     }
     static func compatible(_ m: Manifest, host: Host) -> Bool {
-        m.acceptance.passed && host.metalFXSupported && m.fxVersion == host.fxVersion && m.fxBuild == host.fxBuild
+        eligible(m) && host.metalFXSupported && m.fxVersion == host.fxVersion && m.fxBuild == host.fxBuild
         && m.fxGitCommit == host.fxGitCommit && m.officialWMTRSHA256 == host.officialWMTRSHA256 && m.wmtrABI == host.wmtrABI
         && m.architecture == host.architecture && m.protonMode == host.protonMode && m.graphicsMode == host.graphicsMode
         && host.macOS.compare(m.minimumMacOS, options: .numeric) != .orderedAscending
@@ -437,6 +455,9 @@ extension FXFGComponent {
             return (verified.payload, m)
         }
         private func selectedUnlocked(host: Host) throws -> (URL, Manifest)? {
+            if trust.key == productionPublicKey && !remoteUpdatesEnabled {
+                return try bundledUnlocked(host: host, seedCatalog: true)
+            }
             let selection = try? read(Selection.self, selectionURL)
             for version in [selection?.current, selection?.previous].compactMap({ $0 }) {
                 if let result = try? validated(version, host: host) {
