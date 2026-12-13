@@ -189,7 +189,10 @@ final class AppState: ObservableObject {
         guard !tasks.busy else { return }
         // Never mutate an active game. A live control message is independently
         // checked against the selected disk, worker lifetime and component lease.
-        if steamUsesProtonFX && compatibilityTool == .protonFX && graphicsRuntimeVerified && gameRuntime == .running {
+        let verifiedHost = selectedFXRunning == true &&
+            metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion &&
+            metalFXRuntimeState != .fallback && metalFXRuntimeState != .unsupported
+        if verifiedHost || (steamUsesProtonFX && compatibilityTool == .protonFX && graphicsRuntimeVerified && gameRuntime == .running) {
             setMetalFXPreference(true)
             refreshMetalFXRuntime(enabled: true)
             return
@@ -249,9 +252,17 @@ final class AppState: ObservableObject {
         if selectedFXRunning == true { refreshMetalFXRuntime(enabled: false) }
     }
 
+    func refreshVisibleMetalFX() {
+        guard hasLoaded, !tasks.busy, selectedFXRunning == true, metalFXRequested,
+              metalFXControlTask == nil else { return }
+        refreshMetalFXRuntime(force: true)
+    }
+
     private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false) {
         guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
               !NativeLocalization.isolatedUXSmoke else { return }
+        // Let the initial host scan finish before competing for the Core lane.
+        if enabled == nil && !hasLoaded && selectedFXRunning == nil { return }
         let captured = capturedFXAction(root: runtimeRoot)
         let scope = [runtimeRoot, String(describing: gameRuntime), String(describing: selectedFXRunning),
                      captured["expected_fx_file"]?.text ?? "", captured["expected_disk_path"]?.text ?? "",
@@ -292,6 +303,13 @@ final class AppState: ObservableObject {
                     }
                     guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope else { continue }
                     self.metalFXVerifiedVersion = reply.result["component_version"]?.text
+                    // Only a live, revalidated lease can restore Host controls.
+                    // This says nothing about Guest authentication or game idleness.
+                    if self.selectedFXRunning == nil,
+                       self.metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion {
+                        self.selectedFXRunning = true
+                        continue
+                    }
                     switch reply.result["state"]?.text {
                     case "image_approximation_generation":
                         self.metalFXRuntimeState = reply.result["active"]?.boolean == true ? .running : .waitingForGame
@@ -302,7 +320,10 @@ final class AppState: ObservableObject {
                     default: self.metalFXRuntimeState = .waitingForComponent
                     }
                 } catch {
-                    if self.metalFXObservationScope == scope { self.metalFXRuntimeState = .waitingForComponent }
+                    if self.metalFXObservationScope == scope {
+                        self.metalFXVerifiedVersion = nil
+                        self.metalFXRuntimeState = .waitingForComponent
+                    }
                 }
             } while self.metalFXControlPending != nil && !Task.isCancelled
         }
@@ -439,7 +460,7 @@ final class AppState: ObservableObject {
         if running {
             if !wasLocked { suspendGameMaintenance() }
             if gameRuntime != .running { gameRuntime = .running }
-            else if metalFXRequested && metalFXControlTask == nil && !tasks.busy {
+            else if metalFXRequested && NSApp.occlusionState.contains(.visible) && metalFXControlTask == nil && !tasks.busy {
                 // Refresh the verified state on the existing game observation cadence.
                 refreshMetalFXRuntime(force: true)
             }
@@ -1488,6 +1509,11 @@ final class AppState: ObservableObject {
                 guard let self, !Task.isCancelled else { return }
                 if !self.tasks.busy { break }
                 do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            }
+            // A racing startup snapshot can leave the initial host-only scan
+            // without a result. Reuse its verified status after the lane drains.
+            if let self, self.acceptsStartupGameObservation(root: root), self.selectedFXRunning == nil {
+                await self.metalFXControlTask?.value
             }
             guard let self, self.acceptsStartupGameObservation(root: root),
                   self.selectedFXRunning == true,
