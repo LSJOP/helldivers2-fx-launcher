@@ -78,3 +78,7 @@ Preserve explicit release authorization and Stable isolation.
 - Use one game runtime state. Keep maintenance paused through disconnects and confirm game exit before resuming. Share in-flight work and signed verification evidence only for matching environment identities. Invalidate changed files and connection scope independently. Keep startup asynchronous, share existing monitors, bound SSH retries and cancel owned tasks on exit. Preserve the five-second host network schedule. Update components independently.
 
 - FXFG independent component delivery and reduced Beta admission gates follow BETA_DEVELOPMENT_RULES.md. Never use Proton-FX core Latest as an FXFG update feed, replace an in-use payload, mutate official FX/Guest/game files, or show unbound/estimated Host counters as game FPS. Keep missing owner delivery explicitly unavailable.
+
+## Shared runtime evidence (Beta.9 and later)
+
+Follow [the shared FX test protocol](docs/testing/FX_BENCHMARK_PROTOCOL.md). For Beta.9 compare the two complete FX 1.11.0 DX11 1080p solutions with MetalFX off; do not change the Beta.8 or Stable baseline. Keep matching conditions and one canonical evidence record, and render Markdown, CSV and JSON/JSONL from it. Record unsupported observations as N/A. An ordinary 120-second performance comparison is not a release gate.

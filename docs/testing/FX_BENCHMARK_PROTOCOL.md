@@ -1,0 +1,36 @@
+# Shared FX game benchmark and compatibility evidence
+
+This protocol applies to Proton-FX, FXFG and HD2FXNative development, not to every edit or release gate. Reuse valid evidence if the relevant binaries and conditions are unchanged. Do not run extra Beta.8 game tests. An unavailable measurement is **N/A**, not zero, a GPU-completion count, or an inferred value.
+
+## Beta.9 scope and run plan
+
+Compare complete solutions on the same isolated FX 1.11.0 environment, using DX11 at 1920×1080 with MetalFX OFF:
+
+| Arm | Compatibility tool | Graphics path |
+|---|---|---|
+| A (reference) | Proton-FX | DXMT |
+| B | SteamMac D3DMetal | Apple D3DMetal through the official FX path |
+
+This is not a backend-only variable: the compatibility tools differ. Use matching graphics preset and individual settings, FPS cap, host/guest allocation, display resolution/refresh, window mode, scene, route, and launcher state. Verify actual selected tool, renderer and DX11; do not infer them from labels. Use an identical warm-up and fixed single-player bridge route (standing, movement, camera turn); preplan equal subwindows so the route can be repeated. Ordinary comparison uses 120 valid seconds per arm. Retain failures/interruption independently; never concatenate around them. Repeat a suspect arm only for a concrete confound. Evaluate FPS, frame pacing, resources, compatibility and image correctness together.
+
+Use an already available isolated test environment. Do not overwrite Beta.8, change VM allocations, modify game/EAC, or test multiplayer. Confirm official FX 1.11.0, Rosetta, official Proton 11.0 ARM64 and a legitimately user-supplied/local Apple D3DMetal.framework before B. Protect the original Prefix and saves; never redistribute the framework. Validate DXMT/WineMetal/WMTR compatibility separately. Any necessary MetalFX regression is separate from the OFF comparison; no D3DMetal + MetalFX, DX12, higher resolutions, UI integration or Beta.9 publication in this work.
+
+## Canonical record and exports
+
+Keep one versioned UTF-8 JSON record per trial or the same objects as JSONL. Reference immutable raw evidence by identifier/path and SHA-256. Export Markdown (review) and CSV (long-term comparison) from that record; do not manually transcribe numbers. Convert existing evidence without rerunning it. Exports render missing values as N/A. Record unrounded values and explicit units; round only for display. Do not publish private paths, identifiers, logs or footage. Keep start/end and each source window; redact or normalize when sharing externally.
+
+Record: test ID; actual timestamp; hardware, unified memory and macOS; HD2FXNative version/build; FX version/build and executable identity; SteamOS and game version; Proton/compatibility tool, DX API, renderer and component versions/commits/hashes; game and display resolutions, refresh, quality preset/settings, CPU and VM memory, FPS cap, MetalFX, launcher running/exited/reopened, fullscreen/windowed, scene and scripted route; warm-up and valid duration, observation source and window IDs, raw evidence and interruption reasons. Unchanged environment details may reference an immutable prior environment record.
+
+### Standard performance table order (A, B, B minus A)
+
+1. Original average FPS; 2. actual presented FPS; 3. median FPS; 4. minimum FPS; 5. maximum FPS; 6. 1% low; 7. mean frame time; 8. P99 frame time; 9. longest frame time; 10. stutter counts; 11. CPU mean; 12. GPU mean; 13. host peak memory; 14. guest peak memory; 15. swap delta; 16. valid duration.
+
+FPS = accepted count divided by elapsed valid seconds. Label the count stream (source rendered, original presented, generated presented, all presented); never mix definitions between arms. For timestamp streams, sort distinct positive timestamps, retain raw/duplicates independently, derive adjacent intervals only within the same contiguous segment, and use the declared interval stream for timing metrics. Median FPS is 1000 / median interval in ms. 1% low is 1000 divided by the mean of the slowest ceil(1% × interval count) intervals. P99 uses nearest rank. Min/max use complete nonoverlapping 1 s bins from valid-window start, retaining genuine zero-count bins only when the receipt collector remained healthy. Count intervals strictly >50 ms and >150 ms (nested thresholds), and give events/minute if comparing different durations. Report FPS, ms, %, GiB and seconds. CPU must state the sampled scope and whether core utilization is summed. GPU must state the actual data source. Report host and guest memory separately; do not sum shared memory or report it as dedicated VRAM. Swap delta = end minus start. Compute B relative to A only for equivalent observations and nonzero A. If stock FX statistics and FXFG receipts differ in definition, report separate values, not a merged comparison.
+
+### Supplemental MetalFX table (OFF, ON)
+
+GPU-rendered FPS; original presented FPS; generated presented FPS; deduplicated actual presented FPS; actual presentation uplift; original FPS change; original and generated presented counts; achieved multiplier (deduplicated presented count / original presented count for the same valid window); generation compute time; fallback count; additional GPU usage and host memory; valid duration. Actual uplift is relative to OFF, not the achieved multiplier; report separately. Count generated/original frames only if there is reliable actual display evidence with valid timestamps and a known frame role. An explicit OFF run with verified interpolation inactivity can report 0 generated frames, not unknown measurements. Do not force original FPS to 60. Keep launcher lifecycle conditions separate.
+
+### Compatibility (A, B)
+
+Record Steam launch, EAC, bridge entry, movement, camera control, menus and scene changes, rendering, audio, stability, normal exit and crash/freeze/fallback. Each status is passed, partial, failed, blocked, not tested, or not applicable, with evidence or reason. A failed compatibility arm cannot be treated as a performance result. Unverified metrics are not release blockers by themselves.
