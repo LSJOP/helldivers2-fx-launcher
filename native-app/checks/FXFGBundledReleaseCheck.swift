@@ -7,6 +7,7 @@ enum FXFGBundledReleaseCheck {
     struct Approval: Encodable {
         let version, sourceCommit, receiptSHA256: String
         let payloads: [String]
+        let releaseIntent: String?
     }
 
     static func main() {
@@ -20,7 +21,8 @@ enum FXFGBundledReleaseCheck {
             guard manifest.version == "0.1.0-beta.1", manifest.renderExtent == .beta1080p
                   else { throw FXFGComponent.Failure.incompatible }
             let approval = Approval(version: manifest.version, sourceCommit: manifest.sourceCommit,
-                                    receiptSHA256: bundle.receiptSHA256, payloads: manifest.files.map(\.path).sorted())
+                                    receiptSHA256: bundle.receiptSHA256, payloads: manifest.files.map(\.path).sorted(),
+                                    releaseIntent: manifest.releaseIntent)
             FileHandle.standardOutput.write(try JSONEncoder().encode(approval))
         } catch {
             FileHandle.standardError.write(Data("FXFG production trust or signed bundle validation failed.\n".utf8))

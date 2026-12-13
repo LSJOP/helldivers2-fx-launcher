@@ -90,7 +90,7 @@ def verify(resources):
                 or not isinstance(open_gates, list) or len(open_gates) != len(HELD_GATES)
                 or any(not isinstance(gate, str) for gate in open_gates)
                 or set(open_gates) != HELD_GATES
-                or "receiptSHA256" in row or directory.exists() or directory.is_symlink()):
+                or "receiptSHA256" in row or "releaseIntent" in row or directory.exists() or directory.is_symlink()):
             raise ValueError("Restricted Beta cannot contain a component approval or payload")
         if is_beta and first_beta:
             raise ValueError("Beta.8 requires an accepted production FXFG component, not a held declaration")
@@ -105,6 +105,7 @@ def verify(resources):
     if (approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
             or source.get("commit") != approval["sourceCommit"]
             or row.get("receiptSHA256") != approval["receiptSHA256"]
+            or row.get("releaseIntent") != approval.get("releaseIntent")
             or row.get("payloads") != approval["payloads"]):
         raise ValueError("MetalFX release declaration does not match the signed bundle")
     return row
@@ -142,6 +143,8 @@ def stage_signed_beta8(resources):
             "reviewedSource": {"repository": "https://github.com/LSJOP/Proton-FX", "commit": approval["sourceCommit"]},
             "receiptSHA256": approval["receiptSHA256"], "openGates": [], "payloads": approval["payloads"],
         }
+        if approval.get("releaseIntent") is not None:
+            row["releaseIntent"] = approval["releaseIntent"]
         staged_declaration = Path(scratch) / declaration.name
         staged_declaration.write_text(json.dumps(row, indent=2) + "\n")
         tree.rename(destination)
