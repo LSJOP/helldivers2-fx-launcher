@@ -402,17 +402,28 @@ extension FXFGRuntime {
         let lease = header.lease
         guard (try? store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity)) == lease,
               let worker = lease.workerPID else { return }
-        defer { try? store.stopWitness(lease, nonce: header.nonce) }
+        var stage = "worker"
+        defer {
+            try? store.stopWitness(lease, nonce: header.nonce)
+            #if FXFG_INTERNAL_ACCEPTANCE
+            let file = URL(fileURLWithPath: lease.controlPath).appendingPathComponent("witness-exit")
+            try? Data(stage.utf8).write(to: file, options: .atomic)
+            #endif
+        }
         var previousReason = ""
         var revalidate = true
         do {
             while kill(worker, 0) == 0 {
+                stage = "status"
                 let s = try store.status(lease)
+                stage = "lease"
                 guard s.worker_pid == Int(worker), s.worker_nonce == header.nonce,
-                      s.supported, try store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity) == lease else { return }
+                      s.supported, try store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity, witness: true) == lease else { return }
+                stage = "intent"
                 let wanted = try store.wantsAdmission(lease, nonce: header.nonce)
                 let prove = wanted && !s.targetAdmitted
                 if prove && revalidate {
+                    stage = "observation"
                     let check = try observe(fx: URL(fileURLWithPath: lease.fxPath), diskIdentity: lease.diskIdentity,
                                             enabled: nil, context: CoreContext(timeout: 8))
                     guard check["component_version"]?.text == lease.version,
@@ -420,8 +431,10 @@ extension FXFGRuntime {
                     revalidate = false
                 }
                 if !wanted || s.targetAdmitted { revalidate = true }
+                stage = "request"
                 let start = CoreClock.monotonic
                 try FileHandle.standardOutput.write(contentsOf: Data((prove ? "w\n" : "p\n").utf8))
+                stage = "reply"
                 let response = try watchReply(STDIN_FILENO, limit: 2048, timeout: 4)
                 if prove {
                     let fresh = CoreClock.monotonic - start < 0.75
@@ -445,6 +458,7 @@ extension FXFGRuntime {
                         _ = try? store.control(lease, observed: s, enabled: true, origin: .monitor)
                     }
                 }
+                stage = "worker"
                 Thread.sleep(forTimeInterval: prove ? 0.3 : 0.9)
             }
         } catch { return }

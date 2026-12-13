@@ -241,6 +241,12 @@ import Darwin
         try JSONSerialization.data(withJSONObject: status).write(to: control.appendingPathComponent("status.json"))
         let again = try C.Store(root: root, trust: trust)
         let active = try again.active(fxPath: "fixture", diskIdentity: "disk")!
+        let held = open(root.appendingPathComponent("transaction.lock").path, O_RDWR)
+        verify(held >= 0 && flock(held, LOCK_EX | LOCK_NB) == 0)
+        await reject { _ = try again.active(fxPath: "fixture", diskIdentity: "disk") }
+        await reject { _ = try again.active(fxPath: "fixture", diskIdentity: "disk", witness: true) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.035) { close(held) }
+        verify(try again.active(fxPath: "fixture", diskIdentity: "disk", witness: true) == active)
         let observation = try again.status(active)
         _ = try again.control(active, observed: observation, enabled: false)
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "0\n")

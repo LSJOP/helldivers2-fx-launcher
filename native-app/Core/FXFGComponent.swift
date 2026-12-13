@@ -344,12 +344,19 @@ extension FXFGComponent {
                   (a[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
                   ((a[.posixPermissions] as? NSNumber)?.intValue ?? 0) & 0o022 == 0 else { throw Failure.integrity }
         }
-        private func locked<T>(_ body: () throws -> T) throws -> T {
+        private func locked<T>(witness: Bool = false, _ body: () throws -> T) throws -> T {
             try safeDirectory(root)
             let fd = open(root.appendingPathComponent("transaction.lock").path, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0o600)
             guard fd >= 0 else { throw Failure.busy }
             defer { close(fd) }
-            guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Failure.busy }
+            // A concurrent dashboard refresh must not end the one-launch reader.
+            // Retry only contention, before entering the transaction or reading proof.
+            let deadline = ProcessInfo.processInfo.systemUptime + (witness ? 0.2 : 0)
+            while flock(fd, LOCK_EX | LOCK_NB) != 0 {
+                guard witness, errno == EWOULDBLOCK,
+                      ProcessInfo.processInfo.systemUptime < deadline else { throw Failure.busy }
+                Thread.sleep(forTimeInterval: 0.005)
+            }
             defer { flock(fd, LOCK_UN) }
             return try body()
         }
@@ -628,8 +635,8 @@ extension FXFGComponent {
                 all[i].supervisorPID = pid; all[i].supervisorStart = lifetime; all[i].workerPID = worker ?? pid; all[i].workerStart = workerLifetime; try write(all, root.appendingPathComponent("leases.json"))
             }
         }
-        func active(fxPath: String, diskIdentity: String) throws -> Lease? {
-            try locked {
+        func active(fxPath: String, diskIdentity: String, witness: Bool = false) throws -> Lease? {
+            try locked(witness: witness) {
                 let matching = try leases().filter { live($0) && $0.fxPath == fxPath && $0.diskIdentity == diskIdentity }
                 guard matching.count <= 1 else { throw Failure.busy }; return matching.first
             }
@@ -705,7 +712,7 @@ extension FXFGComponent {
         }
         func admitGuestWitness(_ bytes: Data, lease: Lease, status: RuntimeStatus,
                                boot: String, digest: String) throws {
-            try locked {
+            try locked(witness: true) {
                 guard try leases().contains(lease), let pid = lease.workerPID, pid > 1,
                       Int(pid) == status.worker_pid, kill(pid, 0) == 0,
                       let supervisor = lease.supervisorPID, supervisor > 1, kill(supervisor, 0) == 0
@@ -753,7 +760,7 @@ extension FXFGComponent {
             return try read(String.self, dir.appendingPathComponent("intent.json")) == nonce
         }
         func stopWitness(_ lease: Lease, nonce: String) throws {
-            try locked {
+            try locked(witness: true) {
                 // EOF can coincide with stale worker status. OFF only: the lease
                 // and worker nonce must still match, but freshness is not required.
                 guard try leases().contains(lease) else { throw Failure.busy }
