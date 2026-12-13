@@ -19,10 +19,7 @@ enum FXGamePerformance {
     enum FrameGeneration {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
         static let compatibleVersion = "0.3.3-beta.1"
-        // An in-bundle declaration or user preference cannot certify a payload.
-        // Keep this empty until the exact component and its runtime protocol
-        // pass the required Beta gameplay, quality and fallback gates.
-        static let certifiedComponentVersion: String? = nil
+        static let bundledVersion = "0.1.0-beta.1"
         static let reviewedSourceCommit = "794f57bb0d03898d00a6063b1dc27d8beb299331"
 
         static func requested(defaults: UserDefaults, isBeta: Bool) -> Bool {
@@ -52,9 +49,9 @@ enum FXGamePerformance {
         }
 
         /// Keep even a verified prior runtime state separate from the current request.
-        static func state(requested: Bool, acceptedRuntime: State?) -> State {
+        static func state(requested: Bool, acceptedRuntime: State?, verifiedVersion: String? = nil) -> State {
             guard requested else { return .off }
-            guard certifiedComponentVersion != nil || FXFGComponent.productionPublicKey != nil,
+            guard verifiedVersion == bundledVersion, FXFGComponent.productionPublicKey != nil,
                   let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
             return acceptedRuntime
         }

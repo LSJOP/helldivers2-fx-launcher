@@ -140,6 +140,11 @@ import CryptoKit
             precondition(FG.state(requested: true, acceptedRuntime: runtime) == .waitingForComponent,
                          "Uncertified runtime must never be presented as active")
         }
+        precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: "0.0.0") == .waitingForComponent)
+        if FXFGComponent.productionPublicKey != nil {
+            precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: FG.bundledVersion) == .running)
+            precondition(FG.state(requested: false, acceptedRuntime: .running, verifiedVersion: FG.bundledVersion) == .off)
+        }
         if let record {
             let verified = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: nil,
                 maximum: nil, original: 60, generated: nil, final: nil)

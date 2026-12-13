@@ -85,8 +85,9 @@ enum FXFGRuntime {
         try plan.store.attach(plan.lease.token, pid: Int32(pid), lifetime: rows[pid]?.start,
                               worker: Int32(worker.pid), workerLifetime: worker.start)
     }
-    static func observe(fx: URL, diskIdentity: String, enabled: Bool?, context: CoreContext) throws -> [String: JSONValue] {
+    static func observe(fx: URL, diskIdentity: String, enabled: Bool?, context: CoreContext, phase: (ActivationPhase) -> Void = { _ in }) throws -> [String: JSONValue] {
         guard let store = try productionStore(), var lease = try store.active(fxPath: fx.path, diskIdentity: diskIdentity) else { return ["state": .string("waiting_for_component")] }
+        phase(.hostTopology)
         let rows = try LaunchService.processTable(context: context)
         let executable = LaunchService.normalizedExecutable(fx)
         let actualSupervisor = try LaunchService.fxSupervisorPID(rows: rows, executable: executable)
@@ -95,12 +96,16 @@ enum FXFGRuntime {
             guard actualSupervisor == Int(supervisor), lease.supervisorStart == rows[actualSupervisor]?.start,
                   lease.supervisorStart != nil else { throw FXFGComponent.Failure.busy }
         }
+        phase(.hostStatus)
         let status = try store.status(lease)
+        phase(.hostTopology)
         guard let worker = rows[status.worker_pid], LaunchService.normalizedCommand(worker.command) == executable,
               LaunchService.descendant(status.worker_pid, of: Int(supervisor), rows: rows) else { throw FXFGComponent.Failure.busy }
+        phase(.hostLibrary)
         guard let library = lease.libraryPath else { throw FXFGComponent.Failure.integrity }
         let mapped = try CoreProcess.run("/usr/sbin/lsof", ["-p", String(status.worker_pid), "-Fn"], timeout: 5, context: context)
         guard mapped.status == 0, mapped.stdout.split(separator: "\n").contains(Substring("n" + library)) else { throw FXFGComponent.Failure.integrity }
+        phase(.hostTopology)
         if let recorded = lease.workerPID {
             guard recorded == Int32(status.worker_pid), lease.workerStart == worker.start, lease.workerStart != nil else { throw FXFGComponent.Failure.busy }
         }
@@ -111,6 +116,7 @@ enum FXFGRuntime {
             lease = recovered
         }
         try context.check()
+        phase(.hostCompatibility)
         let compatible: Bool
         if let tool = lease.protonMode, let host = try? host(fx: fx, tool: tool, supportsMetalFX: deviceSupported) {
             compatible = (try? store.compatibleVersion(lease.version, libraryPath: library, host: host)) == true
@@ -264,6 +270,16 @@ extension FXFGRuntime {
     // Process-local only. Reopening the App may control an already admitted
     // session through the existing lease, but cannot arm with a recovered key.
     private static let epochs = FXFGComponent.SessionKeys()
+
+    // A just-booted worker can precede the first WMTR status. Avoid a second
+    // reboot for this exact in-process pair. This never authorizes dispatch.
+    static func ownsPreparedWorker(_ guest: FXFGComponent.GuestBootPreparation) -> Bool {
+        guard let store = try? productionStore(),
+              let lease = try? store.active(fxPath: guest.fxPath, diskIdentity: guest.diskIdentity),
+              lease.workerPID != nil, lease.workerStart != nil, lease.version == guest.version,
+              lease.protonMode == guest.baseTool else { return false }
+        return epochs.key(for: lease, digest: guest.deploymentSHA256) != nil
+    }
 
     struct DispatchTicket: Sendable {
         let store: FXFGComponent.Store
@@ -467,6 +483,8 @@ extension FXFGRuntime {
     enum ActivationPhase: String, CaseIterable {
         case launchScope = "launch_scope", guestPair = "guest_pair", hostLease = "host_lease"
         case sessionKey = "session_key", hostObservation = "host_observation"
+        case hostStatus = "host_status", hostTopology = "host_topology", hostLibrary = "host_library"
+        case hostCompatibility = "host_compatibility", hostPair = "host_pair"
         case signedDispatcher = "signed_dispatcher", currentWorker = "current_worker", ticketReady = "ticket_ready"
         case armed = "guest_armed", notArmed = "guest_not_armed"
         case monitorStarted = "monitor_started", monitorRejected = "monitor_rejected"
@@ -489,8 +507,10 @@ extension FXFGRuntime {
             phase = .sessionKey
             guard let key = epochs.key(for: active, digest: guest.deploymentSHA256) else { return nil }
             phase = .hostObservation
-            let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context)
-            guard state["component_version"]?.text == guest.version, state["state"]?.text != "image_fallback",
+            let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context) { phase = $0 }
+            guard state["state"]?.text != "image_fallback" else { return nil }
+            phase = .hostPair
+            guard state["component_version"]?.text == guest.version,
                   let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
                   lease.version == guest.version, lease.protonMode == guest.baseTool else { return nil }
             phase = .signedDispatcher

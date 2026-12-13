@@ -929,6 +929,25 @@ enum GraphicsModeService {
                 guard value["machine"]?.text == binding.machine else { throw CoreError("TARGET_CHANGED") }
                 return value
             }
+            // A one-click launch from JE must prove the optional pair before
+            // changing Steam's tool mapping. Stage never dispatches the game.
+            let automaticPair = compatibleAction == "fx_select" && !launch &&
+                requestedLaunchTools == [GuestService.protonFX] && FXFGRuntime.requested && !wasProtonFX
+            var stagedPair: FXFGComponent.GuestBootPreparation?
+            if automaticPair && previousCompatibility["fx_installed"]?.boolean == true {
+                _ = try compatibleWorker("idle")
+                try markMutation()
+                stagedPair = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
+                                                    transport: transport, context: request.context)
+                if stagedPair == nil {
+                    try request.context.check()
+                    try proveMutationTarget()
+                    let current = try GuestService.compatibilityReport(transport, context: request.context)
+                    guard current["tool"] == previousCompatibility["tool"] else { throw CoreError("TARGET_CHANGED") }
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("fxfg_guest_unavailable"),
+                                                                  "recovery": .string("unchanged")])
+                }
+            }
             if ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
                previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
@@ -988,7 +1007,7 @@ enum GraphicsModeService {
                     // normal launch, explicit selection, or environment check.
                     let prepareBundledCompatible = (compatibleAction == "fx_verify" && launch)
                         || compatibleAction == "fx_select" || compatibleAction == "fx_auto"
-                    if prepareBundledCompatible && (wasProtonFX || compatibleAction == "fx_select") && FXFGRuntime.requested
+                    if stagedPair == nil && prepareBundledCompatible && (wasProtonFX || compatibleAction == "fx_select") && FXFGRuntime.requested
                         && previousCompatibility["fx_version"]?.text == "0.3.2" {
                         _ = try compatibleWorker("idle")
                         try markMutation()
@@ -1037,8 +1056,8 @@ enum GraphicsModeService {
                         try CoreFS.atomicWrite(JSONEncoder().encode(binding), to: standaloneMetal)
                         savedMetalReceipt = true
                     }
-                    var prepared: FXFGComponent.GuestBootPreparation?
-                    if FXFGRuntime.requested, (try? verifyCompatibleMapping()) != nil {
+                    var prepared = stagedPair
+                    if prepared == nil, FXFGRuntime.requested, (try? verifyCompatibleMapping()) != nil {
                         prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
                                                         transport: transport, context: request.context)
                     }
@@ -1070,7 +1089,8 @@ enum GraphicsModeService {
                     try verifyCompatibleMapping()
                     if let prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity,
                                                             session: session, transport: transport,
-                                                            context: request.context) {
+                                                            context: request.context),
+                       !FXFGRuntime.ownsPreparedWorker(prepared) {
                         try restartCompatibleHost(.dx11, record: binding, guest: prepared)
                         try verifyCompatibleMapping()
                     }

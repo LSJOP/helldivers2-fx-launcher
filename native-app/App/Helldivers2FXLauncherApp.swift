@@ -325,7 +325,7 @@ struct NavigationCommands: Commands {
                     ScrollView {
                         Group {
                             if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
-                                EnvironmentWorkflowProgressView(state: state, tasks: state.tasks, showIdle: true, showStepsInline: true)
+                                LaunchProgressView(state: state)
                             } else {
                                 DashboardView(state: state, tasks: state.tasks)
                             }
