@@ -533,7 +533,7 @@ def compatible_variant(tool):
         pins = json.dumps(info.get("sha256"), sort_keys=True, separators=(",", ":")).encode()
         if hashlib.sha256(pins).hexdigest() not in VERIFIED_FX_LAYER_CONTRACTS[info["version"]]["inventories"]:
             return None
-        guest = "270eccd107ea7aeb20bab46bdb2eb44d10260eba6aa954e2d3e914d4ab1bbb08"
+        guest = "f4747f3936dcc10a3e2cf956b6cee39704be1a8195594e8334592761a004d24e"
         variant = Path.home() / ".local/share/proton-fx/fxfg" / (hashlib.sha256(raw).hexdigest() + "-" + guest)
         return variant / "tool/files/lib/wine" if variant.resolve() == variant else None
     except (OSError, ValueError, RuntimeError):
