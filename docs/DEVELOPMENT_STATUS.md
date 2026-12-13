@@ -2,7 +2,7 @@
 
 ## Beta.8 FXFG integration — unreleased
 
-2026-12-13 · 启动器 `59332c2` 与 Proton-FX `cec6af6` 接入 Compatible 0.3.3-beta.1。FX 1.10.1 隔离 SteamOS 临时目录部署、校验与反向交换通过。[首次候选准入与实机验收](handoff/beta-metalfx-ui.md#beta8-delivery)仍待解决。118.57 FPS 属于此前 DEV 组合。未签名、发布或变更更新源。
+2026-12-13 · 启动器 `afaa28d` 和 Proton-FX `35f874e`。内置候选 1303 进入 1080p 舰桥，未获窗口准入，生成帧为零。1304 增加进程生命周期核验和拒绝分类，等待隔离实机复核。详见[交接](handoff/beta-metalfx-ui.md#beta8-delivery)。未签名发布。
 
 
 ## v1.6.1-beta.7 · MetalFX 受限发布

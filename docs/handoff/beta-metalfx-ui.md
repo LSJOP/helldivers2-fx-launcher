@@ -2,9 +2,13 @@
 
 ## Beta.8 delivery
 
-2026-12-13 · Launcher `59332c2`, Proton-FX `cec6af6`. The Beta path checks the exact signed build, official WMTR, Guest contract and dispatcher before upgrading a selected managed base. Stable 0.3.2 still rejects the five mismatched 1.10.1 files. The new 0.3.3-beta.1 contract checks the local sealed layer and all 61 installed entries. Isolated SteamOS prepare, check, launcher verification and an explicit reverse exchange passed on a temporary copy. Swift transaction and six dispatch fixtures passed.
+2026-12-13 · Launcher `afaa28d`, Proton-FX `35f874e`, protected preflight `342b995`. Beta.8 bundles FXFG 0.1.0-beta.1 with Compatible 0.3.3-beta.1. Remote component updates stay disabled. Isolated trust and pinned loopback SSH have been exercised. Production remains separate.
 
-The first candidate still requires an admissible pre-signing validation route. verifiedFeed requires a production signature and passed acceptance. Signing requires actual window evidence from the same payload. The controlled DEV boot also disables App SSH. Keep production checks intact. No actual App game run, dynamic control, restoration, signed rollback, hosted input or Beta.7 upgrade has passed for this pair.
+Internal build 2026121303 reached the 1080p bridge with Host loaded, zero generated frames and no accepted target. Deployment alone does not prove Guest mappings. The saved shutdown snapshot was backgrounded. Earlier foreground receipts and the rejection stack do not identify the failing predicate. The Guest and Host use the same big-endian tag codec. Commit `011e9b2` only restored activation logs.
+
+Internal 2026121304 retains all ten payload hashes and the same internal receipt. It checks the Steam PID and start time before and after each proof request and matches both to the Guest reply. Only internal builds record a fixed reason in the session's witness-state file. Swift transactions, 15 watcher checks, seven dispatch checks and two shell lifetime probes passed. The first launch stalled before FX at selected_image_gpt_unverified with a pending macOS removable-volume prompt. Resume with the DEV-bound candidate after access is available. Collect module mappings, foreground admission and real presented frames before starting 300 seconds. Lifecycle, fallback, recovery and Beta.7 upgrade remain open.
+
+[Signing readiness 48970643466](https://github.com/LSJOP/Proton-FX/actions/runs/48970643466) stopped because the protected revision had no reviewed approved.json. No signing job ran. Do not stage an approval until the exact component passes live acceptance.
 
 ## v1.6.1-beta.7 / 2026121103 — restricted release
 
