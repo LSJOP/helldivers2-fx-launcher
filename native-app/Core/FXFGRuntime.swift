@@ -312,7 +312,9 @@ extension FXFGRuntime {
             """#
         }
 
-        func monitor(_ settings: SSHTransport.Settings) {
+        func monitor(_ settings: SSHTransport.Settings, report: (ActivationPhase) -> Void = { _ in }) {
+            var phase = ActivationPhase.monitorRejected
+            defer { report(phase) }
             guard requested, let executable = Bundle.main.executableURL,
                   let status = try? store.status(lease), status.worker_nonce == nonce,
                   !status.targetAdmitted else { return }
@@ -340,6 +342,7 @@ extension FXFGRuntime {
                 do {
                     _ = try store.control(lease, observed: status, enabled: true, origin: .bootstrap)
                     try reader.run()
+                    phase = .monitorStarted
                 } catch {
                     if channel.isRunning { channel.terminate() }
                     throw error
@@ -431,27 +434,51 @@ extension FXFGRuntime {
         } catch { return }
     }
 
+    enum ActivationPhase: String, CaseIterable {
+        case launchScope = "launch_scope", guestPair = "guest_pair", hostLease = "host_lease"
+        case sessionKey = "session_key", hostObservation = "host_observation"
+        case signedDispatcher = "signed_dispatcher", currentWorker = "current_worker", ticketReady = "ticket_ready"
+        case armed = "guest_armed", notArmed = "guest_not_armed"
+        case monitorStarted = "monitor_started", monitorRejected = "monitor_rejected"
+
+        var fields: [String: JSONValue] { ["fxfg_activation_phase": .string(rawValue)] }
+    }
+
     static func ticket(fx: URL, tool: String?, session: GuestSession, transport: SSHTransport,
-                       context: CoreContext) throws -> DispatchTicket? {
-        guard requested, tool == GuestService.protonFX, session.plan["graphics"]?.text == "dxmt",
-              let disk = context.verifiedSSHDiskFile,
-              let guest = try stage(fx: fx, disk: disk, session: session, transport: transport, context: context),
-              let store = try productionStore(),
-              let active = try store.active(fxPath: fx.path, diskIdentity: disk),
-              let key = epochs.object(forKey: (active.token + ":" + guest.deploymentSHA256) as NSString),
-              case let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context),
-              state["component_version"]?.text == guest.version,
-              state["state"]?.text != "image_fallback",
-              let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
-              lease.version == guest.version, lease.protonMode == guest.baseTool,
-              let host = try? host(fx: fx, tool: guest.baseTool, supportsMetalFX: deviceSupported),
-              let (_, manifest) = try store.selected(host: host), manifest.version == guest.version,
-              let entry = manifest.files.first(where: { $0.path == dispatcher }),
-              try !store.isRevoked(lease.version) else { return nil }
-        let status = try store.status(lease)
-        guard status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
-              requested else { return nil }
-        return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
-                     epoch: key as String, nonce: status.worker_nonce, entryHash: entry.sha256)
+                       context: CoreContext, report: (ActivationPhase) -> Void = { _ in }) -> DispatchTicket? {
+        guard requested else { return nil }
+        var phase = ActivationPhase.launchScope
+        defer { report(phase) }
+        do {
+            guard tool == GuestService.protonFX, session.plan["graphics"]?.text == "dxmt",
+                  let disk = context.verifiedSSHDiskFile else { return nil }
+            phase = .guestPair
+            guard let guest = try stage(fx: fx, disk: disk, session: session, transport: transport, context: context) else { return nil }
+            phase = .hostLease
+            guard let store = try productionStore(), let active = try store.active(fxPath: fx.path, diskIdentity: disk) else { return nil }
+            phase = .sessionKey
+            guard let key = epochs.object(forKey: (active.token + ":" + guest.deploymentSHA256) as NSString) else { return nil }
+            phase = .hostObservation
+            let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context)
+            guard state["component_version"]?.text == guest.version, state["state"]?.text != "image_fallback",
+                  let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
+                  lease.version == guest.version, lease.protonMode == guest.baseTool else { return nil }
+            phase = .signedDispatcher
+            guard let host = try? host(fx: fx, tool: guest.baseTool, supportsMetalFX: deviceSupported),
+                  let (_, manifest) = try store.selected(host: host), manifest.version == guest.version,
+                  let entry = manifest.files.first(where: { $0.path == dispatcher }),
+                  try !store.isRevoked(lease.version) else { return nil }
+            phase = .currentWorker
+            let status = try store.status(lease)
+            guard status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
+                  requested else { return nil }
+            phase = .ticketReady
+            return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
+                         epoch: key as String, nonce: status.worker_nonce, entryHash: entry.sha256)
+        } catch {
+            // A failed optional activation must not replace the ordinary Steam launch.
+            // Report only the fixed phase; errors and transport output may carry private data.
+            return nil
+        }
     }
 }

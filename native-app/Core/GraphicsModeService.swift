@@ -1087,12 +1087,20 @@ enum GraphicsModeService {
                 request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
                     fx: fx, disk: mutationDisk, boot: session.boot, renderer: "dxmt",
                     tool: GuestService.protonFX, context: request.context))
-                let ticket = try? FXFGRuntime.ticket(fx: fx, tool: GuestService.protonFX, session: session,
-                                                      transport: transport, context: request.context)
+                let ticket = FXFGRuntime.ticket(fx: fx, tool: GuestService.protonFX, session: session,
+                                                      transport: transport, context: request.context) { phase in
+                    request.emit("INFO", "MetalFX activation", phase.fields)
+                }
                 defer { ticket?.disarm(transport) }
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context, ticket: ticket)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
-                if count > 0, dispatch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
+                if let ticket {
+                    let armed = dispatch["fxfg_armed"]?.boolean == true
+                    request.emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+                    if count > 0, armed {
+                        ticket.monitor(transport.settings) { request.emit("INFO", "MetalFX activation", $0.fields) }
+                    }
+                }
                 value["game_process_detected"] = .bool(count > 0)
                 value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
                 value["game_process_count"] = .number(Double(count))

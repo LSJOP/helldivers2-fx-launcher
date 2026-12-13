@@ -89,6 +89,12 @@ func checkBoundFXBootDisk() {
 }
 
 func checkFXFGDispatch() {
+    let activationPhases = FXFGRuntime.ActivationPhase.allCases
+    check(Set(activationPhases.map(\.rawValue)).count == activationPhases.count &&
+          activationPhases.allSatisfy { $0.fields.count == 1 &&
+              $0.fields["fxfg_activation_phase"]?.text == $0.rawValue &&
+              $0.rawValue.range(of: #"^[a-z_]{1,24}$"#, options: .regularExpression) != nil },
+          "FXFG launch reports fixed phase codes without paths, credentials, or Guest output")
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
         .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }

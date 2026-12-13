@@ -1349,13 +1349,21 @@ actor NativeCoreService {
                     emit("INFO", "Dispatching configured game", FXFrameRateDispatch.event(
                         fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
                         renderer: session.plan["graphics"]?.text, tool: configuredTool, context: context))
-                    let ticket = try? FXFGRuntime.ticket(fx: fx, tool: configuredTool, session: session,
-                                                          transport: transport, context: context)
+                    let ticket = FXFGRuntime.ticket(fx: fx, tool: configuredTool, session: session,
+                                                          transport: transport, context: context) { phase in
+                        emit("INFO", "MetalFX activation", phase.fields)
+                    }
                     defer { ticket?.disarm(transport) }
                     let dispatch = try GuestService.launchGame(transport, session: session, context: context, ticket: ticket)
                     stageEmit("WaitingForGame", "running")
                     let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
-                    if count > 0, dispatch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
+                    if let ticket {
+                        let armed = dispatch["fxfg_armed"]?.boolean == true
+                        emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+                        if count > 0, armed {
+                            ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
+                        }
+                    }
                     stageEmit("GameProcessDetected", "done")
                     var value = connected
                     value["game_process_detected"] = .bool(count > 0)
@@ -1538,8 +1546,10 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
             fx: fx, disk: context.verifiedSSHDiskFile, boot: session.boot,
             renderer: session.plan["graphics"]?.text, tool: verifiedTool, context: context))
-        let ticket = try? FXFGRuntime.ticket(fx: fx, tool: verifiedTool, session: session,
-                                              transport: transport, context: context)
+        let ticket = FXFGRuntime.ticket(fx: fx, tool: verifiedTool, session: session,
+                                              transport: transport, context: context) { phase in
+            emit("INFO", "MetalFX activation", phase.fields)
+        }
         defer { ticket?.disarm(transport) }
         let launch = try GuestService.launchGame(transport, session: session, context: context, ticket: ticket)
         emit("INFO", "Game launch request", ["kind": .string("launch_request"),
@@ -1549,7 +1559,13 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         let count = try GuestService.waitForGame(transport, attempts: 300, timeout: 150, context: context) {
             emit("INFO", "Waiting for game process", ["stage": .string("WaitingForGame"), "status": .string("waiting")])
         }
-        if count > 0, launch["fxfg_armed"]?.boolean == true { ticket?.monitor(transport.settings) }
+        if let ticket {
+            let armed = launch["fxfg_armed"]?.boolean == true
+            emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+            if count > 0, armed {
+                ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
+            }
+        }
         advance("WaitingForGame", "done")
         var value = connected
         value["game_launch_command_succeeded"] = .bool(launch["started"]?.boolean == true)
