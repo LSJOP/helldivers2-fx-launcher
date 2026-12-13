@@ -108,6 +108,16 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
+if [[ "$tag" == v1.6.1-beta.8 ]]; then
+  # Keep corresponding source available at the same publication as the binaries.
+  cat >> notes.md <<'FXFG_SOURCE'
+
+### FXFG 对应源码与许可证 / Corresponding source and notices
+
+[精确版本对应源码 / Exact corresponding source archive](https://github.com/LSJOP/Proton-FX/archive/c358f4f3b7ac226256607bd49eefa5ca17aee169.tar.gz) · [源码与通知说明 / Source and notices](https://github.com/LSJOP/Proton-FX/tree/c358f4f3b7ac226256607bd49eefa5ca17aee169)
+FXFG_SOURCE
+fi
+
 # Check the branch again after downloads and verification to reject stale candidates.
 [[ "$(gh api "repos/$repo/git/ref/heads/dev/dot" --jq '.object.sha')" == "$GITHUB_SHA" ]]
 # Create the immutable tag explicitly at the verified commit; no update/force path.
