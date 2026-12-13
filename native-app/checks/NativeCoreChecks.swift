@@ -190,6 +190,19 @@ func checkFXFGWatch() {
             return try store.status(active)
         }
         func bit() throws -> String { try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) }
+        var retries = 0
+        try store.awaitFirstStatus(active) {
+            retries += 1
+            _ = try sample(false)
+            return retries == 1
+        }
+        check(retries == 1, "first status may arrive after Steam login")
+        try Data("{}".utf8).write(to: control.appendingPathComponent("status.json"))
+        do {
+            try store.awaitFirstStatus(active) { retries += 1; return false }
+            check(false, "invalid status must not pass")
+        } catch is DecodingError {}
+        check(retries == 1, "invalid status must not be retried")
         let off = try sample(false)
         _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
         check(try bit() == "0\n", "bootstrap cannot pre-enable an unadmitted target")

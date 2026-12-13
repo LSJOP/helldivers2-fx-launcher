@@ -689,6 +689,16 @@ extension FXFGComponent {
             }
         }
         func isRevoked(_ version: String) throws -> Bool { try catalog().revoked.contains(version) }
+        // Steam may be ready before WMTR publishes the first atomic snapshot.
+        // Only absence is transient. Never retry a rejected or malformed status.
+        func awaitFirstStatus(_ lease: Lease, retry: () throws -> Bool) throws {
+            while true {
+                do { _ = try status(lease); return }
+                catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+                    guard try retry() else { throw error }
+                }
+            }
+        }
         func status(_ lease: Lease) throws -> RuntimeStatus {
             let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true); try safeDirectory(dir)
             let status = try read(RuntimeStatus.self, dir.appendingPathComponent("status.json"))

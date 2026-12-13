@@ -506,6 +506,16 @@ extension FXFGRuntime {
             guard let store = try productionStore(), let active = try store.active(fxPath: fx.path, diskIdentity: disk) else { return nil }
             phase = .sessionKey
             guard let key = epochs.key(for: active, digest: guest.deploymentSHA256) else { return nil }
+            phase = .hostStatus
+            let until = min(context.deadline - 15, CoreClock.monotonic + 12)
+            try store.awaitFirstStatus(active) {
+                try context.check()
+                guard requested, CoreClock.monotonic < until,
+                      let worker = active.workerPID, worker > 1, kill(worker, 0) == 0 else { return false }
+                Thread.sleep(forTimeInterval: 0.2)
+                return true
+            }
+            // Re-read the live topology, mapping, status and lease after waiting.
             phase = .hostObservation
             let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context) { phase = $0 }
             guard state["state"]?.text != "image_fallback" else { return nil }
