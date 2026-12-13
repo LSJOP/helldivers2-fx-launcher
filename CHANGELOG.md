@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.8
+
+<!-- highlights-en:start -->
+- Bundles experimental MetalFX frame generation for 1080p on compatible FX 1.10.1, with FXFG v0.1.0-beta.1 and Compatible v0.3.3-beta.1. The switch defaults to off; no separate component download is needed.
+- In one 1080p ship-bridge test, the candidate averaged 60.50 displayed FPS over 120 seconds with MetalFX on. In the same scene, a shorter MetalFX-off sample averaged 48.54 displayed FPS. The rate of original rendering fell with MetalFX on. Stable 2× output was not verified and results vary.
+- Unsupported configurations fall back to original frames. This pre-release does not change the Stable update channel.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.7
 
 <!-- highlights-en:start -->

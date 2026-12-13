@@ -39,6 +39,7 @@ enum FXFGComponent {
         var payloadBaseURL: URL? = nil
         var renderExtent: RenderExtent? = nil
         var guestRuntime: GuestRuntime? = nil
+        var releaseIntent: String? = nil
     }
     struct Feed: Codable, Sendable {
         let schema, revision: Int
@@ -177,9 +178,16 @@ enum FXFGComponent {
         #if FXFG_INTERNAL_ACCEPTANCE
         return manifest.sourceCommit == CandidateIdentity.source && manifest.version == "0.1.0-beta.1"
             && manifest.guestRuntime?.productionWindowEvidenceSHA256 == String(repeating: "0", count: 64)
-            && !manifest.acceptance.passed && manifest.payloadBaseURL == nil
+            && !manifest.acceptance.passed && manifest.payloadBaseURL == nil && manifest.releaseIntent == nil
         #else
-        return manifest.acceptance.passed
+        guard let intent = manifest.releaseIntent else { return manifest.acceptance.passed }
+        // Only this signed, exact embedded Beta.8 observation is allowed.
+        // No alternate trust identity, remote payload, or future policy.
+        return intent == "hd2fxnative-beta.8-experimental" && manifest.channel == "beta" && manifest.version == "0.1.0-beta.1"
+            && manifest.fxVersion == "1.10.1" && manifest.fxBuild == "1.10.1"
+            && manifest.payloadBaseURL == nil && manifest.acceptance.realGame && manifest.acceptance.targetWindow
+            && manifest.guestRuntime.map { $0.productionWindowEvidenceSHA256 != String(repeating: "0", count: 64) } == true
+            && manifest.files.contains { $0.path == "libwmtr_host.dylib" && $0.sha256 == "30fe4beff094ad22dc01c1989f0747183715e63ad6a9cb436cc98fe7238282d8" }
         #endif
     }
     static func verifiedFeed(_ bytes: Data, signature: Data, publicKey: Data, channel: String,
