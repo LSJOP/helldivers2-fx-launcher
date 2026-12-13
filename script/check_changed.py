@@ -28,9 +28,9 @@ def select(paths, release=False):
     notes = set()
     if release:
         checks.add(('bash', 'native-app/script/run_checks.sh'))
-        notes.add('Release requires full build, signing, installation, upgrade and rollback acceptance; run the release gates separately.')
+        notes.add('Verify the exact build, signatures, integrity and channel. Apply the relevant Stable or Beta policy for installation, upgrade and rollback.')
     for path in paths:
-        if path.startswith(('README', 'CHANGELOG', 'docs/')):
+        if path.startswith(('README', 'CHANGELOG', 'docs/')) or path.endswith('.md'):
             checks.add(('python3', 'script/check_docs.py'))
             notes.add('Review bilingual content and screenshot provenance when affected.')
         elif path.startswith(('native-app/Localization/', 'native-app/Resources/native-locales.json')):
@@ -48,7 +48,7 @@ def select(paths, release=False):
             notes.add(f'{category}: dependency impact is uncertain; use full Native checks and assess the build.')
             checks.add(('bash', 'native-app/script/run_checks.sh'))
             notes.add('Review affected build, UI, security and real-environment acceptance requirements.')
-        elif path.startswith('script/') or path == 'AGENTS.md':
+        elif path.startswith('script/'):
             notes.add('Run focused tests for changed development tooling and review rules.')
         else:
             notes.add('Unclassified path: select and run appropriate checks manually.')

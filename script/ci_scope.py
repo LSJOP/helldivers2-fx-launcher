@@ -116,7 +116,12 @@ def main():
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
             else:
                 beta = planned
-                native, docs = beta_candidate_scope(native, docs, beta)
+                if beta == "1.6.1-beta.8" and os.environ.get("EVENT") == "push":
+                    # Beta.8 packages only on explicit dispatch. Source pushes
+                    # validate this diff, while packaging retains the full gate.
+                    internal = False
+                else:
+                    native, docs = beta_candidate_scope(native, docs, beta)
     print(f"Checks: macOS={native}, documentation={docs}")
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
         print(f"native={native}", f"docs={str(docs).lower()}", f"candidate={str(candidate).lower()}",

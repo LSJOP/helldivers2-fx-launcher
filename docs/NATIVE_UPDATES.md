@@ -53,7 +53,7 @@ The update helper binds parent process, absolute path, bundle file identity, sig
 
 General development, acceptance, build and publication requirements are owned by [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md). This section records only the current workflow interface:
 
-1. A frozen `dev/dot` candidate produces private `internal-arm64-package` and `signed-beta-update` artifacts in the same successful Native CI run. `HD2_BETA_STAGE_ONLY=YES` is the existing source-only checkpoint mechanism; it suppresses candidate packaging/signing and publication.
+1. A frozen `dev/dot` candidate produces private `internal-arm64-package` and `signed-beta-update` artifacts in the same successful Native CI run. For 1.6.1-beta.8 only, ordinary pushes validate source. Request packaging with `workflow_dispatch`, `package=true` and the independently verified `fxfg_run_id`, `fxfg_run_sha`, `fxfg_artifact_id`, `fxfg_artifact_sha256` for Proton-FX's signed `fxfg-beta1-signed-launcher-input` archive. Keep `beta_run_id` empty for that build. `HD2_BETA_STAGE_ONLY=YES` suppresses candidate packaging/signing and publication.
 2. After the applicable acceptance, dispatch Native CI on `dev/dot` with `beta_run_id`, `beta_dmg_sha256`, `beta_manifest_sha256`, and `beta_accepted=true`. Keep the verified source at the remote branch head and dispatch within artifact retention. The job rechecks branch, run, artifact identities and signatures, then publishes the same bytes without rebuilding.
 3. The workflow's existing installer boundary fixtures are automated safety evidence, not a requirement for a manual in-place upgrade. Do not add a separate upgrade run unless the user explicitly requests it.
 

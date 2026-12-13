@@ -1,10 +1,10 @@
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, scope
+from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
@@ -48,6 +48,21 @@ class CIScopeTests(unittest.TestCase):
     def test_beta_localization_followup_still_checks_prior_native_changes(self, output, run):
         self.assertEqual(beta_candidate_scope("ui", False, "1.6.0-beta.4"), ("full", False))
         run.assert_called_once_with(["git", "diff", "--check", "v1.6.0-beta.3", "HEAD"], check=True)
+
+    @patch("ci_scope.subprocess.check_output", return_value=b"native-app/Views/DashboardView.swift\0")
+    @patch("ci_scope.subprocess.run")
+    def test_beta8_push_checks_diff_and_dispatch_retains_full_candidate_scope(self, run, output_paths):
+        config = "MARKETING_VERSION = 1.6.1\nHD2_BETA_RELEASE_VERSION = 1.6.1-beta.8\n"
+        for event, expected in (("push", "ui"), ("workflow_dispatch", "full")):
+            with self.subTest(event=event), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                env = dict(EVENT=event, BASE="a" * 40, GITHUB_REF="refs/heads/dev/dot", GITHUB_OUTPUT=str(output))
+                run.side_effect = [Mock(returncode=0), None, Mock(returncode=1)]  # Known base, clean diff, no tag.
+                with patch.dict("os.environ", env, clear=True), patch("ci_scope.Path.read_text", return_value=config), \
+                        patch("ci_scope.beta_candidate_scope", return_value=("full", True)) as candidate:
+                    route_ci()
+                self.assertIn(f"native={expected}", output.read_text().splitlines())
+                self.assertEqual(candidate.call_count, int(event == "workflow_dispatch"))
 
 
 class DotReuseTests(unittest.TestCase):

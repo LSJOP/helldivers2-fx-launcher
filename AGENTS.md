@@ -1,6 +1,6 @@
 # HELLDIVERS 2 FX Launcher development rules
 
-Updated **2026-12-10**
+Updated **2026-12-13**
 
 - Before development or resuming after handoff/compression, read this file, [permanent product requirements](PRODUCT_REQUIREMENTS.md), [current status](docs/DEVELOPMENT_STATUS.md), and the active entries in the [task ledger](docs/DEVELOPMENT_TASKS.md). Check the existing worktree and pending changes, fetch the responsible branch, review the existing PR and public Latest. Use [the documentation index](docs/README.md) to read only the affected compatibility, architecture, UI, performance and historical evidence. Preserve earlier task IDs and user decisions.
 - Reuse existing implementations, proven configurations, matching verification, CI jobs and cached inputs. Avoid unrelated refactors, repeated development/research/testing/builds and verbose stage reports. Parallelize independent work without competing for the same Mac, Guest, or mutable files. Continue independent work through a blocker; record evidence, a specific resume condition and a checkpoint. Do not change scope/acceptance without the user's authorization.
@@ -29,15 +29,22 @@ Updated **2026-12-10**
 
 ## Current FXFG ownership and Beta.8
 
-While Codex is unavailable, Dot coordinates Proton-FX runtime validation and
-this launcher integration, without overwriting existing work. The approved
-first independent FXFG component ships bundled only after exact signed
-component and actual Beta.8 integration acceptance. Reuse the existing toggle,
-localized UI, update card, installation transaction and runtime leases. Verify
-control and state restoration on reopening while the FX worker remains
-independent. Never start a competing FX session or interrupt an existing
-official worker to replace WMTR. A future authorized Beta pre-release is not
-a Stable promotion; do not ship a UI-only or unaccepted Beta.
+Coordinate the test instance with active sessions. Ordinary memory warnings,
+desktop activity and missing optional tools do not require an idle Mac or a
+global pause. Defer the affected task for severe pressure, a real conflict or
+an unverified required identity. Never start a competing FX session or
+interrupt an official worker to replace WMTR.
+
+Follow the [Beta.8 acceptance scope](BETA_DEVELOPMENT_RULES.md#fxfg-独立组件).
+Reuse matching ABI, deployment, runtime and installation evidence. Retest
+changed behavior or actual gaps without repeating five-minute runs, cold/hot
+starts or upgrades for every edit. Ship the complete signed component in the
+App. Enabling MetalFX selects bundled Proton-FX Compatible and DX11/DXMT.
+Disabling keeps that selection. Choosing JE or DX12 clears the request until
+the user enables it again. Keep live tools intact. Defer incompatible changes
+to the next launch. Show actual state only from verified worker receipts,
+including after reopening. Keep the worker independent of the launcher.
+Preserve explicit release authorization and Stable isolation.
 
 ## Permanent Stable and Beta release roles
 

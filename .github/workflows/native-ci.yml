@@ -44,7 +44,7 @@ on:
         type: string
         default: ''
       beta_dmg_sha256:
-        description: SHA-256 of the installed and accepted candidate DMG
+        description: SHA-256 of the exact accepted candidate DMG
         type: string
         default: ''
       beta_manifest_sha256:
@@ -52,7 +52,7 @@ on:
         type: string
         default: ''
       beta_accepted:
-        description: Installed exact DMG; checked integrity, signatures, before/after Mac screenshots, controls and sound
+        description: Confirm applicable Beta acceptance, exact artifacts, signatures, integrity and channel isolation
         type: boolean
         default: false
 

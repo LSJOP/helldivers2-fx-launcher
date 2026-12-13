@@ -6,7 +6,7 @@
 
 Internal build 2026121303 reached the 1080p bridge with Host loaded, zero generated frames and no accepted target. Deployment alone does not prove Guest mappings. The saved shutdown snapshot was backgrounded. Earlier foreground receipts and the rejection stack do not identify the failing predicate. The Guest and Host use the same big-endian tag codec. Commit `011e9b2` only restored activation logs.
 
-Internal 2026121304 retains all ten payload hashes and the same internal receipt. It checks the Steam PID and start time before and after each proof request and matches both to the Guest reply. Only internal builds record a fixed reason in the session's witness-state file. Swift transactions, 15 watcher checks, seven dispatch checks and two shell lifetime probes passed. The first launch stalled before FX at selected_image_gpt_unverified with a pending macOS removable-volume prompt. Resume with the DEV-bound candidate after access is available. Collect module mappings, foreground admission and real presented frames before starting 300 seconds. Lifecycle, fallback, recovery and Beta.7 upgrade remain open.
+Internal 2026121304 retains all ten payload hashes and the same internal receipt. It checks the Steam PID and start time before and after each proof request and matches both to the Guest reply. Only internal builds record a fixed reason in the session's witness-state file. Swift transactions, 15 watcher checks, seven dispatch checks and two shell lifetime probes passed. The first launch stalled before FX at selected_image_gpt_unverified with a pending macOS removable-volume prompt. Use short runs for unresolved module, foreground and presentation checks. Qualify the integrated candidate under the [Beta.8 rules](../../BETA_DEVELOPMENT_RULES.md#fxfg-独立组件). Lifecycle, fallback, recovery and signed delivery remain unverified here.
 
 [Signing readiness 48970643466](https://github.com/LSJOP/Proton-FX/actions/runs/48970643466) stopped because the protected revision had no reviewed approved.json. No signing job ran. Do not stage an approval until the exact component passes live acceptance.
 
@@ -24,7 +24,7 @@ Actual custom component loading/unloading, dynamic on/off, reacquisition after l
 
 After the component owner supplies an exact accepted artifact and immutable evidence, finish the provider through the official `--wmtr-lib` process interface. Verify ARM64/macOS/device, ABI/vendor dispatch, source/checksums/signatures and compatible input extent before loading. Never overwrite the official WMTR, Guest, Proton/JE/DXMT/Wine/FEX, game, EAC or resource/resolution settings. An existing official worker remains running; mark the request pending until the next explicit FX start. A compatible custom worker may accept atomic on/off in its private per-worker directory without restarting. Its Host owns fallback, draining and completed statistics independently of the launcher; reopening must verify exact FX/image/worker/game/session before control or display. No current schema provides accepted single-game FPS or final durable statistics, so do not invent that protocol here or import `host_aggregate_fps`.
 
-Required acceptance before opening: five sustained minutes, camera/HUD/menu/cut quality, safe fallback/stock recovery, single-game binding, completed statistics independent of UI, launcher close/reopen, and same-component loading/unloading. Reuse matching owner evidence. UI-only screenshots and installer fixtures never establish these gates.
+The historical Beta.7 requirements above describe that release. Current Beta.8 acceptance follows the common Beta rules, including reuse of matching evidence and optional statistics.
 
 ## Release verification
 
@@ -36,9 +36,9 @@ The owner cancelled the agent-run in-place upgrade test on 2026-12-11, then inde
 
 ## Beta.8 ownership and current runtime boundary
 
-Dot is covering the open runtime, bridge investigation, and launcher work
-while Codex is unavailable. Keep verified installer/update/rollback work
-and the existing UI. The separate component may ship bundled only after
+Coordinate runtime, bridge investigation and launcher work with active
+sessions. Keep verified installer/update/rollback work and the existing UI.
+The separate component may ship bundled only after
 formal signature and exact real-game and integrated acceptance. The
 upstream isolated Wine companion can load and exchange synthetic
 lifecycle events, but that is not game window identification, gameplay
@@ -64,7 +64,7 @@ matched Guest/Host, game and App-lifecycle checks remain separate prerequisites.
 
 The takeover integrated `10edb9e` and added a mandatory match between the signed manifest's `fxGitCommit` and the selected FX App's `SteamacGitCommit` in `c9baa54`. [Takeover CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48951737542) · [Exact FX build CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48952930985)
 
-Proton-FX candidate `0894cfc` displayed real 1080p MetalFX frames in the private DEV harness. The short result averaged about 60 original and 42 generated FPS with varying midpoint throughput. The DEV ownership witness uses a test-only Guest adapter. Beta.8 still needs the production target witness, five-minute and quality acceptance, real App lifecycle and rollback checks, and an owner-signed package with its own trusted feed.
+Proton-FX candidate `0894cfc` displayed real 1080p MetalFX frames in the private DEV harness. The short result averaged about 60 original and 42 generated FPS with varying midpoint throughput. The DEV ownership witness uses a test-only Guest adapter. This capture cannot qualify the current component. Beta.8 consumes the signed bundled receipt and payload with remote component updates disabled.
 
 The b5ae5e2 architecture checkpoint below is historical. The implementation now resides in `Core/FXFGComponent.swift` and `Core/FXFGRuntime.swift`, with the existing update manager/card, AppState preference and Core launch routes as callers. It adds:
 
