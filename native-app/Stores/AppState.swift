@@ -2028,7 +2028,12 @@ final class AppState: ObservableObject {
         if workflowEventIDs.count > 1000 { workflowEventIDs.removeAll(keepingCapacity: true); workflowEventIDs.insert(key) }
         let at = event["at"]?.text
         let method = operation ?? event["method"]?.text
-        if let stage = event["graphics_stage"]?.text {
+        if let raw = event["fxfg_activation_phase"]?.text,
+           let phase = FXFGRuntime.ActivationPhase(rawValue: raw) {
+            // The workflow logger otherwise drops informational Core events.
+            // Only surface a known phase; never copy arbitrary event text.
+            workflowLog(taskID, "MetalFX activation: \(phase.rawValue)", at: at, operation: method)
+        } else if let stage = event["graphics_stage"]?.text {
             let reason = event["reason"]?.text ?? event["diagnostic_reason"]?.text
             let summary = [stage, reason].compactMap { $0 }.joined(separator: " · ")
             let level = SessionLogSeverity(explicit: event["level"]?.text)
