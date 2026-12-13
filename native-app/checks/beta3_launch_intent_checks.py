@@ -39,6 +39,19 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('guard owned.hasPrefix(current + "|")', wait)
         self.assertIn('throw CoreError("SSH_CONNECTION_TIMEOUT"', wait)
 
+    def test_fxfg_reopen_keeps_identity_checks_and_rechecks_changed_scope(self):
+        startup = APP.split("private func scheduleStartupGameObservation()", 1)[1].split("private func applyFXScan", 1)[0]
+        self.assertEqual(startup.count("metalFXRequested"), 2)
+        self.assertIn("FXDiscoveryService.isShallowApp(root", startup)
+        self.assertIn("savedSSHForReadOnlyObservation", startup)
+        refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split("func installFXFGComponent()", 1)[0]
+        self.assertIn("String(describing: selectedFXRunning)", refresh)
+        self.assertIn("metalFXObservationPending = true", refresh)
+        self.assertLess(refresh.index("self.metalFXControlTask = nil"), refresh.index("self.refreshMetalFXRuntime()"))
+        self.assertLess(refresh.index("self.metalFXObservationScope == scope"), refresh.index("switch reply.result"))
+        dashboard = APP.split("var graphicsDashboardStatus:", 1)[1].split("private func resetGraphicsObservation", 1)[0]
+        self.assertLess(dashboard.index("gameRuntime == .unobserved"), dashboard.index("ui.graphics.session.idle"))
+
     def test_passive_fxfg_status_does_not_reserve_foreground_slot(self):
         refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split(
             "func installFXFGComponent()", 1

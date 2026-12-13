@@ -148,6 +148,7 @@ final class AppState: ObservableObject {
     // provider must publish verified worker lifecycle transitions and completed
     // session data; do not substitute aggregate status, FPS polls or the toggle.
     private var metalFXObservationScope: String?
+    private var metalFXObservationPending = false
     private var metalFXControlTask: Task<Void, Never>?
     private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool)?
     @Published private var metalFXRuntimeState: FXGamePerformance.FrameGeneration.State?
@@ -171,14 +172,27 @@ final class AppState: ObservableObject {
         guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
               !NativeLocalization.isolatedUXSmoke else { return }
         let captured = capturedFXAction(root: runtimeRoot)
-        let scope = runtimeRoot + "|" + String(describing: gameRuntime) + "|" + (captured["expected_fx_file"]?.text ?? "") + "|" + (captured["expected_disk_stamp"]?.text ?? "")
+        let scope = [runtimeRoot, String(describing: gameRuntime), String(describing: selectedFXRunning),
+                     captured["expected_fx_file"]?.text ?? "", captured["expected_disk_path"]?.text ?? "",
+                     captured["expected_disk_stamp"]?.text ?? ""].joined(separator: "|")
         if enabled == nil, metalFXObservationScope == scope { return }
+        if metalFXObservationScope != scope {
+            metalFXRuntimeState = nil
+            if metalFXControlTask != nil { metalFXObservationPending = true }
+        }
         metalFXObservationScope = scope
         if let enabled { metalFXControlPending = (captured, enabled) }
         guard metalFXControlTask == nil else { return }
         metalFXControlTask = Task { [weak self] in
             guard let self else { return }
-            defer { self.metalFXControlTask = nil }
+            defer {
+                self.metalFXControlTask = nil
+                if self.metalFXObservationPending && !Task.isCancelled {
+                    self.metalFXObservationPending = false
+                    self.metalFXObservationScope = nil
+                    self.refreshMetalFXRuntime()
+                }
+            }
             repeat {
                 let command = self.metalFXControlPending; self.metalFXControlPending = nil
                 var params = command?.params ?? captured
@@ -194,7 +208,7 @@ final class AppState: ObservableObject {
                         params.removeValue(forKey: "fxfg_enabled")
                         reply = try await self.core.request("fxfg_status", timeout: 8, params: params)
                     }
-                    guard self.metalFXControlPending == nil else { continue }
+                    guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope else { continue }
                     switch reply.result["state"]?.text {
                     case "image_approximation_generation":
                         self.metalFXRuntimeState = reply.result["active"]?.boolean == true ? .running : .waitingForGame
@@ -204,7 +218,9 @@ final class AppState: ObservableObject {
                     case "waiting_for_present", "waiting_for_target": self.metalFXRuntimeState = .waitingForGame
                     default: self.metalFXRuntimeState = .waitingForComponent
                     }
-                } catch { self.metalFXRuntimeState = .waitingForComponent }
+                } catch {
+                    if self.metalFXObservationScope == scope { self.metalFXRuntimeState = .waitingForComponent }
+                }
             } while self.metalFXControlPending != nil && !Task.isCancelled
         }
     }
@@ -694,6 +710,9 @@ final class AppState: ObservableObject {
             if dxmtBackendMismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
             if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
             return .init(tone: .working, textKey: "ui.hostNet.status.checking")
+        }
+        if selectedFXRunning == true && gameRuntime == .unobserved {
+            return .init(tone: .unknown, textKey: "ui.hostNet.status.unverified")
         }
         return .init(tone: .unknown, textKey: "ui.graphics.session.idle")
     }
@@ -1343,7 +1362,7 @@ final class AppState: ObservableObject {
     private func scheduleStartupGameObservation() {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
               startupGameObservationTask == nil, let root = startupGameObservation?.root,
-              dynamicBorderEnabled || backgroundParticlesEnabled else { return }
+              dynamicBorderEnabled || backgroundParticlesEnabled || metalFXRequested else { return }
         let discovery = fxDiscoveryCompletion
         startupGameObservationTask = Task { [weak self] in
             await discovery?.value
@@ -1357,7 +1376,7 @@ final class AppState: ObservableObject {
             guard let self, self.acceptsStartupGameObservation(root: root),
                   self.selectedFXRunning == true,
                   FXDiscoveryService.isShallowApp(root, in: FXDiscoveryService.applicationsDirectories()),
-                  self.dynamicBorderEnabled || self.backgroundParticlesEnabled,
+                  self.dynamicBorderEnabled || self.backgroundParticlesEnabled || self.metalFXRequested,
                   self.startupGameObservation?.take(selectedRoot: self.fxSelection.selectedPath,
                       selectedFile: self.fxSelection.instanceIdentity(for: root)) == true,
                   let fxFile = self.startupGameObservation?.fxFile else { return }
