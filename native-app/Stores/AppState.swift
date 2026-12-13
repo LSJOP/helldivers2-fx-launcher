@@ -460,8 +460,10 @@ final class AppState: ObservableObject {
         if running {
             if !wasLocked { suspendGameMaintenance() }
             if gameRuntime != .running { gameRuntime = .running }
-            else if metalFXRequested && NSApp.occlusionState.contains(.visible) && metalFXControlTask == nil && !tasks.busy {
-                // Refresh the verified state on the existing game observation cadence.
+            else if metalFXRequested && NSApp.isActive && NSApp.occlusionState.contains(.visible) && metalFXControlTask == nil && !tasks.busy {
+                // A visible but inactive launcher can sit beside a foreground game.
+                // Do not rehash the Host on every poll there; activation refreshes
+                // the UI immediately. The witness, game observer and explicit controls are unchanged.
                 refreshMetalFXRuntime(force: true)
             }
             return
