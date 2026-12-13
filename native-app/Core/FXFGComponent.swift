@@ -675,6 +675,13 @@ extension FXFGComponent {
             let schema, pid, start, xid, hwnd, sequence: Int
             let boot, sha256, tag: String
         }
+        private struct LiveProof: Decodable {
+            let pid, start: Int
+            let proof: Witness
+        }
+        enum Refusal: String, Error {
+            case late, empty, malformed, schema, boot, deployment, process, window, host, stale, batch, hwnd, foreground, tag, extent
+        }
         private struct Snapshot: Decodable {
             struct Layer: Decodable {
                 let layer, hwnd, drawable_width, drawable_height: Int
@@ -706,24 +713,34 @@ extension FXFGComponent {
                 let dir = URL(fileURLWithPath: lease.controlPath, isDirectory: true)
                 try safeDirectory(dir)
                 let target = dir.appendingPathComponent("target.json")
+                func refuse(_ reason: Refusal) throws -> Never {
+                    _ = Darwin.unlink(target.path)
+                    throw reason
+                }
                 guard let snap = try? read(Snapshot.self, dir.appendingPathComponent("status.json")),
                       snap.worker_nonce == status.worker_nonce, snap.worker_pid == status.worker_pid,
-                      UUID(uuidString: snap.worker_nonce) != nil else { throw Failure.busy }
+                      UUID(uuidString: snap.worker_nonce) != nil,
+                      snap.schema == 1, snap.supported, status.supported else { try refuse(.host) }
                 let batch = snap.wmtr_session_receipts
                 let now = Date().timeIntervalSince1970
-                guard snap.schema == 1, snap.supported, status.supported,
-                      abs(now - snap.updated_at) < 1, abs(now - status.updated_at) < 3,
-                      bytes.count <= 2048, let w = try? JSONDecoder().decode(Witness.self, from: bytes),
-                      w.schema == 1, w.boot == boot, UUID(uuidString: boot) != nil, w.sha256 == digest,
-                      w.pid > 1, w.start > 0, w.xid > 0, w.hwnd > 0, w.sequence > 0,
-                      w.tag.utf8.count == 64, w.tag.allSatisfy({ $0.isHexDigit && !$0.isUppercase }),
-                      batch.sequence > 1, batch.loss == 0, batch.layers.count == 1,
-                      let layer = batch.layers.first, layer.layer > 0, layer.hwnd == w.hwnd,
-                      layer.visible, layer.foreground, layer.session_attach_tag == w.tag,
-                      layer.drawable_width == 1920, layer.drawable_height == 1080 else {
-                    _ = Darwin.unlink(target.path)
-                    throw Failure.busy
-                }
+                guard abs(now - snap.updated_at) < 1, abs(now - status.updated_at) < 3 else { try refuse(.stale) }
+                guard !bytes.isEmpty else { try refuse(.late) }
+                guard bytes != Data("{}".utf8) else { try refuse(.empty) }
+                guard bytes.count <= 2048, let live = try? JSONDecoder().decode(LiveProof.self, from: bytes)
+                else { try refuse(.malformed) }
+                let w = live.proof
+                guard w.schema == 1 else { try refuse(.schema) }
+                guard w.boot == boot, UUID(uuidString: boot) != nil else { try refuse(.boot) }
+                guard w.sha256 == digest else { try refuse(.deployment) }
+                guard w.pid > 1, w.start > 0, live.pid == w.pid, live.start == w.start else { try refuse(.process) }
+                guard w.xid > 0, w.hwnd > 0, w.sequence > 0 else { try refuse(.window) }
+                guard batch.sequence > 1, batch.loss == 0, batch.layers.count == 1,
+                      let layer = batch.layers.first, layer.layer > 0 else { try refuse(.batch) }
+                guard layer.hwnd == w.hwnd else { try refuse(.hwnd) }
+                guard layer.visible, layer.foreground else { try refuse(.foreground) }
+                guard w.tag.utf8.count == 64, w.tag.allSatisfy({ $0.isHexDigit && !$0.isUppercase }),
+                      layer.session_attach_tag == w.tag else { try refuse(.tag) }
+                guard layer.drawable_width == 1920, layer.drawable_height == 1080 else { try refuse(.extent) }
                 try write(Claim(worker_pid: snap.worker_pid, layer: layer.layer, receipt_sequence: batch.sequence,
                                 worker_nonce: snap.worker_nonce, session_attach_tag: w.tag), target)
             }

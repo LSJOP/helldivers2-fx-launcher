@@ -304,7 +304,10 @@ extension FXFGRuntime {
             while IFS= read -r op; do
                 [ "$(game_start)" = "$birth" ] || exit 1
                 case "$op" in
-                  w) printf '%s\n' "$key" | /usr/bin/timeout 2 \#(command) witness \#(args) 2>/dev/null || exit 1 ;;
+                  w) proof=$(printf '%s\n' "$key" | /usr/bin/timeout 2 \#(command) witness \#(args) 2>/dev/null) || exit 1
+                     [ "$(game_start)" = "$birth" ] || exit 1
+                     if [ "$proof" = '{}' ]; then printf '{}\n'
+                     else printf '{"pid":%s,"start":%s,"proof":%s}\n' "$game" "$birth" "$proof"; fi ;;
                   p) printf 'alive\n' ;;
                   *) exit 1 ;;
                 esac
@@ -400,6 +403,7 @@ extension FXFGRuntime {
         guard (try? store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity)) == lease,
               let worker = lease.workerPID else { return }
         defer { try? store.stopWitness(lease, nonce: header.nonce) }
+        var previousReason = ""
         var revalidate = true
         do {
             while kill(worker, 0) == 0 {
@@ -421,8 +425,20 @@ extension FXFGRuntime {
                 let response = try watchReply(STDIN_FILENO, limit: 2048, timeout: 4)
                 if prove {
                     let fresh = CoreClock.monotonic - start < 0.75
-                    try? store.admitGuestWitness(fresh ? response : Data(), lease: lease, status: s,
-                                                boot: header.boot, digest: header.digest)
+                    let reason: String
+                    do {
+                        try store.admitGuestWitness(fresh ? response : Data(), lease: lease, status: s,
+                                                    boot: header.boot, digest: header.digest)
+                        reason = "matched"
+                    } catch let refusal as FXFGComponent.Store.Refusal { reason = refusal.rawValue }
+                    catch { reason = "unavailable" }
+                    #if FXFG_INTERNAL_ACCEPTANCE
+                    if reason != previousReason {
+                        let path = URL(fileURLWithPath: lease.controlPath).appendingPathComponent("witness-state")
+                        try? Data(reason.utf8).write(to: path, options: .atomic)
+                        previousReason = reason
+                    }
+                    #endif
                 } else {
                     guard response == Data("alive".utf8) else { return }
                     if wanted && !s.requested {

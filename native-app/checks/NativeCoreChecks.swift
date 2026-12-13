@@ -216,14 +216,14 @@ func checkFXFGWatch() {
                     epoch: String(repeating: "b", count: 64), nonce: nonce, entryHash: digest)
         check(!ticket.watchCommand.contains(ticket.epoch), "session key absent from command line")
         let mock = ticket.watchCommand.replacingOccurrences(of: GuestScripts.liveGameProcessFunction,
-            with: "hd2_live_game_pids() { echo 23; }\nprobe() { read -r sample; [ \"$sample\" = expected ] && echo witness; }")
+            with: "hd2_live_game_pids() { echo 23; }\nprobe() { read -r sample; [ \"$sample\" = expected ] && echo '{}'; }")
             .replacingOccurrences(of: "/usr/bin/timeout 2", with: "probe")
             .replacingOccurrences(of: "/proc/$game/stat", with: folder.appendingPathComponent("stat").path)
         try ("23 (fixture) S " + String(repeating: "0 ", count: 18) + "1234\n")
             .write(to: folder.appendingPathComponent("stat"), atomically: true, encoding: .utf8)
         let probe = try CoreProcess.run("/bin/sh", ["-c", SSHTransport.quoteWitness(mock)],
                                         input: "expected\np\nw\ninvalid\n", timeout: 3)
-        check(probe.status == 1 && probe.stdout == "alive\nwitness\n", "fixed witness and heartbeat only; unknown operation closes channel")
+        check(probe.status == 1 && probe.stdout == "alive\n{}\n", "fixed witness and heartbeat only; unknown operation closes channel")
         let child = Process(), requests = Pipe(), replies = Pipe()
         child.executableURL = Bundle.main.executableURL
         child.arguments = ["--fxfg-watch-probe"]

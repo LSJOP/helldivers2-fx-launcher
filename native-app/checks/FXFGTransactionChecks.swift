@@ -256,7 +256,7 @@ import Darwin
             var snap = status
             snap["wmtr_session_receipts"] = ["sequence":42, "loss":0, "layers":layers]
             try JSONSerialization.data(withJSONObject: snap).write(to: control.appendingPathComponent("status.json"))
-            try again.admitGuestWitness(JSONSerialization.data(withJSONObject: sample), lease: active,
+            try again.admitGuestWitness(JSONSerialization.data(withJSONObject: ["pid":23, "start":456, "proof":sample]), lease: active,
                                         status: observation, boot: boot, digest: digest)
         }
         let target = control.appendingPathComponent("target.json")
@@ -270,6 +270,12 @@ import Darwin
         for key in ["boot", "sha256", "tag"] {
             var wrong = sample; wrong[key] = "stale"
             await reject { try witness(wrong, [layer]) }
+        }
+        for key in ["pid", "start"] {
+            var changed = sample
+            changed[key] = 999
+            do { try witness(changed, [layer]); fatalError("foreign lifetime accepted") }
+            catch C.Store.Refusal.process {}
         }
         var wrong = layer; wrong["drawable_height"] = 720
         await reject { try witness(sample, [wrong]) }
