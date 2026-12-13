@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## Beta.9 · FX 1.11.0 · 2026-12-14
+
+Beta.8 已发布。Beta.9 沿用 research/beta9-fx111-baseline，启动器 49da07f、Proton-FX 5a0299a。[实机记录与规范](testing/FX_BENCHMARK_PROTOCOL.md)。DXMT 单人舰桥完成 120 秒，四段官方均值均为 59.9 FPS，关闭窗口后异常。官方 SteamMac D3DMetal 已在隔离 DEV 注册，EAC 206 阻止进入游戏，暂无帧率对比。保留 DXMT，待复核退出和上游 ARM64 兼容性。已恢复 DEV，未发布 Beta.9。
+
 ## Beta.8 FXFG integration — unreleased
 
 2026-12-13 · 启动器 `afaa28d` 和 Proton-FX `35f874e`。内置候选 1303 进入 1080p 舰桥，未获窗口准入，生成帧为零。1304 增加进程生命周期核验和拒绝分类，等待隔离实机复核。详见[交接](handoff/beta-metalfx-ui.md#beta8-delivery)。未签名发布。

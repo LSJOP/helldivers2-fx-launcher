@@ -1,5 +1,9 @@
 # Persistent development ledger / 开发任务台账
 
+## Beta.9 · FX 1.11.0 · 2026-12-14
+
+Beta.8 已发布。Beta.9 沿用 research/beta9-fx111-baseline，启动器 49da07f、Proton-FX 5a0299a。[实机记录与规范](testing/FX_BENCHMARK_PROTOCOL.md)。DXMT 单人舰桥完成 120 秒，四段官方均值均为 59.9 FPS，关闭窗口后异常。官方 SteamMac D3DMetal 已在隔离 DEV 注册，EAC 206 阻止进入游戏，暂无帧率对比。保留 DXMT，待复核退出和上游 ARM64 兼容性。已恢复 DEV，未发布 Beta.9。
+
 Beta.5, Beta.6 and the restricted Beta.7 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; historical installation/restart and runtime evidence remain recorded below; current Beta acceptance follows [Beta rules](../BETA_DEVELOPMENT_RULES.md). The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 
 - Repository: `LSJOP/helldivers2-fx-launcher`, `dev/dot`, [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24).
