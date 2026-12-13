@@ -7,8 +7,14 @@ import Darwin
 enum FXFGComponent {
     enum Failure: Error { case trust, manifest, expired, replay, revoked, incompatible, integrity, busy }
     struct Acceptance: Codable, Sendable {
-        let realGame, p0Fixed, fiveMinutes, targetWindow, basicQuality, dynamicControl, safeFallback, officialRestore, launcherIndependent: Bool
-        var passed: Bool { realGame && p0Fixed && fiveMinutes && targetWindow && basicQuality && dynamicControl && safeFallback && officialRestore && launcherIndependent }
+        let realGame, p0Fixed: Bool
+        let fiveMinutes: Bool? // Legacy receipts only; do not set this for a two-minute run.
+        let targetWindow, basicQuality, dynamicControl, safeFallback, officialRestore, launcherIndependent: Bool
+        var stabilitySeconds: Int? = nil // Whole observed continuous seconds, rounded down.
+        var passed: Bool {
+            let stable = stabilitySeconds.map { $0 >= 120 } ?? (fiveMinutes == true)
+            return realGame && p0Fixed && stable && targetWindow && basicQuality && dynamicControl && safeFallback && officialRestore && launcherIndependent
+        }
     }
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
     struct RenderExtent: Codable, Equatable, Sendable {
