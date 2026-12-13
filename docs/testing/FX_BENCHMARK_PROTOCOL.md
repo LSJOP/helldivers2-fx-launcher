@@ -50,3 +50,7 @@ Preserve each 30 s FX window separately. The vendor [FrameMeter](https://github.
 ### Beta.9 FXFG follow-up · 2026-12-14
 
 See Proton-FX docs/testing/beta9-fx111/metalfx.md, .csv and .json on research/beta9-fx111-baseline. Declare comparison_axis=metalfx only for OFF then ON with the same runtime_stack and matched conditions. Keep the stock DXMT run separate. The internal FX 1.11.0 pairing guard was fixture-tested. The live worker used the retained Beta.1 installation and a precursor dispatcher. Signed App deployment, one-click switching and fault recovery remain unverified. Steam removal or an outer zero exit code alone cannot establish normal game exit.
+
+### Beta.9 visual quality check
+
+See Proton-FX docs/testing/beta9-fx111/README.md and quality.json for the separate 1080p bridge captures. Fast near-field pans exposed visible breakup. The optional guard frequently returns to originals, so the original 116.75 FPS result does not apply to that build. The launch-layer verifier now accepts the complete alternate sealed layer only with the pinned installed Beta.1 inventory. DEV fx_launch_layer passed with the actual Steam mapping. The signed application deployment and one-click UI remain unverified.

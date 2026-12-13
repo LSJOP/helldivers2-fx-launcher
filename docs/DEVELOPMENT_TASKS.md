@@ -2,7 +2,7 @@
 
 ## Beta.9 · FX 1.11.0 · 2026-12-14
 
-从启动器 c03b121、Proton-FX f24bcb5 续测。[记录与规范](testing/FX_BENCHMARK_PROTOCOL.md)。官方 ARM64 路径 EAC 206，暂停 B。原厂 DXMT 在两版 FX 退出均出现 PartyWin / WINHTTP 执行访问异常后 409，菜单退出亦复现。FXFG DEV 同场景 120 秒 OFF / ON 去重呈现 59.14 / 116.75 FPS。尚缺签名集成、启动器联动与异常回退实机验证。未发布 Beta.9。
+从启动器 c03b121、Proton-FX f24bcb5 续测。[记录与规范](testing/FX_BENCHMARK_PROTOCOL.md)。官方 ARM64 路径 EAC 206，暂停 B。原厂 DXMT 在两版 FX 退出均出现 PartyWin / WINHTTP 执行访问异常后 409，菜单退出亦复现。FXFG DEV 同场景 120 秒 OFF / ON 去重呈现 59.14 / 116.75 FPS。尚缺签名集成、启动器联动与异常回退实机验证。未发布 Beta.9。 画质续测（1841fec / e92a219）发现近景快转块状破碎。DEV 回退有效但过于频繁，保持默认关闭。启动器 Guest 层校验已在实机通过。
 
 Beta.5, Beta.6 and the restricted Beta.7 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; historical installation/restart and runtime evidence remain recorded below; current Beta acceptance follows [Beta rules](../BETA_DEVELOPMENT_RULES.md). The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 

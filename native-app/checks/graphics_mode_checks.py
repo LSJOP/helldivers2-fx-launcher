@@ -215,6 +215,24 @@ class GraphicsChecks(unittest.TestCase):
             gate = MODULE["verify_installed_proton_fx_layer"]
             with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {receipt["version"]: contract}):
                 self.assertTrue(gate(receipt["version"], layer, root, receipt))
+                # A retained Beta.1 installation may run on the complete
+                # alternate sealed layer, never a mix or an altered tool.
+                alternate = b"new sealed source"
+                alt_path = layer / "x86_64-unix/winemetal.so"
+                alt_path.write_bytes(alternate)
+                other = layer / "x86_64-unix/other.so"
+                expected = {"x86_64-unix/winemetal.so": hashlib.sha256(alternate).hexdigest(),
+                            "x86_64-unix/other.so": hashlib.sha256(alternate).hexdigest()}
+                with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"],
+                                     {"0.3.2": dict(fx=dict(dxmt_source_sha256=expected))}):
+                    other.write_bytes(b"mixed")
+                    with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                        gate(receipt["version"], layer, root, receipt)
+                    other.write_bytes(alternate)
+                    self.assertTrue(gate(receipt["version"], layer, root, receipt))
+                    with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                        gate(receipt["version"], layer, root, dict(receipt, sha256={}))
+                alt_path.write_bytes(b"verified")
                 record = root / ".proton-fx-compatible.json"
                 record.write_text(json.dumps(receipt))
                 variant = MODULE["compatible_variant"](root / "tool")

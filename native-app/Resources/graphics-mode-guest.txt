@@ -972,7 +972,16 @@ def verify_installed_proton_fx_layer(version, payload, installed=None, receipt=N
     contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
     if contract is None:
         return False
-    verify_compatible_fx_layer(contract, payload)
+    try:
+        verify_compatible_fx_layer(contract, payload)
+    except Refused as error:
+        # FX 1.11 ships the complete 0.3.2 source layer again. Allow it
+        # only with the already installed, independently pinned Beta.1 tree.
+        # Never accept mixed files, substitute installed pins or install here.
+        if (version != "0.3.3-beta.1" or "inventories" not in contract
+                or str(error) != "proton_fx_layer_mismatch"):
+            raise
+        verify_compatible_fx_layer(VERIFIED_FX_LAYER_CONTRACTS["0.3.2"], payload)
     if "inventories" in contract:
         require(installed and receipt and receipt.get("version") == version, "proton_fx_integrity")
         pins = receipt.get("sha256")
