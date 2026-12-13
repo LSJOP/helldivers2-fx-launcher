@@ -162,8 +162,8 @@ enum FXFGComponent {
                   manifest.protonMode == "proton-fx-compatible-reclaim",
                   manifest.fxVersion == "1.10.1", manifest.fxBuild == "1.10.1", manifest.fxGitCommit == "62e3371f3a",
                   manifest.officialWMTRSHA256 == "aed321f587d985333e8d783c1baa5e4db2e77ee3a00ee9b251f130e05d4f9933",
-                  pair.deploymentManifestSHA256 == "32b47e537ed460c4b68886d04b3405694c613dac0325f71317deecf5393e70b1",
-                  manifest.files.contains(where: { $0.path == "Guest/dispatch.pyz" && $0.sha256 == "43b5677040968293f0c5fb42ed0f3dc98f36b8404e1543390ffbc70a9f404137" })
+                  pair.deploymentManifestSHA256 == "270eccd107ea7aeb20bab46bdb2eb44d10260eba6aa954e2d3e914d4ab1bbb08",
+                  manifest.files.contains(where: { $0.path == "Guest/dispatch.pyz" && $0.sha256 == "96ad518fdf5924002a28cb118e8be377053ef9dc692c4a7dffb79278958dd185" })
             else { throw FXFGComponent.Failure.incompatible }
         }
     }
