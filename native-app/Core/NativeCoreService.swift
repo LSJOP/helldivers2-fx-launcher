@@ -222,7 +222,13 @@ actor NativeCoreService {
             guard FXDiscoveryService.launchAllowed(FXDiscoveryService.integrity(app: fx)),
                   params["graphics_mode"]?.text == "dx11", let tool = params["configured_tool"]?.text else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
             let host = try FXFGRuntime.host(fx: fx, tool: tool, supportsMetalFX: FXFGRuntime.deviceSupported)
-            return try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(host))
+            var result = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(host))
+            if tool == GuestService.protonFX, host.metalFXSupported, let store = try FXFGRuntime.productionStore(),
+               let (_, manifest) = try store.selected(host: host) {
+                try FXFGComponent.requireProductionGuest(manifest)
+                result["bundled_ready"] = .bool(true)
+            }
+            return result
         case "fxfg_status", "fxfg_control":
             let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
             let fx = try LaunchService.selectedFX(request)

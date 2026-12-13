@@ -18,6 +18,7 @@ enum FXGamePerformance {
     /// admission requires a separately accepted, game-bound Host provider.
     enum FrameGeneration {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
+        static let compatibleVersion = "0.3.3-beta.1"
         // An in-bundle declaration or user preference cannot certify a payload.
         // Keep this empty until the exact component and its runtime protocol
         // pass the required Beta gameplay, quality and fallback gates.
@@ -34,9 +35,12 @@ enum FXGamePerformance {
         }
 
         enum State: String {
-            case off, waitingForComponent, waitingForGame, running, fallback, unsupported
+            case off, configuring, nextLaunch, enabled, waitingForComponent, waitingForGame, running, fallback, unsupported
             var localizationKey: String {
                 switch self {
+                case .configuring: "ui.fxfg.state.configuring"
+                case .nextLaunch: "ui.fxfg.state.nextLaunch"
+                case .enabled: "ui.fxfg.state.enabled"
                 case .off: "ui.fxfg.state.off"
                 case .waitingForComponent: "ui.fxfg.state.waitingForComponent"
                 case .waitingForGame: "ui.fxfg.state.waitingForGame"

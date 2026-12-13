@@ -84,11 +84,12 @@ class ProductRequirements(unittest.TestCase):
         store = source("Stores/AppState.swift")
         choice = block(store, "func canSelectGraphicsMode", "func recoverDX12")
         self.assertIn("canSelectCompatibilityTool", choice)
-        self.assertIn("case .protonFX: return mode == .dx11", choice)
+        self.assertIn("case .protonFX: return mode == .dx11 || metalFXRequested", choice)
+        self.assertLess(choice.index("leaveMetalFXForManualSelection()"), choice.index("compatibilitySelection: .protonJE, modeChange: .dx12"))
         self.assertIn("guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE", choice)
         self.assertIn("saveGraphicsChoice(requested)", choice)
         self.assertIn("modeChange: requested", choice)
-        je_switch = block(store, "if let selection = compatibilitySelection", "if launchGame {")
+        je_switch = block(store, "if let selection = compatibilitySelection", "if let pendingTool = pendingTool")
         self.assertNotIn("saveGraphicsChoice(.dx12)", je_switch)
         self.assertIn('self.environmentWorkflow.evidence["je_configured_mode"]?.text', je_switch)
         self.assertIn('self.savedToolIDs(.protonJE).contains(tool), confirmedVulkan', je_switch)
@@ -133,7 +134,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
 
     def test_armed_graphics_launch_binds_credentials_after_fx_boot(self):
-        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered {")
+        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered, !(remembered.tool")
         self.assertIn('bootInput["resume_armed_graphics"] = .bool(true)', workflow)
         self.assertLess(workflow.index('core.request("start_fx"'), workflow.index("self.credentialInput(credentialQuery)"))
         self.assertIn('if resumeGraphics && !startArmedFX', workflow)

@@ -988,7 +988,7 @@ enum GraphicsModeService {
                     // normal launch, explicit selection, or environment check.
                     let prepareBundledCompatible = (compatibleAction == "fx_verify" && launch)
                         || compatibleAction == "fx_select" || compatibleAction == "fx_auto"
-                    if prepareBundledCompatible && wasProtonFX && FXFGRuntime.requested
+                    if prepareBundledCompatible && (wasProtonFX || compatibleAction == "fx_select") && FXFGRuntime.requested
                         && previousCompatibility["fx_version"]?.text == "0.3.2" {
                         _ = try compatibleWorker("idle")
                         try markMutation()

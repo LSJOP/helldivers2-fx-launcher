@@ -801,7 +801,7 @@ private struct DashboardFrameRateDetail: View {
     private func frameGenerationControl(_ preference: Binding<Bool>) -> some View {
         let level: HostMemoryLevel = switch metalFXState {
         case .off, .unsupported: .unknown
-        case .waitingForComponent, .waitingForGame: .warning
+        case .waitingForComponent, .waitingForGame, .configuring, .nextLaunch, .enabled: .warning
         case .running: .normal
         case .fallback: .critical
         }

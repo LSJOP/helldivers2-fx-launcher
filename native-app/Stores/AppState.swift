@@ -143,17 +143,29 @@ final class AppState: ObservableObject {
     @Published private(set) var metalFXRequested = !NativeLocalization.isolatedUXSmoke
         && FXGamePerformance.FrameGeneration.requested(defaults: .standard, isBeta: LauncherDistribution.isBeta)
 
-    // This release has no certified payload; the release gate cannot be opened
-    // by saved preferences, an inherited worker or a status JSON. The accepted
-    // provider must publish verified worker lifecycle transitions and completed
-    // session data; do not substitute aggregate status, FPS polls or the toggle.
+    // A pending selection is a target, never evidence that an FX worker is generating.
+    @Published private var metalFXConfiguring = false
+    @Published private var metalFXFallback = false
+    @Published private var metalFXPendingScope: String? = LauncherDistribution.isBeta && !NativeLocalization.isolatedUXSmoke
+        ? UserDefaults.standard.string(forKey: "NativeMetalFXPendingScope") : nil {
+        didSet { UserDefaults.standard.set(metalFXPendingScope, forKey: "NativeMetalFXPendingScope") }
+    }
     private var metalFXObservationScope: String?
     private var metalFXObservationPending = false
     private var metalFXControlTask: Task<Void, Never>?
     private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool)?
     @Published private var metalFXRuntimeState: FXGamePerformance.FrameGeneration.State?
     var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {
-        FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: metalFXRuntimeState)
+        if metalFXFallback { return .fallback }
+        if metalFXRequested && !NativeLocalization.isolatedUXSmoke {
+            if metalFXConfiguring || (graphicsSwitching && compatibilityTool == .protonFX) { return .configuring }
+            if metalFXRuntimeState == .running { return .running }
+            if metalFXRuntimeState == .fallback || metalFXRuntimeState == .unsupported { return metalFXRuntimeState ?? .fallback }
+            if metalFXPendingScope != nil || selectedFXRunning != true ||
+                metalFXRuntimeState == .waitingForComponent || compatibilityTool != .protonFX { return .nextLaunch }
+            if metalFXRuntimeState == .off { return .enabled }
+        }
+        return FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: metalFXRuntimeState)
     }
     var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
 
@@ -161,11 +173,76 @@ final class AppState: ObservableObject {
 
     func requestMetalFX(_ requested: Bool) {
         guard showsMetalFXPreference, metalFXRequested != requested else { return }
-        metalFXRequested = requested
-        if !NativeLocalization.isolatedUXSmoke {
-            FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: true)
-            refreshMetalFXRuntime(enabled: requested)
+        metalFXFallback = false
+        guard !NativeLocalization.isolatedUXSmoke else { metalFXRequested = requested; return }
+        if !requested {
+            if let scope = metalFXPendingScope { setPendingTool(.protonFX, scope: scope) }
+            metalFXPendingScope = nil
+            setMetalFXPreference(false)
+            if selectedFXRunning == true { refreshMetalFXRuntime(enabled: false) }
+            return
         }
+        guard !tasks.busy else { return }
+        // Never mutate an active game. A live control message is independently
+        // checked against the selected disk, worker lifetime and component lease.
+        if steamUsesProtonFX && compatibilityTool == .protonFX && graphicsRuntimeVerified && gameRuntime == .running {
+            setMetalFXPreference(true)
+            refreshMetalFXRuntime(enabled: true)
+            return
+        }
+        guard fxSelection.selected != nil else {
+            setMetalFXPreference(true)
+            previewProtonFX = true
+            return
+        }
+        let captured = capturedFXAction(root: runtimeRoot)
+        metalFXConfiguring = true
+        metalFXRequested = true
+        tasks.start { [weak self] in
+            guard let self else { return }
+            defer { self.metalFXConfiguring = false }
+            do {
+                let bound = try await self.bindFXAction(captured)
+                let params = bound.parameters
+                guard let scope = self.graphicsChoiceScope(fx: params["expected_fx_file"]?.text,
+                                                          stamp: params["expected_disk_stamp"]?.text),
+                      try await self.supportsBundledMetalFX(params) else { throw ErrorState("COMPATIBILITY_CHECK_FAILED") }
+                guard self.metalFXRequested, self.runtimeRoot == params["fx_path"]?.text else { return }
+                self.setMetalFXPreference(true)
+                let ready = self.steamUsesProtonFX && self.compatibilityTool == .protonFX &&
+                    self.steamCompatibility["fx_applied"]?.boolean == true && !self.stale &&
+                    self.installedProtonFXVersion == FXGamePerformance.FrameGeneration.compatibleVersion
+                // The ordinary fx_select transaction may stop Steam or reboot
+                // FX. Queue it for explicit launch unless the host is ready.
+                self.metalFXPendingScope = ready ? nil : scope
+                if ready && self.selectedFXRunning == true { self.refreshMetalFXRuntime(enabled: true) }
+            } catch {
+                guard self.metalFXRequested else { return }
+                self.setMetalFXPreference(false)
+                self.metalFXFallback = true
+            }
+        }
+    }
+
+    private func supportsBundledMetalFX(_ captured: [String: JSONValue]) async throws -> Bool {
+        var params = captured
+        params["configured_tool"] = .string(GuestService.protonFX)
+        params["graphics_mode"] = .string("dx11")
+        return try await core.request("fxfg_host", timeout: 15, params: params).result["bundled_ready"]?.boolean == true
+    }
+
+    private func setMetalFXPreference(_ requested: Bool) {
+        metalFXRequested = requested
+        if !requested { metalFXRuntimeState = nil }
+        FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: LauncherDistribution.isBeta)
+    }
+
+    private func leaveMetalFXForManualSelection() {
+        guard metalFXRequested else { return }
+        metalFXPendingScope = nil
+        setMetalFXPreference(false)
+        metalFXFallback = false
+        if selectedFXRunning == true { refreshMetalFXRuntime(enabled: false) }
     }
 
     private func refreshMetalFXRuntime(enabled: Bool? = nil) {
@@ -356,6 +433,11 @@ final class AppState: ObservableObject {
         if running {
             if !wasLocked { suspendGameMaintenance() }
             if gameRuntime != .running { gameRuntime = .running }
+            else if metalFXRequested && metalFXControlTask == nil && !tasks.busy {
+                // Refresh the verified state on the existing game observation cadence.
+                metalFXObservationScope = nil
+                refreshMetalFXRuntime()
+            }
             return
         }
         if hostRunning {
@@ -550,6 +632,7 @@ final class AppState: ObservableObject {
     }
 
     private func compatibilityTool(for scope: String?, useObservedTool: Bool = true) -> CompatibilityTool? {
+        if metalFXRequested, let scope, scope == metalFXPendingScope { return .protonFX }
         if let scope, let raw = pendingToolByEnvironment[scope] ?? selectedToolByEnvironment[scope],
            let selected = CompatibilityTool(rawValue: raw) { return selected }
         if let scope, let captured = launchToolAnchor[scope] { return captured }
@@ -564,6 +647,8 @@ final class AppState: ObservableObject {
 
     func selectCompatibilityTool(_ tool: CompatibilityTool) {
         guard canSelectCompatibilityTool else { return }
+        if tool == .protonJE { leaveMetalFXForManualSelection() }
+        if tool == .protonFX && metalFXRequested && compatibilityTool == .protonFX { return }
         if tool == .protonJE, compatibilityTool == tool, !stale, selectedFXRunning == true,
            graphicsConfigured != nil, graphicsError == nil, let steamTool,
            savedToolIDs(.protonJE).contains(steamTool) { return }
@@ -596,6 +681,9 @@ final class AppState: ObservableObject {
     }
 
     var protonFXVersionText: String {
+        if metalFXRequested, let scope = metalFXPendingScope, scope == visibleGraphicsChoiceScope {
+            return "v" + FXGamePerformance.FrameGeneration.compatibleVersion + " · " + t("ui.fxfg.state.nextLaunch")
+        }
         if let installedProtonFXVersion { return "v" + installedProtonFXVersion }
         return t(steamCompatibility["fx_installed"]?.boolean == false ? "ui.graphics.toolMissing" : "ui.368")
     }
@@ -710,6 +798,12 @@ final class AppState: ObservableObject {
             if dxmtBackendMismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
             if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
             return .init(tone: .working, textKey: "ui.hostNet.status.checking")
+        }
+        if metalFXRequested && !gameRuntime.locked {
+            if metalFXConfiguring { return .init(tone: .working, textKey: "ui.fxfg.state.configuring") }
+            if let scope = metalFXPendingScope, scope == visibleGraphicsChoiceScope {
+                return .init(tone: .pending, textKey: "ui.fxfg.state.nextLaunch")
+            }
         }
         if selectedFXRunning == true && gameRuntime == .unobserved {
             return .init(tone: .unknown, textKey: "ui.hostNet.status.unverified")
@@ -827,12 +921,29 @@ final class AppState: ObservableObject {
         guard canSelectCompatibilityTool else { return false }
         switch compatibilityTool {
         case .protonJE: return true
-        case .protonFX: return mode == .dx11
+        case .protonFX: return mode == .dx11 || metalFXRequested
         case nil: return false
         }
     }
 
     func selectGraphicsMode(_ requested: GraphicsMode) {
+        if requested == .dx12, canSelectGraphicsMode(requested), metalFXRequested {
+            let switchingTool = compatibilityTool == .protonFX
+            leaveMetalFXForManualSelection()
+            if switchingTool {
+                guard fxSelection.selected != nil else { previewProtonFX = false; saveGraphicsChoice(.dx12); return }
+                if selectedFXRunning == false {
+                    savePendingGraphicsChoice { [weak self] scope in
+                        self?.setPendingTool(.protonJE, scope: scope)
+                        self?.setPendingJEMode(.dx12, scope: scope)
+                        self?.setRolledBackJEMode(nil, scope: scope)
+                    }
+                } else {
+                    startEnvironmentWorkflow(launchGame: false, compatibilitySelection: .protonJE, modeChange: .dx12)
+                }
+                return
+            }
+        }
         // Clicking Proton-FX's already selected DX11 is a no-op: it
         // cannot reapply the fixed mode or write the user's JE preference.
         guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE else { return }
@@ -2261,6 +2372,7 @@ final class AppState: ObservableObject {
             var resumeGraphics = self.graphicsHasTransaction
             var mutationMayHaveStarted = false
             var verifiedChoiceScope: String?
+            var automaticSelectionScope: String?
             var applyingPendingTool = false
             var applyingJEMode = false
             var requestedMode = modeChange ?? self.graphicsChoice
@@ -2279,12 +2391,24 @@ final class AppState: ObservableObject {
                 let verifiedFXPreview = self.previewProtonFX && profile.flatMap {
                     self.configuredRecord(for: root, image: bound.imageIdentity, profile: $0, tool: .protonFX, mode: .dx11)
                 } != nil
+                if launchGame && self.metalFXRequested && self.metalFXPendingScope == nil &&
+                    self.compatibilityTool(for: capturedScope, useObservedTool: sameObservedImage || verifiedFXPreview) != .protonFX {
+                    if (try? await self.supportsBundledMetalFX(launch)) == true {
+                        self.metalFXPendingScope = capturedScope
+                    } else {
+                        self.setMetalFXPreference(false)
+                        self.metalFXFallback = true
+                    }
+                }
+                if launchGame && self.metalFXRequested && self.metalFXPendingScope == capturedScope {
+                    automaticSelectionScope = capturedScope
+                }
                 let requestedTool = compatibilitySelection ?? self.compatibilityTool(for: capturedScope,
                     useObservedTool: sameObservedImage || verifiedFXPreview)
                 let scopedMode = self.pendingJEModeByEnvironment[capturedScope].flatMap(GraphicsMode.init(rawValue:))
                 requestedMode = requestedTool == .protonFX ? .dx11
                     : (modeChange ?? scopedMode ?? (self.jeGraphicsPreference.dxmtRequested ? .dx11 : .dx12))
-                let pendingTool = launchGame
+                let pendingTool: CompatibilityTool? = automaticSelectionScope != nil ? .protonFX : launchGame
                     ? self.pendingToolByEnvironment[capturedScope].flatMap(CompatibilityTool.init(rawValue:)) : nil
                 pendingMode = launchGame && requestedTool == .protonJE ? scopedMode : nil
                 let rememberedBeforeBoot = launchGame && !restoreTool && pendingTool == nil && pendingMode == nil
@@ -2349,7 +2473,7 @@ final class AppState: ObservableObject {
                           connection.binding["ssh_image_identity"]?.text == bound.imageIdentity else {
                         throw ErrorState("TARGET_CHANGED", details: ["reason": .string("selected_image_file_changed")])
                     }
-                    if let scope = verifiedChoiceScope, let requestedTool { self.launchToolAnchor[scope] = requestedTool }
+                    if automaticSelectionScope == nil, let scope = verifiedChoiceScope, let requestedTool { self.launchToolAnchor[scope] = requestedTool }
                 }
                 if launchGame, requestedTool == .protonJE, let scope = verifiedChoiceScope,
                    self.rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue {
@@ -2415,7 +2539,7 @@ final class AppState: ObservableObject {
                                                        connectionRequest: credentialQuery, connection: connection)
                     return
                 }
-                if let selection = compatibilitySelection {
+                if let selection = compatibilitySelection, modeChange == nil {
                     mutationMayHaveStarted = true
                     let result = try await self.applyCompatible(selection == .protonFX ? "fx_select" : "je_select",
                                                        launch: false, input: input, taskID: taskID,
@@ -2446,7 +2570,8 @@ final class AppState: ObservableObject {
                     }
                     return
                 }
-                if let pendingTool, let scope = verifiedChoiceScope {
+                if let pendingTool = pendingTool ?? (modeChange == .dx12 ? compatibilitySelection : nil),
+                   let scope = verifiedChoiceScope {
                     applyingPendingTool = true
                     mutationMayHaveStarted = true
                     let result = try await self.applyCompatible(pendingTool == .protonFX ? "fx_select" : "je_select",
@@ -2458,6 +2583,10 @@ final class AppState: ObservableObject {
                     }
                     self.rememberExplicitTool(pendingTool, scope: scope)
                     self.setPendingTool(nil, scope: scope)
+                    if automaticSelectionScope == scope {
+                        self.metalFXPendingScope = nil
+                        automaticSelectionScope = nil
+                    }
                     applyingPendingTool = false
                     // A completed handoff can reboot FX; fetch the new trusted endpoint
                     // rather than transporting the pre-switch credential binding.
@@ -2763,6 +2892,11 @@ final class AppState: ObservableObject {
                 self.appendLog(.success, "environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
+                if automaticSelectionScope != nil {
+                    self.metalFXPendingScope = nil
+                    self.setMetalFXPreference(false)
+                    self.metalFXFallback = true
+                }
                 if requestedMode == .dx11 || resumeGraphics || modeChange != nil || compatibilitySelection != nil || compatibleMaintenance != nil
                     || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {
                     let recovery = failure.details["recovery"]?.text
@@ -2797,7 +2931,7 @@ final class AppState: ObservableObject {
                 self.firstRunState = .Failed
                 if launchGame { self.terminalDispatchFailed = true }
                 if failure.details["recovery"]?.text == "restored", let scope = verifiedChoiceScope {
-                    if applyingPendingTool { self.setPendingTool(nil, scope: scope) }
+                    if applyingPendingTool && automaticSelectionScope == nil { self.setPendingTool(nil, scope: scope) }
                     if applyingJEMode {
                         if pendingMode != nil { self.setPendingJEMode(nil, scope: scope) }
                         self.setRolledBackJEMode(requestedMode, scope: scope)

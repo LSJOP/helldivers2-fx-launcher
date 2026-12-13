@@ -127,7 +127,7 @@ enum FXFGRuntime {
         }
         if let enabled { _ = try store.control(lease, observed: status, enabled: enabled) }
         guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
-        return ["state": .string(status.state), "active": .bool(status.active != 0),
+        return ["state": .string(status.state), "active": .bool(status.active == 1 && status.targetAdmitted && status.requested && status.supported),
                 "requested": .bool(status.requested), "supported": .bool(status.supported), "component_version": .string(lease.version)]
     }
 }
@@ -176,7 +176,7 @@ extension FXFGRuntime {
     // base and only from the matching authenticated component on Beta.
     static func prepareCompatibleBeta(fx: URL, report: [String: JSONValue], session: GuestSession,
                                       transport: SSHTransport, context: CoreContext) {
-        guard requested, report["tool"]?.text == GuestService.protonFX, report["fx_version"]?.text == "0.3.2",
+        guard requested, report["fx_installed"]?.boolean == true, report["fx_version"]?.text == "0.3.2",
               let disk = context.verifiedSSHDiskFile else { return }
         _ = try? stage(fx: fx, disk: disk, session: session, transport: transport, context: context)
     }

@@ -79,12 +79,25 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn("return try finishDX12(restored)", transition)
         self.assertNotIn("GuestService.launchGame(", transition)
 
+    def test_metalfx_uses_the_bound_launch_transaction_without_booting_at_toggle(self):
+        toggle = APP.split("func requestMetalFX(", 1)[1].split("private func refreshMetalFXRuntime", 1)[0]
+        self.assertIn("try await self.bindFXAction(captured)", toggle)
+        self.assertIn("try await self.supportsBundledMetalFX(params)", toggle)
+        self.assertIn("setPendingTool(.protonFX, scope: scope)", toggle)
+        self.assertNotIn("startEnvironmentWorkflow(", toggle)
+        self.assertNotIn("restart_fx", toggle)
+        self.assertIn("automaticSelectionScope != nil ? .protonFX", APP)
+        self.assertIn('pendingTool == .protonFX ? "fx_select" : "je_select"', APP)
+        self.assertIn('if tool == .protonJE { leaveMetalFXForManualSelection() }', APP)
+        self.assertIn('wasProtonFX || compatibleAction == "fx_select"', GRAPHICS)
+        self.assertIn("try FXFGComponent.requireProductionGuest(manifest)", CORE)
+
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
         self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)
         self.assertIn('stamp: connection.binding["disk_stamp"]?.text', APP)
         self.assertIn('verifiedChoiceScope == capturedScope', APP)
         self.assertIn('rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue', APP)
-        self.assertIn('if applyingPendingTool { self.setPendingTool(nil, scope: scope) }', APP)
+        self.assertIn('if applyingPendingTool && automaticSelectionScope == nil { self.setPendingTool(nil, scope: scope) }', APP)
 
     def test_aliased_disk_launch_uses_bound_physical_intent_and_history(self):
         workflow = APP.split("func startEnvironmentWorkflow(", 1)[1].split(
