@@ -128,6 +128,16 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else', GRAPHICS)
         self.assertNotIn('applyCompatible("fx_auto", launch: true', APP)
 
+    def test_reopened_metalfx_only_rearms_a_confirmed_idle_worker_before_dispatch(self):
+        boundary = GRAPHICS[GRAPHICS.index("let existingIdlePair ="):GRAPHICS.index("let ticket = FXFGRuntime.ticket")]
+        self.assertIn('live?["supported"]?.boolean == true', boundary)
+        self.assertIn('live?["state"]?.text == "disabled"', boundary)
+        self.assertIn('live?["active"]?.boolean == false && live?["requested"]?.boolean == false', boundary)
+        ordered = ['compatibleWorker("idle")', "try verifyCompatibleMapping()", "FXFGRuntime.stage(",
+                   "!FXFGRuntime.ownsPreparedWorker(prepared)", "try restartCompatibleHost(", "try waitForSteam(session)"]
+        positions = [boundary.index(token) for token in ordered]
+        self.assertEqual(positions, sorted(positions))
+
     def test_live_process_probe_distinguishes_zombie_and_unknown(self):
         probe = re.search(r'liveGameProcessFunction = #"""\n(.*?)\n"""#', GUEST, re.S)
         self.assertIsNotNone(probe)

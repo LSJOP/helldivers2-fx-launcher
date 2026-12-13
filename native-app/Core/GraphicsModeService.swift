@@ -1078,14 +1078,19 @@ enum GraphicsModeService {
                     throw recovered(error)
                 }
             }
-            // A pre-existing stock DX11 instance never took the DX12→DX11
-            // branch above. Stage first on the existing authenticated Guest;
-            // only a verified prepared pair warrants one same-mode restart.
+            // Stock DX11 and an idle custom worker left by a previous App
+            // can both need preparation. A reopened App does not inherit that
+            // worker's launch key. Never restart an active or unknown worker
+            // merely to recover the key.
             if launch && initialMode == .dx11 && runningMode == .dx11 && previousBoot == session.boot
                 && FXFGRuntime.requested {
                 let live = try? FXFGRuntime.observe(fx: fx, diskIdentity: binding.diskIdentity,
                                                    enabled: nil, context: request.context)
-                if live?["component_version"]?.text == nil {
+                let existingIdlePair = live?["component_version"]?.text != nil &&
+                    live?["supported"]?.boolean == true && live?["state"]?.text == "disabled" &&
+                    live?["active"]?.boolean == false && live?["requested"]?.boolean == false
+                if live?["component_version"]?.text == nil ||
+                    (existingIdlePair && (try? compatibleWorker("idle")) != nil) {
                     try verifyCompatibleMapping()
                     if let prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity,
                                                             session: session, transport: transport,
