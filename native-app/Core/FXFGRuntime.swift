@@ -66,7 +66,7 @@ enum FXFGRuntime {
                                                 attributes: [.posixPermissions: 0o700])
         try FXFGComponent.initializeBoundControl(at: control)
         let epoch = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
-        epochs.setObject(epoch as NSString, forKey: (lease.token + ":" + guest.deploymentSHA256) as NSString)
+        epochs.bind(epoch, to: lease, digest: guest.deploymentSHA256)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
                     environment: ["PROTON_FX_FXFG_VENDOR=\(fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib").path)",
                         // A signed payload still needs an owned render window before interpolation.
@@ -263,7 +263,7 @@ extension FXFGRuntime {
 extension FXFGRuntime {
     // Process-local only. Reopening the App may control an already admitted
     // session through the existing lease, but cannot arm with a recovered key.
-    private static let epochs = NSCache<NSString, NSString>()
+    private static let epochs = FXFGComponent.SessionKeys()
 
     struct DispatchTicket: Sendable {
         let store: FXFGComponent.Store
@@ -487,7 +487,7 @@ extension FXFGRuntime {
             phase = .hostLease
             guard let store = try productionStore(), let active = try store.active(fxPath: fx.path, diskIdentity: disk) else { return nil }
             phase = .sessionKey
-            guard let key = epochs.object(forKey: (active.token + ":" + guest.deploymentSHA256) as NSString) else { return nil }
+            guard let key = epochs.key(for: active, digest: guest.deploymentSHA256) else { return nil }
             phase = .hostObservation
             let state = try observe(fx: fx, diskIdentity: disk, enabled: nil, context: context)
             guard state["component_version"]?.text == guest.version, state["state"]?.text != "image_fallback",
@@ -504,7 +504,7 @@ extension FXFGRuntime {
                   requested else { return nil }
             phase = .ticketReady
             return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
-                         epoch: key as String, nonce: status.worker_nonce, entryHash: entry.sha256)
+                         epoch: key, nonce: status.worker_nonce, entryHash: entry.sha256)
         } catch {
             // A failed optional activation must not replace the ordinary Steam launch.
             // Report only the fixed phase; errors and transport output may carry private data.

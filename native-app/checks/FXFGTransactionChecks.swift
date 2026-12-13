@@ -241,6 +241,11 @@ import Darwin
         try JSONSerialization.data(withJSONObject: status).write(to: control.appendingPathComponent("status.json"))
         let again = try C.Store(root: root, trust: trust)
         let active = try again.active(fxPath: "fixture", diskIdentity: "disk")!
+        let keys = C.SessionKeys()
+        keys.bind("fixture", to: lease, digest: "first")
+        verify(keys.key(for: active, digest: "first") == "fixture")
+        verify(keys.key(for: active, digest: "other") == nil)
+        verify(C.SessionKeys().key(for: active, digest: "first") == nil)
         let held = open(root.appendingPathComponent("transaction.lock").path, O_RDWR)
         verify(held >= 0 && flock(held, LOCK_EX | LOCK_NB) == 0)
         await reject { _ = try again.active(fxPath: "fixture", diskIdentity: "disk") }
@@ -307,6 +312,10 @@ import Darwin
         let replacement = try again.reserve(version: "1.0.1", fxPath: "fixture", diskIdentity: "disk", control: control)
         try again.attach(replacement.token, pid: getpid())
         let replacementLease = try again.active(fxPath: "fixture", diskIdentity: "disk")!
+        verify(keys.key(for: replacementLease, digest: "first") == nil)
+        keys.bind("new", to: replacementLease, digest: "first")
+        verify(keys.key(for: active, digest: "first") == nil)
+        verify(keys.key(for: replacementLease, digest: "first") == "new")
         var stale = status; stale["updated_at"] = 0.0
         try JSONSerialization.data(withJSONObject: stale).write(to: control.appendingPathComponent("status.json"))
         await reject { _ = try again.control(replacementLease, observed: admittedObservation, enabled: false) }

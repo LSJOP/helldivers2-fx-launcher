@@ -291,6 +291,25 @@ extension FXFGComponent {
         try verifyTree(payload, manifest: manifest)
         return .init(signed: signed, manifest: manifest, payload: payload, receiptSHA256: digest(raw))
     }
+    // Keep launch secrets only in this process. A new reservation supersedes
+    // the previous one for the same FX/disk, never another running instance.
+    final class SessionKeys: @unchecked Sendable {
+        private struct Scope: Hashable { let fx, disk: String }
+        private let lock = NSLock()
+        private var values: [Scope: (token: String, digest: String, key: String)] = [:]
+        func bind(_ key: String, to lease: Lease, digest: String) {
+            lock.withLock {
+                values[Scope(fx: lease.fxPath, disk: lease.diskIdentity)] = (lease.token, digest, key)
+            }
+        }
+        func key(for lease: Lease, digest: String) -> String? {
+            lock.withLock {
+                guard let entry = values[Scope(fx: lease.fxPath, disk: lease.diskIdentity)],
+                      entry.token == lease.token, entry.digest == digest else { return nil }
+                return entry.key
+            }
+        }
+    }
     struct Lease: Codable, Sendable, Equatable {
         let token, version, fxPath, diskIdentity, controlPath: String
         var supervisorPID: Int32?
