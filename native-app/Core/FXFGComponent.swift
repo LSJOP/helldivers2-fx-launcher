@@ -165,6 +165,24 @@ enum FXFGComponent {
     }
     static func requireCompatibleBeta(_ manifest: Manifest) throws {
         if manifest.version == "0.1.0-beta.1" {
+            #if FXFG_INTERNAL_ACCEPTANCE
+            // Internal, signed rehearsal for a retained Compatible Beta.1 installation.
+            // The public Beta.8 manifest and its original Guest dispatcher remain exclusive.
+            if manifest.fxVersion == "1.11.0" {
+                let pins = [
+                    "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",
+                    "libwmtr_host.dylib": "30fe4beff094ad22dc01c1989f0747183715e63ad6a9cb436cc98fe7238282d8",
+                    "FXFGInputs.metallib": "09056be707892289614c93bd2db6c39b39e0e14c18318319dcfd3fc5b9ab78b9"
+                ]
+                guard manifest.fxBuild == "1.11.0", manifest.fxGitCommit == "6a18f3d36c",
+                      manifest.channel == "beta", manifest.protonMode == "proton-fx-compatible-reclaim",
+                      manifest.officialWMTRSHA256 == "cb5482c80d2af55a937c68ab9223c100102eef3997c21265bf7afe499bf4e3ee",
+                      manifest.guestRuntime?.deploymentManifestSHA256 == "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a",
+                      pins.allSatisfy({ path, pin in manifest.files.contains { $0.path == path && $0.sha256 == pin } })
+                else { throw Failure.incompatible }
+                return
+            }
+            #endif
             guard let pair = manifest.guestRuntime, manifest.channel == "beta",
                   manifest.protonMode == "proton-fx-compatible-reclaim",
                   manifest.fxVersion == "1.10.1", manifest.fxBuild == "1.10.1", manifest.fxGitCommit == "62e3371f3a",
