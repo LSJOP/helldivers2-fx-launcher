@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## Beta.10 · tail1121 · FX 1.12.1 DEV
+
+启动器 Core e430792 在内部验收构建中按签名清单选择 Proton-FX 576e13f / 3ff62aa，默认关闭。签名组件与保留的 Guest 文件、租约、430 条状态回放、负例和事务夹具通过。普通构建拒绝该 DEV 清单。见 Proton-FX 私有证据 beta10-1121/stage6/launcher。独立游戏会话 6 次交接成功，瞬时零回执仍保留。后续验证启动器 UI 到游戏的端到端启停和回退，画质仍为实验。未发布。
+
 ## Beta.9 · FX 1.11.0 · 2026-12-14
 
 从启动器 c03b121、Proton-FX f24bcb5 续测。[记录与规范](testing/FX_BENCHMARK_PROTOCOL.md)。官方 ARM64 路径 EAC 206，暂停 B。原厂 DXMT 在两版 FX 退出均出现 PartyWin / WINHTTP 执行访问异常后 409，菜单退出亦复现。FXFG DEV 同场景 120 秒 OFF / ON 去重呈现 59.14 / 116.75 FPS。尚缺签名集成、启动器联动与异常回退实机验证。未发布 Beta.9。 画质续测（1841fec / e92a219）发现近景快转块状破碎。DEV 回退有效但过于频繁，保持默认关闭。启动器 Guest 层校验已在实机通过。
