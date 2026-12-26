@@ -163,11 +163,38 @@ enum FXFGComponent {
                     ["winemetal.dll", "winemetal.so"].contains($0.path.lowercased().split(separator: "/").last ?? "")
               }) else { throw Failure.incompatible }
     }
+    #if FXFG_INTERNAL_ACCEPTANCE
+    // DEV-only worker selection. The verified manifest owns the profile.
+    static let tailSource = "576e13fa6d348b135d2394432a4163eeb1976be0"
+    #endif
+    static func workerProfile(_ manifest: Manifest) -> [String] {
+        #if FXFG_INTERNAL_ACCEPTANCE
+        guard manifest.fxVersion == "1.12.1", manifest.sourceCommit == tailSource else { return [] }
+        return ["PROTON_FX_BETA10=tail1121"]
+        #else
+        return []
+        #endif
+    }
+
     static func requireCompatibleBeta(_ manifest: Manifest) throws {
         if manifest.version == "0.1.0-beta.1" {
             #if FXFG_INTERNAL_ACCEPTANCE
             // Internal, signed rehearsal for a retained Compatible Beta.1 installation.
             // The public Beta.8 manifest and its original Guest dispatcher remain exclusive.
+            if manifest.fxVersion == "1.12.1" {
+                let pins = [
+                    "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",
+                    "libwmtr_host.dylib": "1278830153fa55a23876631eac7c8467af26ba4b87f3e73c83638f92f52ad43f",
+                    "FXFGInputs.metallib": "f4baec3fb34f497f820096ffa56847de213f1e6e491657c62e61b90f5111dbfb"
+                ]
+                guard manifest.sourceCommit == tailSource, manifest.fxBuild == "1.12.1", manifest.fxGitCommit == "b131bc3aa9",
+                      manifest.channel == "beta", manifest.protonMode == "proton-fx-compatible-reclaim",
+                      manifest.officialWMTRSHA256 == "ed1ccbd00ba4b16e0ad6cb4b73e635aa61e2cd6cbf459136f514d9e3b00adb19",
+                      manifest.guestRuntime?.deploymentManifestSHA256 == "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a",
+                      pins.allSatisfy({ path, pin in manifest.files.contains { $0.path == path && $0.sha256 == pin } })
+                else { throw Failure.incompatible }
+                return
+            }
             if manifest.fxVersion == "1.11.0" {
                 let pins = [
                     "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",

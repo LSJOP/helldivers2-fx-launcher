@@ -73,7 +73,7 @@ enum FXFGRuntime {
                         "PROTON_FX_FXFG_CONTROL=\(control.path)", "PROTON_FX_FXFG_BOUND_SESSION=1",
                         "PROTON_FX_FXFG_SESSION_KEY=\(epoch)",
                         "PROTON_FX_FXFG_IMAGE=1", "PROTON_FX_FXFG_OFFSCREEN_REAL=1",
-                        "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"])
+                        "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"] + FXFGComponent.workerProfile(manifest))
     }
     static func attach(_ plan: Plan?, fx: URL, context: CoreContext) throws {
         guard let plan else { return }
