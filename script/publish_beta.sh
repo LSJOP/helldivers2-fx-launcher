@@ -108,13 +108,22 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
-if [[ "$tag" == v1.6.1-beta.8 ]]; then
+if [[ "$tag" == v1.6.1-beta.10 ]]; then
+  # The unchanged Guest libraries still use the Beta.8 corresponding source.
+  gh api repos/LSJOP/Proton-FX/commits/576e13fa6d348b135d2394432a4163eeb1976be0 --jq .sha | grep -qx 576e13fa6d348b135d2394432a4163eeb1976be0
+  cat >> notes.md <<'FXFG_HOST'
+
+[Beta.10 主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/576e13fa6d348b135d2394432a4163eeb1976be0)
+FXFG_HOST
+fi
+
+if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 ]]; then
   # Keep corresponding source available at the same publication as the binaries.
   cat >> notes.md <<'FXFG_SOURCE'
 
 ### FXFG 对应源码与许可证 / Corresponding source and notices
 
-[精确版本对应源码 / Exact corresponding source archive](https://github.com/LSJOP/Proton-FX/archive/c358f4f3b7ac226256607bd49eefa5ca17aee169.tar.gz) · [源码与通知说明 / Source and notices](https://github.com/LSJOP/Proton-FX/tree/c358f4f3b7ac226256607bd49eefa5ca17aee169)
+[Guest 对应源码 / Guest corresponding source archive](https://github.com/LSJOP/Proton-FX/archive/c358f4f3b7ac226256607bd49eefa5ca17aee169.tar.gz) · [源码与通知说明 / Source and notices](https://github.com/LSJOP/Proton-FX/tree/c358f4f3b7ac226256607bd49eefa5ca17aee169)
 FXFG_SOURCE
 fi
 

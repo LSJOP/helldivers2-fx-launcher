@@ -31,7 +31,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
     def ready(self):
         self.identity()
         (self.resources / "FXFG").mkdir()
-        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": "a" * 40,
+        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE,
                   "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         row = {**self.baseline, "availability": "ready", "approvedComponent": review["version"],
                "reviewedSource": {**self.baseline["reviewedSource"], "commit": review["sourceCommit"]},
@@ -71,7 +71,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.verify(self.resources)
 
-    def test_held_marker_cannot_make_a_ui_only_beta8(self):
+    def test_held_marker_cannot_make_a_ui_only_beta10(self):
         self.identity(release="1.6.1-beta.7")
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
         self.identity()
@@ -95,7 +95,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         with patch.object(gate, "verify_signed_bundle", return_value=verified) as verifier:
             self.assertEqual(gate.verify(self.resources)["availability"], "ready")
             verifier.assert_called_once_with(self.resources / "FXFG")
-            for field, wrong in [("reviewedSource", self.baseline["reviewedSource"]),
+            for field, wrong in [("reviewedSource", {"repository": self.baseline["reviewedSource"]["repository"], "commit": "a" * 40}),
                                  ("receiptSHA256", "c" * 64), ("payloads", [])]:
                 with self.subTest(field=field):
                     self.write({**row, field: wrong})
@@ -116,7 +116,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         self.identity()
         with patch.object(gate, "PRIVATE_INPUT", self.resources.parent / "not-staged"):
             with self.assertRaisesRegex(ValueError, "No independently signed"):
-                gate.stage_signed_beta8(self.resources)
+                gate.stage_signed_beta(self.resources)
         self.assertFalse((self.resources / "FXFG").exists())
         self.assertEqual(json.loads(self.file.read_bytes()), self.baseline)
 
@@ -125,19 +125,19 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         source = self.resources.parent / "verified-input"
         source.mkdir()
         (source / "receipt.json").write_bytes(b"test-only")
-        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": "a" * 40,
+        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE,
                     "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         with patch.object(gate, "PRIVATE_INPUT", source.resolve()):
             with patch.object(gate, "verify_signed_bundle", side_effect=[
                 approval, dict(approval, receiptSHA256="c" * 64),
             ]) as verifier:
                 with self.assertRaisesRegex(ValueError, "Unexpected FXFG release"):
-                    gate.stage_signed_beta8(self.resources)
+                    gate.stage_signed_beta(self.resources)
                 self.assertEqual(verifier.call_count, 2)
             self.assertFalse((self.resources / "FXFG").exists())
             self.assertEqual(json.loads(self.file.read_bytes()), self.baseline)
             with patch.object(gate, "verify_signed_bundle", return_value=approval) as verifier:
-                gate.stage_signed_beta8(self.resources)
+                gate.stage_signed_beta(self.resources)
                 self.assertEqual(verifier.call_count, 2)
                 self.assertEqual(gate.verify(self.resources)["receiptSHA256"], approval["receiptSHA256"])
 

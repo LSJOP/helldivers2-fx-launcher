@@ -64,7 +64,7 @@ enum FXFGRuntime {
               manifest.files.contains(where: { $0.path == "FXFGInputs.metallib" }) else { return nil }
         try FileManager.default.createDirectory(at: control.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
-        try FXFGComponent.initializeBoundControl(at: control)
+        try FXFGComponent.initializeBoundControl(at: control, quality: UserDefaults.standard.bool(forKey: FXFGComponent.qualityKey))
         let epoch = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
         epochs.bind(epoch, to: lease, digest: guest.deploymentSHA256)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
@@ -85,7 +85,7 @@ enum FXFGRuntime {
         try plan.store.attach(plan.lease.token, pid: Int32(pid), lifetime: rows[pid]?.start,
                               worker: Int32(worker.pid), workerLifetime: worker.start)
     }
-    static func observe(fx: URL, diskIdentity: String, enabled: Bool?, context: CoreContext, phase: (ActivationPhase) -> Void = { _ in }) throws -> [String: JSONValue] {
+    static func observe(fx: URL, diskIdentity: String, enabled: Bool?, quality: Bool? = nil, expectedWorker: String? = nil, context: CoreContext, phase: (ActivationPhase) -> Void = { _ in }) throws -> [String: JSONValue] {
         guard let store = try productionStore(), var lease = try store.active(fxPath: fx.path, diskIdentity: diskIdentity) else { return ["state": .string("waiting_for_component")] }
         phase(.hostTopology)
         let rows = try LaunchService.processTable(context: context)
@@ -116,6 +116,8 @@ enum FXFGRuntime {
             lease = recovered
         }
         try context.check()
+        let workerIdentity = FXFGComponent.digest(Data((lease.token + "|" + status.worker_nonce).utf8))
+        if let expectedWorker, expectedWorker != workerIdentity { throw FXFGComponent.Failure.busy }
         phase(.hostCompatibility)
         let compatible: Bool
         if let tool = lease.protonMode, let host = try? host(fx: fx, tool: tool, supportsMetalFX: deviceSupported) {
@@ -127,13 +129,14 @@ enum FXFGRuntime {
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
         if enabled == true && !status.targetAdmitted {
-            _ = try store.control(lease, observed: status, enabled: true, origin: .deferred)
+            _ = try store.control(lease, observed: status, enabled: true, origin: .deferred, quality: quality)
             return ["state": .string("waiting_for_target"), "active": .bool(false), "requested": .bool(false),
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
-        if let enabled { _ = try store.control(lease, observed: status, enabled: enabled) }
+        if let enabled { _ = try store.control(lease, observed: status, enabled: enabled, quality: quality) }
         guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
-        return ["state": .string(status.state), "active": .bool(status.active == 1 && status.targetAdmitted && status.requested && status.supported),
+        return ["state": .string(status.state), "fxfg_worker": .string(workerIdentity), "fxfg_quality": status.quality.map(JSONValue.bool) ?? .null,
+                "active": .bool(status.active == 1 && status.targetAdmitted && status.requested && status.supported),
                 "requested": .bool(status.requested), "supported": .bool(status.supported), "component_version": .string(lease.version)]
     }
 }

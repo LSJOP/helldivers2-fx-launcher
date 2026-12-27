@@ -143,6 +143,21 @@ final class AppState: ObservableObject {
     @Published private(set) var metalFXRequested = !NativeLocalization.isolatedUXSmoke
         && FXGamePerformance.FrameGeneration.requested(defaults: .standard, isBeta: LauncherDistribution.isBeta)
 
+    @Published private(set) var metalFXQuality = FXGamePerformance.FrameGeneration.quality(
+        defaults: .standard, isBeta: LauncherDistribution.isBeta && !NativeLocalization.isolatedUXSmoke)
+    @Published private var metalFXTransition = false
+    @Published private var metalFXStopUnconfirmed = false
+
+    func selectMetalFXQuality(_ quality: Bool) {
+        guard showsMetalFXPreference, quality != metalFXQuality else { return }
+        metalFXQuality = quality
+        guard !NativeLocalization.isolatedUXSmoke else { return }
+        FXGamePerformance.FrameGeneration.setQuality(quality, defaults: .standard, isBeta: LauncherDistribution.isBeta)
+        guard metalFXRequested, selectedFXRunning == true, metalFXPendingScope == nil,
+              metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion else { return }
+        refreshMetalFXRuntime(enabled: true, changeMode: true)
+    }
+
     // A pending selection is a target, never evidence that an FX worker is generating.
     @Published private var metalFXConfiguring = false
     @Published private var metalFXFallback = false
@@ -153,10 +168,12 @@ final class AppState: ObservableObject {
     private var metalFXObservationScope: String?
     private var metalFXObservationPending = false
     private var metalFXControlTask: Task<Void, Never>?
-    private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool)?
+    private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool, changeMode: Bool)?
     private var metalFXVerifiedVersion: String?
     @Published private var metalFXRuntimeState: FXGamePerformance.FrameGeneration.State?
     var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {
+        if metalFXTransition { return .configuring }
+        if metalFXStopUnconfirmed { return .unconfirmed }
         if metalFXFallback { return .fallback }
         if metalFXRequested && !NativeLocalization.isolatedUXSmoke {
             if metalFXConfiguring || (graphicsSwitching && compatibilityTool == .protonFX) { return .configuring }
@@ -164,10 +181,10 @@ final class AppState: ObservableObject {
                 return FXGamePerformance.FrameGeneration.state(requested: true, acceptedRuntime: .running,
                                                                verifiedVersion: metalFXVerifiedVersion)
             }
-            if metalFXRuntimeState == .fallback || metalFXRuntimeState == .unsupported { return metalFXRuntimeState ?? .fallback }
+            if metalFXRuntimeState == .fallback || metalFXRuntimeState == .nextLaunch || metalFXRuntimeState == .unsupported { return metalFXRuntimeState ?? .fallback }
             if metalFXPendingScope != nil || selectedFXRunning != true ||
                 metalFXRuntimeState == .waitingForComponent || compatibilityTool != .protonFX { return .nextLaunch }
-            if metalFXRuntimeState == .off { return .enabled }
+            if metalFXRuntimeState == .off { return .nextLaunch }
         }
         return FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: metalFXRuntimeState, verifiedVersion: metalFXVerifiedVersion)
     }
@@ -178,6 +195,7 @@ final class AppState: ObservableObject {
     func requestMetalFX(_ requested: Bool) {
         guard showsMetalFXPreference, metalFXRequested != requested else { return }
         metalFXFallback = false
+        metalFXStopUnconfirmed = false
         guard !NativeLocalization.isolatedUXSmoke else { metalFXRequested = requested; return }
         if !requested {
             if let scope = metalFXPendingScope { setPendingTool(.protonFX, scope: scope) }
@@ -258,7 +276,7 @@ final class AppState: ObservableObject {
         refreshMetalFXRuntime(force: true)
     }
 
-    private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false) {
+    private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false, changeMode: Bool = false) {
         guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
               !NativeLocalization.isolatedUXSmoke else { return }
         // Let the initial host scan finish before competing for the Core lane.
@@ -269,16 +287,22 @@ final class AppState: ObservableObject {
                      captured["expected_disk_stamp"]?.text ?? ""].joined(separator: "|")
         if !force, enabled == nil, metalFXObservationScope == scope { return }
         if metalFXObservationScope != scope {
+            if selectedFXRunning == false { metalFXStopUnconfirmed = false }
             metalFXVerifiedVersion = nil
             metalFXRuntimeState = nil
             if metalFXControlTask != nil { metalFXObservationPending = true }
         }
         metalFXObservationScope = scope
-        if let enabled { metalFXControlPending = (captured, enabled) }
+        if let enabled {
+            metalFXTransition = true
+            metalFXStopUnconfirmed = false
+            metalFXControlPending = (captured, enabled, changeMode)
+        }
         guard metalFXControlTask == nil else { return }
         metalFXControlTask = Task { [weak self] in
             guard let self else { return }
             defer {
+                self.metalFXTransition = false
                 self.metalFXControlTask = nil
                 if self.metalFXObservationPending && !Task.isCancelled {
                     self.metalFXObservationPending = false
@@ -289,8 +313,30 @@ final class AppState: ObservableObject {
             repeat {
                 let command = self.metalFXControlPending; self.metalFXControlPending = nil
                 var params = command?.params ?? captured
-                if let command { params["fxfg_enabled"] = .bool(command.enabled) }
                 do {
+                    if let command {
+                        if command.changeMode {
+                            var stop = params
+                            stop["fxfg_enabled"] = .bool(false)
+                            let stopped = try await self.core.request("fxfg_control", timeout: 8, params: stop)
+                            guard let worker = stopped.result["fxfg_worker"]?.text else {
+                                self.metalFXRuntimeState = .nextLaunch
+                                continue
+                            }
+                            params["fxfg_worker"] = .string(worker)
+                            try await Task.sleep(for: .milliseconds(350))
+                            let ack = try await self.core.request("fxfg_status", timeout: 8, params: params)
+                            guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope,
+                                  self.metalFXRequested, !Task.isCancelled else { continue }
+                            guard ack.result["fxfg_worker"]?.text == worker,
+                                  ack.result["requested"]?.boolean == false,
+                                  ack.result["state"]?.text == "disabled",
+                                  ack.result["component_version"]?.text == FXGamePerformance.FrameGeneration.bundledVersion
+                            else { self.metalFXRuntimeState = .nextLaunch; continue }
+                        }
+                        params["fxfg_enabled"] = .bool(command.enabled)
+                        if command.enabled { params["fxfg_quality"] = .bool(self.metalFXQuality) }
+                    }
                     // Passive status must not report BUSY to an explicitly started workflow.
                     // Keep user-requested ON/OFF commands serialized as foreground operations.
                     var reply = try await self.core.request(command == nil ? "fxfg_status" : "fxfg_control",
@@ -299,6 +345,7 @@ final class AppState: ObservableObject {
                     if command != nil && self.metalFXControlPending == nil {
                         try await Task.sleep(for: .milliseconds(350))
                         params.removeValue(forKey: "fxfg_enabled")
+                        params.removeValue(forKey: "fxfg_quality")
                         reply = try await self.core.request("fxfg_status", timeout: 8, params: params)
                     }
                     guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope else { continue }
@@ -310,9 +357,14 @@ final class AppState: ObservableObject {
                         self.selectedFXRunning = true
                         continue
                     }
+                    if command?.enabled == false {
+                        self.metalFXStopUnconfirmed = reply.result["requested"]?.boolean == true || reply.result["active"]?.boolean == true
+                    }
                     switch reply.result["state"]?.text {
                     case "image_approximation_generation":
-                        self.metalFXRuntimeState = reply.result["active"]?.boolean == true ? .running : .waitingForGame
+                        if reply.result["active"]?.boolean == true {
+                            self.metalFXRuntimeState = reply.result["fxfg_quality"]?.boolean == self.metalFXQuality ? .running : .nextLaunch
+                        } else { self.metalFXRuntimeState = .waitingForGame }
                     case "image_fallback": self.metalFXRuntimeState = .fallback
                     case "unsupported": self.metalFXRuntimeState = .unsupported
                     case "disabled": self.metalFXRuntimeState = .off
@@ -321,6 +373,7 @@ final class AppState: ObservableObject {
                     }
                 } catch {
                     if self.metalFXObservationScope == scope {
+                        if command?.enabled == false && self.metalFXControlPending == nil { self.metalFXStopUnconfirmed = true }
                         self.metalFXVerifiedVersion = nil
                         self.metalFXRuntimeState = .waitingForComponent
                     }

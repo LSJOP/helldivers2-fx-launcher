@@ -128,12 +128,21 @@ import CryptoKit
         FG.setRequested(true, defaults: first, isBeta: false)
         precondition(!FG.requested(defaults: first, isBeta: true))
         FG.setRequested(true, defaults: first, isBeta: true)
+        precondition(!FG.quality(defaults: first, isBeta: true))
+        FG.setQuality(true, defaults: first, isBeta: false)
+        precondition(!FG.quality(defaults: first, isBeta: true))
+        FG.setQuality(true, defaults: first, isBeta: true)
         let reopened = UserDefaults(suiteName: suite)!
+        precondition(FG.quality(defaults: reopened, isBeta: true))
+        precondition(!FG.quality(defaults: reopened, isBeta: false))
         precondition(FG.requested(defaults: reopened, isBeta: true))
         precondition(!FG.requested(defaults: reopened, isBeta: false))
         FG.setRequested(false, defaults: reopened, isBeta: true)
         precondition(!FG.requested(defaults: first, isBeta: true))
 
+        precondition(FG.quality(defaults: first, isBeta: true))
+        FG.setQuality(false, defaults: reopened, isBeta: true)
+        precondition(!FG.quality(defaults: first, isBeta: true))
         precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
         precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
         for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {

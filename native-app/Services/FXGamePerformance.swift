@@ -20,7 +20,16 @@ enum FXGamePerformance {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
         static let compatibleVersion = "0.3.3-beta.1"
         static let bundledVersion = "0.1.0-beta.1"
-        static let reviewedSourceCommit = "794f57bb0d03898d00a6063b1dc27d8beb299331"
+        static let reviewedSourceCommit = "576e13fa6d348b135d2394432a4163eeb1976be0"
+
+        static func quality(defaults: UserDefaults, isBeta: Bool) -> Bool {
+            isBeta && defaults.object(forKey: FXFGComponent.qualityKey) as? Bool == true
+        }
+
+        static func setQuality(_ quality: Bool, defaults: UserDefaults, isBeta: Bool) {
+            guard isBeta else { return }
+            defaults.set(quality, forKey: FXFGComponent.qualityKey)
+        }
 
         static func requested(defaults: UserDefaults, isBeta: Bool) -> Bool {
             isBeta && defaults.object(forKey: preferenceKey) as? Bool == true
@@ -32,13 +41,14 @@ enum FXGamePerformance {
         }
 
         enum State: String {
-            case off, configuring, nextLaunch, enabled, waitingForComponent, waitingForGame, running, fallback, unsupported
+            case off, unconfirmed, configuring, nextLaunch, enabled, waitingForComponent, waitingForGame, running, fallback, unsupported
             var localizationKey: String {
                 switch self {
                 case .configuring: "ui.fxfg.state.configuring"
                 case .nextLaunch: "ui.fxfg.state.nextLaunch"
                 case .enabled: "ui.fxfg.state.enabled"
                 case .off: "ui.fxfg.state.off"
+                case .unconfirmed: "ui.fxfg.state.unconfirmed"
                 case .waitingForComponent: "ui.fxfg.state.waitingForComponent"
                 case .waitingForGame: "ui.fxfg.state.waitingForGame"
                 case .running: "ui.fxfg.state.running"

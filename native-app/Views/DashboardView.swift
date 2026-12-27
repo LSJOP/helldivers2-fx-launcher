@@ -38,6 +38,7 @@ struct DashboardView: View {
                         fillsHeight: wideOverview,
                         metalFX: state.showsMetalFXPreference
                             ? Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }) : nil,
+                        quality: Binding(get: { state.metalFXQuality }, set: { state.selectMetalFXQuality($0) }),
                         metalFXState: state.metalFXPresentationState,
                         completedDisplayRates: state.metalFXCompletedDisplayRates)
                 }
@@ -758,6 +759,7 @@ private struct DashboardFrameRateDetail: View {
     let language: String
     let fillsHeight: Bool
     let metalFX: Binding<Bool>?
+    let quality: Binding<Bool>
     let metalFXState: FXGamePerformance.FrameGeneration.State
     let completedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates?
     @Environment(\.colorScheme) private var scheme
@@ -771,6 +773,13 @@ private struct DashboardFrameRateDetail: View {
             DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
             if let metalFX {
                 frameGenerationControl(metalFX)
+                Picker(t("ui.fxfg.mode"), selection: quality) {
+                    Text(t("ui.fxfg.performance")).tag(false)
+                    Text(t("ui.fxfg.quality")).tag(true)
+                }
+                .pickerStyle(.menu)
+                .tint(c.accent)
+                .accessibilityIdentifier("dashboard.metalfx-mode")
             }
             if let record {
                 readings(record)
@@ -803,7 +812,7 @@ private struct DashboardFrameRateDetail: View {
         case .off, .unsupported: .unknown
         case .waitingForComponent, .waitingForGame, .configuring, .nextLaunch, .enabled: .warning
         case .running: .normal
-        case .fallback: .critical
+        case .fallback, .unconfirmed: .critical
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {

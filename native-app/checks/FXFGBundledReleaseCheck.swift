@@ -18,7 +18,9 @@ enum FXFGBundledReleaseCheck {
             let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
             let bundle = try FXFGComponent.verifyBundledReceipt(at: directory, trust: .init(key: key, channel: "beta"))
             let manifest = bundle.manifest
-            guard manifest.version == "0.1.0-beta.1", manifest.renderExtent == .beta1080p
+            guard manifest.version == "0.1.0-beta.1", manifest.renderExtent == .beta1080p,
+                  manifest.sourceCommit == FXFGComponent.tailSource, manifest.fxVersion == "1.12.1",
+                  manifest.releaseIntent == "hd2fxnative-beta.10-experimental"
                   else { throw FXFGComponent.Failure.incompatible }
             let approval = Approval(version: manifest.version, sourceCommit: manifest.sourceCommit,
                                     receiptSHA256: bundle.receiptSHA256, payloads: manifest.files.map(\.path).sorted(),

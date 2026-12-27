@@ -293,8 +293,30 @@ import Darwin
         var admitted = status; admitted["target_admitted"] = true
         try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
         let admittedObservation = try again.status(active)
-        _ = try again.control(active, observed: admittedObservation, enabled: true)
+        let qualityFile = control.appendingPathComponent("quality")
+        verify(try String(contentsOf: qualityFile, encoding: .utf8) == "0\n")
+        await reject { _ = try again.control(active, observed: admittedObservation, enabled: true, quality: true) }
+        admitted["compare_mode"] = 0
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        await reject { _ = try again.control(active, observed: admittedObservation, enabled: true, quality: true) }
+        admitted["requested"] = false
+        admitted["active"] = false
+        admitted["state"] = "disabled"
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        _ = try again.control(active, observed: admittedObservation, enabled: true, quality: true)
+        verify(try String(contentsOf: qualityFile, encoding: .utf8) == "1\n")
         verify(try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) == "1\n")
+        admitted["compare_mode"] = 1
+        admitted["requested"] = true
+        admitted["active"] = true
+        admitted["state"] = "image_approximation_generation"
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        verify(try again.status(active).quality == true)
+        _ = try again.control(active, observed: admittedObservation, enabled: false)
+        verify(try String(contentsOf: qualityFile, encoding: .utf8) == "1\n")
+        admitted["compare_mode"] = 2
+        try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
+        verify(try again.status(active).quality == nil)
         admitted["target_admitted"] = false
         try JSONSerialization.data(withJSONObject: admitted).write(to: control.appendingPathComponent("status.json"))
         _ = try again.control(active, observed: admittedObservation, enabled: false)

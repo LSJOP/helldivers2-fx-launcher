@@ -5,14 +5,14 @@
   "approvedComponent": null,
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
-    "commit": "794f57bb0d03898d00a6063b1dc27d8beb299331"
+    "commit": "576e13fa6d348b135d2394432a4163eeb1976be0"
   },
   "candidateContract": {
     "architecture": "arm64",
     "minimumMacOS": 26,
     "wmtrABI": 1,
     "vendorCallCount": 147,
-    "fxSource": "62e3371f3ae2aaa0af12dec304e5cc14e105c345"
+    "fxSource": "b131bc3aa9"
   },
   "openGates": [
     "five_minute_stability",

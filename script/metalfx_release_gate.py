@@ -8,9 +8,9 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "794f57bb0d03898d00a6063b1dc27d8beb299331"
+SOURCE = "576e13fa6d348b135d2394432a4163eeb1976be0"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
-BETA_VERSION = "1.6.1-beta.8"
+BETA_VERSION = "1.6.1-beta.10"
 COMPONENT_VERSION = "0.1.0-beta.1"
 HELD_GATES = {
     "five_minute_stability", "fast_camera_image_quality", "safe_fallback",
@@ -92,17 +92,17 @@ def verify(resources):
                 or set(open_gates) != HELD_GATES
                 or "receiptSHA256" in row or "releaseIntent" in row or directory.exists() or directory.is_symlink()):
             raise ValueError("Restricted Beta cannot contain a component approval or payload")
-        if is_beta and first_beta:
-            raise ValueError("Beta.8 requires an accepted production FXFG component, not a held declaration")
+        if is_beta and (first_beta or identity.get("HD2BetaReleaseVersion") == "1.6.1-beta.8"):
+            raise ValueError("Beta.10 requires an accepted production FXFG component, not a held declaration")
         return row
 
     if (resources.name != "Resources" or not is_beta or not first_beta
             or row.get("approvedComponent") != COMPONENT_VERSION or row.get("openGates") != []
             or source.get("repository") != "https://github.com/LSJOP/Proton-FX"
             or directory.is_symlink() or not directory.is_dir()):
-        raise ValueError("Ready FXFG is restricted to the exact Beta.8 App and component")
+        raise ValueError("Ready FXFG is restricted to the exact Beta.10 App and component")
     approval = verify_signed_bundle(directory)
-    if (approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
+    if (approval.get("sourceCommit") != SOURCE or approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
             or source.get("commit") != approval["sourceCommit"]
             or row.get("receiptSHA256") != approval["receiptSHA256"]
             or row.get("releaseIntent") != approval.get("releaseIntent")
@@ -111,7 +111,7 @@ def verify(resources):
     return row
 
 
-def stage_signed_beta8(resources):
+def stage_signed_beta(resources):
     """Install only the separately staged, exact signed input, before signing the App."""
     resources = Path(resources)
     if resources.name != "Resources" or resources.is_symlink() or resources.parent.is_symlink():
@@ -119,7 +119,7 @@ def stage_signed_beta8(resources):
     identity = info_if_present(resources)
     if (identity.get("CFBundleIdentifier"), identity.get("HD2UpdateChannel"),
             identity.get("HD2BetaReleaseVersion")) != (BETA_ID, "beta", BETA_VERSION):
-        raise ValueError("Can only stage FXFG in a new Beta.8 App")
+        raise ValueError("Can only stage FXFG in a new Beta.10 App")
     if PRIVATE_INPUT.is_symlink() or not PRIVATE_INPUT.is_dir():
         raise ValueError("No independently signed Beta.1 input was staged")
     if PRIVATE_INPUT.resolve() != PRIVATE_INPUT:
@@ -127,7 +127,7 @@ def stage_signed_beta8(resources):
     destination = resources / "FXFG"
     declaration = resources / "metalfx-component-status-v1.json"
     if destination.exists() or destination.is_symlink() or declaration.is_symlink() or not declaration.is_file():
-        raise ValueError("Beta.8 staging will not replace an existing payload or unsafe declaration")
+        raise ValueError("Beta.10 staging will not replace an existing payload or unsafe declaration")
     source_approval = verify_signed_bundle(PRIVATE_INPUT)
     with tempfile.TemporaryDirectory(prefix=".fxfg-stage-", dir=resources.parent) as scratch:
         tree = Path(scratch) / "FXFG"
@@ -135,7 +135,7 @@ def stage_signed_beta8(resources):
         # snapshot before it is copied into or signed with the App.
         shutil.copytree(PRIVATE_INPUT, tree, symlinks=True)
         approval = verify_signed_bundle(tree)
-        if approval != source_approval or approval["version"] != COMPONENT_VERSION:
+        if approval != source_approval or approval.get("sourceCommit") != SOURCE or approval["version"] != COMPONENT_VERSION:
             raise ValueError("Unexpected FXFG release version")
         row = {
             "schema": 1, "feature": "MetalFX 2x", "availability": "ready",
@@ -158,11 +158,11 @@ def stage_signed_beta8(resources):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("resources", type=Path)
-    parser.add_argument("--stage-signed-beta8", action="store_true")
+    parser.add_argument("--stage-signed-beta", action="store_true")
     args = parser.parse_args()
     try:
-        if args.stage_signed_beta8:
-            stage_signed_beta8(args.resources)
+        if args.stage_signed_beta:
+            stage_signed_beta(args.resources)
             print("MetalFX staging: production-signed 1080p component verified")
             parser.exit(0)
         row = verify(args.resources)

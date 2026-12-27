@@ -97,9 +97,12 @@ enum FXFGComponent {
     static let productionFeedURL = URL(string: "https://raw.githubusercontent.com/LSJOP/Proton-FX/fxfg-feed/beta/manifest.json")
     /// A UI preference can select the component for the next launch, but may
     /// not skip the authenticated window's initial OFF baseline.
-    static func initializeBoundControl(at directory: URL) throws {
+    static let qualityKey = "NativeBetaMetalFXQuality"
+    static func initializeBoundControl(at directory: URL, quality: Bool = false) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
+        try Data((quality ? "1\n" : "0\n").utf8)
+            .write(to: directory.appendingPathComponent("quality"), options: .withoutOverwriting)
         try Data("0\n".utf8).write(to: directory.appendingPathComponent("enabled"), options: .withoutOverwriting)
     }
     static func safeVersion(_ value: String) -> Bool {
@@ -163,24 +166,15 @@ enum FXFGComponent {
                     ["winemetal.dll", "winemetal.so"].contains($0.path.lowercased().split(separator: "/").last ?? "")
               }) else { throw Failure.incompatible }
     }
-    #if FXFG_INTERNAL_ACCEPTANCE
-    // DEV-only worker selection. The verified manifest owns the profile.
+    // The verified component owns the worker profile. Never infer it from the FX version alone.
     static let tailSource = "576e13fa6d348b135d2394432a4163eeb1976be0"
-    #endif
     static func workerProfile(_ manifest: Manifest) -> [String] {
-        #if FXFG_INTERNAL_ACCEPTANCE
         guard manifest.fxVersion == "1.12.1", manifest.sourceCommit == tailSource else { return [] }
         return ["PROTON_FX_BETA10=tail1121"]
-        #else
-        return []
-        #endif
     }
 
     static func requireCompatibleBeta(_ manifest: Manifest) throws {
         if manifest.version == "0.1.0-beta.1" {
-            #if FXFG_INTERNAL_ACCEPTANCE
-            // Internal, signed rehearsal for a retained Compatible Beta.1 installation.
-            // The public Beta.8 manifest and its original Guest dispatcher remain exclusive.
             if manifest.fxVersion == "1.12.1" {
                 let pins = [
                     "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",
@@ -195,6 +189,7 @@ enum FXFGComponent {
                 else { throw Failure.incompatible }
                 return
             }
+            #if FXFG_INTERNAL_ACCEPTANCE
             if manifest.fxVersion == "1.11.0" {
                 let pins = [
                     "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",
@@ -226,7 +221,17 @@ enum FXFGComponent {
             && !manifest.acceptance.passed && manifest.payloadBaseURL == nil && manifest.releaseIntent == nil
         #else
         guard let intent = manifest.releaseIntent else { return manifest.acceptance.passed }
-        // Only this signed, exact embedded Beta.8 observation is allowed.
+        // A signed experimental release still has to pass the exact host, Guest
+        // and dispatch inventory in requireCompatibleBeta and the owner trust check.
+        if intent == "hd2fxnative-beta.10-experimental" {
+            return manifest.version == "0.1.0-beta.1" && manifest.channel == "beta"
+                && manifest.sourceCommit == tailSource && manifest.fxVersion == "1.12.1"
+                && manifest.payloadBaseURL == nil && manifest.acceptance.realGame
+                && manifest.acceptance.targetWindow && manifest.acceptance.dynamicControl
+                && manifest.guestRuntime.map { $0.productionWindowEvidenceSHA256 != String(repeating: "0", count: 64) } == true
+                && (try? requireCompatibleBeta(manifest)) != nil
+        }
+        // Retain the exact embedded Beta.8 observation.
         // No alternate trust identity, remote payload, or future policy.
         return intent == "hd2fxnative-beta.8-experimental" && manifest.channel == "beta" && manifest.version == "0.1.0-beta.1"
             && manifest.fxVersion == "1.10.1" && manifest.fxBuild == "1.10.1"
@@ -385,10 +390,19 @@ extension FXFGComponent {
         let updated_at: Double
         let requested, supported, targetAdmitted: Bool
         let active: Int
+        let compareMode: Int?
+        var quality: Bool? {
+            switch compareMode {
+            case 0: false
+            case 1: true
+            default: nil
+            }
+        }
         let state: String
         enum CodingKeys: String, CodingKey {
             case schema, worker_pid, worker_nonce, updated_at, requested, supported, active, state
             case targetAdmitted = "target_admitted"
+            case compareMode = "compare_mode"
         }
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -396,6 +410,7 @@ extension FXFGComponent {
             worker_nonce = try c.decode(String.self, forKey: .worker_nonce)
             updated_at = try c.decode(Double.self, forKey: .updated_at)
             requested = try c.decode(Bool.self, forKey: .requested); supported = try c.decode(Bool.self, forKey: .supported)
+            compareMode = try c.decodeIfPresent(Int.self, forKey: .compareMode)
             targetAdmitted = try c.decodeIfPresent(Bool.self, forKey: .targetAdmitted) ?? false
             if let value = try? c.decode(Bool.self, forKey: .active) { active = value ? 1 : 0 }
             else { active = try c.decode(Int.self, forKey: .active) }
@@ -862,7 +877,7 @@ extension FXFGComponent {
         }
         enum Origin { case direct, deferred, monitor, bootstrap }
         func control(_ lease: Lease, observed: RuntimeStatus, enabled: Bool,
-                     origin: Origin = .direct) throws -> RuntimeStatus {
+                     origin: Origin = .direct, quality: Bool? = nil) throws -> RuntimeStatus {
             try locked {
                 guard let liveLease = try leases().first(where: { $0.token == lease.token }),
                       liveLease.version == lease.version, liveLease.controlPath == lease.controlPath,
@@ -876,6 +891,15 @@ extension FXFGComponent {
                       let worker = liveLease.workerPID, worker == Int32(status.worker_pid), kill(worker, 0) == 0,
                       let supervisor = liveLease.supervisorPID, kill(supervisor, 0) == 0 else { throw Failure.busy }
                 let intent = URL(fileURLWithPath: liveLease.controlPath).appendingPathComponent("intent.json")
+                // The host snapshots quality only on an OFF -> ON transition.
+                // Never change a live pipeline or let the monitor override the user's choice.
+                if enabled, let quality {
+                    guard origin == .direct || origin == .deferred,
+                          status.targetAdmitted || origin == .deferred,
+                          status.quality != nil, !status.requested || status.quality == quality else { throw Failure.busy }
+                    try Data((quality ? "1\n" : "0\n").utf8)
+                        .write(to: intent.deletingLastPathComponent().appendingPathComponent("quality"), options: .atomic)
+                }
                 if origin == .bootstrap {
                     guard enabled, !status.targetAdmitted else { throw Failure.busy }
                     if !fm.fileExists(atPath: intent.path) { try write(status.worker_nonce, intent) }

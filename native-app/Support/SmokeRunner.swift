@@ -356,8 +356,18 @@ import ApplicationServices
                 }
                 UserDefaults.standard.set(DashboardLeftDetail.frameRate.rawValue, forKey: "DashboardLeftDetail")
                 UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                guard !state.metalFXQuality else { throw ErrorState("METALFX_DEFAULT_MODE") }
                 state.requestMetalFX(true)
-                guard state.metalFXRequested, state.metalFXPresentationState == .waitingForComponent
+                state.selectMetalFXQuality(true)
+                state.requestMetalFX(false)
+                guard state.metalFXQuality, state.metalFXPresentationState == .off else {
+                    throw ErrorState("METALFX_MODE_RETENTION")
+                }
+                let qualityReview = args.contains("--metalfx-quality-review")
+                state.selectMetalFXQuality(qualityReview)
+                state.requestMetalFX(true)
+                guard state.metalFXRequested, state.metalFXQuality == qualityReview,
+                      state.metalFXPresentationState == .waitingForComponent
                 else { throw ErrorState("METALFX_REQUEST_REVIEW_STATE") }
                 capturePages = [(.dashboard, "dashboard-metalfx-waiting")]
             } else if args.contains("--beta-ui-review") {

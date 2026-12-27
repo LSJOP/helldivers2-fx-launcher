@@ -33,6 +33,7 @@ parser.add_argument('--runtime-version-fixture', action='store_true', help='Show
 parser.add_argument('--theme-cycle-footprint',action='store_true',help='Measure real window footprint across 24 isolated theme switches')
 parser.add_argument('--visual-lifecycle-review',action='store_true',help='Run a read-only visual demo and hardware sampling window')
 parser.add_argument('--capture-theme',choices=['superEarth','annihilation'],help='Apply this theme to all four review pages')
+parser.add_argument('--metalfx-quality-review',action='store_true',help='Select experimental quality in the isolated MetalFX control')
 parser.add_argument('--appearance',choices=['dark','light'],default='dark')
 parser.add_argument('--width',type=int,default=1180)
 parser.add_argument('--height',type=int,default=850)
@@ -54,7 +55,10 @@ if args.visual_lifecycle_review: launch_args.append('--visual-lifecycle-review')
 if args.capture_theme: launch_args.extend(['--capture-theme',args.capture_theme])
 if args.fx_only: launch_args.append('--fx-only')
 if args.beta_ui_review: launch_args.append('--beta-ui-review')
+if args.metalfx_quality_review and not args.metalfx_ui_review:
+    parser.error('--metalfx-quality-review requires --metalfx-ui-review')
 if args.metalfx_ui_review:
+    if args.metalfx_quality_review: launch_args.append('--metalfx-quality-review')
     if not info.get('CFBundleIdentifier','').startswith('com.lsjop.helldivers2fx.native.readme.metalfx-') or info.get('HD2UpdateServiceEnabled') != 'NO':
         parser.error('--metalfx-ui-review requires a disposable capture ID and disabled updates')
     launch_args.append('--metalfx-ui-review')

@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.10
+
+<!-- highlights-en:start -->
+- On FX 1.12.1, MetalFX improves frame pacing, recovery after late frames and the return to original frames when switched off.
+- Choose Performance or experimental Quality in Game Performance. Fast turns and nearby objects can still show block artifacts.
+- The launcher checks compatibility and prepares matching components for Proton-FX and DX11/DXMT. It reports worker status and defers unsafe changes to the next launch.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.8
 
 <!-- highlights-en:start -->

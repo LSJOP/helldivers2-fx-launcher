@@ -1,4 +1,4 @@
-"""Install one pinned Proton-FX Actions artifact as private Beta.8 build input."""
+"""Install one pinned Proton-FX Actions artifact as private Beta.10 build input."""
 import argparse
 import hashlib
 import json
@@ -87,7 +87,7 @@ def extract(archive, destination, expected_digest):
 def fetch(artifact_id, run_id, head_sha, digest):
     if (not ID.fullmatch(artifact_id) or not ID.fullmatch(run_id)
             or not SHA.fullmatch(head_sha) or not HEX.fullmatch(digest)):
-        raise ValueError("Beta.8 requires an independently pinned run, artifact and digest")
+        raise ValueError("Beta.10 requires an independently pinned run, artifact and digest")
     path = f"repos/{REPOSITORY}/actions/artifacts/{artifact_id}"
     meta = json.loads(subprocess.check_output(["gh", "api", path], timeout=45))
     check_metadata(meta, artifact_id, run_id, head_sha, digest)
@@ -129,7 +129,7 @@ def fetch(artifact_id, run_id, head_sha, digest):
         if approval.get("version") != COMPONENT_VERSION or approval.get("sourceCommit") != head_sha:
             raise ValueError("Signed FXFG version or source differs from the pinned run")
         os.rename(destination, PRIVATE_INPUT)
-    print("Verified pinned FXFG Beta.1 archive and production signature before Beta.8 packaging")
+    print("Verified pinned FXFG Beta.1 archive and production signature before Beta.10 packaging")
 
 
 if __name__ == "__main__":

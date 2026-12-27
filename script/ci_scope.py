@@ -116,8 +116,8 @@ def main():
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
             else:
                 beta = planned
-                if beta == "1.6.1-beta.8" and os.environ.get("EVENT") == "push":
-                    # Beta.8 packages only on explicit dispatch. Source pushes
+                if beta in ("1.6.1-beta.8", "1.6.1-beta.10") and os.environ.get("EVENT") == "push":
+                    # Bundled FXFG packages only on explicit dispatch. Source pushes
                     # validate this diff, while packaging retains the full gate.
                     internal = False
                 else:

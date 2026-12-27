@@ -934,7 +934,14 @@ enum GraphicsModeService {
             let automaticPair = compatibleAction == "fx_select" && !launch &&
                 requestedLaunchTools == [GuestService.protonFX] && FXFGRuntime.requested && !wasProtonFX
             var stagedPair: FXFGComponent.GuestBootPreparation?
-            if automaticPair && previousCompatibility["fx_installed"]?.boolean == true {
+            if automaticPair {
+                // tail1121 can provision the Guest variant only on the retained
+                // inventory. Never remap JE to a fresh, incompatible 0.3.2 base.
+                guard previousCompatibility["fx_installed"]?.boolean == true,
+                      previousCompatibility["fx_version"]?.text == "0.3.3-beta.1" else {
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("fxfg_guest_unavailable"),
+                                                                  "recovery": .string("unchanged")])
+                }
                 _ = try compatibleWorker("idle")
                 try markMutation()
                 stagedPair = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,

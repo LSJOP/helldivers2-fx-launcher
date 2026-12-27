@@ -90,7 +90,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_game_boot", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "fxfg_enabled", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "compatible_action", "graphics_mode", "configured_image", "configured_tool", "configured_mutation_generation", "resume_armed_graphics", "requested_launch_tools", "requested_launch_graphics", "graphics_launch", "graphics_restore_tool", "selected_paths", "fxfg_enabled", "fxfg_quality", "fxfg_worker", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -238,7 +238,9 @@ actor NativeCoreService {
             try LaunchService.enforceFXActionDisk(disk, expectedFile: context.actionExpectedDiskFile, expectedPath: params["expected_disk_path"]?.text, expectedStamp: params["expected_disk_stamp"]?.text)
             let identity = try GraphicsModeService.id(ofDisk: disk)
             return try FXFGRuntime.observe(fx: fx, diskIdentity: identity,
-                       enabled: method == "fxfg_control" ? params["fxfg_enabled"]?.boolean : nil, context: context)
+                       enabled: method == "fxfg_control" ? params["fxfg_enabled"]?.boolean : nil,
+                       quality: method == "fxfg_control" ? params["fxfg_quality"]?.boolean : nil,
+                       expectedWorker: params["fxfg_worker"]?.text, context: context)
         case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),
