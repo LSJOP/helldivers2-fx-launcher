@@ -5,14 +5,14 @@
   "approvedComponent": null,
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
-    "commit": "8ef1a8367ab1aaabf5feb1d7b5910413bc952e3c"
+    "commit": "3bac7c74ef8e0f4863eca02d0f1f2060bf250cc4"
   },
-  "manifestSHA256": "2801748f2f41ab7d7d6b24fe5689fc16266e6c057f1849d00bda02eef36fdff3",
+  "manifestSHA256": "3a56fe9737d4f96411837353bf83adff66850d8af4d1ad7a0f06ad28c7f17388",
   "buildInput": {
-    "runID": 52153254153,
-    "jobID": 161268945152,
-    "artifactID": 17993118299,
-    "artifactSHA256": "35c2b073fbbd054fe86d7154f3c294ea83d2d2933ea83cd908ca0ae0828cd1f1"
+    "runID": 52170742835,
+    "jobID": 161325114725,
+    "artifactID": 17999839553,
+    "artifactSHA256": "054b4603296e8fd10b25c26beb716fb30bd0d1dd8cb73b29635e4648278f7d97"
   },
   "candidateContract": {
     "architecture": "arm64",

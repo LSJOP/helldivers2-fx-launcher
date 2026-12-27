@@ -341,7 +341,17 @@ extension FXFGComponent {
             vendorABI = try c.decodeIfPresent(Int.self, forKey: .vendorABI)
             vendorSlots = try c.decodeIfPresent(Int.self, forKey: .vendorSlots)
             ringObserved = try c.decodeIfPresent(Bool.self, forKey: .ringObserved) ?? false
-            imagePresented = try c.decodeIfPresent(Bool.self, forKey: .imagePresented) ?? false
+            // The shipped Objective-C host boxes a logical expression as an integer.
+            if let flag = try? c.decode(Bool.self, forKey: .imagePresented) {
+                imagePresented = flag
+            } else {
+                let bit = try c.decodeIfPresent(Int.self, forKey: .imagePresented) ?? 0
+                guard bit == 0 || bit == 1 else {
+                    throw DecodingError.dataCorruptedError(forKey: .imagePresented, in: c,
+                                                           debugDescription: "Invalid presentation flag")
+                }
+                imagePresented = bit == 1
+            }
             imageCount = try c.decodeIfPresent(UInt64.self, forKey: .imageCount) ?? 0
             compareMode = try c.decodeIfPresent(Int.self, forKey: .compareMode)
             targetAdmitted = try c.decodeIfPresent(Bool.self, forKey: .targetAdmitted) ?? false

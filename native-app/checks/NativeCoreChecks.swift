@@ -189,6 +189,17 @@ func checkFXFGWatch() {
             raw.merge(changes) { _, next in next }
             return try JSONDecoder().decode(C.RuntimeStatus.self, from: JSONSerialization.data(withJSONObject: raw)).generationPresented
         }
+        let intervalFlag = "image_presented_in_interval"
+        for bit in [0, 1] {
+            let observed = try presented([intervalFlag: bit])
+            check(observed == (bit == 1), "decode the numeric interval flag from the shipping host")
+        }
+        for invalid in [-1, 2, 0.5, "1"] as [Any] {
+            do {
+                _ = try presented([intervalFlag: invalid])
+                check(false, "reject malformed presentation flags")
+            } catch is DecodingError {}
+        }
         let real = try presented([:])
         check(real, "only a live generated presentation may turn on the indicator")
         let negatives: [String: Any] = ["vendor_dispatch_slots": 146, "vendor_dispatch_abi": 0,
