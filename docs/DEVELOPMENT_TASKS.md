@@ -1,8 +1,8 @@
 # Persistent development ledger / 开发任务台账
 
-## v1.6.1-beta.10 · 2026122701 · 暂停发布
+## v1.6.1-beta.10 · 2026122701 · 等待正式签名
 
-启动器 8ac9d97，FX 1.12.1，tail1121 576e13f / 3ff62aa。总览双模式、模式回执与关闭交接、十语、签名包校验及 Beta 更新选择已在本地验证。实机仅沿用第六阶段核心证据。未完成签名 App 的 UI 至游戏验收。正式签名仅覆盖旧实验，当前 Guest 需要已安装的 Compatible 0.3.3-beta.1。解决[交付阻塞](handoff/beta-metalfx-ui.md)后再做同件验收和发布。无推送、标签或更新通道变更。
+启动器 7ad6db3，Proton-FX fa2c5d4，FX 1.12.1，tail1121 576e13f / 3ff62aa。隔离 Guest 的空目录安装、Windows 进程启动、复用、修复、0.3.2 升级及故障回滚已验证。[签名输入](https://github.com/LSJOP/Proton-FX/actions/runs/52078045934)通过。签名流程 d04f6ac 等待所有者审核。签名包联动、游戏实机与发布待完成。详见[交接](handoff/beta-metalfx-ui.md)。
 
 ## Beta.10 · tail1121 · FX 1.12.1 DEV
 

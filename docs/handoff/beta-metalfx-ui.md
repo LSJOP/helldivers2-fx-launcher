@@ -1,12 +1,12 @@
 # Beta MetalFX 2× launcher handoff
 
-## Beta.10 · blocked before publication
+## Beta.10 · protected signing
 
-Launcher 8ac9d97 targets v1.6.1-beta.10 (2026122701) on FX 1.12.1 with the frozen 576e13f host and 3ff62aa environment. The HUD uses worker feedback. The quality flag is sampled on activation. An explicit live mode change requests OFF, checks the same worker and requires a disabled acknowledgement before reactivation. Diagnostic mode 2 cannot certify quality mode 1.
+Launcher 7ad6db3 targets v1.6.1-beta.10 (2026122701), FX 1.12.1, tail1121 core 576e13f and environment 3ff62aa. The App pins the packaging commit fa2c5d4 and the reviewed release lock. Keep the Beta.8 catalogue as the previous update source. The signer pins the same lock and the immutable input from [run 52078045934](https://github.com/LSJOP/Proton-FX/actions/runs/52078045934). [Owner review](https://github.com/LSJOP/Proton-FX/actions/runs/52078360089) is required before the signed launcher input can be staged.
 
-The isolated Debug window, scoped rollback and update fixtures passed. The local distribution verifier rejected both the internal signature and the older production package. The protected signer at 0c730c4 only recognizes the Beta.8 experimental receipt. The standard CI dispatcher f93e3538 differs from the retained-only dispatcher 08b6446c. That dispatcher refuses a clean installation and Compatible 0.3.2. Keep the JE mapping unchanged on refusal. All five sealed renderer pins differ. Do not copy vendor WineMetal into the payload or mix inventories.
+The offline DEV Guest installed and registered Compatible 0.3.3-beta.1 in an empty tools directory. Steam Runtime 4 ran a Windows command in a fresh Prefix. An injected post-exchange failure restored 0.3.2. A subsequent upgrade retained the old directory. Reuse left the matching 61-file Beta.8 inventory intact. Missing cache entries and damaged installed components were repaired. No account data, game or Steam configuration was copied into the test homes. The App prepares the bundled prerequisites on cache miss before changing the mapping. Guest acceptance used private copies of matching prerequisites.
 
-Resume with an owner-supported fresh provisioning path, exact authenticated dispatch and production-signed receipt, then verify a single real launcher-to-game session with the same candidate. Keep the reviewed Beta.8 catalogue as the prior update source. No CI candidate, live launcher pass, tag, publication or Stable change. Private evidence in Proton-FX beta10-1121/stage7.
+Local arm64 Debug build, release routing, transaction and negative trust tests passed. The experimental quality mode still carries pan and occlusion limitations. After protected signing, verify the production receipt and one real UI-to-game session. The current test evidence does not cover the signed launcher, game launch or updater installation. No release or Stable change. Private evidence is under Proton-FX beta10-1121/stage7/delivery.
 
 ## Beta.8 delivery
 
