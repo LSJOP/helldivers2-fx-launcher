@@ -1,5 +1,13 @@
 # Beta MetalFX 2× launcher handoff
 
+## Beta.10 · blocked before publication
+
+Launcher 8ac9d97 targets v1.6.1-beta.10 (2026122701) on FX 1.12.1 with the frozen 576e13f host and 3ff62aa environment. The HUD uses worker feedback. The quality flag is sampled on activation. An explicit live mode change requests OFF, checks the same worker and requires a disabled acknowledgement before reactivation. Diagnostic mode 2 cannot certify quality mode 1.
+
+The isolated Debug window, scoped rollback and update fixtures passed. The local distribution verifier rejected both the internal signature and the older production package. The protected signer at 0c730c4 only recognizes the Beta.8 experimental receipt. The standard CI dispatcher f93e3538 differs from the retained-only dispatcher 08b6446c. That dispatcher refuses a clean installation and Compatible 0.3.2. Keep the JE mapping unchanged on refusal. All five sealed renderer pins differ. Do not copy vendor WineMetal into the payload or mix inventories.
+
+Resume with an owner-supported fresh provisioning path, exact authenticated dispatch and production-signed receipt, then verify a single real launcher-to-game session with the same candidate. Keep the reviewed Beta.8 catalogue as the prior update source. No CI candidate, live launcher pass, tag, publication or Stable change. Private evidence in Proton-FX beta10-1121/stage7.
+
 ## Beta.8 delivery
 
 2026-12-13 · Launcher `afaa28d`, Proton-FX `35f874e`, protected preflight `342b995`. Beta.8 bundles FXFG 0.1.0-beta.1 with Compatible 0.3.3-beta.1. Remote component updates stay disabled. Isolated trust and pinned loopback SSH have been exercised. Production remains separate.
