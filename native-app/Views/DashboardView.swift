@@ -159,6 +159,11 @@ struct DashboardView: View {
                 DashboardDivider()
                 graphicsRuntimeVersion
                 graphicsSwitchFeedback
+                if state.showsMetalFXPreference && state.metalFXPresentationState == .incompatibleOff {
+                    Text(state.t("ui.fxfg.state.incompatibleOff"))
+                        .font(TacticalTypography.caption)
+                        .foregroundStyle(c.muted)
+                }
                 if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
                     Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
                     TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
@@ -428,6 +433,7 @@ struct DashboardView: View {
         let configured = configuration == .configured
         let configurationKey = unavailable ? "ui.dashboard.unavailable"
             : configured ? "ui.fx.environment.configured"
+            : configuration == .unverified ? "ui.fx.environment.unverified"
             : configuration == .incomplete ? "ui.fx.environment.incomplete" : "ui.fx.environment.notConfigured"
         let accessibilityStatus = [candidate["name"]?.text ?? "FX Steam Launcher", version, state.t(configurationKey), path]
         return Button {
@@ -809,10 +815,11 @@ private struct DashboardFrameRateDetail: View {
 
     private func frameGenerationControl(_ preference: Binding<Bool>) -> some View {
         let level: HostMemoryLevel = switch metalFXState {
-        case .off, .unsupported: .unknown
-        case .waitingForComponent, .waitingForGame, .configuring, .nextLaunch, .enabled: .warning
+        case .off, .unsupported, .incompatibleOff: .unknown
+        case .waitingForComponent, .waitingForGame, .configuring, .nextLaunch, .enabled,
+             .checking, .deploying, .switching, .initializing: .warning
         case .running: .normal
-        case .fallback, .unconfirmed: .critical
+        case .fallback, .unconfirmed, .hostFailed, .prefixFailed, .componentFailed, .sessionFailed: .critical
         }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {

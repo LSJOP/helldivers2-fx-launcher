@@ -23,7 +23,7 @@ on:
         default: false
 
       fxfg_run_id:
-        description: Reviewed Proton-FX signed artifact run (Beta.10 package only)
+        description: Reviewed Proton-FX signed artifact run (Beta.11 package only)
         type: string
         default: ''
       fxfg_run_sha:
@@ -170,9 +170,9 @@ jobs:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
-      # Beta.10 production components enter only a separately requested package.
+      # Beta.11 production components enter only a separately requested package.
       # A normal dev/dot push can still compile and test without signing inputs.
-      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.10' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version != '1.6.1-beta.10' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
+      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version != '1.6.1-beta.11' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,9 +224,9 @@ jobs:
       - name: Build arm64 Release and validate bundle
         if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
-      - name: Stage the exact production-signed FXFG Beta.1 artifact
+      - name: Stage the exact production-signed Proton-FX Compatible 0.3.3-beta.2 artifact
         id: fxfg_intake
-        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && needs.checks.outputs.beta_version == '1.6.1-beta.10' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ secrets.FXFG_ARTIFACTS_READ_TOKEN || github.token }}
@@ -300,15 +300,16 @@ jobs:
   sign-beta:
     name: Sign exact arm64 Beta update
     needs: [checks, macos]
-    # Beta.10 obtains the protected FXFG input only on explicit package dispatch.
-    # A push stays the signing source for all other Beta versions.
+    # Beta.11 obtains the protected FXFG input only on explicit package dispatch.
+    # Older protected Betas cannot be re-signed on a push.
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
       needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true' &&
-      ((needs.checks.outputs.beta_version == '1.6.1-beta.10' &&
+      ((needs.checks.outputs.beta_version == '1.6.1-beta.11' &&
         github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
         !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.fxfg_input_verified == 'true') ||
-       (needs.checks.outputs.beta_version != '1.6.1-beta.10' && github.event_name == 'push'))
+       (needs.checks.outputs.beta_version != '1.6.1-beta.11' && needs.checks.outputs.beta_version != '1.6.1-beta.10' &&
+        needs.checks.outputs.beta_version != '1.6.1-beta.8' && github.event_name == 'push'))
     runs-on: macos-26
     timeout-minutes: 20
     environment: beta-release-signing
@@ -358,11 +359,17 @@ jobs:
           if [[ "$BETA_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]] &&
              (( ${BASH_REMATCH[2]} > 1 )); then
             previous="v${BASH_REMATCH[1]}-beta.$(( ${BASH_REMATCH[2]} - 1 ))"
-            # Beta.9 was a DEV-only build. Use the last published signed catalogue.
-            if [[ "$BETA_VERSION" == 1.6.1-beta.10 ]]; then previous=v1.6.1-beta.8; fi
+            # Beta.11 must be checked against the exact last published signed catalogue.
+            if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then previous=v1.6.1-beta.10; fi
             if gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets                  --jq 'select(.isDraft==false and .isPrerelease==true)|[.assets[].name]|index("beta-update-manifest.sig")' 2>/dev/null | grep -qx '[0-9][0-9]*'; then
               export HD2_BETA_PREVIOUS_DIR="$RUNNER_TEMP/hd2-beta-previous"
-              gh release download "$previous" --repo "$GITHUB_REPOSITORY" --dir "$HD2_BETA_PREVIOUS_DIR"                 --pattern beta-update-manifest.json --pattern beta-update-manifest.sig
+              gh release download "$previous" --repo "$GITHUB_REPOSITORY" --dir "$HD2_BETA_PREVIOUS_DIR" \
+                --pattern beta-update-manifest.json --pattern beta-update-manifest.sig
+              test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.json"
+              test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"
+            elif [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then
+              echo "Cannot verify the published Beta.10 upgrade baseline" >&2
+              exit 1
             fi
           fi
           bash native-app/script/package_beta_update.sh "$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app" "$RUNNER_TEMP/hd2-beta-signed" "$key"

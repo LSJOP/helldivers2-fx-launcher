@@ -1,5 +1,6 @@
 """Verify the release's held or production-signed MetalFX bundle."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -8,10 +9,14 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
+SOURCE = "8be977780a71d6d64866a0d44eda73a19f3de820"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
-BETA_VERSION = "1.6.1-beta.10"
-COMPONENT_VERSION = "0.1.0-beta.1"
+BETA_VERSION = "1.6.1-beta.11"
+APP_BUILD = "2026122801"
+COMPONENT_VERSION = "0.1.0-beta.2"
+COMPATIBLE_VERSION = "0.3.3-beta.2"
+INTENT = "hd2fxnative-beta.11-experimental"
+RELEASE_LOCK_SHA256 = "ff37af5389140c7e31b5f3877011907d87003eca3843d41c4d82f98d2bd25926"
 HELD_GATES = {
     "five_minute_stability", "fast_camera_image_quality", "safe_fallback",
     "single_game_stream_binding", "ui_independent_completed_statistics",
@@ -33,6 +38,21 @@ def info_if_present(resources):
     return contents
 
 
+def verify_release_lock(directory):
+    lock = directory / "payload/Compatible/release.json"
+    if (lock.is_symlink() or not lock.is_file() or lock.stat().st_size > 64 * 1024
+            or lock.resolve() != directory.resolve() / "payload/Compatible/release.json"):
+        raise ValueError("Missing or unsafe Proton-FX release lock")
+    data = lock.read_bytes()
+    if hashlib.sha256(data).hexdigest() != RELEASE_LOCK_SHA256:
+        raise ValueError("Proton-FX release lock digest differs")
+    release = json.loads(data)
+    binding = {"appVersion": BETA_VERSION, "appBuild": APP_BUILD, "componentVersion": COMPONENT_VERSION,
+               "compatibleVersion": COMPATIBLE_VERSION, "profile": "tail1121", "intent": INTENT}
+    if not isinstance(release, dict) or any(release.get(k) != v for k, v in binding.items()):
+        raise ValueError("Proton-FX release lock binding differs")
+
+
 def verify_signed_bundle(directory):
     # Compile the runtime's verifier and compiled-in trust with reviewed checkout
     # source. No key argument, fixture key, or executable supplied by the bundle.
@@ -50,13 +70,15 @@ def verify_signed_bundle(directory):
             result = subprocess.run(
                 [str(executable), str(directory.resolve())], check=True, timeout=90, stdout=subprocess.PIPE
             )
+            verify_release_lock(directory)
             return json.loads(result.stdout)
         except (subprocess.SubprocessError, OSError) as exc:
             raise ValueError("Production FXFG receipt, trust or tree did not verify") from exc
 
 
 def require_app_binding(identity, approval):
-    if (approval.get("appVersion") != BETA_VERSION or not approval.get("appBuild")
+    if (approval.get("appVersion") != BETA_VERSION or approval.get("appBuild") != APP_BUILD
+            or approval.get("releaseIntent") != INTENT
             or approval["appBuild"] != identity.get("CFBundleVersion")):
         raise ValueError("Signed FXFG input is for another App release or build")
 
@@ -76,7 +98,7 @@ def verify(resources):
         raise ValueError("Missing reviewed MetalFX source")
     identity = info_if_present(resources)
     is_beta = identity.get("CFBundleIdentifier") == BETA_ID and identity.get("HD2UpdateChannel") == "beta"
-    first_beta = identity.get("HD2BetaReleaseVersion") == BETA_VERSION
+    bound_beta = identity.get("HD2BetaReleaseVersion") == BETA_VERSION
     directory = resources / "FXFG"
     # Inspect Contents, including Frameworks and MacOS, for runtime payloads
     # outside the sole signed location (whose complete tree will be verified).
@@ -98,15 +120,15 @@ def verify(resources):
                 or set(open_gates) != HELD_GATES
                 or "receiptSHA256" in row or "releaseIntent" in row or directory.exists() or directory.is_symlink()):
             raise ValueError("Restricted Beta cannot contain a component approval or payload")
-        if is_beta and (first_beta or identity.get("HD2BetaReleaseVersion") == "1.6.1-beta.8"):
-            raise ValueError("Beta.10 requires an accepted production FXFG component, not a held declaration")
+        if is_beta and (bound_beta or identity.get("HD2BetaReleaseVersion") in ("1.6.1-beta.8", "1.6.1-beta.10")):
+            raise ValueError("Beta.11 requires an accepted production FXFG component, not a held declaration")
         return row
 
-    if (resources.name != "Resources" or not is_beta or not first_beta
+    if (resources.name != "Resources" or not is_beta or not bound_beta
             or row.get("approvedComponent") != COMPONENT_VERSION or row.get("openGates") != []
             or source.get("repository") != "https://github.com/LSJOP/Proton-FX"
             or directory.is_symlink() or not directory.is_dir()):
-        raise ValueError("Ready FXFG is restricted to the exact Beta.10 App and component")
+        raise ValueError("Ready FXFG is restricted to the exact Beta.11 App and component")
     approval = verify_signed_bundle(directory)
     require_app_binding(identity, approval)
     if (approval.get("sourceCommit") != SOURCE or approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
@@ -126,15 +148,15 @@ def stage_signed_beta(resources):
     identity = info_if_present(resources)
     if (identity.get("CFBundleIdentifier"), identity.get("HD2UpdateChannel"),
             identity.get("HD2BetaReleaseVersion")) != (BETA_ID, "beta", BETA_VERSION):
-        raise ValueError("Can only stage FXFG in a new Beta.10 App")
+        raise ValueError("Can only stage FXFG in a new Beta.11 App")
     if PRIVATE_INPUT.is_symlink() or not PRIVATE_INPUT.is_dir():
-        raise ValueError("No independently signed Beta.1 input was staged")
+        raise ValueError("No independently signed 0.1.0-beta.2 input was staged")
     if PRIVATE_INPUT.resolve() != PRIVATE_INPUT:
         raise ValueError("Unsafe FXFG input directory")
     destination = resources / "FXFG"
     declaration = resources / "metalfx-component-status-v1.json"
     if destination.exists() or destination.is_symlink() or declaration.is_symlink() or not declaration.is_file():
-        raise ValueError("Beta.10 staging will not replace an existing payload or unsafe declaration")
+        raise ValueError("Beta.11 staging will not replace an existing payload or unsafe declaration")
     source_approval = verify_signed_bundle(PRIVATE_INPUT)
     require_app_binding(identity, source_approval)
     with tempfile.TemporaryDirectory(prefix=".fxfg-stage-", dir=resources.parent) as scratch:

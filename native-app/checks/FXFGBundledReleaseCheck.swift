@@ -19,12 +19,18 @@ enum FXFGBundledReleaseCheck {
         let store = try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta"), bundled: bundle)
         defer { try? fm.removeItem(at: parent) }
         let old = try Data(contentsOf: previous)
+        let previousReceipt = try JSONDecoder().decode(FXFGComponent.SignedFeed.self, from: old)
+        let previousFeed = try FXFGComponent.verifiedFeed(previousReceipt.bytes, signature: previousReceipt.signature,
+            publicKey: key, channel: "beta", minimumRevision: 0, now: .distantPast)
+        guard let previousVersion = previousFeed.component?.version, previousVersion != m.version else {
+            throw FXFGComponent.Failure.incompatible
+        }
         let receipts = root.appendingPathComponent("receipts")
         try fm.createDirectory(at: receipts, withIntermediateDirectories: false)
-        try old.write(to: receipts.appendingPathComponent(m.version + ".json"))
+        try old.write(to: receipts.appendingPathComponent(previousVersion + ".json"))
         try old.write(to: root.appendingPathComponent("catalog.json"))
         let selector = root.appendingPathComponent("selection.json")
-        let selection = try JSONEncoder().encode(FXFGComponent.Selection(current: m.version, previous: nil))
+        let selection = try JSONEncoder().encode(FXFGComponent.Selection(current: previousVersion, previous: nil))
         try selection.write(to: selector)
         let host = FXFGComponent.Host(fxVersion: m.fxVersion, fxBuild: m.fxBuild, fxGitCommit: m.fxGitCommit,
             officialWMTRSHA256: m.officialWMTRSHA256, macOS: m.minimumMacOS, architecture: m.architecture,
@@ -40,7 +46,7 @@ enum FXFGBundledReleaseCheck {
         }
         try store.retireLegacySelection(host: host, guest: proof([:]))
         guard try Data(contentsOf: selector) == selection else { throw FXFGComponent.Failure.integrity }
-        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: m.version, fxPath: "/fixture", diskIdentity: "test",
+        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: previousVersion, fxPath: "/fixture", diskIdentity: "test",
                                        controlPath: root.path, supervisorPID: getpid(), created: Date())
         let leases = root.appendingPathComponent("leases.json")
         try JSONEncoder().encode([lease]).write(to: leases)
@@ -62,9 +68,9 @@ enum FXFGBundledReleaseCheck {
             let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
             let bundle = try FXFGComponent.verifyBundledReceipt(at: directory, trust: .init(key: key, channel: "beta"))
             let manifest = bundle.manifest
-            guard manifest.version == "0.1.0-beta.1", manifest.renderExtent == .beta1080p,
+            guard manifest.version == "0.1.0-beta.2", manifest.renderExtent == .beta1080p,
                   manifest.sourceCommit == FXFGComponent.tailSource, manifest.fxVersion == "1.12.1",
-                  manifest.releaseIntent == "hd2fxnative-beta.10-experimental"
+                  manifest.releaseIntent == "hd2fxnative-beta.11-experimental"
                   else { throw FXFGComponent.Failure.incompatible }
             let lock = try JSONDecoder().decode(FXFGComponent.ReleaseLock.self,
                 from: Data(contentsOf: bundle.payload.appendingPathComponent("Compatible/release.json")))

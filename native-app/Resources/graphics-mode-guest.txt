@@ -528,16 +528,29 @@ def compatible_variant(tool):
             return None
         raw = receipt.read_bytes()
         info = json.loads(raw)
-        if not isinstance(info, dict) or info.get("version") != "0.3.3-beta.1":
+        if not isinstance(info, dict) or info.get("version") not in ("0.3.3-beta.1", "0.3.3-beta.2"):
             return None
         pins = json.dumps(info.get("sha256"), sort_keys=True, separators=(",", ":")).encode()
         if hashlib.sha256(pins).hexdigest() not in VERIFIED_FX_LAYER_CONTRACTS[info["version"]]["inventories"]:
             return None
-        guest = "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a"
+        guest = VERIFIED_FX_LAYER_CONTRACTS[info["version"]]["guest"]
         variant = Path.home() / ".local/share/proton-fx/fxfg" / (hashlib.sha256(raw).hexdigest() + "-" + guest)
         return variant / "tool/files/lib/wine" if variant.resolve() == variant else None
     except (OSError, ValueError, RuntimeError):
         return None
+
+
+def compatible_dxmt_modules(tool, active, paths):
+    # Only the actual game maps count. Accept the selected Wine tree or the
+    # title's managed Prefix, never a stale/unrelated copy of the same DLL.
+    system = tool.parents[2] / "steamapps/compatdata/553850-proton-fx-reclaim/pfx/drive_c/windows/system32"
+    pe = active / "x86_64-windows"
+    dxvk = active / "dxvk/x86_64-windows"
+    for name, source in (("d3d11.dll", dxvk), ("dxgi.dll", dxvk), ("winemetal.dll", pe)):
+        mapped = {x for x in paths if x.removesuffix(" (deleted)").lower().endswith("/" + name)}
+        if len(mapped) != 1 or not mapped <= {str(system / name), str(source / name)}:
+            return False
+    return all(str(active / "x86_64-unix" / name) in paths for name in ("ntdll.so", "winemetal.so"))
 
 
 def observe_dxmt(boot, machine, tool, duration, compatible=False, thin=False):
@@ -562,6 +575,8 @@ def observe_dxmt(boot, machine, tool, duration, compatible=False, thin=False):
                     prefix_dll = str(builtin) in paths or any("-proton-fx-reclaim/pfx/" in path and path.endswith("/d3d11.dll")
                                                               for path in paths)
                     expected_wine = str(active / "x86_64-unix/ntdll.so") in paths
+                    if variant is not None:
+                        expected_wine = compatible_dxmt_modules(tool, active, paths)
                 else:
                     prefix_dll = any(path.endswith("/steamapps/compatdata/553850/pfx/drive_c/windows/system32/d3d11.dll")
                                      for path in paths)
@@ -949,7 +964,9 @@ def verify_compatible_fx_layer(manifest, payload):
 VERIFIED_FX_LAYER_CONTRACTS = {
     # Separate Beta renderer contract. SHA-256 of the canonical inventory binds
     # all 61 installed entries, including the Steam broker and the base RF set.
-    "0.3.3-beta.1": {"inventories": {
+    "0.3.3-beta.2": {"guest": "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5",
+                     "inventories": {"c71b71be199674a306ecc1a97b8bacd436a7166eab8a95033bdbcbc4acb3fc79"}},
+    "0.3.3-beta.1": {"guest": "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a", "inventories": {
         "a09423f09e21e545a2a647f05ffa118d2412b3496938e331945678b13ac4f1da",
     }, "fx": {"dxmt_source_sha256": {
         "x86_64-windows/d3d11.dll": "a16879942130a406d840b4e2e1cc9f61ff4c1d7238878f2e460d217510e4b5b2",
@@ -967,6 +984,7 @@ VERIFIED_FX_LAYER_CONTRACTS = {
     }}},
 }
 
+VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.2"]["fx"] = VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.1"]["fx"]
 
 def verify_installed_proton_fx_layer(version, payload, installed=None, receipt=None):
     contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
@@ -976,9 +994,9 @@ def verify_installed_proton_fx_layer(version, payload, installed=None, receipt=N
         verify_compatible_fx_layer(contract, payload)
     except Refused as error:
         # FX 1.11 ships the complete 0.3.2 source layer again. Allow it
-        # only with the already installed, independently pinned Beta.1 tree.
+        # only with the already installed, independently pinned Beta tree.
         # Never accept mixed files, substitute installed pins or install here.
-        if (version != "0.3.3-beta.1" or "inventories" not in contract
+        if (version not in ("0.3.3-beta.1", "0.3.3-beta.2") or "inventories" not in contract
                 or str(error) != "proton_fx_layer_mismatch"):
             raise
         verify_compatible_fx_layer(VERIFIED_FX_LAYER_CONTRACTS["0.3.2"], payload)

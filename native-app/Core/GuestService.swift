@@ -271,9 +271,10 @@ case "$?" in
 esac
 uid=$(id -u)
 fxfg_armed=false
+fxfg_prefix_error=false
 \#(ticket?.arm ?? "")
 DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam -applaunch 553850 >/dev/null 2>&1 || { printf '{"ok":false,"reason":"steam_rejected_launch","steam_exit_code":%s}\n' "$?"; exit 0; }
-printf '{"ok":true,"started":true,"fxfg_armed":%s}\n' "$fxfg_armed"
+printf '{"ok":true,"started":true,"fxfg_armed":%s,"fxfg_prefix_error":%s}\n' "$fxfg_armed" "$fxfg_prefix_error"
 """#
     }
 

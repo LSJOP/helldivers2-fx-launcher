@@ -148,6 +148,30 @@ import CryptoKit
         precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: false, detail: "frameRate"))
         precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "graphics"))
         precondition(FG.shouldRefreshStatus(visible: true, active: true, dashboard: true, detail: nil))
+        // JE+DX11, JE+DX12 and FX+Vulkan all queue the checked handoff.
+        for (fx, dxmt) in [(false, true), (false, false), (true, false)] {
+            precondition(FG.route(protonFX: fx, dxmt: dxmt, compatible: true, admitted: false) == .switchOnLaunch)
+        }
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: false, admitted: true) == .switchOnLaunch)
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: false) == .verifyOnLaunch)
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: true) == .live)
+        for mask in 0..<64 {
+            let status = FG.generation(active: mask & 1 != 0, requested: mask & 2 != 0,
+                                       supported: mask & 4 != 0, admitted: mask & 8 != 0,
+                                       presented: mask & 16 != 0, qualityMatches: mask & 32 != 0,
+                                       version: FG.bundledVersion)
+            precondition((status == .running) == (mask == 63), "Only a complete, current presentation qualifies")
+        }
+        precondition(FG.generation(active: true, requested: true, supported: true, admitted: true,
+                                   presented: true, qualityMatches: true, version: "0.0.0") == .componentFailed)
+        precondition(FG.activation("preparing_components") == .deploying)
+        precondition(FG.activation("initializing_host") == .initializing)
+        precondition(FG.activation("host_status") == .hostFailed)
+        precondition(FG.activation("prefix_dependency") == .prefixFailed)
+        precondition(FG.activation("guest_pair") == .componentFailed)
+        precondition(FG.activation("guest_not_armed") == .sessionFailed)
+        precondition(FG.activation("monitor_rejected") == .sessionFailed)
+        precondition(FG.activation("monitor_started") == .waitingForGame)
         precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
         precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
         for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {

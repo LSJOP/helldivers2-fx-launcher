@@ -25,11 +25,15 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     verify_run(dict(self.meta, **{field: wrong}), "123", self.commit, "1.6.1-beta.7")
 
-    def test_beta10_requires_exact_successful_package_dispatch(self):
+    def test_beta11_requires_exact_successful_package_dispatch(self):
         accepted = dict(self.meta, event="workflow_dispatch")
         verify_run(accepted, "123", self.commit, "1.6.1-beta.8")
         verify_run(accepted, "123", self.commit, "1.6.1-beta.10")
+        verify_run(accepted, "123", self.commit, "1.6.1-beta.11")
         for bad, release in ((self.meta, "1.6.1-beta.10"),
+                             (self.meta, "1.6.1-beta.11"),
+                             (dict(accepted, head_sha="b"*40), "1.6.1-beta.11"),
+                             (dict(accepted, conclusion="failure"), "1.6.1-beta.11"),
                              (accepted, "1.6.1-beta.9"),
                              (dict(accepted, head_sha="b"*40), "1.6.1-beta.10"),
                              (dict(accepted, conclusion="failure"), "1.6.1-beta.10"),
@@ -37,7 +41,7 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_run(bad, "123", self.commit, release)
 
-    def test_beta10_signer_requires_verified_package_intake(self):
+    def test_beta11_signer_requires_verified_package_intake(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/native-ci.yml").read_text()
         signer = workflow.split("\n  sign-beta:", 1)[1].split("\n  publish-beta:", 1)[0]
         for required in ("needs.macos.outputs.fxfg_input_verified == 'true'",
@@ -46,9 +50,12 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
                          "needs.macos.outputs.beta_isolation_verified == 'true'"):
             self.assertIn(required, signer)
         self.assertIn("fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}", workflow)
-        self.assertIn('if [[ "$BETA_VERSION" == 1.6.1-beta.10 ]]; then previous=v1.6.1-beta.8; fi', workflow)
-        beta10_package = "needs.checks.outputs.beta_version == '1.6.1-beta.10' && github.event_name == 'workflow_dispatch' && inputs.package"
-        self.assertIn("PACKAGE_INTERNAL: ${{ (" + beta10_package + ")", workflow)
+        self.assertIn('if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then previous=v1.6.1-beta.10; fi', workflow)
+        self.assertIn('test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"', signer)
+        self.assertIn('Cannot verify the published Beta.10 upgrade baseline', signer)
+        self.assertIn("needs.checks.outputs.beta_version != '1.6.1-beta.11'", signer)
+        beta11_package = "needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && inputs.package"
+        self.assertIn("PACKAGE_INTERNAL: ${{ (" + beta11_package + ")", workflow)
 
     def test_malformed_run_selector_and_commit_fail_closed(self):
         for run_id, commit in (("0123", self.commit), ("123/other", self.commit),

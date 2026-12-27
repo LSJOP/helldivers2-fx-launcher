@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.11
+
+<!-- highlights-en:start -->
+- Turn on MetalFX to select Proton-FX and DX11/DXMT automatically. Changes that need a restart wait for the next launch.
+- The launcher checks the game’s existing Proton prefix and repairs missing WineMetal dependencies from the signed package.
+- Cold starts show setup progress and failures. The running indicator requires a presented generated frame. Quality mode remains experimental.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.10
 
 <!-- highlights-en:start -->

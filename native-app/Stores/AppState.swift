@@ -149,14 +149,18 @@ final class AppState: ObservableObject {
         metalFXQuality = quality
         guard !NativeLocalization.isolatedUXSmoke else { return }
         FXGamePerformance.FrameGeneration.setQuality(quality, defaults: .standard, isBeta: LauncherDistribution.isBeta)
-        guard metalFXRequested, selectedFXRunning == true, metalFXPendingScope == nil,
+        guard metalFXRequested, selectedFXRunning == true, metalFXTargetAdmitted, metalFXPendingScope == nil,
               metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion else { return }
         refreshMetalFXRuntime(enabled: true, changeMode: true)
     }
 
     // A pending selection is a target, never evidence that an FX worker is generating.
     @Published private var metalFXConfiguring = false
-    @Published private var metalFXFallback = false
+    // Dispatch errors belong to the attempted launch. A later passive poll
+    // cannot turn them into a promise that the next launch will succeed.
+    @Published private var metalFXActivation: FXGamePerformance.FrameGeneration.State?
+    private var metalFXTargetAdmitted = false
+    private var metalFXWorker: String?
     @Published private var metalFXPendingScope: String? = LauncherDistribution.isBeta && !NativeLocalization.isolatedUXSmoke
         ? UserDefaults.standard.string(forKey: "NativeMetalFXPendingScope") : nil {
         didSet { UserDefaults.standard.set(metalFXPendingScope, forKey: "NativeMetalFXPendingScope") }
@@ -164,49 +168,73 @@ final class AppState: ObservableObject {
     private var metalFXObservationScope: String?
     private var metalFXObservationPending = false
     private var metalFXControlTask: Task<Void, Never>?
-    private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool, changeMode: Bool)?
+    private var metalFXControlPending: (params: [String: JSONValue], enabled: Bool, changeMode: Bool, scope: String)?
     private var metalFXVerifiedVersion: String?
     @Published private var metalFXRuntimeState: FXGamePerformance.FrameGeneration.State?
     var metalFXPresentationState: FXGamePerformance.FrameGeneration.State {
         if metalFXTransition { return .configuring }
         if metalFXStopUnconfirmed { return .unconfirmed }
-        if metalFXFallback { return .fallback }
+        if let activation = metalFXActivation, activation.failed || activation == .incompatibleOff { return activation }
         if metalFXRequested && !NativeLocalization.isolatedUXSmoke {
-            if metalFXConfiguring || (graphicsSwitching && compatibilityTool == .protonFX) { return .configuring }
+            if metalFXConfiguring { return .checking }
+            if environmentWorkflow.active && environmentWorkflow.launchesGame {
+                switch graphicsStage {
+                case "PreparingEnvironment", "InstallingComponents", "DownloadingProtonFX": return .deploying
+                case "SwitchingEnvironment", "PreparingDXMT", "UpdatingDX11Configuration", "RestartingFX": return .switching
+                case "LaunchingGame" where metalFXActivation == .deploying: return .initializing
+                default: return metalFXActivation ?? (graphicsStage == "LaunchingGame" ? .initializing : .checking)
+                }
+            }
             if metalFXRuntimeState == .running {
                 return FXGamePerformance.FrameGeneration.state(requested: true, acceptedRuntime: .running,
                                                                verifiedVersion: metalFXVerifiedVersion)
             }
-            if metalFXRuntimeState == .fallback || metalFXRuntimeState == .nextLaunch || metalFXRuntimeState == .unsupported { return metalFXRuntimeState ?? .fallback }
-            if metalFXPendingScope != nil || selectedFXRunning != true ||
-                metalFXRuntimeState == .waitingForComponent || compatibilityTool != .protonFX { return .nextLaunch }
-            if metalFXRuntimeState == .off { return .nextLaunch }
+            if let state = metalFXRuntimeState, state.failed || state == .fallback || state == .unsupported { return state }
+            if metalFXPendingScope != nil { return .nextLaunch }
+            // The ticket may precede target admission. Do not report a required
+            // restart while the current dispatch is still waiting for game frames.
+            if let activation = metalFXActivation { return activation }
+            if selectedFXRunning == false || metalFXRuntimeState == .off ||
+                metalFXRuntimeState == .nextLaunch || compatibilityTool != .protonFX { return .nextLaunch }
         }
         return FXGamePerformance.FrameGeneration.state(requested: metalFXRequested, acceptedRuntime: metalFXRuntimeState, verifiedVersion: metalFXVerifiedVersion)
     }
+
     var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
 
     var showsMetalFXPreference: Bool { LauncherDistribution.isBeta || NativeLocalization.isolatedMetalFXReview }
 
     func requestMetalFX(_ requested: Bool) {
         guard showsMetalFXPreference, metalFXRequested != requested else { return }
-        metalFXFallback = false
+        guard !requested || !tasks.busy || NativeLocalization.isolatedUXSmoke else { return }
+        let requiresStop = (metalFXPendingScope == nil && metalFXRuntimeState != .nextLaunch) ||
+            metalFXControlTask != nil || metalFXTargetAdmitted
+        metalFXActivation = nil
         metalFXStopUnconfirmed = false
         guard !NativeLocalization.isolatedUXSmoke else { metalFXRequested = requested; return }
         if !requested {
             if let scope = metalFXPendingScope { setPendingTool(.protonFX, scope: scope) }
             metalFXPendingScope = nil
             setMetalFXPreference(false)
-            if selectedFXRunning == true { refreshMetalFXRuntime(enabled: false) }
+            if selectedFXRunning == true && requiresStop {
+                refreshMetalFXRuntime(enabled: false)
+            }
             return
         }
-        guard !tasks.busy else { return }
         // Never mutate an active game. A live control message is independently
         // checked against the selected disk, worker lifetime and component lease.
-        let verifiedHost = selectedFXRunning == true &&
-            metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion &&
+        let admissionCurrent = metalFXVerifiedVersion == FXGamePerformance.FrameGeneration.bundledVersion &&
             metalFXRuntimeState != .fallback && metalFXRuntimeState != .unsupported
-        if verifiedHost || (steamUsesProtonFX && compatibilityTool == .protonFX && graphicsRuntimeVerified && gameRuntime == .running) {
+        let admitted = selectedFXRunning == true && metalFXTargetAdmitted && metalFXWorker != nil && admissionCurrent &&
+            gameRuntime != .exiting && gameRuntime != .idle
+        let installed = installedProtonFXVersion == FXGamePerformance.FrameGeneration.compatibleVersion
+        let route = FXGamePerformance.FrameGeneration.route(
+            protonFX: admitted || (steamUsesProtonFX && compatibilityTool == .protonFX),
+            dxmt: admitted || (!stale && steamCompatibility["fx_applied"]?.boolean == true && !dxmtBackendMismatch),
+            compatible: admitted || installed,
+            admitted: admitted)
+        if route == .live {
+            metalFXPendingScope = nil
             setMetalFXPreference(true)
             refreshMetalFXRuntime(enabled: true)
             return
@@ -230,17 +258,14 @@ final class AppState: ObservableObject {
                       try await self.supportsBundledMetalFX(params) else { throw ErrorState("COMPATIBILITY_CHECK_FAILED") }
                 guard self.metalFXRequested, self.runtimeRoot == params["fx_path"]?.text else { return }
                 self.setMetalFXPreference(true)
-                let ready = self.steamUsesProtonFX && self.compatibilityTool == .protonFX &&
-                    self.steamCompatibility["fx_applied"]?.boolean == true && !self.stale &&
-                    self.installedProtonFXVersion == FXGamePerformance.FrameGeneration.compatibleVersion
-                // The ordinary fx_select transaction may stop Steam or reboot
-                // FX. Queue it for explicit launch unless the host is ready.
-                self.metalFXPendingScope = ready ? nil : scope
-                if ready && self.selectedFXRunning == true { self.refreshMetalFXRuntime(enabled: true) }
+                // Only the explicitly initiated launch can run fx_select, repair
+                // a Prefix or reboot FX. The verified target can instead use fx_verify.
+                self.metalFXPendingScope = route == .switchOnLaunch ? scope : nil
+                self.metalFXRuntimeState = .nextLaunch
             } catch {
                 guard self.metalFXRequested else { return }
                 self.setMetalFXPreference(false)
-                self.metalFXFallback = true
+                self.metalFXActivation = .componentFailed
             }
         }
     }
@@ -262,8 +287,8 @@ final class AppState: ObservableObject {
         guard metalFXRequested else { return }
         metalFXPendingScope = nil
         setMetalFXPreference(false)
-        metalFXFallback = false
-        if selectedFXRunning == true { refreshMetalFXRuntime(enabled: false) }
+        metalFXActivation = .incompatibleOff
+        if selectedFXRunning == true && metalFXVerifiedVersion != nil { refreshMetalFXRuntime(enabled: false) }
     }
 
     func refreshVisibleMetalFX() {
@@ -272,27 +297,63 @@ final class AppState: ObservableObject {
         refreshMetalFXRuntime(force: true)
     }
 
+    // Only explicit controls wait for an acknowledgement. Read immediately,
+    // then back off until this worker acknowledges or the command is superseded.
+    private func metalFXAcknowledgement(_ control: CoreReply, params: [String: JSONValue],
+                                        enabled: Bool, scope: String) async throws -> CoreReply {
+        guard let worker = control.result["fxfg_worker"]?.text else { throw ErrorState("COMPATIBILITY_CHECK_FAILED") }
+        var query = params
+        query.removeValue(forKey: "fxfg_enabled")
+        query.removeValue(forKey: "fxfg_quality")
+        query["fxfg_worker"] = .string(worker)
+        let deadline = CoreClock.monotonic + 4
+        var delay = 80
+        while metalFXControlPending == nil && metalFXObservationScope == scope && !Task.isCancelled {
+            let remaining = deadline - CoreClock.monotonic
+            guard remaining > 0 else { throw ErrorState("COMPATIBILITY_CHECK_FAILED") }
+            let response = try await core.request("fxfg_status", timeout: remaining, params: query)
+            let result = response.result
+            guard result["fxfg_worker"]?.text == worker,
+                  result["component_version"]?.text == FXGamePerformance.FrameGeneration.bundledVersion else {
+                throw ErrorState("COMPATIBILITY_CHECK_FAILED")
+            }
+            if result["requested"]?.boolean == enabled {
+                if enabled, let quality = params["fxfg_quality"]?.boolean, result["fxfg_quality"]?.boolean == quality {
+                    return response
+                }
+                if !enabled && result["state"]?.text == "disabled" && result["active"]?.boolean == false { return response }
+            }
+            try await Task.sleep(for: .milliseconds(delay))
+            delay = min(delay * 2, 320)
+        }
+        throw CancellationError()
+    }
+
     private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false, changeMode: Bool = false) {
         guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
               !NativeLocalization.isolatedUXSmoke else { return }
         // Let the initial host scan finish before competing for the Core lane.
         if enabled == nil && !hasLoaded && selectedFXRunning == nil { return }
         let captured = capturedFXAction(root: runtimeRoot)
-        let scope = [runtimeRoot, String(describing: gameRuntime), String(describing: selectedFXRunning),
+        let capturedScope = [runtimeRoot, String(describing: gameRuntime), String(describing: selectedFXRunning),
                      captured["expected_fx_file"]?.text ?? "", captured["expected_disk_path"]?.text ?? "",
                      captured["expected_disk_stamp"]?.text ?? ""].joined(separator: "|")
-        if !force, enabled == nil, metalFXObservationScope == scope { return }
-        if metalFXObservationScope != scope {
+        if !force, enabled == nil, metalFXObservationScope == capturedScope { return }
+        if metalFXObservationScope != capturedScope {
             if selectedFXRunning == false { metalFXStopUnconfirmed = false }
             metalFXVerifiedVersion = nil
+            metalFXTargetAdmitted = false
+            metalFXWorker = nil
             metalFXRuntimeState = nil
             if metalFXControlTask != nil { metalFXObservationPending = true }
         }
-        metalFXObservationScope = scope
+        metalFXObservationScope = capturedScope
         if let enabled {
             metalFXTransition = true
             metalFXStopUnconfirmed = false
-            metalFXControlPending = (captured, enabled, changeMode)
+            var params = captured
+            if let metalFXWorker { params["fxfg_worker"] = .string(metalFXWorker) }
+            metalFXControlPending = (params, enabled, changeMode, capturedScope)
         }
         guard metalFXControlTask == nil else { return }
         metalFXControlTask = Task { [weak self] in
@@ -309,26 +370,18 @@ final class AppState: ObservableObject {
             repeat {
                 let command = self.metalFXControlPending; self.metalFXControlPending = nil
                 var params = command?.params ?? captured
+                let scope = command?.scope ?? capturedScope
+                guard self.metalFXObservationScope == scope else { continue }
                 do {
                     if let command {
                         if command.changeMode {
                             var stop = params
                             stop["fxfg_enabled"] = .bool(false)
                             let stopped = try await self.core.request("fxfg_control", timeout: 8, params: stop)
-                            guard let worker = stopped.result["fxfg_worker"]?.text else {
-                                self.metalFXRuntimeState = .nextLaunch
-                                continue
-                            }
-                            params["fxfg_worker"] = .string(worker)
-                            try await Task.sleep(for: .milliseconds(350))
-                            let ack = try await self.core.request("fxfg_status", timeout: 8, params: params)
+                            let ack = try await self.metalFXAcknowledgement(stopped, params: stop, enabled: false, scope: scope)
                             guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope,
                                   self.metalFXRequested, !Task.isCancelled else { continue }
-                            guard ack.result["fxfg_worker"]?.text == worker,
-                                  ack.result["requested"]?.boolean == false,
-                                  ack.result["state"]?.text == "disabled",
-                                  ack.result["component_version"]?.text == FXGamePerformance.FrameGeneration.bundledVersion
-                            else { self.metalFXRuntimeState = .nextLaunch; continue }
+                            params["fxfg_worker"] = ack.result["fxfg_worker"]
                         }
                         params["fxfg_enabled"] = .bool(command.enabled)
                         if command.enabled { params["fxfg_quality"] = .bool(self.metalFXQuality) }
@@ -337,15 +390,13 @@ final class AppState: ObservableObject {
                     // Keep user-requested ON/OFF commands serialized as foreground operations.
                     var reply = try await self.core.request(command == nil ? "fxfg_status" : "fxfg_control",
                                                             timeout: 8, params: params, background: command == nil)
-                    // One bounded acknowledgement read, not an FPS polling loop.
-                    if command != nil && self.metalFXControlPending == nil {
-                        try await Task.sleep(for: .milliseconds(350))
-                        params.removeValue(forKey: "fxfg_enabled")
-                        params.removeValue(forKey: "fxfg_quality")
-                        reply = try await self.core.request("fxfg_status", timeout: 8, params: params)
+                    if let command, self.metalFXControlPending == nil {
+                        reply = try await self.metalFXAcknowledgement(reply, params: params, enabled: command.enabled, scope: scope)
                     }
                     guard self.metalFXControlPending == nil, self.metalFXObservationScope == scope else { continue }
+                    self.metalFXWorker = reply.result["fxfg_worker"]?.text
                     self.metalFXVerifiedVersion = reply.result["component_version"]?.text
+                    self.metalFXTargetAdmitted = self.metalFXWorker != nil && reply.result["fxfg_target_admitted"]?.boolean == true
                     // Only a live, revalidated lease can restore Host controls.
                     // This says nothing about Guest authentication or game idleness.
                     if self.selectedFXRunning == nil,
@@ -358,9 +409,16 @@ final class AppState: ObservableObject {
                     }
                     switch reply.result["state"]?.text {
                     case "image_approximation_generation":
-                        if reply.result["active"]?.boolean == true {
-                            self.metalFXRuntimeState = reply.result["fxfg_quality"]?.boolean == self.metalFXQuality ? .running : .nextLaunch
-                        } else { self.metalFXRuntimeState = .waitingForGame }
+                        let state = FXGamePerformance.FrameGeneration.generation(
+                            active: reply.result["active"]?.boolean == true,
+                            requested: reply.result["requested"]?.boolean == true,
+                            supported: reply.result["supported"]?.boolean == true,
+                            admitted: self.metalFXTargetAdmitted,
+                            presented: reply.result["fxfg_presented"]?.boolean == true,
+                            qualityMatches: reply.result["fxfg_quality"]?.boolean == self.metalFXQuality,
+                            version: self.metalFXVerifiedVersion)
+                        self.metalFXRuntimeState = state
+                        if state == .running && self.metalFXRequested { self.metalFXActivation = nil }
                     case "image_fallback": self.metalFXRuntimeState = .fallback
                     case "unsupported": self.metalFXRuntimeState = .unsupported
                     case "disabled": self.metalFXRuntimeState = .off
@@ -368,9 +426,12 @@ final class AppState: ObservableObject {
                     default: self.metalFXRuntimeState = .waitingForComponent
                     }
                 } catch {
-                    if self.metalFXObservationScope == scope {
-                        if command?.enabled == false && self.metalFXControlPending == nil { self.metalFXStopUnconfirmed = true }
+                    if self.metalFXObservationScope == scope && self.metalFXControlPending == nil {
+                        if command?.enabled == false { self.metalFXStopUnconfirmed = true }
+                        self.metalFXWorker = nil
                         self.metalFXVerifiedVersion = nil
+                        self.metalFXTargetAdmitted = false
+                        if command?.enabled == true && self.metalFXRequested { self.metalFXActivation = .hostFailed }
                         self.metalFXRuntimeState = .waitingForComponent
                     }
                 }
@@ -519,6 +580,7 @@ final class AppState: ObservableObject {
         terminalDispatchFailed = false
         updates.setGameplayActive(false)
         if didPlay {
+            if metalFXActivation?.failed == false { metalFXActivation = nil }
             readCompletedFrameRate()
             nextCompatibilityRead = .now + .seconds(30)
             if autoReclaimMemory { reclaimMemory(automatic: true) }
@@ -867,15 +929,21 @@ final class AppState: ObservableObject {
         }
         if graphicsSwitching { return .init(tone: .working, textKey: "ui.graphics.session.switching") }
         if environmentWorkflow.active && environmentWorkflow.launchesGame {
+            if metalFXRequested {
+                let state = metalFXPresentationState
+                return .init(tone: state.failed ? .failed : .working, textKey: state.localizationKey)
+            }
             return .init(tone: .working, textKey: "ui.workflow.launching")
         }
         if gameRuntime == .running || gameRuntime == .exiting {
             if dxmtBackendMismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
             if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
+            if let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
             return .init(tone: .working, textKey: "ui.hostNet.status.checking")
         }
+        if let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
         if metalFXRequested && !gameRuntime.locked {
-            if metalFXConfiguring { return .init(tone: .working, textKey: "ui.fxfg.state.configuring") }
+            if metalFXConfiguring { return .init(tone: .working, textKey: "ui.fxfg.state.checking") }
             if let scope = metalFXPendingScope, scope == visibleGraphicsChoiceScope {
                 return .init(tone: .pending, textKey: "ui.fxfg.state.nextLaunch")
             }
@@ -1454,7 +1522,7 @@ final class AppState: ObservableObject {
     }
 
     func environmentStatus(_ path: String) -> FXSelectionManager.EnvironmentStatus {
-        guard let profile = environmentProfile(at: path) else { return .notConfigured }
+        guard let profile = environmentProfile(at: path) else { return .unverified }
         let current = path == runtimeRoot
         let tools: [String?] = current ? savedToolIDs(compatibilityTool).map(Optional.some) : [nil]
         let mode = current ? (effectiveDXMT ? GraphicsMode.dx11 : .dx12).rawValue : nil
@@ -1464,7 +1532,8 @@ final class AppState: ObservableObject {
                 currentGeneration: GuestMutationCoordinator.currentGeneration(forDiskFileIdentity:))
         }
         if states.contains(.configured) { return .configured }
-        return states.contains(.incomplete) ? .incomplete : .notConfigured
+        if states.contains(.incomplete) { return .incomplete }
+        return states.isEmpty || states.contains(.unverified) ? .unverified : .notConfigured
     }
 
     private func configuredRecord(for root: String, image: String?, profile: EnvironmentProfile,
@@ -1722,6 +1791,7 @@ final class AppState: ObservableObject {
     @Published var runtimeRoot = "" {
         didSet {
             if oldValue != runtimeRoot {
+                metalFXActivation = nil
                 observedEnvironmentImage = nil
                 checkFXEnvironmentSuccessKey = nil
                 stopFXConnectionObservation()
@@ -2243,6 +2313,9 @@ final class AppState: ObservableObject {
             // The workflow logger otherwise drops informational Core events.
             // Only surface a known phase; never copy arbitrary event text.
             workflowLog(taskID, "MetalFX activation: \(phase.rawValue)", at: at, operation: method)
+            if metalFXRequested && environmentWorkflow.launchesGame && metalFXActivation?.failed != true && metalFXRuntimeState != .running {
+                metalFXActivation = FXGamePerformance.FrameGeneration.activation(phase.rawValue)
+            }
         } else if let stage = event["graphics_stage"]?.text {
             let reason = event["reason"]?.text ?? event["diagnostic_reason"]?.text
             let summary = [stage, reason].compactMap { $0 }.joined(separator: " · ")
@@ -2406,6 +2479,11 @@ final class AppState: ObservableObject {
                     stage: EnvironmentWorkflowPhase.startingFX.rawValue, status: "running")
         firstRunPlan = nil
         if launchGame {
+            if metalFXRequested {
+                metalFXActivation = nil
+                metalFXRuntimeState = nil
+                metalFXTargetAdmitted = false
+            }
             launchSession = LaunchSession()
         }
         let root = runtimeRoot
@@ -2477,7 +2555,7 @@ final class AppState: ObservableObject {
                         self.metalFXPendingScope = capturedScope
                     } else {
                         self.setMetalFXPreference(false)
-                        self.metalFXFallback = true
+                        self.metalFXActivation = .componentFailed
                     }
                 }
                 if launchGame && self.metalFXRequested && self.metalFXPendingScope == capturedScope {
@@ -2571,11 +2649,11 @@ final class AppState: ObservableObject {
                         image: connection.binding["ssh_image_identity"]?.text, profile: $0,
                         tool: requestedTool, mode: requestedMode) } : nil)
                 var triedConfiguredLaunch = false
-                // A saved DX11 mapping cannot attest an FXFG Host/Guest pair.
-                // Let the verified Compatible launch path prepare it before
-                // normal Steam dispatch, rather than bypassing it here.
-                if let remembered, !(remembered.tool == GuestService.protonFX
-                                    && FXFGRuntime.requested && FXFGRuntime.deviceSupported) {
+                // A saved DX11 receipt can select the boot path, but cannot
+                // attest the current Prefix. Route the bundled tool through
+                // fx_verify before dispatch, including passthrough launches.
+                if let remembered, !(remembered.tool == GuestService.protonFX &&
+                                    (FXFGRuntime.requested || FXFGRuntime.usesUnifiedPackage(fx: URL(fileURLWithPath: root)))) {
                     guard let generation = remembered.mutationGeneration,
                           remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
                           remembered.diskFileIdentity == connection.binding["disk_file_identity"]?.text else {
@@ -2972,27 +3050,19 @@ final class AppState: ObservableObject {
                 self.appendLog(.success, "environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
-                if let scope = automaticSelectionScope {
+                if launchGame && self.metalFXRequested && self.metalFXActivation?.failed != true {
+                    switch failure.details["reason"]?.text {
+                    case "prefix_dependency": self.metalFXActivation = .prefixFailed
+                    case "fxfg_guest_unavailable": self.metalFXActivation = .componentFailed
+                    case "proton_fx_wmtr_unavailable": self.metalFXActivation = .hostFailed
+                    default: self.metalFXActivation = .sessionFailed
+                    }
+                }
+                if automaticSelectionScope != nil {
+                    // An unchanged mapping does not prove the old game path is
+                    // healthy. Keep the error and never redispatch automatically.
                     self.metalFXPendingScope = nil
                     self.setMetalFXPreference(false)
-                    self.metalFXFallback = true
-                    // Only the pre-dispatch selection can fall back. Re-enter
-                    // the normal workflow after its task has released the lane.
-                    if applyingPendingTool, launchGame, !Task.isCancelled,
-                       failure.code == "COMPATIBILITY_CHECK_FAILED",
-                       failure.details["reason"]?.text == "fxfg_guest_unavailable",
-                       failure.details["recovery"]?.text == "unchanged" {
-                        self.environmentWorkflow.phase = .cancelled
-                        self.finishDiagnostic(taskID, failure: failure, stage: "select_proton",
-                                              plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
-                        Task { @MainActor [weak self] in
-                            guard let self, self.runtimeRoot == root, self.environmentWorkflow.taskID == taskID,
-                                  !self.metalFXRequested, self.visibleGraphicsChoiceScope == scope,
-                                  self.canStartDashboardGame else { return }
-                            self.startEnvironmentWorkflow(launchGame: true)
-                        }
-                        return
-                    }
                 }
                 if requestedMode == .dx11 || resumeGraphics || modeChange != nil || compatibilitySelection != nil || compatibleMaintenance != nil
                     || failure.details["reason"]?.text == "proton_fx_wmtr_unavailable" {

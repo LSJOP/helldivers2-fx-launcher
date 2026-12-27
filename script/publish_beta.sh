@@ -108,6 +108,27 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
+if [[ "$tag" == v1.6.1-beta.11 ]]; then
+  # The installer and dispatcher changed. The Guest native libraries retain their prior sources.
+  for source in 8be977780a71d6d64866a0d44eda73a19f3de820 bd185568f9b9404d8c7e11d203ad60344fd7247a; do
+    gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
+  done
+  cat >> notes.md <<'FXFG_BETA11'
+
+### MetalFX 部署和限制 / Deployment and limits
+
+可从 Beta.10 原地升级。启动器内置 Proton-FX Compatible 0.3.3-beta.2 和 FXFG 0.1.0-beta.2，无需单独下载。打开帧率详情中的 MetalFX 开关后，启动器会选择 Proton-FX 与 DX11/DXMT。若当前游戏需要切换环境，请退出游戏后从启动器再次启动。关闭插帧会保留 DX11/DXMT。
+
+Upgrade in place from Beta.10. The launcher includes Proton-FX Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.2 in one package. Turn on MetalFX in frame rate details to select Proton-FX and DX11/DXMT. If the running game needs a different configuration, exit the game and launch it again through the launcher. Turning MetalFX off keeps DX11/DXMT.
+
+快速转镜及近距离遮挡时仍可能出现块状伪影。画质优先为实验模式。瞬时零回执、呈现时间预测偏差及已知 DXMT 退出异常仍在追踪。
+
+Fast pans and close occlusion can still cause block artifacts. Quality mode remains experimental. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain under review.
+
+[主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/bd185568f9b9404d8c7e11d203ad60344fd7247a) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/8be977780a71d6d64866a0d44eda73a19f3de820) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
+FXFG_BETA11
+fi
+
 if [[ "$tag" == v1.6.1-beta.10 ]]; then
   # The unchanged Guest libraries still use the Beta.8 corresponding source.
   gh api repos/LSJOP/Proton-FX/commits/576e13fa6d348b135d2394432a4163eeb1976be0 --jq .sha | grep -qx 576e13fa6d348b135d2394432a4163eeb1976be0
@@ -127,7 +148,7 @@ First use checks FX 1.12.1 and the component inventory. The installer reuses int
 FXFG_HOST
 fi
 
-if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 ]]; then
+if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 ]]; then
   # Keep corresponding source available at the same publication as the binaries.
   cat >> notes.md <<'FXFG_SOURCE'
 

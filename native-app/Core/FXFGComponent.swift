@@ -175,9 +175,11 @@ enum FXFGComponent {
     #if FXFG_INTERNAL_ACCEPTANCE
     static let tailSource = "576e13fa6d348b135d2394432a4163eeb1976be0"
     #else
-    static let tailSource = "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
+    static let tailSource = "8be977780a71d6d64866a0d44eda73a19f3de820"
     #endif
-    private static let releaseLockSHA256 = "eb842a3980d0e11207dbec3258a5a80ff819a8653880d7122820edc9dd782405"
+    private static let beta10Source = "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
+    private static let releaseLockSHA256 = "ff37af5389140c7e31b5f3877011907d87003eca3843d41c4d82f98d2bd25926"
+    private static let beta10LockSHA256 = "eb842a3980d0e11207dbec3258a5a80ff819a8653880d7122820edc9dd782405"
     struct ReleaseLock: Decodable {
         let profile, coreSource, environmentCommit, componentVersion, compatibleVersion: String
         let appVersion, appBuild, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256, intent: String
@@ -185,26 +187,34 @@ enum FXFGComponent {
     }
     static func workerProfile(_ manifest: Manifest) -> [String] {
         guard manifest.fxVersion == "1.12.1", manifest.sourceCommit == tailSource else { return [] }
-        return ["PROTON_FX_BETA10=tail1121"]
+        return ["PROTON_FX_BETA10=tail1121"] +
+            (manifest.version == "0.1.0-beta.2" ? ["PROTON_FX_FXFG_BOOTSTRAP=1"] : [])
     }
 
     static func requireCompatibleBeta(_ manifest: Manifest) throws {
-        if manifest.version == "0.1.0-beta.1" {
+        let current = manifest.version == "0.1.0-beta.2"
+        if current || manifest.version == "0.1.0-beta.1" {
+            if current && manifest.fxVersion != "1.12.1" { throw Failure.incompatible }
             if manifest.fxVersion == "1.12.1" {
                 #if FXFG_INTERNAL_ACCEPTANCE
+                guard !current else { throw Failure.incompatible }
+                let source = tailSource
                 let profile = ("Guest/dispatch.pyz", "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3")
                 #else
-                let profile = ("Compatible/release.json", releaseLockSHA256)
+                let source = current ? tailSource : beta10Source
+                let profile = ("Compatible/release.json", current ? releaseLockSHA256 : beta10LockSHA256)
                 #endif
                 let pins = [
                     profile.0: profile.1,
-                    "libwmtr_host.dylib": "1278830153fa55a23876631eac7c8467af26ba4b87f3e73c83638f92f52ad43f",
+                    "libwmtr_host.dylib": current ? "5708d16a1ba3c80af4f4dfb3bcc2a22ace38ad96c096b1b0a797f4a872196ebb" : "1278830153fa55a23876631eac7c8467af26ba4b87f3e73c83638f92f52ad43f",
                     "FXFGInputs.metallib": "f4baec3fb34f497f820096ffa56847de213f1e6e491657c62e61b90f5111dbfb"
                 ]
-                guard manifest.sourceCommit == tailSource, manifest.fxBuild == "1.12.1", manifest.fxGitCommit == "b131bc3aa9",
+                let guest = current ? "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5" :
+                    "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a"
+                guard manifest.sourceCommit == source, manifest.fxBuild == "1.12.1", manifest.fxGitCommit == "b131bc3aa9",
                       manifest.channel == "beta", manifest.protonMode == "proton-fx-compatible-reclaim",
                       manifest.officialWMTRSHA256 == "ed1ccbd00ba4b16e0ad6cb4b73e635aa61e2cd6cbf459136f514d9e3b00adb19",
-                      manifest.guestRuntime?.deploymentManifestSHA256 == "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a",
+                      manifest.guestRuntime?.deploymentManifestSHA256 == guest,
                       pins.allSatisfy({ path, pin in manifest.files.contains { $0.path == path && $0.sha256 == pin } })
                 else { throw Failure.incompatible }
                 return
@@ -243,9 +253,10 @@ enum FXFGComponent {
         guard let intent = manifest.releaseIntent else { return manifest.acceptance.passed }
         // A signed experimental release still has to pass the exact host, Guest
         // and dispatch inventory in requireCompatibleBeta and the owner trust check.
-        if intent == "hd2fxnative-beta.10-experimental" {
-            return manifest.version == "0.1.0-beta.1" && manifest.channel == "beta"
-                && manifest.sourceCommit == tailSource && manifest.fxVersion == "1.12.1"
+        let current = intent == "hd2fxnative-beta.11-experimental"
+        if current || intent == "hd2fxnative-beta.10-experimental" {
+            return manifest.version == (current ? "0.1.0-beta.2" : "0.1.0-beta.1") && manifest.channel == "beta"
+                && manifest.sourceCommit == (current ? tailSource : beta10Source) && manifest.fxVersion == "1.12.1"
                 && manifest.payloadBaseURL == nil && manifest.acceptance.realGame
                 && manifest.acceptance.targetWindow && manifest.acceptance.dynamicControl
                 && manifest.guestRuntime.map { $0.productionWindowEvidenceSHA256 != String(repeating: "0", count: 64) } == true
@@ -328,12 +339,15 @@ enum FXFGComponent {
             guard digest(try Data(contentsOf: url, options: .mappedIfSafe)) == file.sha256 else { throw Failure.integrity }
         }
         #if !FXFG_INTERNAL_ACCEPTANCE
-        if manifest.fxVersion == "1.12.1" && manifest.version == "0.1.0-beta.1" {
+        if manifest.fxVersion == "1.12.1" && ["0.1.0-beta.1", "0.1.0-beta.2"].contains(manifest.version) {
+            let current = manifest.version == "0.1.0-beta.2"
             let bytes = try Data(contentsOf: directory.appendingPathComponent("Compatible/release.json"))
-            guard digest(bytes) == releaseLockSHA256 else { throw Failure.integrity }
+            guard digest(bytes) == (current ? releaseLockSHA256 : beta10LockSHA256) else { throw Failure.integrity }
             let lock = try JSONDecoder().decode(ReleaseLock.self, from: bytes)
             guard lock.profile == "tail1121", lock.intent == manifest.releaseIntent,
-                  lock.compatibleVersion == "0.3.3-beta.1",
+                  lock.compatibleVersion == (current ? "0.3.3-beta.2" : "0.3.3-beta.1"),
+                  lock.appVersion == (current ? "1.6.1-beta.11" : "1.6.1-beta.10"),
+                  lock.appBuild == (current ? "2026122801" : "2026122701"),
                   lock.componentVersion == manifest.version, lock.fxVersion == manifest.fxVersion,
                   lock.fxBuild == manifest.fxBuild, lock.fxGitCommit == manifest.fxGitCommit,
                   lock.officialWMTRSHA256 == manifest.officialWMTRSHA256,
@@ -425,6 +439,14 @@ extension FXFGComponent {
         let updated_at: Double
         let requested, supported, targetAdmitted: Bool
         let active: Int
+        let vendorABI, vendorSlots: Int?
+        let ringObserved, imagePresented: Bool
+        let imageCount: UInt64
+        var dispatchReady: Bool { vendorABI == 1 && vendorSlots == 147 }
+        var generationPresented: Bool {
+            dispatchReady && ringObserved && imagePresented && imageCount > 0 && supported &&
+                requested && targetAdmitted && active == 1 && state == "image_approximation_generation"
+        }
         let compareMode: Int?
         var quality: Bool? {
             switch compareMode {
@@ -436,6 +458,9 @@ extension FXFGComponent {
         let state: String
         enum CodingKeys: String, CodingKey {
             case schema, worker_pid, worker_nonce, updated_at, requested, supported, active, state
+            case vendorABI = "vendor_dispatch_abi", vendorSlots = "vendor_dispatch_slots"
+            case ringObserved = "wmtr_ring_observed", imagePresented = "image_presented_in_interval"
+            case imageCount = "image_generated_presentations"
             case targetAdmitted = "target_admitted"
             case compareMode = "compare_mode"
         }
@@ -445,6 +470,11 @@ extension FXFGComponent {
             worker_nonce = try c.decode(String.self, forKey: .worker_nonce)
             updated_at = try c.decode(Double.self, forKey: .updated_at)
             requested = try c.decode(Bool.self, forKey: .requested); supported = try c.decode(Bool.self, forKey: .supported)
+            vendorABI = try c.decodeIfPresent(Int.self, forKey: .vendorABI)
+            vendorSlots = try c.decodeIfPresent(Int.self, forKey: .vendorSlots)
+            ringObserved = try c.decodeIfPresent(Bool.self, forKey: .ringObserved) ?? false
+            imagePresented = try c.decodeIfPresent(Bool.self, forKey: .imagePresented) ?? false
+            imageCount = try c.decodeIfPresent(UInt64.self, forKey: .imageCount) ?? 0
             compareMode = try c.decodeIfPresent(Int.self, forKey: .compareMode)
             targetAdmitted = try c.decodeIfPresent(Bool.self, forKey: .targetAdmitted) ?? false
             if let value = try? c.decode(Bool.self, forKey: .active) { active = value ? 1 : 0 }
@@ -580,6 +610,12 @@ extension FXFGComponent {
             guard let bundled, fm.fileExists(atPath: bundled.appendingPathComponent("receipt.json").path) else { return nil }
             let verified = try verifyBundledReceipt(at: bundled, trust: trust)
             let m = verified.manifest
+            #if !FXFG_INTERNAL_ACCEPTANCE
+            // Older receipts remain verifiable for rollback and catalog migration only.
+            if trust.key == productionPublicKey && (m.version != "0.1.0-beta.2" || m.sourceCommit != tailSource) {
+                throw Failure.incompatible
+            }
+            #endif
             guard compatible(m, host: host) else { return nil }
             if fm.fileExists(atPath: catalogURL.path) {
                 let prior = try read(SignedFeed.self, catalogURL)

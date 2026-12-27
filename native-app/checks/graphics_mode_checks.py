@@ -199,6 +199,26 @@ class GraphicsChecks(unittest.TestCase):
                 verify({"fx": {"dxmt_source_sha256": {"../other.so": actual}}}, payload)
             self.assertEqual(path.read_bytes(), current)
 
+    def test_unified_game_maps_require_dxgi_winemetal_and_selected_prefix(self):
+        steam = Path("/home/test/.local/share/Steam")
+        tool = steam / "compatibilitytools.d/proton-fx-compatible-reclaim/tool"
+        active = Path("/home/test/verified/tool/files/lib/wine")
+        prefix = steam / "steamapps/compatdata/553850-proton-fx-reclaim/pfx/drive_c/windows/system32"
+        paths = {str(prefix / leaf) for leaf in ("d3d11.dll", "dxgi.dll", "winemetal.dll")}
+        paths |= {str(active / "x86_64-unix" / leaf) for leaf in ("winemetal.so", "ntdll.so")}
+        verify = MODULE["compatible_dxmt_modules"]
+        self.assertTrue(verify(tool, active, paths))
+        for path in paths:
+            self.assertFalse(verify(tool, active, paths - {path}))
+        self.assertFalse(verify(tool, active, paths | {"/other/dxgi.dll"}))
+        self.assertFalse(verify(tool, active, paths | {str(prefix / "winemetal.dll") + " (deleted)"}))
+        self.assertTrue(verify(tool, active, (paths - {str(prefix / "winemetal.dll")}) |
+            {str(active / "x86_64-windows/winemetal.dll")}))
+        contracts = MODULE["VERIFIED_FX_LAYER_CONTRACTS"]
+        old, new = (contracts["0.3.3-beta." + x] for x in ["1", "2"])
+        self.assertTrue(old["inventories"].isdisjoint(new["inventories"]))
+        self.assertNotEqual(old["guest"], new["guest"])
+
     def test_beta_layer_gate_rejects_local_receipt_rewrite(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -211,7 +231,7 @@ class GraphicsChecks(unittest.TestCase):
             pins = {path.name: hashlib.sha256(path.read_bytes()).hexdigest()}
             receipt = dict(version="0.3.3-beta.1", sha256=pins)
             digest = hashlib.sha256(json.dumps(pins, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            contract = dict(inventories={digest}, fx=dict(dxmt_source_sha256={"x86_64-unix/winemetal.so": pins[path.name]}))
+            contract = dict(guest="a" * 64, inventories={digest}, fx=dict(dxmt_source_sha256={"x86_64-unix/winemetal.so": pins[path.name]}))
             gate = MODULE["verify_installed_proton_fx_layer"]
             with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {receipt["version"]: contract}):
                 self.assertTrue(gate(receipt["version"], layer, root, receipt))

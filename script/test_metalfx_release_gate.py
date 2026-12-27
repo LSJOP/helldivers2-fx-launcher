@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -26,24 +27,45 @@ class MetalFXReleaseGateTests(unittest.TestCase):
     def identity(self, bundle_id=gate.BETA_ID, channel="beta", release=gate.BETA_VERSION):
         (self.resources.parent / "Info.plist").write_bytes(plistlib.dumps(
             {"CFBundleIdentifier": bundle_id, "HD2UpdateChannel": channel,
-             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": "1.6.1", "CFBundleVersion": "2026122701"}))
+             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": "1.6.1", "CFBundleVersion": "2026122801"}))
 
     def ready(self):
         self.identity()
         (self.resources / "FXFG").mkdir()
-        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122701",
-                  "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
+        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122801",
+                  "releaseIntent": gate.INTENT, "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         row = {**self.baseline, "availability": "ready", "approvedComponent": review["version"],
                "reviewedSource": {**self.baseline["reviewedSource"], "commit": review["sourceCommit"]},
-               "receiptSHA256": review["receiptSHA256"], "openGates": [], "payloads": review["payloads"]}
+               "releaseIntent": gate.INTENT, "receiptSHA256": review["receiptSHA256"], "openGates": [], "payloads": review["payloads"]}
         self.write(row)
         return row, review
 
     def test_ready_requires_signed_app_build(self):
         _, approval = self.ready()
-        for mismatch in ({"appVersion": "1.6.1-beta.8"}, {"appBuild": "2026121401"}):
+        for mismatch in ({"appVersion": "1.6.1-beta.8"}, {"appBuild": "2026121401"},
+                         {"appVersion": "1.6.1-beta.10"}, {"appBuild": "2026122701"},
+                         {"releaseIntent": "hd2fxnative-beta.10-experimental"}):
             with self.assertRaises(ValueError):
-                gate.require_app_binding({"CFBundleVersion": "2026122701"}, {**approval, **mismatch})
+                gate.require_app_binding({"CFBundleVersion": "2026122801"}, {**approval, **mismatch})
+
+    def test_reviewed_release_lock_is_required_even_for_a_matching_pair(self):
+        lock = self.resources / "payload/Compatible/release.json"
+        lock.parent.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            gate.verify_release_lock(self.resources)
+        matching = dict(appVersion="1.6.1-beta.11", appBuild="2026122801", componentVersion="0.1.0-beta.2",
+                        compatibleVersion="0.3.3-beta.2", profile="tail1121", intent="hd2fxnative-beta.11-experimental")
+        lock.write_text(json.dumps(matching))
+        with self.assertRaisesRegex(ValueError, "digest"):
+            gate.verify_release_lock(self.resources)
+        for field in [None, *matching]:
+            lock.write_text(json.dumps(matching if not field else {**matching, field: "older"}))
+            with patch.object(gate, "RELEASE_LOCK_SHA256", hashlib.sha256(lock.read_bytes()).hexdigest()):
+                if field:
+                    with self.subTest(field=field), self.assertRaisesRegex(ValueError, "binding"):
+                        gate.verify_release_lock(self.resources)
+                else:
+                    gate.verify_release_lock(self.resources)
 
     def test_held_release_accepts_only_empty_payload(self):
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
@@ -77,12 +99,13 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gate.verify(self.resources)
 
-    def test_held_marker_cannot_make_a_ui_only_beta10(self):
+    def test_held_marker_cannot_make_a_ui_only_signed_beta(self):
         self.identity(release="1.6.1-beta.7")
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
-        self.identity()
-        with self.assertRaisesRegex(ValueError, "requires an accepted"):
-            gate.verify(self.resources)
+        for version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11"):
+            self.identity(release=version)
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "requires an accepted"):
+                gate.verify(self.resources)
 
     def test_ready_never_works_on_stable_or_without_verifier(self):
         self.ready()
@@ -131,8 +154,8 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         source = self.resources.parent / "verified-input"
         source.mkdir()
         (source / "receipt.json").write_bytes(b"test-only")
-        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122701",
-                    "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
+        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122801",
+                    "releaseIntent": gate.INTENT, "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         with patch.object(gate, "PRIVATE_INPUT", source.resolve()):
             with patch.object(gate, "verify_signed_bundle", side_effect=[
                 approval, dict(approval, receiptSHA256="c" * 64),

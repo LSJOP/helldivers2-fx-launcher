@@ -51,8 +51,8 @@ class CIScopeTests(unittest.TestCase):
 
     @patch("ci_scope.subprocess.check_output", return_value=b"native-app/Views/DashboardView.swift\0")
     @patch("ci_scope.subprocess.run")
-    def test_beta10_push_checks_diff_and_dispatch_retains_full_candidate_scope(self, run, output_paths):
-        config = "MARKETING_VERSION = 1.6.1\nHD2_BETA_RELEASE_VERSION = 1.6.1-beta.10\n"
+    def test_beta11_push_checks_diff_and_dispatch_retains_full_candidate_scope(self, run, output_paths):
+        config = "MARKETING_VERSION = 1.6.1\nHD2_BETA_RELEASE_VERSION = 1.6.1-beta.11\n"
         for event, expected in (("push", "ui"), ("workflow_dispatch", "full")):
             with self.subTest(event=event), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "output"
@@ -62,6 +62,8 @@ class CIScopeTests(unittest.TestCase):
                         patch("ci_scope.beta_candidate_scope", return_value=("full", True)) as candidate:
                     route_ci()
                 self.assertIn(f"native={expected}", output.read_text().splitlines())
+                self.assertIn("internal=" + ("false" if event == "push" else "true"), output.read_text().splitlines())
+                self.assertIn("candidate=false", output.read_text().splitlines())
                 self.assertEqual(candidate.call_count, int(event == "workflow_dispatch"))
 
 

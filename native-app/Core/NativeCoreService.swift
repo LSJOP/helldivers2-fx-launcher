@@ -1347,8 +1347,11 @@ actor NativeCoreService {
                         throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("managed_thin_je_required")])
                     }
                     if configuredTool == GuestService.protonFX {
-                        FXFGRuntime.prepareCompatibleBeta(fx: fx, report: compatibility, session: session,
-                                                          transport: transport, context: context)
+                        // Provision only inside the idle, disk-bound graphics transaction.
+                        if FXFGRuntime.usesUnifiedPackage(fx: fx) && (FXFGRuntime.requested ||
+                            ["0.3.3-beta.1", "0.3.3-beta.2"].contains(compatibility["fx_version"]?.text ?? "")) {
+                            throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("configured_tool_changed")])
+                        }
                         try GraphicsModeService.verifyProtonFXLaunchLayer(fx, session: session,
                                                                            transport: transport, context: context)
                         guard try verifyHost() == session.identitySignature else { throw CoreError("TARGET_CHANGED") }
@@ -1367,7 +1370,7 @@ actor NativeCoreService {
                     let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
                     if let ticket {
                         let armed = dispatch["fxfg_armed"]?.boolean == true
-                        emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+                        emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (dispatch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
                         if count > 0, armed {
                             ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
                         }
@@ -1569,7 +1572,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         }
         if let ticket {
             let armed = launch["fxfg_armed"]?.boolean == true
-            emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+            emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (launch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
             if count > 0, armed {
                 ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
             }

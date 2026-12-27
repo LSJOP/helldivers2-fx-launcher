@@ -23,8 +23,11 @@ enum GraphicsModeService {
 
     // Package selection does not turn generation on. A maintenance update
     // of the already selected tool must not invoke the Stable installer again.
-    static func installUnifiedPackage(available: Bool, wasProtonFX: Bool, action: String) -> Bool {
-        available && (action == "fx_select" || (wasProtonFX && ["fx_auto", "fx_update"].contains(action)))
+    static func installUnifiedPackage(available: Bool, wasProtonFX: Bool, action: String,
+                                      launch: Bool = false, requested: Bool = false, installed: String? = nil) -> Bool {
+        let unifiedTitle = requested || ["0.3.3-beta.1", "0.3.3-beta.2"].contains(installed ?? "")
+        return available && (action == "fx_select" || (wasProtonFX &&
+            (["fx_auto", "fx_update"].contains(action) || (action == "fx_verify" && launch && unifiedTitle))))
     }
 
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
@@ -950,33 +953,47 @@ enum GraphicsModeService {
             // A one-click launch from JE must prove the optional pair before
             // changing Steam's tool mapping. Stage never dispatches the game.
             let unified = installUnifiedPackage(available: FXFGRuntime.usesUnifiedPackage(fx: fx),
-                                                wasProtonFX: wasProtonFX, action: compatibleAction)
+                                                wasProtonFX: wasProtonFX, action: compatibleAction,
+                                                launch: launch, requested: FXFGRuntime.requested,
+                                                installed: previousCompatibility["fx_version"]?.text)
             let pairRequested = unified || shouldStageMetalFX(requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX,
                                                    compatibleAction: compatibleAction, launch: launch)
             var stagedPair: FXFGComponent.GuestBootPreparation?
             if pairRequested {
                 _ = try compatibleWorker("idle")
                 try markMutation()
-                stagedPair = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
-                                                     transport: transport, context: request.context,
-                                                     unifiedInstall: unified) {
-                    try proveMutationTarget()
-                    stage("PreparingEnvironment")
-                    let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
-                    backend.expectedGuestBoot = session.boot
-                    try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: true) { phase in
-                        request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
+                if FXFGRuntime.requested {
+                    request.emit("INFO", "MetalFX activation", FXFGRuntime.ActivationPhase.preparingComponents.fields)
+                }
+                var prefixFailure = false
+                do {
+                    stagedPair = try FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
+                                                         transport: transport, context: request.context,
+                                                         unifiedInstall: unified) {
+                        try proveMutationTarget()
+                        stage("PreparingEnvironment")
+                        let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
+                        backend.expectedGuestBoot = session.boot
+                        try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: true) { phase in
+                            request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
+                        }
+                        try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
+                        try proveMutationTarget()
+                        _ = try compatibleWorker("idle")
                     }
-                    try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
-                    try proveMutationTarget()
-                    _ = try compatibleWorker("idle")
+                } catch FXFGRuntime.PreparationFailure.prefix {
+                    prefixFailure = true
+                } catch {
+                    try request.context.check()
                 }
                 if stagedPair == nil {
                     try request.context.check()
                     try proveMutationTarget()
                     let current = try GuestService.compatibilityReport(transport, context: request.context)
                     guard current["tool"] == previousCompatibility["tool"] else { throw CoreError("TARGET_CHANGED") }
-                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("fxfg_guest_unavailable"),
+                    let phase: FXFGRuntime.ActivationPhase = prefixFailure ? .prefixDependency : .guestPair
+                    if FXFGRuntime.requested { request.emit("INFO", "MetalFX activation", phase.fields) }
+                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string(prefixFailure ? "prefix_dependency" : "fxfg_guest_unavailable"),
                                                                   "recovery": .string("unchanged")])
                 }
             }
@@ -1116,9 +1133,9 @@ enum GraphicsModeService {
                 if live?["component_version"]?.text == nil ||
                     (existingIdlePair && (try? compatibleWorker("idle")) != nil) {
                     try verifyCompatibleMapping()
-                    if let prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity,
+                    if let prepared = stagedPair ?? (try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity,
                                                             session: session, transport: transport,
-                                                            context: request.context),
+                                                            context: request.context)),
                        !FXFGRuntime.ownsPreparedWorker(prepared) {
                         try restartCompatibleHost(.dx11, record: binding, guest: prepared)
                         try verifyCompatibleMapping()
@@ -1145,7 +1162,7 @@ enum GraphicsModeService {
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
                 if let ticket {
                     let armed = dispatch["fxfg_armed"]?.boolean == true
-                    request.emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : .notArmed).fields)
+                    request.emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (dispatch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
                     if count > 0, armed {
                         ticket.monitor(transport.settings) { request.emit("INFO", "MetalFX activation", $0.fields) }
                     }

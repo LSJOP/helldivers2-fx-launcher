@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.11 · 2026122801 · 待签名及实机验收
+
+Proton-FX 8be9777 统一绑定 Compatible 0.3.3-beta.2 与 FXFG 0.1.0-beta.2，目标 FX 1.12.1。修复历史 Prefix 漏检、Host 首次状态晚于派发准备和实际呈现状态判定。保留 Beta.10 安装及现场，不得借助手工补件、预热或其他 FX 代替正式候选原地升级、冷启动和舰桥验证。尚未获准发布。
+
 ## v1.6.1-beta.10 · 2026122701 · 已发布 Pre-release
 
 [启动器 cacaefc](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.10) 内置 [Proton-FX Compatible 0.3.3-beta.1 · ca94f4c](https://github.com/LSJOP/Proton-FX/releases/tag/compatible-v0.3.3-beta.1)。保留 FX 1.12.1、tail1121 576e13f / 3ff62aa。独立 Guest 安装及 Windows 进程启动、0.3.2 升级与回滚、旧签名选择迁移和 DMG 单人舰桥启停已验证。画质仍为实验功能，保留已知的遮挡及转镜伪影、瞬时回执偏差和 DXMT 退出问题。见[交接](handoff/beta-metalfx-ui.md)。

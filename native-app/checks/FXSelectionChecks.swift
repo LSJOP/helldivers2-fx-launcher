@@ -84,6 +84,16 @@ import Foundation
         manager = FXSelectionManager(defaults: defaults)
         try check(manager.lastEnvironment(for: path) == nil, "no path-only fallback for unknown image")
         try check(manager.associatedImage(for: path) == nil, "persisted disk metadata alone is not current")
+        try check(manager.environmentStatus(for: path, currentGeneration: generation) == .unverified,
+                  "shallow scan never asserts that a saved disk is unconfigured")
+        try check(manager.environmentStatus(for: path, imageIdentity: "fresh", currentGeneration: generation) == .notConfigured,
+                  "verified disk without a matching record is unconfigured")
+        try check(manager.environmentStatus(for: path, imageIdentity: "image-A", mode: "dx11",
+                                            currentGeneration: { _ in "changed" }) == .unverified,
+                  "an invalidated configuration needs fresh proof")
+        try check(manager.environmentStatus(for: path, imageIdentity: "image-A", mode: "dx11",
+                                            currentGeneration: generation) == .configured,
+                  "a current matching record remains configured")
         try check(manager.lastEnvironment(for: path, imageIdentity: "image-A", mode: "dx11") == first,
                   "independent image and mode history persists")
         try check(manager.lastEnvironment(for: path, imageIdentity: "unverified-clone") == nil,

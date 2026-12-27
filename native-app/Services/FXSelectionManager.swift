@@ -8,7 +8,7 @@ struct FXSelectionManager {
     private static let associationsKey = "NativeFXImageAssociationsV1"
 
     enum EnvironmentStatus: String, Codable, Equatable {
-        case configured, notConfigured, incomplete
+        case configured, notConfigured, incomplete, unverified
     }
 
     struct EnvironmentHistory: Codable, Equatable {
@@ -234,13 +234,15 @@ struct FXSelectionManager {
     func environmentStatus(for path: String, imageIdentity: String? = nil, tool: String? = nil,
                            mode: String? = nil, profileID: String? = nil,
                            currentGeneration: (String) -> String?) -> EnvironmentStatus {
-        guard let record = lastEnvironment(for: path, imageIdentity: imageIdentity ?? associatedImage(for: path),
-                                           tool: tool, mode: mode, profileID: profileID) else { return .notConfigured }
+        // Shallow Host discovery deliberately does not inspect saved disk paths.
+        // Missing or stale evidence is different from a verified, unconfigured image.
+        guard let image = imageIdentity ?? associatedImage(for: path), !image.isEmpty else { return .unverified }
+        guard let record = lastEnvironment(for: path, imageIdentity: image, tool: tool, mode: mode,
+                                           profileID: profileID) else { return .notConfigured }
+        guard let file = record.diskFileIdentity, let generation = record.mutationGeneration,
+              currentGeneration(file) == generation else { return .unverified }
         if record.result == .incomplete { return .incomplete }
-        guard record.result == .configured, let file = record.diskFileIdentity,
-              let generation = record.mutationGeneration, currentGeneration(file) == generation else {
-            return .notConfigured
-        }
+        guard record.result == .configured else { return .notConfigured }
         return .configured
     }
 

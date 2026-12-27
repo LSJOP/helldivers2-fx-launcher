@@ -331,6 +331,9 @@ enum LauncherUpdateHighlights {
             keys = ["ui.update.highlights.1.5.2.1", "ui.update.highlights.1.5.2.2", "ui.update.highlights.1.5.2.3"]
         case "1.6.1":
             keys = ["ui.update.highlights.1.6.1.1", "ui.update.highlights.1.6.1.2", "ui.update.highlights.1.6.1.3"]
+        case "1.6.1-beta.11":
+            keys = ["ui.update.highlights.1.6.1-beta.11.1", "ui.update.highlights.1.6.1-beta.11.2",
+                    "ui.update.highlights.1.6.1-beta.11.3"]
         case "1.6.1-beta.10":
             keys = ["ui.update.highlights.1.6.1-beta.10.1", "ui.update.highlights.1.6.1-beta.10.2",
                     "ui.update.highlights.1.6.1-beta.10.3"]

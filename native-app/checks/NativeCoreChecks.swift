@@ -189,6 +189,26 @@ func checkFXFGWatch() {
             try JSONSerialization.data(withJSONObject: value).write(to: control.appendingPathComponent("status.json"))
             return try store.status(active)
         }
+        func presented(_ changes: [String: Any]) throws -> Bool {
+            var raw: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
+                "worker_nonce": nonce, "requested": true, "supported": true, "active": 1,
+                "state": "image_approximation_generation", "target_admitted": true,
+                "vendor_dispatch_abi": 1, "vendor_dispatch_slots": 147, "wmtr_ring_observed": true,
+                "image_presented_in_interval": true, "image_generated_presentations": 2]
+            raw.merge(changes) { _, next in next }
+            return try JSONDecoder().decode(C.RuntimeStatus.self, from: JSONSerialization.data(withJSONObject: raw)).generationPresented
+        }
+        let real = try presented([:])
+        check(real, "only a live generated presentation may turn on the indicator")
+        let negatives: [String: Any] = ["vendor_dispatch_slots": 146, "vendor_dispatch_abi": 0,
+            "wmtr_ring_observed": false, "target_admitted": false, "active": 0, "requested": false,
+            "state": "waiting_for_target", "image_generated_presentations": 0, "image_presented_in_interval": false]
+        for (field, value) in negatives {
+            let rejected = try !presented([field: value])
+            check(rejected, "no active generation without " + field)
+        }
+        let noEpoch = try !presented(["image_presented_in_interval": NSNull()])
+        check(noEpoch, "a historical cumulative count alone cannot admit an image")
         func bit() throws -> String { try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) }
         var retries = 0
         try store.awaitFirstStatus(active) {

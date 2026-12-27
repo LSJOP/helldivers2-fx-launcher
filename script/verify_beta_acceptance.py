@@ -11,7 +11,7 @@ from verify_beta_publication import REPO, HASH, require, sha
 def verify_run(metadata, run_id, commit, beta_version):
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*", beta_version) is not None,
             "Invalid Beta release version")
-    event = "workflow_dispatch" if beta_version in ("1.6.1-beta.8", "1.6.1-beta.10") else "push"
+    event = "workflow_dispatch" if beta_version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11") else "push"
     require(re.fullmatch(r"[1-9][0-9]*", run_id) is not None
             and re.fullmatch(r"[0-9a-f]{40}", commit) is not None, "Invalid candidate identity")
     require(metadata.get("id") == int(run_id)

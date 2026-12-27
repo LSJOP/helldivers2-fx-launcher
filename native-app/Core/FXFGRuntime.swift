@@ -136,7 +136,10 @@ enum FXFGRuntime {
         if let enabled { _ = try store.control(lease, observed: status, enabled: enabled, quality: quality) }
         guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
         return ["state": .string(status.state), "fxfg_worker": .string(workerIdentity), "fxfg_quality": status.quality.map(JSONValue.bool) ?? .null,
-                "active": .bool(status.active == 1 && status.targetAdmitted && status.requested && status.supported),
+                "active": .bool(status.generationPresented),
+                "fxfg_presented": .bool(status.generationPresented),
+                "fxfg_target_admitted": .bool(status.targetAdmitted),
+                "fxfg_ring_observed": .bool(status.ringObserved),
                 "requested": .bool(status.requested), "supported": .bool(status.supported), "component_version": .string(lease.version)]
     }
 }
@@ -160,6 +163,7 @@ extension FXFGRuntime {
     struct Receipt: Decodable {
         let boot, sha256: String
         let files: [String: String]
+        var prefix: String? = nil
 
         func verified(boot expected: String, manifest: FXFGComponent.Manifest, fx: URL,
                       disk: String) throws -> FXFGComponent.GuestBootPreparation {
@@ -187,15 +191,10 @@ extension FXFGRuntime {
         return deviceSupported
     }
 
-    static func prepareCompatibleBeta(fx: URL, report: [String: JSONValue], session: GuestSession,
-                                      transport: SSHTransport, context: CoreContext) {
-        guard requested, report["fx_installed"]?.boolean == true, report["fx_version"]?.text == "0.3.2",
-              let disk = context.verifiedSSHDiskFile else { return }
-        _ = try? stage(fx: fx, disk: disk, session: session, transport: transport, context: context)
-    }
+    enum PreparationFailure: Error { case prefix }
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
-                      context: CoreContext, unifiedInstall: Bool = false, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
+                      context: CoreContext, unifiedInstall: Bool = false, verifyOnly: Bool = false, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
         #if FXFG_INTERNAL_ACCEPTANCE
         guard CandidateIdentity.bound(fx, disk) else { return nil }
         #endif
@@ -203,7 +202,7 @@ extension FXFGRuntime {
               UUID(uuidString: session.boot)?.uuidString.lowercased() == session.boot,
               let store = try productionStore() else { return nil }
         let file = receipt(store, fx: fx, disk: disk)
-        var committed = false
+        var committed = verifyOnly
         defer { if !committed { _ = unlink(file.path) } }
         let host = try host(fx: fx, tool: GuestService.protonFX, supportsMetalFX: deviceSupported)
         guard let (dir, manifest) = try store.selected(host: host), let pair = manifest.guestRuntime else { return nil }
@@ -221,6 +220,8 @@ extension FXFGRuntime {
         guard let entry = manifest.files.first(where: { $0.path == dispatcher }), entry.bytes <= 1048576 else { return nil }
         let command = command(entry.sha256)
         var response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
+        // The final ticket path may validate but never install under a live title.
+        if verifyOnly && response.status == 73 { throw PreparationFailure.prefix }
         if response.status != 0 {
             let name = "fxfg-upload-" + UUID().uuidString
             let create = try transport.run("""
@@ -246,7 +247,7 @@ extension FXFGRuntime {
                 mv -T -- \(archive) /run/user/\(uid)/fxfg-\(entry.sha256).pyz
                 """, timeout: remaining(3), context: context).status == 0 else { return nil }
             response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
-            if response.status != 0 {
+            if response.status != 0 && !verifyOnly {
                 var files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
                 var directories = ["x86_64-unix", "x86_64-windows"]
                 if provision {
@@ -279,10 +280,17 @@ extension FXFGRuntime {
                 response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(provision ? 180 : 35), context: context)
             }
         }
+        if response.status == 73 { throw PreparationFailure.prefix }
         guard response.status == 0, response.stdout.utf8.count <= 16384 else { return nil }
-        let result = try JSONDecoder().decode(Receipt.self, from: Data(response.stdout.utf8))
-            .verified(boot: boot, manifest: manifest, fx: fx, disk: disk)
+        let decoded = try JSONDecoder().decode(Receipt.self, from: Data(response.stdout.utf8))
+        if manifest.version == "0.1.0-beta.2" {
+            guard let prefix = decoded.prefix, ["ready", "repaired", "pending"].contains(prefix) else {
+                throw PreparationFailure.prefix
+            }
+        }
+        let result = try decoded.verified(boot: boot, manifest: manifest, fx: fx, disk: disk)
         try context.check()
+        if verifyOnly { return result }
         try CoreFS.atomicWrite(JSONEncoder().encode(result), to: file)
         committed = true
         // Historical data cannot become active again. If another session is
@@ -320,6 +328,7 @@ extension FXFGRuntime {
             if \(input)/usr/bin/timeout 6 \(command) arm \(args) >/dev/null 2>&1; then
                 fxfg_armed=true
             else
+                if [ "$?" = 73 ]; then fxfg_prefix_error=true; fi
                 \(input)/usr/bin/timeout 2 \(command) disarm \(args) >/dev/null 2>&1 || :
             fi
             """
@@ -507,6 +516,8 @@ extension FXFGRuntime {
     }
 
     enum ActivationPhase: String, CaseIterable {
+        case preparingComponents = "preparing_components", initializing = "initializing_host"
+        case prefixDependency = "prefix_dependency"
         case launchScope = "launch_scope", guestPair = "guest_pair", hostLease = "host_lease"
         case sessionKey = "session_key", hostObservation = "host_observation"
         case hostStatus = "host_status", hostTopology = "host_topology", hostLibrary = "host_library"
@@ -526,8 +537,9 @@ extension FXFGRuntime {
         do {
             guard tool == GuestService.protonFX, session.plan["graphics"]?.text == "dxmt",
                   let disk = context.verifiedSSHDiskFile else { return nil }
+            report(.initializing)
             phase = .guestPair
-            guard let guest = try stage(fx: fx, disk: disk, session: session, transport: transport, context: context) else { return nil }
+            guard let guest = try stage(fx: fx, disk: disk, session: session, transport: transport, context: context, verifyOnly: true) else { return nil }
             phase = .hostLease
             guard let store = try productionStore(), let active = try store.active(fxPath: fx.path, diskIdentity: disk) else { return nil }
             phase = .sessionKey
@@ -556,11 +568,15 @@ extension FXFGRuntime {
                   try !store.isRevoked(lease.version) else { return nil }
             phase = .currentWorker
             let status = try store.status(lease)
-            guard status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
+            guard status.supported, (manifest.version != "0.1.0-beta.2" || status.dispatchReady),
+                  status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
                   requested else { return nil }
             phase = .ticketReady
             return .init(store: store, lease: lease, boot: session.boot, digest: guest.deploymentSHA256,
                          epoch: key, nonce: status.worker_nonce, entryHash: entry.sha256)
+        } catch PreparationFailure.prefix {
+            phase = .prefixDependency
+            return nil
         } catch {
             // A failed optional activation must not replace the ordinary Steam launch.
             // Report only the fixed phase; errors and transport output may carry private data.

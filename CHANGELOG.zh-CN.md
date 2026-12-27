@@ -12,6 +12,14 @@ v1.0.4（2026111601）于 2026-11-16 正式发布；真实跨版本应用内升�
 
 ## Beta 测试版
 
+### v1.6.1-beta.11
+
+<!-- highlights-zh-CN:start -->
+- 开启 MetalFX 后自动选择 Proton-FX 和 DX11/DXMT。需要重启的切换将在下次启动时完成。
+- 启动器检查游戏实际使用的 Proton Prefix，并从签名组件包补齐缺失的 WineMetal 依赖。
+- 冷启动时显示准备进度和失败原因，确认生成帧实际呈现后才显示插帧已生效。画质优先仍为实验模式。
+<!-- highlights-zh-CN:end -->
+
 ### v1.6.1-beta.10
 
 <!-- highlights-zh-CN:start -->

@@ -18,9 +18,9 @@ enum FXGamePerformance {
     /// admission requires a separately accepted, game-bound Host provider.
     enum FrameGeneration {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
-        static let compatibleVersion = "0.3.3-beta.1"
-        static let bundledVersion = "0.1.0-beta.1"
-        static let reviewedSourceCommit = "576e13fa6d348b135d2394432a4163eeb1976be0"
+        static let compatibleVersion = "0.3.3-beta.2"
+        static let bundledVersion = "0.1.0-beta.2"
+        static let reviewedSourceCommit = "8be977780a71d6d64866a0d44eda73a19f3de820"
 
         // Reuse the game observer. An inactive launcher only needs this check
         // when its status card is visible beside the game.
@@ -46,10 +46,37 @@ enum FXGamePerformance {
             defaults.set(requested, forKey: preferenceKey)
         }
 
+        enum Route { case live, verifyOnLaunch, switchOnLaunch }
+
+        // A selected tool, an existing game process or an idle lease alone cannot
+        // authorize a live switch. Core revalidates the worker on every command.
+        static func route(protonFX: Bool, dxmt: Bool, compatible: Bool, admitted: Bool) -> Route {
+            guard protonFX, dxmt, compatible else { return .switchOnLaunch }
+            return admitted ? .live : .verifyOnLaunch
+        }
+
         enum State: String {
             case off, unconfirmed, configuring, nextLaunch, enabled, waitingForComponent, waitingForGame, running, fallback, unsupported
+            case checking, deploying, switching, initializing, incompatibleOff
+            case hostFailed, prefixFailed, componentFailed, sessionFailed
+
+            var failed: Bool {
+                switch self {
+                case .hostFailed, .prefixFailed, .componentFailed, .sessionFailed: true
+                default: false
+                }
+            }
             var localizationKey: String {
                 switch self {
+                case .checking: "ui.fxfg.state.checking"
+                case .deploying: "ui.fxfg.state.deploying"
+                case .switching: "ui.fxfg.state.switching"
+                case .initializing: "ui.fxfg.state.initializing"
+                case .incompatibleOff: "ui.fxfg.state.incompatibleOff"
+                case .hostFailed: "ui.fxfg.state.hostFailed"
+                case .prefixFailed: "ui.fxfg.state.prefixFailed"
+                case .componentFailed: "ui.fxfg.state.componentFailed"
+                case .sessionFailed: "ui.fxfg.state.sessionFailed"
                 case .configuring: "ui.fxfg.state.configuring"
                 case .nextLaunch: "ui.fxfg.state.nextLaunch"
                 case .enabled: "ui.fxfg.state.enabled"
@@ -62,6 +89,30 @@ enum FXGamePerformance {
                 case .unsupported: "ui.fxfg.state.unsupported"
                 }
             }
+        }
+
+        // Only phases validated by the Core enum reach this projection. A
+        // completed dispatch still needs a current, game-bound status reply.
+        static func activation(_ phase: String) -> State {
+            switch phase {
+            case "preparing_components": .deploying
+            case "initializing_host", "ticket_ready", "guest_armed": .initializing
+            case "monitor_started": .waitingForGame
+            case "host_status", "host_lease", "host_observation", "host_topology", "current_worker": .hostFailed
+            case "guest_pair", "signed_dispatcher", "host_library", "host_compatibility", "host_pair": .componentFailed
+            case "prefix_dependency": .prefixFailed
+            default: .sessionFailed
+            }
+        }
+
+        // Never promote a command acknowledgement or an old cumulative counter
+        // to a presentation. All these facts must come from one fresh reply.
+        static func generation(active: Bool, requested: Bool, supported: Bool, admitted: Bool,
+                               presented: Bool, qualityMatches: Bool, version: String?) -> State {
+            guard version == bundledVersion else { return .componentFailed }
+            guard supported else { return .unsupported }
+            guard admitted, requested, active, presented, qualityMatches else { return .waitingForGame }
+            return .running
         }
 
         /// Keep even a verified prior runtime state separate from the current request.

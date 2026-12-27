@@ -82,3 +82,10 @@ Preserve explicit release authorization and Stable isolation.
 ## Shared runtime evidence (Beta.9 and later)
 
 Follow [the shared FX test protocol](docs/testing/FX_BENCHMARK_PROTOCOL.md). For Beta.9 compare the two complete FX 1.11.0 DX11 1080p solutions with MetalFX off; do not change the Beta.8 or Stable baseline. Keep matching conditions and one canonical evidence record, and render Markdown, CSV and JSON/JSONL from it. Record unsupported observations as N/A. An ordinary 120-second performance comparison is not a release gate.
+
+## MetalFX integration and release acceptance
+
+- Enabling MetalFX owns automatic Proton-FX selection, DX11/DXMT and title launch options. Keep the compatible route on disable. A manual incompatible selection cancels the request. Never replace components under a running game.
+- Check the actual title Prefix as well as the tool inventory. Install, repair, verify and roll back the signed Proton-FX and FXFG bundle together. Never provide a separate FXFG updater.
+- Before release, prove a cold launch with no warm session in a real historical game environment. Deployment or updater changes also require an in-place upgrade. Let the candidate perform all repairs without manual preparation.
+- Keep request, pending change, failure and observed mode separate. Only report active generation after a fresh, session-bound generated display receipt from the real game.

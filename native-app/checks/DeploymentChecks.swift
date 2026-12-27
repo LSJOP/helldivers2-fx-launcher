@@ -68,6 +68,13 @@ final class FileDeploymentBackend: DeploymentBackend {
                         try check(!GraphicsModeService.installUnifiedPackage(available: false, wasProtonFX: selected, action: action),
                                   "Other tools and Stable must retain their installer")
                     }
+                    for version in [nil, "0.3.2", "0.3.3-beta.1", "0.3.3-beta.2"] {
+                        let wanted = requested || version == "0.3.3-beta.1" || version == "0.3.3-beta.2"
+                        let validate = GraphicsModeService.installUnifiedPackage(available: true, wasProtonFX: selected,
+                            action: "fx_verify", launch: launching, requested: requested, installed: version)
+                        try check(validate == (selected && launching && wanted),
+                                  "Launch validates managed Prefix even in passthrough, never during a probe")
+                    }
                     let staged = Set(actions.filter {
                         GraphicsModeService.shouldStageMetalFX(requested: requested, wasProtonFX: selected,
                                                               compatibleAction: $0, launch: launching)
