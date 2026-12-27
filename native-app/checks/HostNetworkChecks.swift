@@ -79,7 +79,8 @@ import Network
         message[0] = 1
         precondition(!STUNBinding.publicMapping(Data(message), transaction: nonce))
         message[3] = 12
-        message += [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
+        let ipv4Attribute: [UInt8] = [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
+        message += ipv4Attribute
         precondition(STUNBinding.publicMapping(Data(message), transaction: nonce))
 
         let address = IPv6Address("2001:4860:4860::8844")!

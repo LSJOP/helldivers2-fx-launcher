@@ -150,7 +150,8 @@ import Foundation
     let hex = script.components(separatedBy: "fromhex(\"")[1].prefix(40)
     var reply = stride(from: 0, to: 40, by: 2).map { UInt8(String(hex.dropFirst($0).prefix(2)), radix: 16)! }
     reply[0] = 1; reply[1] = 1; reply[3] = 12
-    reply += [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
+    let ipv4Attribute: [UInt8] = [0, 0x20, 0, 8, 0, 1, 0x21, 0x13, 8 ^ 0x21, 8 ^ 0x12, 4 ^ 0xa4, 4 ^ 0x42]
+    reply += ipv4Attribute
     return CoreProcessResult(status: 0, stdout: Data(reply).base64EncodedString(), stderr: "", timedOut: false)
    }
 
