@@ -1,12 +1,12 @@
 # Beta MetalFX 2× launcher handoff
 
-## Beta.10 · protected signing
+## Beta.10 · unified Compatible delivery
 
-Launcher 7ad6db3 targets v1.6.1-beta.10 (2026122701), FX 1.12.1, tail1121 core 576e13f and environment 3ff62aa. The App pins the packaging commit fa2c5d4 and the reviewed release lock. Keep the Beta.8 catalogue as the previous update source. The signer pins the same lock and the immutable input from [run 52078045934](https://github.com/LSJOP/Proton-FX/actions/runs/52078045934). [Owner review](https://github.com/LSJOP/Proton-FX/actions/runs/52078360089) is required before the signed launcher input can be staged.
+Released v1.6.1-beta.10 (2026122701) at cacaefc for FX 1.12.1, tail1121 core 576e13f and environment 3ff62aa. Compatible ca94f4c exports the approved fa2c5d4 archive. [Owner approval](https://github.com/LSJOP/Proton-FX/actions/runs/52078360089) and [the export](https://github.com/LSJOP/Proton-FX/actions/runs/52081834911) cover the same 34 payload files. The archived Beta.8 selector is never a second update source. A migration test used both production receipts and checked invalid Guest proof, active lease protection and idempotence.
 
 The offline DEV Guest installed and registered Compatible 0.3.3-beta.1 in an empty tools directory. Steam Runtime 4 ran a Windows command in a fresh Prefix. An injected post-exchange failure restored 0.3.2. A subsequent upgrade retained the old directory. Reuse left the matching 61-file Beta.8 inventory intact. Missing cache entries and damaged installed components were repaired. No account data, game or Steam configuration was copied into the test homes. The App prepares the bundled prerequisites on cache miss before changing the mapping. Guest acceptance used private copies of matching prerequisites.
 
-Local arm64 Debug build, release routing, transaction and negative trust tests passed. The experimental quality mode still carries pan and occlusion limitations. After protected signing, verify the production receipt and one real UI-to-game session. The current test evidence does not cover the signed launcher, game launch or updater installation. No release or Stable change. Private evidence is under Proton-FX beta10-1121/stage7/delivery.
+[Packaging and Beta signing](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52117396614) and [publication](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52121789976) passed. The exact DMG ran a solo DX11/DXMT bridge session with live UI feedback, both modes and two successful returns to original presentation. The Beta channel and signed archives were verified. An in-place update was not exercised. The App is ad hoc signed, without Apple notarization. Quality is experimental. Keep the existing limits on pan, occlusion, timestamp prediction and DXMT exit. Private evidence is under Proton-FX beta10-1121/stage7/delivery.
 
 ## Beta.8 delivery
 
