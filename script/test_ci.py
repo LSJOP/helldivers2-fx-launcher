@@ -36,6 +36,9 @@ class CIScopeTests(unittest.TestCase):
         policy = [".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py"]
         self.assertEqual(scope(policy, beta_ci_push=True), ("none", True))
         self.assertEqual(scope(policy), ("full", True))
+        intent = ["native-app/checks/beta3_launch_intent_checks.py"]
+        self.assertEqual(scope(intent, beta_ci_push=True), ("none", True))
+        self.assertEqual(scope(intent + ["native-app/Core/FXFGComponent.swift"], beta_ci_push=True), ("full", False))
         for extra in ["native-app/Core/App.swift", "native-app/Resources/metalfx-component-status-v1.json",
                       "script/ci_package.sh", "native-app/Config/Updates.xcconfig"]:
             self.assertEqual(scope(policy + [extra], beta_ci_push=True), ("full", True))

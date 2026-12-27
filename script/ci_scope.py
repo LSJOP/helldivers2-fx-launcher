@@ -17,10 +17,11 @@ ACTIONS_MAINTENANCE_PATHS = {
 
 
 def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
-    # Dev/dot CI policy changes run the repository tests on Linux. An explicit
+    # Dev/dot CI policy and launch-intent source checks run on Linux. An explicit
     # package dispatch still validates the whole delta from the published Beta.
     if beta_ci_push and paths and set(paths) <= {
-        ".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py"
+        ".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py",
+        "native-app/checks/beta3_launch_intent_checks.py",
     }:
         return "none", True
     # Same-repo maintenance PRs get tooling/docs checks, not an App build.

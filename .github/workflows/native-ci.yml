@@ -132,6 +132,9 @@ jobs:
         run: |
           python3 native-app/script/check_localization.py
           python3 native-app/checks/localization_checks.py
+      - name: Run portable launch-intent assertions on dev/dot
+        if: github.ref == 'refs/heads/dev/dot' && github.event_name == 'push' && steps.scope.outputs.native == 'none'
+        run: python3 -I -B native-app/checks/beta3_launch_intent_checks.py
       - name: Check development tooling and scan tracked files
         run: |
           python3 -m unittest discover -s script -p 'test_*.py'

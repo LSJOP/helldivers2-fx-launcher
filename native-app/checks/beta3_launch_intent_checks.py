@@ -99,7 +99,19 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn("FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session", preparation[0])
         self.assertIn('current["tool"] == previousCompatibility["tool"]', preparation[1])
         self.assertIn('throw CoreError("COMPATIBILITY_CHECK_FAILED"', preparation[1])
-        self.assertIn("try FXFGComponent.requireProductionGuest(manifest)", CORE)
+        # Readiness is downstream of the same verifier that supplies startup.
+        # A second check of the same Guest in the UI probe is unnecessary.
+        component = (ROOT / "Core/FXFGComponent.swift").read_text()
+        self.assertRegex(CORE, r'try store\.selected\(host: host\) != nil\s*\{\s*result\["bundled_ready"\] = \.bool\(true\)')
+        self.assertIn('guard let bundle = try installedBundle(), compatible(bundle.manifest, host: host)', component)
+        installed = component.split("static func installedBundle()", 1)[1].split("static func compatible(", 1)[0]
+        self.assertIn('let bundle = try verifyBundle(at: resources.appendingPathComponent("FXFG"))', installed)
+        self.assertIn("binding.matches(bundle, version: version, build: build)", installed)
+        verify = component.split("static func verifyBundle(at ", 1)[1].split("static func installedBundle()", 1)[0]
+        self.assertLess(verify.index("try decodeGuestDeployment("), verify.index("return VerifiedBundle("))
+        decode = component.split("static func decodeGuestDeployment(", 1)[1].split("static func requireProductionGuest(", 1)[0]
+        self.assertIn("try requireProductionGuest(manifest)", decode)
+        self.assertIn("digest(bytes) == guest.deploymentManifestSHA256", decode)
 
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
         self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)
