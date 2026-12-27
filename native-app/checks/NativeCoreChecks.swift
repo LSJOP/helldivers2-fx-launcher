@@ -173,10 +173,10 @@ func checkFXFGWatch() {
         try store.attach(lease.token, pid: getpid())
         let active = try store.active(fxPath: "fixture", diskIdentity: "disk")!
         let nonce = UUID().uuidString.lowercased()
-        func sample(_ admitted: Bool) throws -> C.RuntimeStatus {
+        func sample(_ admitted: Bool, state: String = "waiting_for_target") throws -> C.RuntimeStatus {
             let value: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
                 "worker_nonce": nonce, "requested": false, "supported": true,
-                "active": 0, "state": "waiting_for_target", "target_admitted": admitted]
+                "active": 0, "state": state, "compare_mode": 0, "target_admitted": admitted]
             try JSONSerialization.data(withJSONObject: value).write(to: control.appendingPathComponent("status.json"))
             return try store.status(active)
         }
@@ -235,7 +235,29 @@ func checkFXFGWatch() {
         let admitted = try sample(true)
         check((try? store.control(active, observed: admitted, enabled: true, origin: .monitor)) == nil,
               "stale monitor ON rejected even after admission")
-        let revoked = try sample(false)
+        let revoked = try sample(false, state: "disabled")
+        // The launcher takes focus between observation and the locked command.
+        let delayed = try FXFGRuntime.controlResponse(store: second, lease: active, observed: admitted,
+                                                       worker: "same", enabled: true, quality: true)
+        check(delayed["fxfg_worker"] == .string("same") && delayed["fxfg_deferred"] == .bool(true) &&
+              delayed["component_version"] == .string(active.version) && delayed["state"] == .string("waiting_for_target") &&
+              delayed["active"] == .bool(false) && delayed["requested"] == .bool(false) &&
+              delayed["fxfg_target_admitted"] == .bool(false), "focus loss preserves identity, not authorization")
+        let waiting = try FXFGRuntime.controlResponse(store: store, lease: active, observed: revoked,
+                                                       worker: "same", enabled: nil, quality: nil)
+        check(waiting["state"] == .string("waiting_for_target") && waiting["fxfg_presented"] == .bool(false),
+              "an outstanding intent cannot be reported as disabled or presenting")
+        _ = try second.control(active, observed: revoked, enabled: false)
+        let cancelled = try FXFGRuntime.controlResponse(store: store, lease: active, observed: revoked,
+                                                         worker: "same", enabled: nil, quality: nil)
+        check(cancelled["state"] == .string("disabled") && cancelled["active"] == .bool(false),
+              "OFF cancels the pending request")
+        _ = try sample(true)
+        let regained = try FXFGRuntime.controlResponse(store: second, lease: active, observed: revoked,
+                                                       worker: "same", enabled: true, quality: false)
+        check(try bit() == "1\n" && regained["fxfg_deferred"] == .bool(false),
+              "a restored focus under lock uses the admitted path")
+        _ = try second.control(active, observed: try sample(false), enabled: false)
         _ = try second.control(active, observed: revoked, enabled: true, origin: .deferred)
         check(try bit() == "0\n" && store.wantsAdmission(active, nonce: nonce), "deferred ON keeps original frames until fresh admission")
         check((try? store.control(active, observed: revoked, enabled: true, origin: .monitor)) == nil,

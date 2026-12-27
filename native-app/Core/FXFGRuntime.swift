@@ -117,14 +117,31 @@ enum FXFGRuntime {
             return ["state": .string("image_fallback"), "active": .bool(false), "requested": .bool(status.requested),
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
         }
-        if enabled == true && !status.targetAdmitted {
-            _ = try store.control(lease, observed: status, enabled: true, origin: .deferred, quality: quality)
-            return ["state": .string("waiting_for_target"), "active": .bool(false), "requested": .bool(false),
-                    "supported": .bool(status.supported), "component_version": .string(lease.version)]
+        return try controlResponse(store: store, lease: lease, observed: status, worker: workerIdentity,
+                                   enabled: enabled, quality: quality)
+    }
+
+    static func controlResponse(store: FXFGComponent.Store, lease: FXFGComponent.Lease,
+                                observed: FXFGComponent.RuntimeStatus, worker: String,
+                                enabled: Bool?, quality: Bool?) throws -> [String: JSONValue] {
+        // Focus can change during verification. Use the snapshot taken under the
+        // control lock. An unadmitted ON writes intent only, never the enable bit.
+        let status: FXFGComponent.RuntimeStatus
+        if let enabled {
+            status = try store.control(lease, observed: observed, enabled: enabled,
+                                       origin: enabled ? .deferred : .direct, quality: quality)
+        } else {
+            status = observed
         }
-        if let enabled { _ = try store.control(lease, observed: status, enabled: enabled, quality: quality) }
-        guard abs(Date().timeIntervalSince1970-status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
-        return ["state": .string(status.state), "fxfg_worker": .string(workerIdentity), "fxfg_quality": status.quality.map(JSONValue.bool) ?? .null,
+        guard abs(Date().timeIntervalSince1970 - status.updated_at) < 3 else { throw FXFGComponent.Failure.busy }
+        let deferred = enabled == true && !status.targetAdmitted
+        var state = status.state
+        if deferred || (enabled == nil && state == "disabled" && !status.requested &&
+            (try? store.wantsAdmission(lease, nonce: status.worker_nonce)) == true) {
+            state = "waiting_for_target"
+        }
+        return ["state": .string(state), "fxfg_worker": .string(worker), "fxfg_deferred": .bool(deferred),
+                "fxfg_quality": status.quality.map(JSONValue.bool) ?? .null,
                 "active": .bool(status.generationPresented),
                 "fxfg_presented": .bool(status.generationPresented),
                 "fxfg_target_admitted": .bool(status.targetAdmitted),

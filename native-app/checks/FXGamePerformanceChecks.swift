@@ -154,6 +154,20 @@ import Foundation
         precondition(FG.route(protonFX: true, dxmt: true, compatible: false, admitted: true) == .switchOnLaunch)
         precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: false) == .verifyOnLaunch)
         precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: true) == .live)
+        var session = FG.ControlSession()
+        session.observe("first", established: false)
+        precondition(!session.canRequest("first", playing: true))
+        session.observe("first", established: true)
+        session.observe("first", established: false)
+        precondition(session.canRequest("first", playing: true))
+        precondition(!session.canRequest("first", playing: false))
+        precondition(!session.canRequest(nil, playing: true))
+        session.observe("replacement", established: false)
+        precondition(!session.canRequest("first", playing: true))
+        precondition(!session.canRequest("replacement", playing: true))
+        session.observe("replacement", established: true)
+        session.observe(nil, established: false)
+        precondition(!session.canRequest("replacement", playing: true))
         for mask in 0..<64 {
             let status = FG.generation(active: mask & 1 != 0, requested: mask & 2 != 0,
                                        supported: mask & 4 != 0, admitted: mask & 8 != 0,

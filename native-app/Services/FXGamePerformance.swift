@@ -45,6 +45,21 @@ enum FXGamePerformance {
             defaults.set(requested, forKey: preferenceKey)
         }
 
+        // Remember only the worker for the current game. This routes intent when
+        // the launcher takes focus. It never qualifies a window or presentation.
+        struct ControlSession {
+            private var worker: String?
+
+            mutating func observe(_ current: String?, established: Bool) {
+                if worker != current { worker = nil }
+                if established { worker = current }
+            }
+
+            func canRequest(_ current: String?, playing: Bool) -> Bool {
+                playing && worker != nil && current == worker
+            }
+        }
+
         enum Route { case live, verifyOnLaunch, switchOnLaunch }
 
         // A selected tool, an existing game process or an idle lease alone cannot

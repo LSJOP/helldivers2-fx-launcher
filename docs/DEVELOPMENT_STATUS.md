@@ -2,7 +2,7 @@
 
 ## v1.6.1-beta.11 · 2026122801 · 统一构建及实机验收
 
-[Proton-FX 3bac7c7](https://github.com/LSJOP/Proton-FX/actions/runs/52170742835) 已通过 34 项载荷核验。启动器通过原生签名和更新签名分发内置组件，取消独立签名、目录及审批。该版本统一绑定 Compatible 0.3.3-beta.2 与 FXFG 0.1.0-beta.2，目标 FX 1.12.1。修复历史 Prefix 漏检、Host 首次状态晚于派发准备和实际呈现状态判定。启动器 cf705d9 已从 Beta.10 原地升级，真实历史 Prefix 自动补齐 WineMetal，Host 首条回执的数字 0 导致解析失败。本轮兼容 0/1 并拒绝越界值，Guest 对短时 Wine 探测等待退出并再次核验，冷启动和舰桥待复验。保留 Beta.10 安装及现场，不得借助手工补件、预热或其他 FX 代替正式候选原地升级、冷启动和舰桥验证。尚未获准发布。
+[Proton-FX 3bac7c7](https://github.com/LSJOP/Proton-FX/actions/runs/52170742835) 已通过 34 项载荷核验。启动器通过原生签名和更新签名分发内置组件，取消独立签名、目录及审批。该版本统一绑定 Compatible 0.3.3-beta.2 与 FXFG 0.1.0-beta.2，目标 FX 1.12.1。修复历史 Prefix 漏检、Host 首次状态晚于派发准备和实际呈现状态判定。启动器 cf705d9 已从 Beta.10 原地升级并自动补齐历史 Prefix 的 WineMetal。9ce9fbb 已修复 Host 回执中的数字布尔值。[该构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52171002619) 在用户 FX 1.12.1 冷启动后进入舰桥，确认 DXMT、两种模式的生成帧回执和关停后的原始呈现。启动器取得焦点后再次开启曾错误显示 Host 失败或要求下次启动。本轮只将同一游戏和同一 worker 的请求交给现有窗口核验流程，真实呈现回执仍是运行中状态的必要条件。须在同一历史环境复验失焦、重新开启及模式切换。未授权公开发布。
 
 ## v1.6.1-beta.10 · 2026122701 · 已发布 Pre-release
 
