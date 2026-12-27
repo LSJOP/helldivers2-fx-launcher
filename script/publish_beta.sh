@@ -113,7 +113,13 @@ if [[ "$tag" == v1.6.1-beta.10 ]]; then
   gh api repos/LSJOP/Proton-FX/commits/576e13fa6d348b135d2394432a4163eeb1976be0 --jq .sha | grep -qx 576e13fa6d348b135d2394432a4163eeb1976be0
   cat >> notes.md <<'FXFG_HOST'
 
-[Beta.10 主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/576e13fa6d348b135d2394432a4163eeb1976be0)
+### MetalFX 部署和限制 / Deployment and limits
+
+首次开启会校验 FX 1.12.1 和组件清单。安装器复用完整的 Compatible 组件，缺失或损坏时进行修复。替换后的校验若失败，会恢复原目录。关闭插帧保留 DX11/DXMT。仍可能出现瞬时零回执、目标时间预测偏差和 DXMT 退出异常。
+
+First use checks FX 1.12.1 and the component inventory. The installer reuses intact Compatible files, repairs missing or damaged components and restores the previous directory if verification fails after replacement. Switching off frame generation keeps DX11/DXMT. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain.
+
+[主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/576e13fa6d348b135d2394432a4163eeb1976be0) · [安装器与组件清单 / Installer and component lock](https://github.com/LSJOP/Proton-FX/tree/fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
 FXFG_HOST
 fi
 
