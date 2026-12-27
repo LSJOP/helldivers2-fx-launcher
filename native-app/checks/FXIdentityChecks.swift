@@ -77,9 +77,14 @@ struct FXIdentityChecks {
 
         func procArgs(_ argv: [String], env: [String], executable: String = fxExe) -> [UInt8] {
             var count = Int32(argv.count)
-            return withUnsafeBytes(of: &count) { Array($0) }
-                + Array(executable.utf8) + [0, 0, 0]
-                + (argv + env).flatMap { Array($0.utf8) + [0] }
+            var bytes: [UInt8] = withUnsafeBytes(of: &count) { Array($0) }
+            bytes.append(contentsOf: executable.utf8)
+            bytes.append(contentsOf: [0, 0, 0])
+            for field in argv + env {
+                bytes.append(contentsOf: field.utf8)
+                bytes.append(0)
+            }
+            return bytes
         }
         let rawLaunch = procArgs(["steamac-vm", "--cmdline", "", "--perf-stats"], env: ["WMTR_DRAWABLES=3"])
         let parsedLaunch = GraphicsModeService.parseObservedLaunch(rawLaunch, expectedExecutable: fxExe)
