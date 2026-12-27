@@ -1420,10 +1420,18 @@ final class AppState: ObservableObject {
                     self.firstRunState = .Deploying
                 }
                 if let receipt { input["receipt_id"] = .string(receipt.uuidString); input["approved_steps"] = .array(selected.sorted().map { .string($0) }) }
-                var credentialTarget = root + "|" + (input["credential_revision"]?.text ?? "") + "|" + (input["credential_host_identity"]?.text ?? "")
+                let revision = input["credential_revision"]?.text ?? ""
+                let hostIdentity = input["credential_host_identity"]?.text ?? ""
+                var credentialTarget = [root, revision, hostIdentity].joined(separator: "|")
                 let authInput = input
                 let requestCredentialTarget = credentialTarget
-                let reply = try await self.core.request(method, timeout: method == "first_run_fex_build" ? 6500 : method == "first_run_deploy" ? 1500 : method.hasPrefix("first_run_fex_") ? 400 : 180, params: input) { [weak self] event in
+                let timeout: TimeInterval
+                switch method {
+                case "first_run_fex_build": timeout = 6500
+                case "first_run_deploy": timeout = 1500
+                default: timeout = method.hasPrefix("first_run_fex_") ? 400 : 180
+                }
+                let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
                     Task { @MainActor in
                         guard let self else { return }
                         self.recordMeasurements(event, taskID: generation)
@@ -1443,11 +1451,12 @@ final class AppState: ObservableObject {
                         }
                     }
                 }
+                let reply = try await self.core.request(method, timeout: timeout, params: input, onEvent: onEvent)
                 if let transition = reply.result["reboot_transition"]?.object {
                     guard method == "first_run_deploy", authInput["restart_vm_approved"]?.boolean == true,
                           let old = transition["from"]?.text, let new = transition["to"]?.text,
                           let identity = transition["host_identity"]?.text else { throw ErrorState("PROTOCOL_ERROR") }
-                    let reboundTarget = root + "|" + (authInput["credential_revision"]?.text ?? "") + "|" + identity
+                    let reboundTarget = [root, revision, identity].joined(separator: "|")
                     try self.credentials.acceptExpectedReboot(from: old, to: new, target: credentialTarget, reboundTarget: reboundTarget)
                     credentialTarget = reboundTarget
                 }
