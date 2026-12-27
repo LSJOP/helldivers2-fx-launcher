@@ -26,18 +26,24 @@ class MetalFXReleaseGateTests(unittest.TestCase):
     def identity(self, bundle_id=gate.BETA_ID, channel="beta", release=gate.BETA_VERSION):
         (self.resources.parent / "Info.plist").write_bytes(plistlib.dumps(
             {"CFBundleIdentifier": bundle_id, "HD2UpdateChannel": channel,
-             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": "1.6.1"}))
+             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": "1.6.1", "CFBundleVersion": "2026122701"}))
 
     def ready(self):
         self.identity()
         (self.resources / "FXFG").mkdir()
-        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE,
+        review = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122701",
                   "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         row = {**self.baseline, "availability": "ready", "approvedComponent": review["version"],
                "reviewedSource": {**self.baseline["reviewedSource"], "commit": review["sourceCommit"]},
                "receiptSHA256": review["receiptSHA256"], "openGates": [], "payloads": review["payloads"]}
         self.write(row)
         return row, review
+
+    def test_ready_requires_signed_app_build(self):
+        _, approval = self.ready()
+        for mismatch in ({"appVersion": "1.6.1-beta.8"}, {"appBuild": "2026121401"}):
+            with self.assertRaises(ValueError):
+                gate.require_app_binding({"CFBundleVersion": "2026122701"}, {**approval, **mismatch})
 
     def test_held_release_accepts_only_empty_payload(self):
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
@@ -125,7 +131,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         source = self.resources.parent / "verified-input"
         source.mkdir()
         (source / "receipt.json").write_bytes(b"test-only")
-        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE,
+        approval = {"version": gate.COMPONENT_VERSION, "sourceCommit": gate.SOURCE, "appVersion": gate.BETA_VERSION, "appBuild": "2026122701",
                     "receiptSHA256": "b" * 64, "payloads": ["FXFGInputs.metallib", "libwmtr_host.dylib"]}
         with patch.object(gate, "PRIVATE_INPUT", source.resolve()):
             with patch.object(gate, "verify_signed_bundle", side_effect=[

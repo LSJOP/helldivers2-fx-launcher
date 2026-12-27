@@ -181,8 +181,6 @@ extension FXFGRuntime {
         """#
     }
 
-    // The 0.3.2 layer contract stays intact. Upgrade only a selected, managed
-    // base and only from the matching authenticated component on Beta.
     static func prepareCompatibleBeta(fx: URL, report: [String: JSONValue], session: GuestSession,
                                       transport: SSHTransport, context: CoreContext) {
         guard requested, report["fx_installed"]?.boolean == true, report["fx_version"]?.text == "0.3.2",
@@ -191,7 +189,7 @@ extension FXFGRuntime {
     }
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
-                      context: CoreContext) throws -> FXFGComponent.GuestBootPreparation? {
+                      context: CoreContext, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
         #if FXFG_INTERNAL_ACCEPTANCE
         guard CandidateIdentity.bound(fx, disk) else { return nil }
         #endif
@@ -207,7 +205,8 @@ extension FXFGRuntime {
         let boot = session.boot
         let args = "\(boot) \(pair.deploymentManifestSHA256)"
         // Bound this optional work independently from the remaining Steam launch budget.
-        let deadline = min(CoreClock.monotonic + 45, context.deadline - 45)
+        let provision = manifest.files.contains { $0.path == "Compatible/release.json" }
+        var deadline = min(CoreClock.monotonic + 45, context.deadline - 45)
         func remaining(_ limit: Double) throws -> Double {
             let seconds = min(limit, deadline - CoreClock.monotonic)
             guard seconds > 0 else { throw FXFGComponent.Failure.busy }
@@ -242,21 +241,36 @@ extension FXFGRuntime {
                 """, timeout: remaining(3), context: context).status == 0 else { return nil }
             response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
             if response.status != 0 {
-                let files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
-                let targets = files.map { path + "/" + $0.dropFirst("Guest/".count) }
-                let subdirs = "\(path)/x86_64-unix \(path)/x86_64-windows"
+                var files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
+                var directories = ["x86_64-unix", "x86_64-windows"]
+                if provision {
+                    // Resolve large prerequisites only on a cache miss and only
+                    // inside the identity-bound setup transaction.
+                    try prepareInputs?()
+                    deadline = min(CoreClock.monotonic + 210, context.deadline - 45)
+                    files += FXFGComponent.compatibleInputs
+                    directories += ["Compatible", "Compatible/renderer",
+                                    "Compatible/renderer/x86_64-unix", "Compatible/renderer/x86_64-windows"]
+                }
+                let targets = files.map { path + "/" + ($0.hasPrefix("Guest/") ? String($0.dropFirst(6)) : $0) }
+                let subdirs = directories.map { path + "/" + $0 }
                 defer {
                     _ = try? transport.run("""
                         [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ] || exit 1
                         rm -f -- \(targets.joined(separator: " "))
-                        rmdir -- \(subdirs)
+                        rmdir -- \(subdirs.reversed().joined(separator: " "))
                         """, timeout: 3)
                 }
-                guard try transport.run("umask 077; mkdir \(subdirs)", timeout: remaining(3), context: context).status == 0 else { return nil }
+                guard try transport.run("""
+                    set -eu
+                    [ "$(cat /proc/sys/kernel/random/boot_id)" = "\(boot)" ]
+                    umask 077
+                    mkdir \(subdirs.joined(separator: " "))
+                    """, timeout: remaining(3), context: context).status == 0 else { return nil }
                 for (relative, remote) in zip(files, targets) {
                     try transport.upload(dir.appendingPathComponent(relative), to: remote, context: context, timeout: remaining(10))
                 }
-                response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(35), context: context)
+                response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(provision ? 180 : 35), context: context)
             }
         }
         guard response.status == 0, response.stdout.utf8.count <= 16384 else { return nil }

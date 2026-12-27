@@ -167,7 +167,26 @@ enum FXFGComponent {
               }) else { throw Failure.incompatible }
     }
     // The verified component owns the worker profile. Never infer it from the FX version alone.
+    // Only these fixed relative paths may enter the Guest transport.
+    static let compatibleInputs = [
+        "Compatible/installer.tar.gz",
+        "Compatible/renderer/x86_64-unix/winemetal.so",
+        "Compatible/renderer/x86_64-windows/winemetal.dll",
+        "Compatible/renderer/x86_64-windows/d3d10core.dll",
+        "Compatible/renderer/x86_64-windows/d3d11.dll",
+        "Compatible/renderer/x86_64-windows/dxgi.dll"
+    ]
+    #if FXFG_INTERNAL_ACCEPTANCE
     static let tailSource = "576e13fa6d348b135d2394432a4163eeb1976be0"
+    #else
+    static let tailSource = "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
+    #endif
+    private static let releaseLockSHA256 = "eb842a3980d0e11207dbec3258a5a80ff819a8653880d7122820edc9dd782405"
+    struct ReleaseLock: Decodable {
+        let profile, coreSource, environmentCommit, componentVersion, compatibleVersion: String
+        let appVersion, appBuild, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256, intent: String
+        let pins: [String: String]
+    }
     static func workerProfile(_ manifest: Manifest) -> [String] {
         guard manifest.fxVersion == "1.12.1", manifest.sourceCommit == tailSource else { return [] }
         return ["PROTON_FX_BETA10=tail1121"]
@@ -176,8 +195,13 @@ enum FXFGComponent {
     static func requireCompatibleBeta(_ manifest: Manifest) throws {
         if manifest.version == "0.1.0-beta.1" {
             if manifest.fxVersion == "1.12.1" {
+                #if FXFG_INTERNAL_ACCEPTANCE
+                let profile = ("Guest/dispatch.pyz", "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3")
+                #else
+                let profile = ("Compatible/release.json", releaseLockSHA256)
+                #endif
                 let pins = [
-                    "Guest/dispatch.pyz": "08b6446cc9508cdb1956d0190f284b3dc56c03fcb14bb70624d160fc57c697a3",
+                    profile.0: profile.1,
                     "libwmtr_host.dylib": "1278830153fa55a23876631eac7c8467af26ba4b87f3e73c83638f92f52ad43f",
                     "FXFGInputs.metallib": "f4baec3fb34f497f820096ffa56847de213f1e6e491657c62e61b90f5111dbfb"
                 ]
@@ -307,6 +331,20 @@ enum FXFGComponent {
             guard (attributes[.referenceCount] as? NSNumber)?.intValue == 1, (attributes[.size] as? NSNumber)?.int64Value == file.bytes else { throw Failure.integrity }
             guard digest(try Data(contentsOf: url, options: .mappedIfSafe)) == file.sha256 else { throw Failure.integrity }
         }
+        #if !FXFG_INTERNAL_ACCEPTANCE
+        if manifest.fxVersion == "1.12.1" && manifest.version == "0.1.0-beta.1" {
+            let bytes = try Data(contentsOf: directory.appendingPathComponent("Compatible/release.json"))
+            guard digest(bytes) == releaseLockSHA256 else { throw Failure.integrity }
+            let lock = try JSONDecoder().decode(ReleaseLock.self, from: bytes)
+            guard lock.profile == "tail1121", lock.intent == manifest.releaseIntent,
+                  lock.componentVersion == manifest.version, lock.fxVersion == manifest.fxVersion,
+                  lock.fxBuild == manifest.fxBuild, lock.fxGitCommit == manifest.fxGitCommit,
+                  lock.officialWMTRSHA256 == manifest.officialWMTRSHA256,
+                  Set(compatibleInputs).isSubset(of: Set(lock.pins.keys)),
+                  lock.pins.allSatisfy({ path, pin in manifest.files.contains { $0.path == path && $0.sha256 == pin } })
+            else { throw Failure.integrity }
+        }
+        #endif
         if manifest.guestRuntime != nil {
             guard let file = manifest.files.first(where: { $0.path == guestDeploymentManifest }),
                   (1...16_384).contains(file.bytes) else { throw Failure.integrity }

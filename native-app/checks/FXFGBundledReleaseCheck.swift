@@ -5,7 +5,7 @@ import Foundation
 @main
 enum FXFGBundledReleaseCheck {
     struct Approval: Encodable {
-        let version, sourceCommit, receiptSHA256: String
+        let version, sourceCommit, receiptSHA256, appVersion, appBuild: String
         let payloads: [String]
         let releaseIntent: String?
     }
@@ -22,8 +22,11 @@ enum FXFGBundledReleaseCheck {
                   manifest.sourceCommit == FXFGComponent.tailSource, manifest.fxVersion == "1.12.1",
                   manifest.releaseIntent == "hd2fxnative-beta.10-experimental"
                   else { throw FXFGComponent.Failure.incompatible }
+            let lock = try JSONDecoder().decode(FXFGComponent.ReleaseLock.self,
+                from: Data(contentsOf: bundle.payload.appendingPathComponent("Compatible/release.json")))
             let approval = Approval(version: manifest.version, sourceCommit: manifest.sourceCommit,
-                                    receiptSHA256: bundle.receiptSHA256, payloads: manifest.files.map(\.path).sorted(),
+                                    receiptSHA256: bundle.receiptSHA256, appVersion: lock.appVersion,
+                                    appBuild: lock.appBuild, payloads: manifest.files.map(\.path).sorted(),
                                     releaseIntent: manifest.releaseIntent)
             FileHandle.standardOutput.write(try JSONEncoder().encode(approval))
         } catch {

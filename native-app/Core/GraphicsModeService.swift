@@ -931,21 +931,26 @@ enum GraphicsModeService {
             }
             // A one-click launch from JE must prove the optional pair before
             // changing Steam's tool mapping. Stage never dispatches the game.
-            let automaticPair = compatibleAction == "fx_select" && !launch &&
-                requestedLaunchTools == [GuestService.protonFX] && FXFGRuntime.requested && !wasProtonFX
+            let pairRequested = FXFGRuntime.requested && (
+                compatibleAction == "fx_select" ||
+                (wasProtonFX && (compatibleAction == "fx_auto" || (compatibleAction == "fx_verify" && launch))))
             var stagedPair: FXFGComponent.GuestBootPreparation?
-            if automaticPair {
-                // tail1121 can provision the Guest variant only on the retained
-                // inventory. Never remap JE to a fresh, incompatible 0.3.2 base.
-                guard previousCompatibility["fx_installed"]?.boolean == true,
-                      previousCompatibility["fx_version"]?.text == "0.3.3-beta.1" else {
-                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("fxfg_guest_unavailable"),
-                                                                  "recovery": .string("unchanged")])
-                }
+            if pairRequested {
                 _ = try compatibleWorker("idle")
                 try markMutation()
                 stagedPair = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
-                                                    transport: transport, context: request.context)
+                                                     transport: transport, context: request.context) {
+                    try proveMutationTarget()
+                    stage("PreparingEnvironment")
+                    let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
+                    backend.expectedGuestBoot = session.boot
+                    try FEXWorkflow.prepareCompatibleInputs(backend: backend, needsRF: true) { phase in
+                        request.emit("INFO", "Steam Runtime setup", ["runtime_phase": .string(phase)])
+                    }
+                    try ProtonJERelease.seedCompatibleArchive(transport: transport, boot: session.boot, context: request.context)
+                    try proveMutationTarget()
+                    _ = try compatibleWorker("idle")
+                }
                 if stagedPair == nil {
                     try request.context.check()
                     try proveMutationTarget()
@@ -955,7 +960,7 @@ enum GraphicsModeService {
                                                                   "recovery": .string("unchanged")])
                 }
             }
-            if ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
+            if stagedPair == nil, ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
                previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
                 stage("PreparingEnvironment")
@@ -1008,19 +1013,6 @@ enum GraphicsModeService {
                 }
                 stage("SwitchingEnvironment")
                 do {
-                    // FX 1.10.1 rejects the old layer before a launch ticket
-                    // exists. With the experiment requested, allow its bundled,
-                    // authenticated counterpart to satisfy that check on the
-                    // normal launch, explicit selection, or environment check.
-                    let prepareBundledCompatible = (compatibleAction == "fx_verify" && launch)
-                        || compatibleAction == "fx_select" || compatibleAction == "fx_auto"
-                    if stagedPair == nil && prepareBundledCompatible && (wasProtonFX || compatibleAction == "fx_select") && FXFGRuntime.requested
-                        && previousCompatibility["fx_version"]?.text == "0.3.2" {
-                        _ = try compatibleWorker("idle")
-                        try markMutation()
-                        FXFGRuntime.prepareCompatibleBeta(fx: fx, report: previousCompatibility, session: session,
-                                                          transport: transport, context: request.context)
-                    }
                     valueAfterSwitch = try compatibleWorker(compatibleAction)
                 } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
                     && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {

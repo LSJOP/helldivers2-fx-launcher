@@ -5,7 +5,7 @@
   "approvedComponent": null,
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
-    "commit": "576e13fa6d348b135d2394432a4163eeb1976be0"
+    "commit": "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
   },
   "candidateContract": {
     "architecture": "arm64",

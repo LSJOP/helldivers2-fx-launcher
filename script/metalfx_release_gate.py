@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-SOURCE = "576e13fa6d348b135d2394432a4163eeb1976be0"
+SOURCE = "fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
 BETA_VERSION = "1.6.1-beta.10"
 COMPONENT_VERSION = "0.1.0-beta.1"
@@ -53,6 +53,12 @@ def verify_signed_bundle(directory):
             return json.loads(result.stdout)
         except (subprocess.SubprocessError, OSError) as exc:
             raise ValueError("Production FXFG receipt, trust or tree did not verify") from exc
+
+
+def require_app_binding(identity, approval):
+    if (approval.get("appVersion") != BETA_VERSION or not approval.get("appBuild")
+            or approval["appBuild"] != identity.get("CFBundleVersion")):
+        raise ValueError("Signed FXFG input is for another App release or build")
 
 
 def verify(resources):
@@ -102,6 +108,7 @@ def verify(resources):
             or directory.is_symlink() or not directory.is_dir()):
         raise ValueError("Ready FXFG is restricted to the exact Beta.10 App and component")
     approval = verify_signed_bundle(directory)
+    require_app_binding(identity, approval)
     if (approval.get("sourceCommit") != SOURCE or approval["version"] != COMPONENT_VERSION or row["approvedComponent"] != approval["version"]
             or source.get("commit") != approval["sourceCommit"]
             or row.get("receiptSHA256") != approval["receiptSHA256"]
@@ -129,6 +136,7 @@ def stage_signed_beta(resources):
     if destination.exists() or destination.is_symlink() or declaration.is_symlink() or not declaration.is_file():
         raise ValueError("Beta.10 staging will not replace an existing payload or unsafe declaration")
     source_approval = verify_signed_bundle(PRIVATE_INPUT)
+    require_app_binding(identity, source_approval)
     with tempfile.TemporaryDirectory(prefix=".fxfg-stage-", dir=resources.parent) as scratch:
         tree = Path(scratch) / "FXFG"
         # Never dereference links from an input bundle. Validate the staged
