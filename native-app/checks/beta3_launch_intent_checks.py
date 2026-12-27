@@ -90,6 +90,15 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('pendingTool == .protonFX ? "fx_select" : "je_select"', APP)
         self.assertIn('if tool == .protonJE { leaveMetalFXForManualSelection() }', APP)
         self.assertIn('wasProtonFX || compatibleAction == "fx_select"', GRAPHICS)
+        stage = GRAPHICS.split("let pairRequested = shouldStageMetalFX(", 1)[1].split(
+            "valueAfterSwitch = try compatibleWorker(compatibleAction)", 1
+        )[0]
+        self.assertIn("requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX", stage)
+        self.assertIn("compatibleAction: compatibleAction, launch: launch", stage)
+        preparation = stage.split("if pairRequested {", 1)[1].split("if stagedPair == nil {", 1)
+        self.assertIn("FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session", preparation[0])
+        self.assertIn('current["tool"] == previousCompatibility["tool"]', preparation[1])
+        self.assertIn('throw CoreError("COMPATIBILITY_CHECK_FAILED"', preparation[1])
         self.assertIn("try FXFGComponent.requireProductionGuest(manifest)", CORE)
 
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):

@@ -9,6 +9,18 @@ enum GraphicsMode: String, Codable {
 }
 
 enum GraphicsModeService {
+    // Only an explicit selection can transition a different Steam tool.
+    // Verification without launch and maintenance must remain read-only for FXFG.
+    static func shouldStageMetalFX(requested: Bool, wasProtonFX: Bool,
+                                  compatibleAction: String, launch: Bool) -> Bool {
+        guard requested, wasProtonFX || compatibleAction == "fx_select" else { return false }
+        switch compatibleAction {
+        case "fx_select", "fx_auto": return true
+        case "fx_verify": return launch
+        default: return false
+        }
+    }
+
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
@@ -931,9 +943,8 @@ enum GraphicsModeService {
             }
             // A one-click launch from JE must prove the optional pair before
             // changing Steam's tool mapping. Stage never dispatches the game.
-            let pairRequested = FXFGRuntime.requested && (
-                compatibleAction == "fx_select" ||
-                (wasProtonFX && (compatibleAction == "fx_auto" || (compatibleAction == "fx_verify" && launch))))
+            let pairRequested = shouldStageMetalFX(requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX,
+                                                   compatibleAction: compatibleAction, launch: launch)
             var stagedPair: FXFGComponent.GuestBootPreparation?
             if pairRequested {
                 _ = try compatibleWorker("idle")

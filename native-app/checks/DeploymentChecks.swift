@@ -49,6 +49,26 @@ final class FileDeploymentBackend: DeploymentBackend {
             } catch { if code == nil { try check(true, name); return }; throw error }
             throw CoreError("EXPECTED_FAILURE", ["test": .string(name)])
         }
+        let actions = ["fx_select", "fx_auto", "fx_verify", "fx_update", "fx_rollback", "je_select", "unknown"]
+        for requested in [false, true] {
+            for selected in [false, true] {
+                for launching in [false, true] {
+                    var allowed: Set<String> = []
+                    if requested {
+                        allowed.insert("fx_select")
+                        if selected {
+                            allowed.insert("fx_auto")
+                            if launching { allowed.insert("fx_verify") }
+                        }
+                    }
+                    let staged = Set(actions.filter {
+                        GraphicsModeService.shouldStageMetalFX(requested: requested, wasProtonFX: selected,
+                                                              compatibleAction: $0, launch: launching)
+                    })
+                    try check(staged == allowed, "MetalFX staging requested=\(requested) selected=\(selected) launch=\(launching)")
+                }
+            }
+        }
         let profile = try EnvironmentProfile.load(URL(fileURLWithPath: "Resources/environment-profile-v1.json"))
         for version in ["1.9.3", "1.9.15", "1.9.17", "1.10.0", "1.10.1", "1.10.2", "1.12.0", "unknown"] {
             let selected = profile.resolving(fxVersion: version)
