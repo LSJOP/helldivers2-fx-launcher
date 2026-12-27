@@ -682,7 +682,7 @@
     "ui.fxfg.state.componentFailed": "Component check failed",
     "ui.fxfg.state.sessionFailed": "Frame generation session failed",
     "ui.update.highlights.1.6.1-beta.11.1": "Turn on MetalFX to select Proton-FX and DX11/DXMT automatically. Changes that need a restart wait for the next launch.",
-    "ui.update.highlights.1.6.1-beta.11.2": "The launcher checks the game’s existing Proton prefix and repairs missing WineMetal dependencies from the signed package.",
+    "ui.update.highlights.1.6.1-beta.11.2": "The launcher checks the game’s existing Proton prefix and repairs missing WineMetal dependencies from the bundled package.",
     "ui.update.highlights.1.6.1-beta.11.3": "Cold starts show setup progress and failures. The running indicator requires a presented generated frame. Quality mode remains experimental."
   },
   "zh-CN": {
@@ -1368,7 +1368,7 @@
     "ui.fxfg.state.componentFailed": "插帧失败，组件校验未通过",
     "ui.fxfg.state.sessionFailed": "插帧失败，游戏会话未就绪",
     "ui.update.highlights.1.6.1-beta.11.1": "开启 MetalFX 后自动选择 Proton-FX 和 DX11/DXMT。需要重启的切换将在下次启动时完成。",
-    "ui.update.highlights.1.6.1-beta.11.2": "启动器检查游戏实际使用的 Proton Prefix，并从签名组件包补齐缺失的 WineMetal 依赖。",
+    "ui.update.highlights.1.6.1-beta.11.2": "启动器检查游戏实际使用的 Proton Prefix，并从内置组件包补齐缺失的 WineMetal 依赖。",
     "ui.update.highlights.1.6.1-beta.11.3": "冷启动时显示准备进度和失败原因，确认生成帧实际呈现后才显示插帧已生效。画质优先仍为实验模式。"
   },
   "ja": {
@@ -2054,7 +2054,7 @@
     "ui.fxfg.state.componentFailed": "生成失敗：コンポーネント検証エラー",
     "ui.fxfg.state.sessionFailed": "生成失敗：ゲームセッションが未確立",
     "ui.update.highlights.1.6.1-beta.11.1": "MetalFX をオンにすると Proton-FX と DX11/DXMT が自動選択されます。再起動が必要な変更は次回起動時に適用されます。",
-    "ui.update.highlights.1.6.1-beta.11.2": "ゲームで使用する Proton プレフィックスを確認し、不足する WineMetal の依存ファイルを署名済みパッケージから復元します。",
+    "ui.update.highlights.1.6.1-beta.11.2": "ゲームで使用する Proton プレフィックスを確認し、不足する WineMetal の依存ファイルを内蔵パッケージから復元します。",
     "ui.update.highlights.1.6.1-beta.11.3": "コールドスタート時に準備状況と失敗理由を表示します。生成フレームの表示を確認してから実行中と表示します。画質優先は引き続き実験機能です。"
   },
   "ko": {
@@ -2740,7 +2740,7 @@
     "ui.fxfg.state.componentFailed": "프레임 생성 실패 · 구성 요소 검증 오류",
     "ui.fxfg.state.sessionFailed": "프레임 생성 실패 · 게임 세션 오류",
     "ui.update.highlights.1.6.1-beta.11.1": "MetalFX를 켜면 Proton-FX와 DX11/DXMT가 자동으로 선택됩니다. 재시작이 필요한 변경 사항은 다음 실행 시 적용됩니다.",
-    "ui.update.highlights.1.6.1-beta.11.2": "게임에서 사용하는 Proton 접두사를 확인하고 서명된 패키지에서 누락된 WineMetal 구성 요소를 복구합니다.",
+    "ui.update.highlights.1.6.1-beta.11.2": "게임에서 사용하는 Proton 접두사를 확인하고 내장 패키지에서 누락된 WineMetal 구성 요소를 복구합니다.",
     "ui.update.highlights.1.6.1-beta.11.3": "콜드 스타트 시 준비 상황과 오류를 표시합니다. 생성된 프레임이 실제로 표시된 후에만 실행 중으로 표시합니다. 화질 우선 모드는 실험 단계입니다."
   },
   "ru": {
@@ -3426,7 +3426,7 @@
     "ui.fxfg.state.componentFailed": "Ошибка проверки компонентов",
     "ui.fxfg.state.sessionFailed": "Ошибка сеанса генерации кадров",
     "ui.update.highlights.1.6.1-beta.11.1": "Включите MetalFX для автоматического выбора Proton-FX и DX11/DXMT. Изменения с перезапуском применятся при следующем запуске.",
-    "ui.update.highlights.1.6.1-beta.11.2": "Проверяется текущий префикс Proton игры. Недостающие зависимости WineMetal восстанавливаются из подписанного пакета.",
+    "ui.update.highlights.1.6.1-beta.11.2": "Проверяется текущий префикс Proton игры. Недостающие зависимости WineMetal восстанавливаются из встроенного пакета.",
     "ui.update.highlights.1.6.1-beta.11.3": "При холодном запуске видны ход подготовки и ошибки. Генерация считается активной после показа созданного кадра. Режим качества остаётся экспериментальным."
   },
   "es": {
@@ -4112,7 +4112,7 @@
     "ui.fxfg.state.componentFailed": "Falló la verificación de componentes",
     "ui.fxfg.state.sessionFailed": "Falló la sesión de generación",
     "ui.update.highlights.1.6.1-beta.11.1": "Al activar MetalFX se seleccionan Proton-FX y DX11/DXMT. Los cambios que requieran reiniciar se aplicarán en el próximo inicio.",
-    "ui.update.highlights.1.6.1-beta.11.2": "El lanzador comprueba el prefijo de Proton del juego y recupera las dependencias de WineMetal que falten desde el paquete firmado.",
+    "ui.update.highlights.1.6.1-beta.11.2": "El lanzador comprueba el prefijo de Proton del juego y recupera las dependencias de WineMetal que falten desde el paquete incluido.",
     "ui.update.highlights.1.6.1-beta.11.3": "El inicio en frío muestra el progreso y los errores. La generación solo aparece activa tras presentar un fotograma generado. El modo de calidad sigue siendo experimental."
   },
   "de": {
@@ -4798,7 +4798,7 @@
     "ui.fxfg.state.componentFailed": "Komponentenprüfung fehlgeschlagen",
     "ui.fxfg.state.sessionFailed": "Framegenerierung fehlgeschlagen",
     "ui.update.highlights.1.6.1-beta.11.1": "MetalFX wählt automatisch Proton-FX und DX11/DXMT aus. Änderungen, die einen Neustart erfordern, werden beim nächsten Start übernommen.",
-    "ui.update.highlights.1.6.1-beta.11.2": "Der Launcher prüft das Proton-Präfix des Spiels und stellt fehlende WineMetal-Abhängigkeiten aus dem signierten Paket wieder her.",
+    "ui.update.highlights.1.6.1-beta.11.2": "Der Launcher prüft das Proton-Präfix des Spiels und stellt fehlende WineMetal-Abhängigkeiten aus dem mitgelieferten Paket wieder her.",
     "ui.update.highlights.1.6.1-beta.11.3": "Beim Kaltstart werden Fortschritt und Fehler angezeigt. Die Framegenerierung gilt erst als aktiv, wenn ein erzeugter Frame angezeigt wurde. Der Qualitätsmodus bleibt experimentell."
   },
   "fr": {
@@ -5484,7 +5484,7 @@
     "ui.fxfg.state.componentFailed": "Échec de validation des composants",
     "ui.fxfg.state.sessionFailed": "Échec de la session de génération",
     "ui.update.highlights.1.6.1-beta.11.1": "Activez MetalFX pour sélectionner automatiquement Proton-FX et DX11/DXMT. Les changements nécessitant un redémarrage seront appliqués au prochain lancement.",
-    "ui.update.highlights.1.6.1-beta.11.2": "Le lanceur vérifie le préfixe Proton du jeu et restaure les dépendances WineMetal manquantes à partir du paquet signé.",
+    "ui.update.highlights.1.6.1-beta.11.2": "Le lanceur vérifie le préfixe Proton du jeu et restaure les dépendances WineMetal manquantes à partir du paquet intégré.",
     "ui.update.highlights.1.6.1-beta.11.3": "Le démarrage à froid affiche la progression et les erreurs. La génération est signalée comme active après affichage d’une image générée. Le mode qualité reste expérimental."
   },
   "pt-BR": {
@@ -6170,7 +6170,7 @@
     "ui.fxfg.state.componentFailed": "Falha ao validar componentes",
     "ui.fxfg.state.sessionFailed": "Falha na sessão de geração",
     "ui.update.highlights.1.6.1-beta.11.1": "Ao ativar o MetalFX, o inicializador seleciona Proton-FX e DX11/DXMT. Mudanças que exigem reinicialização serão aplicadas na próxima abertura.",
-    "ui.update.highlights.1.6.1-beta.11.2": "O inicializador verifica o prefixo Proton do jogo e restaura dependências ausentes do WineMetal a partir do pacote assinado.",
+    "ui.update.highlights.1.6.1-beta.11.2": "O inicializador verifica o prefixo Proton do jogo e restaura dependências ausentes do WineMetal a partir do pacote incluído.",
     "ui.update.highlights.1.6.1-beta.11.3": "A inicialização a frio mostra o progresso e os erros. A geração só aparece como ativa após a exibição de um quadro gerado. O modo de qualidade continua experimental."
   },
   "zh-TW": {
@@ -6856,7 +6856,7 @@
     "ui.fxfg.state.componentFailed": "補幀失敗，元件驗證未通過",
     "ui.fxfg.state.sessionFailed": "補幀失敗，遊戲工作階段尚未就緒",
     "ui.update.highlights.1.6.1-beta.11.1": "開啟 MetalFX 後會自動選擇 Proton-FX 和 DX11/DXMT。需要重新啟動的切換會在下次啟動時完成。",
-    "ui.update.highlights.1.6.1-beta.11.2": "啟動器會檢查遊戲實際使用的 Proton Prefix，並從已簽署的套件補齊缺少的 WineMetal 依賴項目。",
+    "ui.update.highlights.1.6.1-beta.11.2": "啟動器會檢查遊戲實際使用的 Proton Prefix，並從內建套件補齊缺少的 WineMetal 依賴項目。",
     "ui.update.highlights.1.6.1-beta.11.3": "冷啟動會顯示準備進度和失敗原因。確認生成的影格已顯示後，才會標示補幀生效。畫質優先仍為實驗模式。"
   }
 }

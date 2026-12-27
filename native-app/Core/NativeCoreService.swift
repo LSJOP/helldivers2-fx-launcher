@@ -224,8 +224,7 @@ actor NativeCoreService {
             let host = try FXFGRuntime.host(fx: fx, tool: tool, supportsMetalFX: FXFGRuntime.deviceSupported)
             var result = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(host))
             if tool == GuestService.protonFX, host.metalFXSupported, let store = try FXFGRuntime.productionStore(),
-               let (_, manifest) = try store.selected(host: host) {
-                try FXFGComponent.requireProductionGuest(manifest)
+               try store.selected(host: host) != nil {
                 result["bundled_ready"] = .bool(true)
             }
             return result

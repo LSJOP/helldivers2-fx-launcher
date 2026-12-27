@@ -1,5 +1,9 @@
 # Beta MetalFX 2× launcher handoff
 
+## Beta.11 · embedded Compatible package
+
+Use the [current delivery rules](../../BETA_DEVELOPMENT_RULES.md) and [Native update workflow](../NATIVE_UPDATES.md). The launcher authenticates the pinned Compatible build through its distribution chain. The worker lease and session nonce bind actual presentation to the game. Neither is a release authorization. Older sections below are historical evidence only. Do not provision keys, feeds or standalone components from them.
+
 ## Beta.10 · unified Compatible delivery
 
 Released v1.6.1-beta.10 (2026122701) at cacaefc for FX 1.12.1, tail1121 core 576e13f and environment 3ff62aa. Compatible ca94f4c exports the approved fa2c5d4 archive. [Owner approval](https://github.com/LSJOP/Proton-FX/actions/runs/52078360089) and [the export](https://github.com/LSJOP/Proton-FX/actions/runs/52081834911) cover the same 34 payload files. The archived Beta.8 selector is never a second update source. A migration test used both production receipts and checked invalid Guest proof, active lease protection and idempotence.

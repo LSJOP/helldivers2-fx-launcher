@@ -22,23 +22,6 @@ on:
         type: boolean
         default: false
 
-      fxfg_run_id:
-        description: Reviewed Proton-FX signed artifact run (Beta.11 package only)
-        type: string
-        default: ''
-      fxfg_run_sha:
-        description: Exact Proton-FX Actions run head SHA
-        type: string
-        default: ''
-      fxfg_artifact_id:
-        description: Exact signed FXFG bundle archive ID
-        type: string
-        default: ''
-      fxfg_artifact_sha256:
-        description: Independently verified signed FXFG artifact archive SHA-256
-        type: string
-        default: ''
-
       beta_run_id:
         description: Successful frozen dev/dot build run to publish after acceptance
         type: string
@@ -159,7 +142,7 @@ jobs:
     runs-on: macos-26
     outputs:
       beta_isolation_verified: ${{ steps.beta_boundary.outputs.verified }}
-      fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}
+      proton_input_verified: ${{ steps.proton_intake.outputs.verified }}
     # Only supersede ordinary CI for the same ref. An isolated group also prevents
     # GitHub's pending-job replacement from disrupting explicit/packaging runs.
     concurrency:
@@ -171,7 +154,7 @@ jobs:
       DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
       # Beta.11 production components enter only a separately requested package.
-      # A normal dev/dot push can still compile and test without signing inputs.
+      # A normal dev/dot push can still compile and test without the embedded package.
       PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version != '1.6.1-beta.11' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
@@ -224,19 +207,14 @@ jobs:
       - name: Build arm64 Release and validate bundle
         if: env.PACKAGE_INTERNAL != 'true' && env.PREPARE_STABLE != 'true'
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
-      - name: Stage the exact production-signed Proton-FX Compatible 0.3.3-beta.2 artifact
-        id: fxfg_intake
-        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+      - name: Verify the pinned Proton-FX Compatible artifact and embedded manifest
+        id: proton_intake
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
-          GH_TOKEN: ${{ secrets.FXFG_ARTIFACTS_READ_TOKEN || github.token }}
-          FXFG_RUN: ${{ inputs.fxfg_run_id }}
-          FXFG_HEAD: ${{ inputs.fxfg_run_sha }}
-          FXFG_ARTIFACT: ${{ inputs.fxfg_artifact_id }}
-          FXFG_SHA256: ${{ inputs.fxfg_artifact_sha256 }}
+          GH_TOKEN: ${{ secrets.PROTON_FX_ARTIFACTS_READ_TOKEN || github.token }}
         run: |
-          python3 -I -B -c 'import runpy,sys; sys.path.insert(0,"script"); runpy.run_path("script/fxfg_ci_intake.py",run_name="__main__")' \
-            --run "$FXFG_RUN" --head "$FXFG_HEAD" --artifact "$FXFG_ARTIFACT" --sha256 "$FXFG_SHA256"
+          python3 -I -B -c 'import runpy,sys; sys.path.insert(0,"script"); runpy.run_path("script/fxfg_ci_intake.py",run_name="__main__")'
           echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Build and verify internal DMG, ZIP and SHA-256
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true'
@@ -300,14 +278,14 @@ jobs:
   sign-beta:
     name: Sign exact arm64 Beta update
     needs: [checks, macos]
-    # Beta.11 obtains the protected FXFG input only on explicit package dispatch.
+    # The unified Beta.11 build uses only the reviewed input from this pinned checkout.
     # Older protected Betas cannot be re-signed on a push.
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
       needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true' &&
       ((needs.checks.outputs.beta_version == '1.6.1-beta.11' &&
         github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
-        !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.fxfg_input_verified == 'true') ||
+        !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true') ||
        (needs.checks.outputs.beta_version != '1.6.1-beta.11' && needs.checks.outputs.beta_version != '1.6.1-beta.10' &&
         needs.checks.outputs.beta_version != '1.6.1-beta.8' && github.event_name == 'push'))
     runs-on: macos-26
@@ -336,6 +314,9 @@ jobs:
           ditto -x -k "$input/HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip" "$RUNNER_TEMP/hd2-sign-app"
           app="$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app"
           codesign --verify --deep --strict "$app"
+          if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then
+            python3 -I -B script/metalfx_release_gate.py "$app/Contents/Resources"
+          fi
           python3 -I -B script/ui_release_gate.py --app "$app" --expected-commit "$GITHUB_SHA" --expected-beta "$BETA_VERSION"
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = "$(cat native-app/Config/BetaUpdatePublicKey.txt)"
       - name: Sign the Beta manifest and application archives

@@ -7,7 +7,7 @@ import MetalFX
 enum FXFGRuntime {
     static let requestKey = "NativeBetaMetalFXFrameGenerationRequested"
     static var requested: Bool {
-        FXFGComponent.productionPublicKey != nil && Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta"
+        Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta"
             && UserDefaults.standard.bool(forKey: requestKey)
     }
     struct Plan {
@@ -17,18 +17,11 @@ enum FXFGRuntime {
         let environment: [String]
     }
     static func productionStore() throws -> FXFGComponent.Store? {
-        guard Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
-              let key = FXFGComponent.productionPublicKey else { return nil }
-        #if FXFG_INTERNAL_ACCEPTANCE
-        let base = CandidateIdentity.storage
-        #else
+        guard Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta" else { return nil }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        #endif
         let root = try FXFGComponent.dataRoot(applicationSupport: base,
                      bundleID: "com.lsjop.helldivers2fx.native.phase1.beta", channel: "beta")
-        let store = try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta", minimumRevision: UserDefaults.standard.integer(forKey: "FXFGFeedRevision.beta")), bundled: Bundle.main.resourceURL?.appendingPathComponent("FXFG"))
-        try? store.cleanup()
-        return store
+        return try FXFGComponent.Store(root: root)
     }
     static func host(fx: URL, tool: String, supportsMetalFX: Bool) throws -> FXFGComponent.Host {
         let bundle = Bundle(url: fx)
@@ -42,7 +35,6 @@ enum FXFGRuntime {
                      metalFXSupported: supportsMetalFX)
     }
     static var deviceSupported: Bool {
-        guard FXFGComponent.productionPublicKey != nil else { return false }
         if #available(macOS 26.0, *), let device = MTLCreateSystemDefaultDevice() {
             return MTLFXFrameInterpolatorDescriptor.supportsDevice(device)
         }
@@ -50,9 +42,6 @@ enum FXFGRuntime {
     }
     static func prepare(fx: URL, diskIdentity: String, tool: String, supportsMetalFX: Bool,
                         guest: FXFGComponent.GuestBootPreparation?) throws -> Plan? {
-        #if FXFG_INTERNAL_ACCEPTANCE
-        guard CandidateIdentity.bound(fx, diskIdentity) else { return nil }
-        #endif
         guard UserDefaults.standard.bool(forKey: requestKey), let guest, let store = try productionStore() else { return nil }
         try store.retireIdle(fxPath: fx.path, diskIdentity: diskIdentity)
         let control = store.root.appendingPathComponent("sessions").appendingPathComponent(UUID().uuidString)
@@ -69,11 +58,11 @@ enum FXFGRuntime {
         epochs.bind(epoch, to: lease, digest: guest.deploymentSHA256)
         return Plan(store: store, lease: lease, arguments: ["--wmtr-lib", directory.appendingPathComponent("libwmtr_host.dylib").path],
                     environment: ["PROTON_FX_FXFG_VENDOR=\(fx.appendingPathComponent("Contents/Frameworks/libwmtr_host.dylib").path)",
-                        // A signed payload still needs an owned render window before interpolation.
+                        // A bundled payload still needs an owned render window before interpolation.
                         "PROTON_FX_FXFG_CONTROL=\(control.path)", "PROTON_FX_FXFG_BOUND_SESSION=1",
                         "PROTON_FX_FXFG_SESSION_KEY=\(epoch)",
                         "PROTON_FX_FXFG_IMAGE=1", "PROTON_FX_FXFG_OFFSCREEN_REAL=1",
-                        "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"] + FXFGComponent.workerProfile(manifest))
+                        "PROTON_FX_FXFG_INPUT_LIBRARY=\(directory.appendingPathComponent("FXFGInputs.metallib").path)", "WMTR_DRAWABLES=3"] + FXFGComponent.workerProfile)
     }
     static func attach(_ plan: Plan?, fx: URL, context: CoreContext) throws {
         guard let plan else { return }
@@ -123,7 +112,7 @@ enum FXFGRuntime {
         if let tool = lease.protonMode, let host = try? host(fx: fx, tool: tool, supportsMetalFX: deviceSupported) {
             compatible = (try? store.compatibleVersion(lease.version, libraryPath: library, host: host)) == true
         } else { compatible = false }
-        if !compatible || (try? store.isRevoked(lease.version)) == true {
+        if !compatible {
             _ = try store.control(lease, observed: status, enabled: false)
             return ["state": .string("image_fallback"), "active": .bool(false), "requested": .bool(status.requested),
                     "supported": .bool(status.supported), "component_version": .string(lease.version)]
@@ -146,7 +135,7 @@ enum FXFGRuntime {
 
 extension FXFGRuntime {
     // A prior successful deployment only authorizes reserving the matching
-    // signed pair. Every dispatch checks the current boot and actual files.
+    // bundled pair. Every dispatch checks the current boot and actual files.
     static func receipt(_ store: FXFGComponent.Store, fx: URL, disk: String) -> URL {
         store.root.appendingPathComponent("guest-" + FXFGComponent.digest(Data((fx.path + "|" + disk).utf8)) + ".json")
     }
@@ -195,9 +184,6 @@ extension FXFGRuntime {
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
                       context: CoreContext, unifiedInstall: Bool = false, verifyOnly: Bool = false, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
-        #if FXFG_INTERNAL_ACCEPTANCE
-        guard CandidateIdentity.bound(fx, disk) else { return nil }
-        #endif
         guard requested || unifiedInstall, context.verifiedSSHDiskFile == disk, !disk.isEmpty,
               UUID(uuidString: session.boot)?.uuidString.lowercased() == session.boot,
               let store = try productionStore() else { return nil }
@@ -206,7 +192,6 @@ extension FXFGRuntime {
         defer { if !committed { _ = unlink(file.path) } }
         let host = try host(fx: fx, tool: GuestService.protonFX, supportsMetalFX: deviceSupported)
         guard let (dir, manifest) = try store.selected(host: host), let pair = manifest.guestRuntime else { return nil }
-        try FXFGComponent.requireProductionGuest(manifest)
         let boot = session.boot
         let args = "\(boot) \(pair.deploymentManifestSHA256)"
         // Bound this optional work independently from the remaining Steam launch budget.
@@ -293,9 +278,6 @@ extension FXFGRuntime {
         if verifyOnly { return result }
         try CoreFS.atomicWrite(JSONEncoder().encode(result), to: file)
         committed = true
-        // Historical data cannot become active again. If another session is
-        // using it, retry retirement after its lease has drained.
-        try? store.retireLegacySelection(host: host, guest: result)
         return result
     }
 }
@@ -456,10 +438,6 @@ extension FXFGRuntime {
         var stage = "worker"
         defer {
             try? store.stopWitness(lease, nonce: header.nonce)
-            #if FXFG_INTERNAL_ACCEPTANCE
-            let file = URL(fileURLWithPath: lease.controlPath).appendingPathComponent("witness-exit")
-            try? Data(stage.utf8).write(to: file, options: .atomic)
-            #endif
         }
         var previousReason = ""
         var revalidate = true
@@ -496,13 +474,6 @@ extension FXFGRuntime {
                         reason = "matched"
                     } catch let refusal as FXFGComponent.Store.Refusal { reason = refusal.rawValue }
                     catch { reason = "unavailable" }
-                    #if FXFG_INTERNAL_ACCEPTANCE
-                    if reason != previousReason {
-                        let path = URL(fileURLWithPath: lease.controlPath).appendingPathComponent("witness-state")
-                        try? Data(reason.utf8).write(to: path, options: .atomic)
-                        previousReason = reason
-                    }
-                    #endif
                 } else {
                     guard response == Data("alive".utf8) else { return }
                     if wanted && !s.requested {
@@ -522,7 +493,7 @@ extension FXFGRuntime {
         case sessionKey = "session_key", hostObservation = "host_observation"
         case hostStatus = "host_status", hostTopology = "host_topology", hostLibrary = "host_library"
         case hostCompatibility = "host_compatibility", hostPair = "host_pair"
-        case signedDispatcher = "signed_dispatcher", currentWorker = "current_worker", ticketReady = "ticket_ready"
+        case bundledDispatcher = "bundled_dispatcher", currentWorker = "current_worker", ticketReady = "ticket_ready"
         case armed = "guest_armed", notArmed = "guest_not_armed"
         case monitorStarted = "monitor_started", monitorRejected = "monitor_rejected"
 
@@ -561,11 +532,10 @@ extension FXFGRuntime {
             guard state["component_version"]?.text == guest.version,
                   let lease = try store.active(fxPath: fx.path, diskIdentity: disk), lease.token == active.token,
                   lease.version == guest.version, lease.protonMode == guest.baseTool else { return nil }
-            phase = .signedDispatcher
+            phase = .bundledDispatcher
             guard let host = try? host(fx: fx, tool: guest.baseTool, supportsMetalFX: deviceSupported),
                   let (_, manifest) = try store.selected(host: host), manifest.version == guest.version,
-                  let entry = manifest.files.first(where: { $0.path == dispatcher }),
-                  try !store.isRevoked(lease.version) else { return nil }
+                  let entry = manifest.files.first(where: { $0.path == dispatcher }) else { return nil }
             phase = .currentWorker
             let status = try store.status(lease)
             guard status.supported, (manifest.version != "0.1.0-beta.2" || status.dispatchReady),

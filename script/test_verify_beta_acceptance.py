@@ -44,16 +44,24 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
     def test_beta11_signer_requires_verified_package_intake(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/native-ci.yml").read_text()
         signer = workflow.split("\n  sign-beta:", 1)[1].split("\n  publish-beta:", 1)[0]
-        for required in ("needs.macos.outputs.fxfg_input_verified == 'true'",
+        for required in ("needs.macos.outputs.proton_input_verified == 'true'",
                          "github.event_name == 'workflow_dispatch' && inputs.package",
                          "inputs.beta_run_id == ''", "environment: beta-release-signing",
                          "needs.macos.outputs.beta_isolation_verified == 'true'"):
             self.assertIn(required, signer)
-        self.assertIn("fxfg_input_verified: ${{ steps.fxfg_intake.outputs.verified }}", workflow)
+        self.assertIn("proton_input_verified: ${{ steps.proton_intake.outputs.verified }}", workflow)
         self.assertIn('if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then previous=v1.6.1-beta.10; fi', workflow)
         self.assertIn('test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"', signer)
         self.assertIn('Cannot verify the published Beta.10 upgrade baseline', signer)
         self.assertIn("needs.checks.outputs.beta_version != '1.6.1-beta.11'", signer)
+        self.assertIn("script/fxfg_ci_intake.py", workflow)
+        self.assertLess(signer.index('codesign --verify --deep --strict "$app"'),
+                        signer.index('script/metalfx_release_gate.py "$app/Contents/Resources"'))
+        self.assertLess(signer.index('script/metalfx_release_gate.py "$app/Contents/Resources"'),
+                        signer.index("BETA_SIGNING_KEY_BASE64:"))
+        for former in ("fxfg_run_id", "fxfg_run_sha", "fxfg_artifact_id", "fxfg_artifact_sha256"):
+            self.assertNotIn(former, workflow)
+        self.assertIn("inputs.beta_accepted && !inputs.package", workflow)
         beta11_package = "needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && inputs.package"
         self.assertIn("PACKAGE_INTERNAL: ${{ (" + beta11_package + ")", workflow)
 

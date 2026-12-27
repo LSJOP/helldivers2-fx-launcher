@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage reviewed art for distribution or the isolated FXFG acceptance App."""
+"""Stage reviewed art for the Stable and Beta distribution Apps."""
 import argparse
 import hashlib
 import os
@@ -10,7 +10,6 @@ import tempfile
 
 STABLE_ID = "com.lsjop.helldivers2fx.native.phase1"
 BETA_ID = STABLE_ID + ".beta"
-ACCEPTANCE_ID = BETA_ID + ".fxfg-dev-acceptance"
 ART = "BetaThemeArtworkV1"
 PRIVATE = "HD2LocalThemeArtworkV2"
 NATIVE = Path(__file__).resolve().parents[1]
@@ -62,14 +61,9 @@ def stage(resources, env, native=NATIVE):
     bundle_id = env.get("PRODUCT_BUNDLE_IDENTIFIER")
     channel = env.get("HD2_UPDATE_CHANNEL")
     release = env.get("CONFIGURATION") == "Release"
-    internal = "FXFG_INTERNAL_ACCEPTANCE" in env.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS", "").split()
-    acceptance = (internal and env.get("CONFIGURATION") == "Debug" and bundle_id == ACCEPTANCE_ID
-                  and channel == "beta" and env.get("HD2_UPDATE_ENABLED") == "NO")
-    if (release or acceptance) and exists(resources / PRIVATE):
-        raise ValueError("A private review pack must never enter a distribution or FXFG acceptance bundle")
-    if not acceptance and (internal or bundle_id == ACCEPTANCE_ID):
-        raise ValueError("Mismatched FXFG acceptance artwork identity")
-    if not acceptance and not (release and is_release_identity(bundle_id, channel)):
+    if release and exists(resources / PRIVATE):
+        raise ValueError("A private review pack must never enter a distribution bundle")
+    if not (release and is_release_identity(bundle_id, channel)):
         # Remove stale public assets from unrecognized and ordinary Debug builds.
         if exists(target):
             if target.is_symlink() or not target.is_dir():

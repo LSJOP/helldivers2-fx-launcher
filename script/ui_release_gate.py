@@ -3,7 +3,6 @@
 
 For local comparisons add --screenshot FILE for each real window capture. The
 JSON binds those files to this App; it does not assert visual or audio review.
-Use --internal-acceptance only on the isolated Debug candidate, never in CI.
 """
 import argparse
 import hashlib
@@ -84,7 +83,7 @@ def check_resources(resources):
                 raise ValueError(f"Missing UI label: {language} {key}")
 
 
-def check_app(app, internal, screenshots, report, expected_commit=None, expected_beta=None):
+def check_app(app, screenshots, report, expected_commit=None, expected_beta=None):
     contents = app / "Contents"
     resources = contents / "Resources"
     if any(p.is_symlink() for p in (app, contents, resources, contents / "MacOS",
@@ -117,13 +116,9 @@ def check_app(app, internal, screenshots, report, expected_commit=None, expected
         raise ValueError("App commit differs from reviewed source")
     if expected_beta is not None and info["HD2BetaReleaseVersion"] != expected_beta:
         raise ValueError("Unexpected Beta version")
-    if internal:
-        if (identifier != art.ACCEPTANCE_ID or meta["configuration"] != "Debug"
-                or info.get("HD2UpdateServiceEnabled") != "NO"):
-            raise ValueError("Expected the isolated, update-disabled FXFG acceptance App")
-    elif (identifier != art.BETA_ID or meta["configuration"] != "Release"
-          or meta["source_dirty"] is not False or len(binaries) != 1):
-        raise ValueError("Expected a clean Beta Release, not an internal acceptance build")
+    if (identifier != art.BETA_ID or meta["configuration"] != "Release"
+            or meta["source_dirty"] is not False or len(binaries) != 1):
+        raise ValueError("Expected a clean Beta Release")
     check_resources(resources)
     report.update(public_art=len(art.PINS), required_images=len(IMAGES),
                   sounds=len(SOUNDS), locales=len(LANGUAGES))
@@ -132,14 +127,13 @@ def check_app(app, internal, screenshots, report, expected_commit=None, expected
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
-    parser.add_argument("--internal-acceptance", action="store_true")
     parser.add_argument("--expected-commit")
     parser.add_argument("--expected-beta")
     parser.add_argument("--screenshot", type=Path, action="append", default=[])
     args = parser.parse_args()
-    result = {"ui_bundle": "FAIL", "scope": "internal" if args.internal_acceptance else "release"}
+    result = {"ui_bundle": "FAIL", "scope": "release"}
     try:
-        check_app(args.app, args.internal_acceptance, args.screenshot, result,
+        check_app(args.app, args.screenshot, result,
                   args.expected_commit, args.expected_beta)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException,
             subprocess.CalledProcessError) as error:

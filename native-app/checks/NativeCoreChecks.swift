@@ -102,8 +102,7 @@ func checkFXFGDispatch() {
         let boot = UUID().uuidString.lowercased()
         let digest = String(repeating: "a", count: 64)
         let fx = root.appendingPathComponent("FX.app")
-        let store = try FXFGComponent.Store(root: root.appendingPathComponent("beta"),
-                                            trust: .init(key: Data(), channel: "beta"))
+        let store = try FXFGComponent.Store(root: root.appendingPathComponent("beta"))
         let lease = FXFGComponent.Lease(token: UUID().uuidString, version: "0.1.0-beta.1",
             fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
         let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
@@ -140,16 +139,12 @@ func checkFXFGDispatch() {
                   "FXFG only arms after idle, dispatches once and disarms failed preparation [\(expected)]")
         }
         let files = FXFGComponent.requiredGuestFiles.map { FXFGComponent.File(path: $0, sha256: digest, bytes: 1) }
-        let acceptance = FXFGComponent.Acceptance(realGame: false, p0Fixed: false, fiveMinutes: false,
-            targetWindow: false, basicQuality: false, dynamicControl: false, safeFallback: false,
-            officialRestore: false, launcherIndependent: false)
         let manifest = FXFGComponent.Manifest(schema: 1, version: lease.version, channel: "beta", sourceCommit: "",
             fxVersion: "", fxBuild: "", fxGitCommit: "", officialWMTRSHA256: "", wmtrABI: 1, minimumMacOS: "",
             architecture: "", protonMode: GuestService.protonFX, graphicsMode: "", controlSchema: 1,
-            acceptance: acceptance, files: files, guestRuntime: .init(schema: 1, windowProtocol: 1,
+            files: files, guestRuntime: .init(schema: 1, windowProtocol: 1,
                 wineMetalSlots: 147, componentVersion: lease.version, baseTool: GuestService.protonFX,
-                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: digest,
-                productionWindowEvidenceSHA256: ""))
+                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: digest))
         let hashes = Dictionary(uniqueKeysWithValues: files.map { (String($0.path.dropFirst(6)), $0.sha256) })
         let reply = FXFGRuntime.Receipt(boot: boot, sha256: digest, files: hashes)
         let prepared = try reply.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)
@@ -169,16 +164,12 @@ func checkFXFGWatch() {
         .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: folder) }
     do {
-        let key = Curve25519.Signing.PrivateKey()
-        let trust = C.Trust(key: key.publicKey.rawRepresentation, channel: "beta")
-        let store = try C.Store(root: folder.appendingPathComponent("beta"), trust: trust)
-        let feed = C.Feed(schema: 1, revision: 1, channel: "beta", expires: Date().addingTimeInterval(300),
-                          revoked: [], component: nil)
-        let bytes = try JSONEncoder().encode(feed)
-        try store.accept(.init(bytes: bytes, signature: key.signature(for: bytes)))
+        let store = try C.Store(root: folder.appendingPathComponent("beta"))
         let control = folder.appendingPathComponent("session")
         try C.initializeBoundControl(at: control)
-        let lease = try store.reserve(version: "0.1.0-beta.1", fxPath: "fixture", diskIdentity: "disk", control: control)
+        let lease = C.Lease(token: UUID().uuidString, version: "0.1.0-beta.2", fxPath: "fixture", diskIdentity: "disk",
+                            controlPath: control.path, supervisorPID: nil, created: Date())
+        try JSONEncoder().encode([lease]).write(to: store.root.appendingPathComponent("leases.json"))
         try store.attach(lease.token, pid: getpid())
         let active = try store.active(fxPath: "fixture", diskIdentity: "disk")!
         let nonce = UUID().uuidString.lowercased()
@@ -226,7 +217,7 @@ func checkFXFGWatch() {
         let off = try sample(false)
         _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
         check(try bit() == "0\n", "bootstrap cannot pre-enable an unadmitted target")
-        let second = try C.Store(root: store.root, trust: trust)
+        let second = try C.Store(root: store.root)
         _ = try second.control(active, observed: off, enabled: false)
         _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
         check(try !store.wantsAdmission(active, nonce: nonce), "reopened App OFF wins over racing bootstrap")

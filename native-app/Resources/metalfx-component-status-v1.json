@@ -5,7 +5,14 @@
   "approvedComponent": null,
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
-    "commit": "8be977780a71d6d64866a0d44eda73a19f3de820"
+    "commit": "8ef1a8367ab1aaabf5feb1d7b5910413bc952e3c"
+  },
+  "manifestSHA256": "2801748f2f41ab7d7d6b24fe5689fc16266e6c057f1849d00bda02eef36fdff3",
+  "buildInput": {
+    "runID": 52153254153,
+    "jobID": 161268945152,
+    "artifactID": 17993118299,
+    "artifactSHA256": "35c2b073fbbd054fe86d7154f3c294ea83d2d2933ea83cd908ca0ae0828cd1f1"
   },
   "candidateContract": {
     "architecture": "arm64",
@@ -15,11 +22,7 @@
     "fxSource": "b131bc3aa9"
   },
   "openGates": [
-    "five_minute_stability",
-    "fast_camera_image_quality",
-    "safe_fallback",
-    "single_game_stream_binding",
-    "ui_independent_completed_statistics"
+    "embedded_package"
   ],
   "payloads": []
 }

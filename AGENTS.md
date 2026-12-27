@@ -38,7 +38,7 @@ interrupt an official worker to replace WMTR.
 Follow [Beta admission and unified delivery](BETA_DEVELOPMENT_RULES.md).
 Reuse matching ABI, deployment, runtime and installation evidence. Retest
 changed behavior or actual gaps without repeating five-minute runs, cold/hot
-starts or upgrades for every edit. Ship the complete signed component in the
+starts or upgrades for every edit. Embed the complete Compatible package in the signed
 App. Enabling MetalFX selects bundled Proton-FX Compatible and DX11/DXMT.
 Disabling keeps that selection. Choosing JE or DX12 clears the request until
 the user enables it again. Keep live tools intact. Defer incompatible changes
@@ -77,7 +77,7 @@ Preserve explicit release authorization and Stable isolation.
 
 - Use one game runtime state. Keep maintenance paused through disconnects and confirm game exit before resuming. Share in-flight work and signed verification evidence only for matching environment identities. Invalidate changed files and connection scope independently. Keep startup asynchronous, share existing monitors, bound SSH retries and cancel owned tasks on exit. Preserve the five-second host network schedule. Update components independently.
 
-- Build, sign, package and deliver FXFG only as part of a pinned Proton-FX Compatible release. Its internal module version and runtime controls remain separate. No standalone FXFG download, installer, feed, update UI or release. The launcher consumes the verified Compatible archive unchanged. New installations, upgrades, repairs and rollback must keep the matching Guest and Host together. Retire old selectors only after Guest verification and lease drainage. Follow BETA_DEVELOPMENT_RULES.md. Never use Proton-FX core Latest as an FXFG update feed, replace an in-use payload, mutate official FX/Guest/game files, or show unbound/estimated Host counters as game FPS. Keep missing owner delivery explicitly unavailable.
+- Build, package and deliver FXFG only as part of a pinned Proton-FX Compatible release. Its internal module version and runtime controls remain separate. No standalone FXFG download, installer, feed, update UI or release. The launcher consumes the verified Compatible archive unchanged. New installations, upgrades, repairs and rollback must keep the matching Guest and Host together. Ignore old component selectors. Preserve prior releases for rollback and drain active leases before replacing a worker. Follow BETA_DEVELOPMENT_RULES.md. Never use Proton-FX core Latest as an FXFG update feed, replace an in-use payload, mutate official FX/Guest/game files, or show unbound/estimated Host counters as game FPS. Bind the successful Proton-FX CI source, job, artifact digest and inventory to the launcher. Preserve macOS signing and notarization, the launcher update signature, SHA-256, version, architecture, ABI and live session checks. Never add a separate FXFG signature, owner approval, redundant authorization or development gate to runtime. Optional frame generation failures must not prevent verified plain play.
 
 ## Shared runtime evidence (Beta.9 and later)
 

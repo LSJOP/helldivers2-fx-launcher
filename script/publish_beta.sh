@@ -61,6 +61,9 @@ if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-c
     cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
     screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
 fi
+if [[ "$tag" == v1.6.1-beta.11 ]]; then
+  proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import metalfx_release_gate as gate; print(gate.build_binding()["reviewedSource"]["commit"])')"
+fi
 cd "$publish"
 python3 - <<'PYREPORT'
 from pathlib import Path
@@ -110,10 +113,10 @@ NOTES
 
 if [[ "$tag" == v1.6.1-beta.11 ]]; then
   # The installer and dispatcher changed. The Guest native libraries retain their prior sources.
-  for source in 8be977780a71d6d64866a0d44eda73a19f3de820 bd185568f9b9404d8c7e11d203ad60344fd7247a; do
+  for source in "$proton_source" bd185568f9b9404d8c7e11d203ad60344fd7247a; do
     gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
   done
-  cat >> notes.md <<'FXFG_BETA11'
+  cat >> notes.md <<FXFG_BETA11
 
 ### MetalFX 部署和限制 / Deployment and limits
 
@@ -125,7 +128,7 @@ Upgrade in place from Beta.10. The launcher includes Proton-FX Compatible 0.3.3-
 
 Fast pans and close occlusion can still cause block artifacts. Quality mode remains experimental. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain under review.
 
-[主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/bd185568f9b9404d8c7e11d203ad60344fd7247a) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/8be977780a71d6d64866a0d44eda73a19f3de820) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
+[主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/bd185568f9b9404d8c7e11d203ad60344fd7247a) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/$proton_source) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
 FXFG_BETA11
 fi
 

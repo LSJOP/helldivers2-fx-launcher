@@ -62,6 +62,12 @@ final class FileDeploymentBackend: DeploymentBackend {
                         }
                     }
                     for action in actions {
+                        for brokenPrefix in [false, true] {
+                            let plain = GraphicsModeService.canVerifyPassthrough(action: action, launch: launching,
+                                selected: selected, requested: requested, prefixFailure: brokenPrefix)
+                            try check(plain == (launching && selected && !requested && !brokenPrefix && action == "fx_verify"),
+                                      "Only ordinary play with intact dependencies can continue to normal tool verification")
+                        }
                         let paired = GraphicsModeService.installUnifiedPackage(available: true, wasProtonFX: selected, action: action)
                         let expected = action == "fx_select" || (selected && ["fx_auto", "fx_update"].contains(action))
                         try check(paired == expected, "Proton-FX package routes only supported installs, selections and updates")

@@ -60,7 +60,7 @@ if [[ -e "$deployment/RF-FEX" || -L "$deployment/RF-FEX" || -e "$deployment/Prot
   fi
 fi
 
-# Only Beta.8 may ship the independently production-signed 1080p payload.
+# Only the bound Beta may carry the reviewed Proton-FX payload sealed by the App.
 if [[ "${2:-}" != --legacy-release ]]; then
   /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" "$APP/Contents/Resources" \
     && ok "METALFX COMPONENT RELEASE GATE" || bad "METALFX COMPONENT RELEASE GATE"

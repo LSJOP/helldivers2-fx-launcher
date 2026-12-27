@@ -71,7 +71,7 @@ if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     /usr/bin/python3 -I -B "$root/script/prepare_beta_bundle.py" "$app"
     if [[ "$release_version" == 1.6.1-beta.11 ]]; then
         /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" \
-            --stage-signed-beta "$app/Contents/Resources"
+            --stage-beta "$app/Contents/Resources"
     fi
     # Assemble both reviewed public Stable payloads in the unsigned Beta app.
     # A missing, revoked or altered input never produces a thin public Beta.

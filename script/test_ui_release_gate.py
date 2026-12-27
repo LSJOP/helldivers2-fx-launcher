@@ -45,19 +45,13 @@ class UIContract(unittest.TestCase):
                 with self.subTest(file=file, control=control):
                     self.assertTrue("".join(control.split()) in compact, control)
 
-    def test_internal_loader_uses_public_art_before_debug_fallback(self):
+    def test_public_art_is_exclusive_to_release_identity(self):
         source = (gate.NATIVE / "App/DesignSystem/TacticalColors.swift").read_text()
-        # Staging alone is insufficient: the runtime must also select the public pack.
-        _, marker, tail = source.partition("#if FXFG_INTERNAL_ACCEPTANCE")
-        self.assertTrue(marker)
-        branch, debug, _ = tail.partition("#elseif DEBUG")
-        self.assertTrue(debug)
-        self.assertIn('".beta.fxfg-dev-acceptance"', branch)
-        self.assertIn('"HD2UpdateChannel") as? String == "beta"', branch)
-        self.assertIn('"HD2UpdateServiceEnabled") as? String == "NO"', branch)
-        self.assertIn(f'directoryName = "{gate.art.ART}"', branch)
-        self.assertNotIn(gate.art.PRIVATE, branch)
-        self.assertIn("#if DEBUG && !FXFG_INTERNAL_ACCEPTANCE", tail)
+        self.assertNotIn("FXFG_INTERNAL_ACCEPTANCE", source)
+        self.assertNotIn(".beta.fxfg-dev-acceptance", source)
+        self.assertIn(f'directoryName = "{gate.art.ART}"', source)
+        self.assertIn('LauncherDistribution.isBeta && channel == "beta"', source)
+        self.assertIn(f'directoryName = "{gate.art.PRIVATE}"', source)
 
     def test_distribution_does_not_accept_the_internal_mode(self):
         shell = (gate.NATIVE / "script/check_release_bundle.sh").read_text()
@@ -87,13 +81,13 @@ class InstalledUI(unittest.TestCase):
         (self.resources / "Assets.car").write_bytes(b"fixture only")
         self.images = set(gate.IMAGES)
 
-    def verify(self, internal=False, **kwargs):
+    def verify(self, **kwargs):
         (self.resources.parent / "Info.plist").write_bytes(plistlib.dumps(self.info))
         (self.resources / "BuildMetadata.json").write_text(json.dumps(self.metadata))
         records = [{"Name": name, "AssetType": "Image"} for name in self.images]
         with patch.object(gate.subprocess, "check_output", return_value=json.dumps(records)):
             report = {}
-            gate.check_app(self.app, internal, [], report, **kwargs)
+            gate.check_app(self.app, [], report, **kwargs)
             self.assertEqual(report["visual_review"], "not_evaluated")
 
     def test_mismatched_ci_identity_is_rejected(self):
@@ -127,15 +121,12 @@ class InstalledUI(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "interface sound set"):
             self.verify()
 
-    def test_debug_and_release_modes_cannot_substitute_for_each_other(self):
-        with self.assertRaisesRegex(ValueError, "isolated"):
-            self.verify(internal=True)
-        self.info.update(CFBundleIdentifier=gate.art.ACCEPTANCE_ID,
+    def test_debug_artifacts_and_former_internal_identity_cannot_substitute_for_release(self):
+        for change in ({"configuration": "Debug"}, {"source_dirty": True}):
+            with self.subTest(change=change), patch.dict(self.metadata, change):
+                with self.assertRaisesRegex(ValueError, "clean Beta Release"):
+                    self.verify()
+        self.info.update(CFBundleIdentifier=gate.art.BETA_ID + ".fxfg-dev-acceptance",
                          HD2UpdateServiceEnabled="NO")
-        self.metadata.update(configuration="Debug", source_dirty=True)
-        self.verify(internal=True)
         with self.assertRaisesRegex(ValueError, "clean Beta Release"):
             self.verify()
-        self.info.update(HD2UpdateServiceEnabled="YES")
-        with self.assertRaisesRegex(ValueError, "isolated"):
-            self.verify(internal=True)

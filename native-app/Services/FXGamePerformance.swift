@@ -20,7 +20,6 @@ enum FXGamePerformance {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
         static let compatibleVersion = "0.3.3-beta.2"
         static let bundledVersion = "0.1.0-beta.2"
-        static let reviewedSourceCommit = "8be977780a71d6d64866a0d44eda73a19f3de820"
 
         // Reuse the game observer. An inactive launcher only needs this check
         // when its status card is visible beside the game.
@@ -99,7 +98,7 @@ enum FXGamePerformance {
             case "initializing_host", "ticket_ready", "guest_armed": .initializing
             case "monitor_started": .waitingForGame
             case "host_status", "host_lease", "host_observation", "host_topology", "current_worker": .hostFailed
-            case "guest_pair", "signed_dispatcher", "host_library", "host_compatibility", "host_pair": .componentFailed
+            case "guest_pair", "bundled_dispatcher", "host_library", "host_compatibility", "host_pair": .componentFailed
             case "prefix_dependency": .prefixFailed
             default: .sessionFailed
             }
@@ -118,7 +117,7 @@ enum FXGamePerformance {
         /// Keep even a verified prior runtime state separate from the current request.
         static func state(requested: Bool, acceptedRuntime: State?, verifiedVersion: String? = nil) -> State {
             guard requested else { return .off }
-            guard verifiedVersion == bundledVersion, FXFGComponent.productionPublicKey != nil,
+            guard verifiedVersion == bundledVersion,
                   let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
             return acceptedRuntime
         }

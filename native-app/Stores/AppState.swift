@@ -330,7 +330,7 @@ final class AppState: ObservableObject {
     }
 
     private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false, changeMode: Bool = false) {
-        guard LauncherDistribution.isBeta, FXFGComponent.productionPublicKey != nil,
+        guard LauncherDistribution.isBeta,
               !NativeLocalization.isolatedUXSmoke else { return }
         // Let the initial host scan finish before competing for the Core lane.
         if enabled == nil && !hasLoaded && selectedFXRunning == nil { return }

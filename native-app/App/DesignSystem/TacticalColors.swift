@@ -26,13 +26,7 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
 enum LocalThemeArtwork {
     private static let images: [String: NSImage] = {
         let directoryName: String
-        #if FXFG_INTERNAL_ACCEPTANCE
-        guard Bundle.main.bundleIdentifier == LauncherDistribution.stableID + ".beta.fxfg-dev-acceptance",
-              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta",
-              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
-        else { return [:] }
-        directoryName = "BetaThemeArtworkV1"
-        #elseif DEBUG
+        #if DEBUG
         guard Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
               Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
         else { return [:] }
@@ -52,7 +46,7 @@ enum LocalThemeArtwork {
             guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
             decoded[name] = image
         }
-        #if DEBUG && !FXFG_INTERNAL_ACCEPTANCE
+        #if DEBUG
         for name in ["super_earth_emblem.png", "fx_badge.png"] {
             guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
             decoded[name] = image

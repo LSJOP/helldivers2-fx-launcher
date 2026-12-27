@@ -30,6 +30,13 @@ enum GraphicsModeService {
             (["fx_auto", "fx_update"].contains(action) || (action == "fx_verify" && launch && unifiedTitle))))
     }
 
+    // Failure to stage an optional Host cannot veto plain play. Still require
+    // the same Steam mapping and run the normal tool and renderer verification.
+    static func canVerifyPassthrough(action: String, launch: Bool, selected: Bool,
+                                     requested: Bool, prefixFailure: Bool) -> Bool {
+        action == "fx_verify" && launch && selected && !requested && !prefixFailure
+    }
+
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
@@ -991,10 +998,13 @@ enum GraphicsModeService {
                     try proveMutationTarget()
                     let current = try GuestService.compatibilityReport(transport, context: request.context)
                     guard current["tool"] == previousCompatibility["tool"] else { throw CoreError("TARGET_CHANGED") }
-                    let phase: FXFGRuntime.ActivationPhase = prefixFailure ? .prefixDependency : .guestPair
-                    if FXFGRuntime.requested { request.emit("INFO", "MetalFX activation", phase.fields) }
-                    throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string(prefixFailure ? "prefix_dependency" : "fxfg_guest_unavailable"),
-                                                                  "recovery": .string("unchanged")])
+                    if !canVerifyPassthrough(action: compatibleAction, launch: launch, selected: wasProtonFX,
+                                             requested: FXFGRuntime.requested, prefixFailure: prefixFailure) {
+                        let phase: FXFGRuntime.ActivationPhase = prefixFailure ? .prefixDependency : .guestPair
+                        if FXFGRuntime.requested { request.emit("INFO", "MetalFX activation", phase.fields) }
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string(prefixFailure ? "prefix_dependency" : "fxfg_guest_unavailable"),
+                                                                      "recovery": .string("unchanged")])
+                    }
                 }
             }
             if stagedPair == nil, ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
