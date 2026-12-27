@@ -1989,8 +1989,13 @@ final class AppState: ObservableObject {
         tasks.start { [weak self] in
             guard let self else { return }
             do {
-                var input = params.filter { !["password","passphrase","sudo_password"].contains($0.key) }
-                let launchParameters = try await (requiresBoundFX ? self.bindFXAction(queuedLaunchParameters).parameters : queuedLaunchParameters)
+                var input: [String: JSONValue] = params.filter { !["password","passphrase","sudo_password"].contains($0.key) }
+                let launchParameters: [String: JSONValue]
+                if requiresBoundFX {
+                    launchParameters = try await self.bindFXAction(queuedLaunchParameters).parameters
+                } else {
+                    launchParameters = queuedLaunchParameters
+                }
                 if !selectedRoot.isEmpty { input["runtime_root"] = .string(selectedRoot) }
                 if ["launch_game", "preflight_launch", "observe_launch", "connect_fx", "inspect_guest_environment", "check_fx_state", "start_fx", "stop_fx", "restart_fx", "start_steam", "test_ssh", "test_guest_sudo", "inspect_guest", "save_network_snapshot", "restore_guest_ipv6", "read_steamos_ipv6", "preview_steamos_ipv6", "apply_steamos_ipv6", "run_network_diagnostics"].contains(method) {
                     input.merge(launchParameters) { _, selected in selected }
@@ -2016,7 +2021,9 @@ final class AppState: ObservableObject {
                 }
                 let eventRedactor = redactor
                 let authInput = input
-                let credentialTarget = selectedRoot + "|" + (input["credential_revision"]?.text ?? "") + "|" + (input["credential_host_identity"]?.text ?? "")
+                let revision = input["credential_revision"]?.text ?? ""
+                let hostIdentity = input["credential_host_identity"]?.text ?? ""
+                let credentialTarget = [selectedRoot, revision, hostIdentity].joined(separator: "|")
                 let operationTimeout: TimeInterval
                 switch method {
                 case "launch_game": operationTimeout = 600
@@ -2027,7 +2034,7 @@ final class AppState: ObservableObject {
                 default: operationTimeout = 90
                 }
                 if method == "read_performance" { self.appendLog(.info, "read_performance: started") }
-                let reply = try await self.core.request(method, timeout: operationTimeout, params: input) { [weak self] event in
+                let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
                     Task { @MainActor in
                         guard let self, self.operationGeneration == generation else { return }
                         self.recordMeasurements(event, taskID: generation)
@@ -2056,6 +2063,7 @@ final class AppState: ObservableObject {
                         if self.operationEvents.count > 200 { self.operationEvents.removeFirst(self.operationEvents.count - 200) }
                     }
                 }
+                let reply = try await self.core.request(method, timeout: operationTimeout, params: input, onEvent: onEvent)
                 if let action = GUIAction(rawValue: method), !action.accepts(reply.result) { throw ErrorState("PROTOCOL_ERROR", method: method) }
                 if reply.result["fx_host_running"]?.boolean == false { self.guiSnapshots = [:] }
                 if ["stop_fx", "restart_fx"].contains(method) {
