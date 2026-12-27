@@ -16,7 +16,13 @@ ACTIONS_MAINTENANCE_PATHS = {
 }
 
 
-def scope(paths, *, actions_maintenance_pr=False):
+def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
+    # Dev/dot CI policy changes run the repository tests on Linux. An explicit
+    # package dispatch still validates the whole delta from the published Beta.
+    if beta_ci_push and paths and set(paths) <= {
+        ".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py"
+    }:
+        return "none", True
     # Same-repo maintenance PRs get tooling/docs checks, not an App build.
     # Unknown/extra paths and other refs keep the normal fail-closed routing.
     if actions_maintenance_pr and paths and set(paths) <= ACTIONS_MAINTENANCE_PATHS:
@@ -74,6 +80,8 @@ def main():
         native, docs = scope(
             [p for p in paths if p],
             actions_maintenance_pr=os.environ.get("ACTIONS_MAINTENANCE_PR") == "true",
+            beta_ci_push=(os.environ.get("GITHUB_REF") == "refs/heads/dev/dot"
+                          and os.environ.get("EVENT") == "push"),
         )
         if native != "none" and os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
             config = Path("native-app/Config/Updates.xcconfig").read_text()

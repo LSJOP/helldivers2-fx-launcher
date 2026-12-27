@@ -32,6 +32,14 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
 
 
+    def test_beta_ci_policy_push_only(self):
+        policy = [".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py"]
+        self.assertEqual(scope(policy, beta_ci_push=True), ("none", True))
+        self.assertEqual(scope(policy), ("full", True))
+        for extra in ["native-app/Core/App.swift", "native-app/Resources/metalfx-component-status-v1.json",
+                      "script/ci_package.sh", "native-app/Config/Updates.xcconfig"]:
+            self.assertEqual(scope(policy + [extra], beta_ci_push=True), ("full", True))
+
     def test_same_repo_maintenance_pr_keeps_docs_checks_without_building_the_app(self):
         paths = sorted(ACTIONS_MAINTENANCE_PATHS)
         self.assertEqual(scope(paths, actions_maintenance_pr=True), ("none", True))

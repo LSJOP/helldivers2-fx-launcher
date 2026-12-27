@@ -17,6 +17,10 @@ on:
         description: Build and verify an internal arm64 DMG and ZIP
         type: boolean
         default: false
+      alternate_beta_arm64:
+        description: Use the alternate hosted Apple Silicon pool with Xcode 26.3 for a dev/dot Beta package
+        type: boolean
+        default: false
       stable_candidate:
         description: Prepare unsigned Stable artifacts using the published approved modules
         type: boolean
@@ -61,6 +65,11 @@ jobs:
           retention-days: 14
 
   checks:
+    # Supersede an ordinary dev/dot push before it can enqueue stale Mac work.
+    # Manual packaging, release and Stable jobs retain independent lifetimes.
+    concurrency:
+      group: native-route-${{ github.ref == 'refs/heads/dev/dot' && github.event_name == 'push' && 'dot-push' || github.run_id }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/dev/dot' && github.event_name == 'push' }}
     if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || (!inputs.stun_maintenance && inputs.beta_run_id == ''))
     name: Route changes and check repository
     runs-on: ubuntu-24.04
@@ -72,6 +81,7 @@ jobs:
       candidate: ${{ steps.scope.outputs.candidate }}
       internal: ${{ steps.scope.outputs.internal }}
       beta_version: ${{ steps.scope.outputs.beta_version }}
+      macos_runner: ${{ github.ref == 'refs/heads/dev/dot' && github.event_name == 'workflow_dispatch' && inputs.package && inputs.alternate_beta_arm64 && !inputs.stable_candidate && steps.scope.outputs.beta_version != '' && 'macos-15' || 'macos-26' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,7 +149,7 @@ jobs:
     name: arm64 build and fixtures
     needs: checks
     if: needs.checks.outputs.native != 'none'
-    runs-on: macos-26
+    runs-on: ${{ needs.checks.outputs.macos_runner || 'macos-26' }}
     outputs:
       beta_isolation_verified: ${{ steps.beta_boundary.outputs.verified }}
       proton_input_verified: ${{ steps.proton_intake.outputs.verified }}
@@ -161,6 +171,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select Xcode 26 on the alternate Apple Silicon image
+        if: needs.checks.outputs.macos_runner == 'macos-15'
+        run: |
+          test -x /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild
+          echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Identify toolchain
         id: xcode
         run: |
@@ -288,7 +303,7 @@ jobs:
         !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true') ||
        (needs.checks.outputs.beta_version != '1.6.1-beta.11' && needs.checks.outputs.beta_version != '1.6.1-beta.10' &&
         needs.checks.outputs.beta_version != '1.6.1-beta.8' && github.event_name == 'push'))
-    runs-on: macos-26
+    runs-on: ${{ needs.checks.outputs.macos_runner || 'macos-26' }}
     timeout-minutes: 20
     environment: beta-release-signing
     permissions:
@@ -301,6 +316,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Select Xcode 26 on the alternate Apple Silicon image
+        if: needs.checks.outputs.macos_runner == 'macos-15'
+        run: |
+          test "$(uname -m)" = arm64
+          test -x /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild
+          echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Verify and extract the exact tested App
         shell: bash
         run: |
