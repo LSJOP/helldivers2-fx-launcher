@@ -143,6 +143,11 @@ import CryptoKit
         precondition(FG.quality(defaults: first, isBeta: true))
         FG.setQuality(false, defaults: reopened, isBeta: true)
         precondition(!FG.quality(defaults: first, isBeta: true))
+        precondition(FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: false, active: false, dashboard: true, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: false, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "graphics"))
+        precondition(FG.shouldRefreshStatus(visible: true, active: true, dashboard: true, detail: nil))
         precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
         precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
         for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {

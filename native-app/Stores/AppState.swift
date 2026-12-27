@@ -513,10 +513,13 @@ final class AppState: ObservableObject {
         if running {
             if !wasLocked { suspendGameMaintenance() }
             if gameRuntime != .running { gameRuntime = .running }
-            else if metalFXRequested && NSApp.isActive && NSApp.occlusionState.contains(.visible) && metalFXControlTask == nil && !tasks.busy {
-                // A visible but inactive launcher can sit beside a foreground game.
-                // Do not rehash the Host on every poll there; activation refreshes
-                // the UI immediately. The witness, game observer and explicit controls are unchanged.
+            else if metalFXRequested && metalFXControlTask == nil && !tasks.busy &&
+                        FXGamePerformance.FrameGeneration.shouldRefreshStatus(
+                            visible: NSApp.occlusionState.contains(.visible), active: NSApp.isActive,
+                            dashboard: selection == nil || selection == .dashboard,
+                            detail: UserDefaults.standard.string(forKey: "DashboardLeftDetail")) {
+                // A foreground game owns the presentation target. Its verified
+                // activation can arrive after the launcher loses key status.
                 refreshMetalFXRuntime(force: true)
             }
             return

@@ -22,6 +22,12 @@ enum FXGamePerformance {
         static let bundledVersion = "0.1.0-beta.1"
         static let reviewedSourceCommit = "576e13fa6d348b135d2394432a4163eeb1976be0"
 
+        // Reuse the game observer. An inactive launcher only needs this check
+        // when its status card is visible beside the game.
+        static func shouldRefreshStatus(visible: Bool, active: Bool, dashboard: Bool, detail: String?) -> Bool {
+            visible && (active || (dashboard && detail == "frameRate"))
+        }
+
         static func quality(defaults: UserDefaults, isBeta: Bool) -> Bool {
             isBeta && defaults.object(forKey: FXFGComponent.qualityKey) as? Bool == true
         }
