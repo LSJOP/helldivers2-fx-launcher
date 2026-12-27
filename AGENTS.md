@@ -27,7 +27,7 @@ Updated **2026-12-13**
 - Run release compilation, automation, packaging and integrity checks through the existing GitHub Actions workflows first. Preserve DerivedData and verified component caches. Serialize any necessary local compilation, defer it during FX or gameplay, and check that workers started by the task have exited.
 - Follow the [Actions maintenance policy](docs/development/ACTIONS_MAINTENANCE.md): expire ordinary artifacts/internal DMGs/signed candidates and diagnostics after 3/7/14/14 days, respectively. Keep Release assets and archive needed evidence before expiry. Reuse valid caches and skip unnecessary full builds for documentation-only changes. Never cancel active release work or enable paid runners without authorization. Runner capacity is distinct from artifact storage.
 
-## Current FXFG ownership and Beta.8
+## Proton-FX delivery and FXFG ownership
 
 Coordinate the test instance with active sessions. Ordinary memory warnings,
 desktop activity and missing optional tools do not require an idle Mac or a
@@ -35,7 +35,7 @@ global pause. Defer the affected task for severe pressure, a real conflict or
 an unverified required identity. Never start a competing FX session or
 interrupt an official worker to replace WMTR.
 
-Follow the [Beta.8 acceptance scope](BETA_DEVELOPMENT_RULES.md#fxfg-独立组件).
+Follow [Beta admission and unified delivery](BETA_DEVELOPMENT_RULES.md).
 Reuse matching ABI, deployment, runtime and installation evidence. Retest
 changed behavior or actual gaps without repeating five-minute runs, cold/hot
 starts or upgrades for every edit. Ship the complete signed component in the
@@ -77,7 +77,7 @@ Preserve explicit release authorization and Stable isolation.
 
 - Use one game runtime state. Keep maintenance paused through disconnects and confirm game exit before resuming. Share in-flight work and signed verification evidence only for matching environment identities. Invalidate changed files and connection scope independently. Keep startup asynchronous, share existing monitors, bound SSH retries and cancel owned tasks on exit. Preserve the five-second host network schedule. Update components independently.
 
-- FXFG independent component delivery and reduced Beta admission gates follow BETA_DEVELOPMENT_RULES.md. Never use Proton-FX core Latest as an FXFG update feed, replace an in-use payload, mutate official FX/Guest/game files, or show unbound/estimated Host counters as game FPS. Keep missing owner delivery explicitly unavailable.
+- Build, sign, package and deliver FXFG only as part of a pinned Proton-FX Compatible release. Its internal module version and runtime controls remain separate. No standalone FXFG download, installer, feed, update UI or release. The launcher consumes the verified Compatible archive unchanged. New installations, upgrades, repairs and rollback must keep the matching Guest and Host together. Retire old selectors only after Guest verification and lease drainage. Follow BETA_DEVELOPMENT_RULES.md. Never use Proton-FX core Latest as an FXFG update feed, replace an in-use payload, mutate official FX/Guest/game files, or show unbound/estimated Host counters as game FPS. Keep missing owner delivery explicitly unavailable.
 
 ## Shared runtime evidence (Beta.9 and later)
 

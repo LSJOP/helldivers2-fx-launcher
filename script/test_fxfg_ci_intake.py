@@ -54,6 +54,10 @@ class Intake(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
             extract(source, self.target, digest)
 
+    def test_unified_zip_pin_before_network(self):
+        with self.assertRaisesRegex(ValueError, "Compatible release archive"):
+            intake.fetch("11", "22", intake.SOURCE, "0" * 64)
+
     def test_pins_exact_metadata(self):
         digest, sha = "a" * 64, "b" * 40
         data = {"id": 19, "name": ARTIFACT, "expired": False, "size_in_bytes": 20,

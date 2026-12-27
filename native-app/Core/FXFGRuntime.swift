@@ -181,6 +181,12 @@ extension FXFGRuntime {
         """#
     }
 
+    static func usesUnifiedPackage(fx: URL) -> Bool {
+        guard LauncherDistribution.isBeta, let info = Bundle(url: fx),
+              info.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String == "1.12.1" else { return false }
+        return deviceSupported
+    }
+
     static func prepareCompatibleBeta(fx: URL, report: [String: JSONValue], session: GuestSession,
                                       transport: SSHTransport, context: CoreContext) {
         guard requested, report["fx_installed"]?.boolean == true, report["fx_version"]?.text == "0.3.2",
@@ -189,11 +195,11 @@ extension FXFGRuntime {
     }
 
     static func stage(fx: URL, disk: String, session: GuestSession, transport: SSHTransport,
-                      context: CoreContext, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
+                      context: CoreContext, unifiedInstall: Bool = false, prepareInputs: (() throws -> Void)? = nil) throws -> FXFGComponent.GuestBootPreparation? {
         #if FXFG_INTERNAL_ACCEPTANCE
         guard CandidateIdentity.bound(fx, disk) else { return nil }
         #endif
-        guard requested, context.verifiedSSHDiskFile == disk, !disk.isEmpty,
+        guard requested || unifiedInstall, context.verifiedSSHDiskFile == disk, !disk.isEmpty,
               UUID(uuidString: session.boot)?.uuidString.lowercased() == session.boot,
               let store = try productionStore() else { return nil }
         let file = receipt(store, fx: fx, disk: disk)
@@ -279,6 +285,9 @@ extension FXFGRuntime {
         try context.check()
         try CoreFS.atomicWrite(JSONEncoder().encode(result), to: file)
         committed = true
+        // Historical data cannot become active again. If another session is
+        // using it, retry retirement after its lease has drained.
+        try? store.retireLegacySelection(host: host, guest: result)
         return result
     }
 }

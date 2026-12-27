@@ -9,7 +9,11 @@ import stat
 import subprocess
 import tempfile
 import zipfile
-from metalfx_release_gate import PRIVATE_INPUT, COMPONENT_VERSION, verify_signed_bundle
+from metalfx_release_gate import PRIVATE_INPUT, COMPONENT_VERSION, SOURCE, verify_signed_bundle
+
+# Immutable archive exported unchanged by the Proton-FX Compatible release job.
+# Its historical Actions name is an internal identifier, not an update channel.
+COMPATIBLE_ZIP_SHA256 = "b44d4a0a9ff0753008a584254853d4f0edca1ee5bab4a1fe6eee29720d9e0185"
 
 ARTIFACT = "fxfg-beta1-signed-launcher-input"
 REPOSITORY = "LSJOP/Proton-FX"
@@ -88,6 +92,8 @@ def fetch(artifact_id, run_id, head_sha, digest):
     if (not ID.fullmatch(artifact_id) or not ID.fullmatch(run_id)
             or not SHA.fullmatch(head_sha) or not HEX.fullmatch(digest)):
         raise ValueError("Beta.10 requires an independently pinned run, artifact and digest")
+    if head_sha == SOURCE and digest != COMPATIBLE_ZIP_SHA256:
+        raise ValueError("Compatible release archive differs from the reviewed package")
     path = f"repos/{REPOSITORY}/actions/artifacts/{artifact_id}"
     meta = json.loads(subprocess.check_output(["gh", "api", path], timeout=45))
     check_metadata(meta, artifact_id, run_id, head_sha, digest)
@@ -129,7 +135,7 @@ def fetch(artifact_id, run_id, head_sha, digest):
         if approval.get("version") != COMPONENT_VERSION or approval.get("sourceCommit") != head_sha:
             raise ValueError("Signed FXFG version or source differs from the pinned run")
         os.rename(destination, PRIVATE_INPUT)
-    print("Verified pinned FXFG Beta.1 archive and production signature before Beta.10 packaging")
+    print("Verified unified Proton-FX Compatible archive and production signature before Beta.10 packaging")
 
 
 if __name__ == "__main__":

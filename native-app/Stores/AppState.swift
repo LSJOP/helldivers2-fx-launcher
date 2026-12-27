@@ -121,16 +121,12 @@ final class AppState: ObservableObject {
     private func refreshGameplaySideEffects() {
         refreshMetalFXRuntime()
         let activeOrUnverified = gameRuntime.locked || (selectedFXRunning == true && gameRuntime == .unobserved)
-        FXFGComponentUpdates.shared.setGameplayActive(gameRunningForUpdate != false)
         InterfaceSound.shared.setGameMuted(activeOrUnverified)
         // Shares the existing game observer, never starts another timer or SSH probe.
         hostMemory.setGameplayActive(activeOrUnverified)
     }
 
     init() {
-        FXFGComponentUpdates.shared.onCatalogChanged = { [weak self] in
-            self?.metalFXObservationScope = nil; self?.refreshMetalFXRuntime()
-        }
         InterfaceSound.shared.configure(enabled: interfaceSounds, volume: interfaceVolume)
         updates.onSessionLog = { [weak self] severity, message in
             self?.appendLog(severity, message, source: "Updates")
@@ -379,19 +375,6 @@ final class AppState: ObservableObject {
                     }
                 }
             } while self.metalFXControlPending != nil && !Task.isCancelled
-        }
-    }
-
-    func installFXFGComponent() {
-        guard LauncherDistribution.isBeta, gameRunningForUpdate == false, !tasks.busy,
-              graphicsChoice == .dx11, let tool = steamTool else { return }
-        var params = capturedFXAction(root: runtimeRoot)
-        params["configured_tool"] = .string(tool); params["graphics_mode"] = .string("dx11")
-        Task { [weak self] in
-            guard let self, let result = try? await self.core.request("fxfg_host", timeout: 8, params: params),
-                  let host = try? JSONDecoder().decode(FXFGComponent.Host.self, from: JSONEncoder().encode(result.result)),
-                  self.gameRunningForUpdate == false else { return }
-            FXFGComponentUpdates.shared.install(host: host, maintenanceAllowed: true)
         }
     }
 
@@ -817,7 +800,15 @@ final class AppState: ObservableObject {
         lastProtonFXCheck = now
         protonFXUpdateChecking = true
         protonFXCheck = Task { [weak self] in
-            let latest = try? await ProtonFXReleaseService().latestVersion()
+            let latest: String?
+            if let self, LauncherDistribution.isBeta, self.fxVersion == "1.12.1", FXFGRuntime.deviceSupported {
+                let captured = self.capturedFXAction(root: self.runtimeRoot)
+                let ready = try? await self.supportsBundledMetalFX(captured)
+                latest = ready == true && captured["fx_path"]?.text == self.runtimeRoot
+                    ? FXGamePerformance.FrameGeneration.compatibleVersion : nil
+            } else {
+                latest = try? await ProtonFXReleaseService().latestVersion()
+            }
             guard let self, !Task.isCancelled else { return }
             self.latestProtonFXVersion = latest
             self.protonFXUpdateChecking = false

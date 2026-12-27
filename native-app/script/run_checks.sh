@@ -98,7 +98,7 @@ fi
 ./build/HostMemoryChecks >evidence/host-memory-checks.txt 2>&1
 /usr/bin/xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/FXFGComponent.swift Services/FXGamePerformance.swift checks/FXGamePerformanceChecks.swift -o build/FXGamePerformanceChecks >evidence/fx-game-performance-compile.txt 2>&1
 ./build/FXGamePerformanceChecks >evidence/fx-game-performance-checks.txt 2>&1
-/usr/bin/xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/FXFGComponent.swift checks/FXFGTransactionChecks.swift -o build/FXFGTransactionChecks >evidence/fxfg-transaction-compile.txt 2>&1
+/usr/bin/xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" -D FXFG_LEGACY_FIXTURES Core/FXFGComponent.swift checks/FXFGTransactionChecks.swift -o build/FXFGTransactionChecks >evidence/fxfg-transaction-compile.txt 2>&1
 ./build/FXFGTransactionChecks >evidence/fxfg-transaction-checks.txt 2>&1
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Services/LocalCredentialStore.swift Services/SessionCredentialManager.swift checks/CredentialChecks.swift -o build/CredentialChecks >evidence/credential-compile.txt 2>&1
 ./build/CredentialChecks >evidence/credential-swift-checks.txt 2>&1

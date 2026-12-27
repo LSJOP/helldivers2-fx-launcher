@@ -44,7 +44,7 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertEqual(startup.count("metalFXRequested"), 2)
         self.assertIn("FXDiscoveryService.isShallowApp(root", startup)
         self.assertIn("savedSSHForReadOnlyObservation", startup)
-        refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split("func installFXFGComponent()", 1)[0]
+        refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split("private static let frameRateRecordKey", 1)[0]
         self.assertIn("String(describing: selectedFXRunning)", refresh)
         self.assertIn("metalFXObservationPending = true", refresh)
         self.assertLess(refresh.index("self.metalFXControlTask = nil"), refresh.index("self.refreshMetalFXRuntime()"))
@@ -54,7 +54,7 @@ class LaunchIntentChecks(unittest.TestCase):
 
     def test_passive_fxfg_status_does_not_reserve_foreground_slot(self):
         refresh = APP.split("private func refreshMetalFXRuntime(", 1)[1].split(
-            "func installFXFGComponent()", 1
+            "private static let frameRateRecordKey", 1
         )[0]
         self.assertRegex(refresh, r'request\(command == nil \? "fxfg_status" : "fxfg_control",\s+'
                           r'timeout: 8, params: params, background: command == nil\)')
@@ -90,7 +90,7 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('pendingTool == .protonFX ? "fx_select" : "je_select"', APP)
         self.assertIn('if tool == .protonJE { leaveMetalFXForManualSelection() }', APP)
         self.assertIn('wasProtonFX || compatibleAction == "fx_select"', GRAPHICS)
-        stage = GRAPHICS.split("let pairRequested = shouldStageMetalFX(", 1)[1].split(
+        stage = GRAPHICS.split("let pairRequested = unified || shouldStageMetalFX(", 1)[1].split(
             "valueAfterSwitch = try compatibleWorker(compatibleAction)", 1
         )[0]
         self.assertIn("requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX", stage)

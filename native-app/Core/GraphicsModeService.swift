@@ -21,6 +21,12 @@ enum GraphicsModeService {
         }
     }
 
+    // Package selection does not turn generation on. A maintenance update
+    // of the already selected tool must not invoke the Stable installer again.
+    static func installUnifiedPackage(available: Bool, wasProtonFX: Bool, action: String) -> Bool {
+        available && (action == "fx_select" || (wasProtonFX && ["fx_auto", "fx_update"].contains(action)))
+    }
+
     static let profileDomain = "es.fxgam.steamac.hd2fx.graphics"
     private static var directory: URL { CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true) }
     private static var receipt: URL { directory.appendingPathComponent("transaction.json") }
@@ -943,14 +949,17 @@ enum GraphicsModeService {
             }
             // A one-click launch from JE must prove the optional pair before
             // changing Steam's tool mapping. Stage never dispatches the game.
-            let pairRequested = shouldStageMetalFX(requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX,
+            let unified = installUnifiedPackage(available: FXFGRuntime.usesUnifiedPackage(fx: fx),
+                                                wasProtonFX: wasProtonFX, action: compatibleAction)
+            let pairRequested = unified || shouldStageMetalFX(requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX,
                                                    compatibleAction: compatibleAction, launch: launch)
             var stagedPair: FXFGComponent.GuestBootPreparation?
             if pairRequested {
                 _ = try compatibleWorker("idle")
                 try markMutation()
                 stagedPair = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
-                                                     transport: transport, context: request.context) {
+                                                     transport: transport, context: request.context,
+                                                     unifiedInstall: unified) {
                     try proveMutationTarget()
                     stage("PreparingEnvironment")
                     let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
@@ -1024,7 +1033,12 @@ enum GraphicsModeService {
                 }
                 stage("SwitchingEnvironment")
                 do {
-                    valueAfterSwitch = try compatibleWorker(compatibleAction)
+                    if unified && compatibleAction == "fx_update" {
+                        guard stagedPair != nil else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
+                        valueAfterSwitch = try compatibleWorker("fx_verify")
+                    } else {
+                        valueAfterSwitch = try compatibleWorker(compatibleAction)
+                    }
                 } catch let error as CoreError where ["fx_select", "fx_auto"].contains(compatibleAction)
                     && ["proton_fx_rf_missing", "proton_fx_runtime_missing"].contains(error.details["reason"]?.text ?? "") {
                     let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)

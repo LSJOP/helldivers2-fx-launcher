@@ -91,10 +91,6 @@ enum FXFGComponent {
         return publicKey
     }()
     #endif
-    // Separate FXFG Beta channel, never Proton-FX Core Latest. The update
-    // service is Beta-only and accepts no feed without the pinned signature.
-    static let remoteUpdatesEnabled = false
-    static let productionFeedURL = URL(string: "https://raw.githubusercontent.com/LSJOP/Proton-FX/fxfg-feed/beta/manifest.json")
     /// A UI preference can select the component for the next launch, but may
     /// not skip the authenticated window's initial OFF baseline.
     static let qualityKey = "NativeBetaMetalFXQuality"
@@ -337,6 +333,7 @@ enum FXFGComponent {
             guard digest(bytes) == releaseLockSHA256 else { throw Failure.integrity }
             let lock = try JSONDecoder().decode(ReleaseLock.self, from: bytes)
             guard lock.profile == "tail1121", lock.intent == manifest.releaseIntent,
+                  lock.compatibleVersion == "0.3.3-beta.1",
                   lock.componentVersion == manifest.version, lock.fxVersion == manifest.fxVersion,
                   lock.fxBuild == manifest.fxBuild, lock.fxGitCommit == manifest.fxGitCommit,
                   lock.officialWMTRSHA256 == manifest.officialWMTRSHA256,
@@ -585,7 +582,17 @@ extension FXFGComponent {
             let m = verified.manifest
             guard compatible(m, host: host) else { return nil }
             if fm.fileExists(atPath: catalogURL.path) {
-                guard !(try catalog()).revoked.contains(m.version) else { return nil }
+                let prior = try read(SignedFeed.self, catalogURL)
+                let previous = try decode(prior, floor: trust.minimumRevision, now: .distantPast)
+                guard !previous.revoked.contains(m.version) else { return nil }
+                if trust.key == productionPublicKey {
+                    let next = try decode(verified.signed, floor: max(previous.revision, trust.minimumRevision))
+                    guard next.revision > previous.revision || prior.bytes == verified.signed.bytes else { throw Failure.replay }
+                    if prior.bytes != verified.signed.bytes {
+                        guard seedCatalog else { return nil }
+                        try write(verified.signed, catalogURL)
+                    }
+                } else { _ = try catalog() }
             } else {
                 guard seedCatalog, try decode(verified.signed).revision >= trust.minimumRevision else { return nil }
                 try write(verified.signed, catalogURL)
@@ -593,7 +600,7 @@ extension FXFGComponent {
             return (verified.payload, m)
         }
         private func selectedUnlocked(host: Host) throws -> (URL, Manifest)? {
-            if trust.key == productionPublicKey && !remoteUpdatesEnabled {
+            if trust.key == productionPublicKey {
                 return try bundledUnlocked(host: host, seedCatalog: true)
             }
             let selection = try? read(Selection.self, selectionURL)
@@ -604,6 +611,32 @@ extension FXFGComponent {
                 }
             }
             return try bundledUnlocked(host: host, seedCatalog: true)
+        }
+        // After Guest confirmation retire only the old selector. Preserve its
+        // authenticated payload in place for rollback. No active image is moved.
+        func retireLegacySelection(host: Host, guest: GuestBootPreparation) throws {
+            try locked {
+                guard fm.fileExists(atPath: selectionURL.path) else { return }
+                guard let (_, m) = try bundledUnlocked(host: host, seedCatalog: false),
+                      !guest.fxPath.isEmpty, !guest.diskIdentity.isEmpty,
+                      guest.matches(m, fxPath: guest.fxPath, diskIdentity: guest.diskIdentity),
+                      !(try leases()).contains(where: live) else { return }
+                let selection = try read(Selection.self, selectionURL)
+                guard safeVersion(selection.current) else { throw Failure.integrity }
+                let receipts = root.appendingPathComponent("receipts")
+                try safeDirectory(receipts)
+                let receipt = receipts.appendingPathComponent(selection.current + ".json")
+                let old = try decode(read(SignedFeed.self, receipt), now: .distantPast)
+                guard old.component?.version == selection.current else { throw Failure.trust }
+                let archive = root.appendingPathComponent("rollback-" + digest(try Data(contentsOf: selectionURL)) + ".json")
+                if fm.fileExists(atPath: archive.path) {
+                    let saved = try read(Selection.self, archive)
+                    guard saved.current == selection.current, saved.previous == selection.previous else { throw Failure.integrity }
+                    try fm.removeItem(at: selectionURL)
+                } else {
+                    try fm.moveItem(at: selectionURL, to: archive)
+                }
+            }
         }
         func selected(host: Host) throws -> (URL, Manifest)? { try locked { try selectedUnlocked(host: host) } }
         func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL,
@@ -625,13 +658,15 @@ extension FXFGComponent {
         }
         func compatibleVersion(_ version: String, libraryPath: String, host: Host) throws -> Bool {
             try locked {
-                if let installed = try? validated(version, host: host),
+                if trust.key != productionPublicKey, let installed = try? validated(version, host: host),
                    installed.0.appendingPathComponent("libwmtr_host.dylib").path == libraryPath { return true }
                 guard let bundled = try bundledUnlocked(host: host, seedCatalog: false),
                       bundled.1.version == version else { return false }
                 return bundled.0.appendingPathComponent("libwmtr_host.dylib").path == libraryPath
             }
         }
+        #if FXFG_LEGACY_FIXTURES
+        // Historical cache/rollback fixtures inject bytes, never a network provider.
         func installedVersion() throws -> String? {
             try locked {
                 guard let selected = try? read(Selection.self, selectionURL),
@@ -654,20 +689,6 @@ extension FXFGComponent {
                 ["github.com", "raw.githubusercontent.com", "objects.githubusercontent.com"].contains(url.host ?? "")
         }
         typealias Fetch = @Sendable (URL, Int64) async throws -> Data
-        static func fetch(_ url: URL, maximum: Int64) async throws -> Data {
-            guard trustedDownloadURL(url) else { throw Failure.trust }
-            var request = URLRequest(url: url); request.timeoutInterval = 30
-            let (stream, response) = try await URLSession.shared.bytes(for: request, delegate: NoRedirect())
-            guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  response.url == url, response.expectedContentLength <= maximum else { throw Failure.integrity }
-            var data = Data()
-            for try await byte in stream {
-                try Task.checkCancellation()
-                guard data.count < maximum else { throw Failure.integrity }
-                data.append(byte)
-            }
-            return data
-        }
         private func requireCurrent(_ signed: SignedFeed) throws {
             let current = try read(SignedFeed.self, catalogURL)
             guard current.bytes == signed.bytes else { throw Failure.replay }
@@ -675,7 +696,7 @@ extension FXFGComponent {
         }
         /// Download a complete immutable package before touching selection. All payload
         /// bytes are authorized by the signed inventory; no ZIP/external extractor is run.
-        func downloadAndInstall(_ signed: SignedFeed, host: Host, fetch: Fetch = { try await Store.fetch($0, maximum: $1) },
+        func downloadAndInstall(_ signed: SignedFeed, host: Host, fetch: Fetch,
                                 beforeActivation: @Sendable () throws -> Void = {}) async throws {
             let feed = try decode(signed)
             guard let m = feed.component, compatible(m, host: host), !feed.revoked.contains(m.version),
@@ -739,6 +760,8 @@ extension FXFGComponent {
                 }
             }
         }
+        #endif
+
         private func leases() throws -> [Lease] {
             let path = root.appendingPathComponent("leases.json")
             guard fm.fileExists(atPath: path.path) else { return [] }

@@ -10,9 +10,53 @@ enum FXFGBundledReleaseCheck {
         let releaseIntent: String?
     }
 
+    // Exercise the actual production-key store with an archived signed receipt.
+    // No Guest process or live application support directory is touched.
+    static func checkMigration(from previous: URL, bundle: URL, key: Data, m: FXFGComponent.Manifest) throws {
+        let fm = FileManager.default
+        let parent = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
+        let root = parent.appendingPathComponent("beta")
+        let store = try FXFGComponent.Store(root: root, trust: .init(key: key, channel: "beta"), bundled: bundle)
+        defer { try? fm.removeItem(at: parent) }
+        let old = try Data(contentsOf: previous)
+        let receipts = root.appendingPathComponent("receipts")
+        try fm.createDirectory(at: receipts, withIntermediateDirectories: false)
+        try old.write(to: receipts.appendingPathComponent(m.version + ".json"))
+        try old.write(to: root.appendingPathComponent("catalog.json"))
+        let selector = root.appendingPathComponent("selection.json")
+        let selection = try JSONEncoder().encode(FXFGComponent.Selection(current: m.version, previous: nil))
+        try selection.write(to: selector)
+        let host = FXFGComponent.Host(fxVersion: m.fxVersion, fxBuild: m.fxBuild, fxGitCommit: m.fxGitCommit,
+            officialWMTRSHA256: m.officialWMTRSHA256, macOS: m.minimumMacOS, architecture: m.architecture,
+            protonMode: m.protonMode, graphicsMode: m.graphicsMode, wmtrABI: m.wmtrABI, metalFXSupported: true)
+        guard let pair = m.guestRuntime, try store.selected(host: host)?.1.sourceCommit == m.sourceCommit
+            else { throw FXFGComponent.Failure.integrity }
+        let files = m.files.filter { FXFGComponent.requiredGuestFiles.contains($0.path) }.reduce(into: [String:String]()) {
+            $0[String($1.path.dropFirst(6))] = $1.sha256
+        }
+        func proof(_ hashes: [String:String]) -> FXFGComponent.GuestBootPreparation {
+            .init(fxPath: "/fixture", diskIdentity: "test", baseTool: pair.baseTool, version: m.version,
+                  deploymentSHA256: pair.deploymentManifestSHA256, deployedFiles: hashes)
+        }
+        try store.retireLegacySelection(host: host, guest: proof([:]))
+        guard try Data(contentsOf: selector) == selection else { throw FXFGComponent.Failure.integrity }
+        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: m.version, fxPath: "/fixture", diskIdentity: "test",
+                                       controlPath: root.path, supervisorPID: getpid(), created: Date())
+        let leases = root.appendingPathComponent("leases.json")
+        try JSONEncoder().encode([lease]).write(to: leases)
+        try store.retireLegacySelection(host: host, guest: proof(files))
+        guard try Data(contentsOf: selector) == selection else { throw FXFGComponent.Failure.busy }
+        try fm.removeItem(at: leases)
+        try store.retireLegacySelection(host: host, guest: proof(files))
+        try store.retireLegacySelection(host: host, guest: proof(files))
+        let archive = root.appendingPathComponent("rollback-" + FXFGComponent.digest(selection) + ".json")
+        guard !fm.fileExists(atPath: selector.path), try Data(contentsOf: archive) == selection,
+              try store.selected(host: host)?.1.sourceCommit == m.sourceCommit else { throw FXFGComponent.Failure.integrity }
+    }
+
     static func main() {
         do {
-            guard CommandLine.arguments.count == 2,
+            guard [2, 3].contains(CommandLine.arguments.count),
                   let key = FXFGComponent.productionPublicKey, key.count == 32
                   else { throw FXFGComponent.Failure.trust }
             let directory = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
@@ -24,6 +68,9 @@ enum FXFGBundledReleaseCheck {
                   else { throw FXFGComponent.Failure.incompatible }
             let lock = try JSONDecoder().decode(FXFGComponent.ReleaseLock.self,
                 from: Data(contentsOf: bundle.payload.appendingPathComponent("Compatible/release.json")))
+            if CommandLine.arguments.count == 3 {
+                try checkMigration(from: URL(fileURLWithPath: CommandLine.arguments[2]), bundle: directory, key: key, m: manifest)
+            }
             let approval = Approval(version: manifest.version, sourceCommit: manifest.sourceCommit,
                                     receiptSHA256: bundle.receiptSHA256, appVersion: lock.appVersion,
                                     appBuild: lock.appBuild, payloads: manifest.files.map(\.path).sorted(),

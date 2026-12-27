@@ -3,12 +3,10 @@ import SwiftUI
 
 struct SoftwareUpdateView: View {
     @ObservedObject var manager: AppUpdateManager
-    @ObservedObject private var fxfg = FXFGComponentUpdates.shared
     let language: String
     let protonFXVersion: String
     let protonFXStatus: String?
     let checkProtonFX: () -> Void
-    let installFXFG: () -> Void
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var checkDisabledReason: String? {
         guard !manager.canRequestUpdateCheck else { return nil }
@@ -38,18 +36,6 @@ struct SoftwareUpdateView: View {
             TacticalDivider()
             TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
                 .accessibilityIdentifier("updates.proton-fx")
-            if LauncherDistribution.isBeta && FXFGComponent.remoteUpdatesEnabled {
-                TacticalDivider()
-                TacticalInfoRow(title: NativeStrings.text("ui.fxfg.component.title", language: language),
-                    value: fxfg.version ?? "—")
-                Text(NativeStrings.text(fxfg.stateKey, language: language))
-                    .accessibilityIdentifier("updates.fxfg.status")
-                if fxfg.busy { ProgressView().controlSize(.small) }
-                if fxfg.canInstall {
-                    TacticalButton(title: text(.downloadInstall), symbol: "arrow.down.app",
-                                   disabledReason: manager.canRequestUpdateCheck && !fxfg.busy ? nil : text(.checking), action: installFXFG)
-                }
-            }
         }
     }
 
@@ -118,7 +104,6 @@ struct SoftwareUpdateView: View {
                            disabledReason: checkDisabledReason) {
                 manager.checkForUpdates()
                 checkProtonFX()
-                if LauncherDistribution.isBeta { fxfg.check(force: true, maintenanceAllowed: !CoreWorkerStatus.isActive) }
             }.accessibilityIdentifier("updates.check")
             if manager.canCancelOperation {
                 TacticalButton(title: text(.cancel), symbol: "xmark") { manager.cancel() }

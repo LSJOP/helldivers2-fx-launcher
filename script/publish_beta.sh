@@ -115,6 +115,10 @@ if [[ "$tag" == v1.6.1-beta.10 ]]; then
 
 ### MetalFX 部署和限制 / Deployment and limits
 
+安装或升级时请先退出游戏，再选择 Proton-FX。启动器内置 [Compatible 0.3.3-beta.1 统一包](https://github.com/LSJOP/Proton-FX/releases/tag/compatible-v0.3.3-beta.1)，自动迁移 0.3.2 和旧组件选择。无需另装 FXFG。原有回滚资料保留。帧率详情中的 MetalFX 默认关闭，首次开启使用性能优先。实验画质模式在快速转镜及遮挡时仍可能出现块状伪影。
+
+Close the game before selecting Proton-FX to install or upgrade. The launcher includes Compatible 0.3.3-beta.1 and migrates 0.3.2 and legacy component selections. No separate FXFG download is needed. Rollback data is retained. MetalFX starts off in the frame rate details and defaults to Performance when enabled. Experimental Quality can still show block artifacts during fast pans or occlusion.
+
 首次开启会校验 FX 1.12.1 和组件清单。安装器复用完整的 Compatible 组件，缺失或损坏时进行修复。替换后的校验若失败，会恢复原目录。关闭插帧保留 DX11/DXMT。仍可能出现瞬时零回执、目标时间预测偏差和 DXMT 退出异常。
 
 First use checks FX 1.12.1 and the component inventory. The installer reuses intact Compatible files, repairs missing or damaged components and restores the previous directory if verification fails after replacement. Switching off frame generation keeps DX11/DXMT. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain.

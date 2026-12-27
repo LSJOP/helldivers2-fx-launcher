@@ -61,6 +61,13 @@ final class FileDeploymentBackend: DeploymentBackend {
                             if launching { allowed.insert("fx_verify") }
                         }
                     }
+                    for action in actions {
+                        let paired = GraphicsModeService.installUnifiedPackage(available: true, wasProtonFX: selected, action: action)
+                        let expected = action == "fx_select" || (selected && ["fx_auto", "fx_update"].contains(action))
+                        try check(paired == expected, "Proton-FX package routes only supported installs, selections and updates")
+                        try check(!GraphicsModeService.installUnifiedPackage(available: false, wasProtonFX: selected, action: action),
+                                  "Other tools and Stable must retain their installer")
+                    }
                     let staged = Set(actions.filter {
                         GraphicsModeService.shouldStageMetalFX(requested: requested, wasProtonFX: selected,
                                                               compatibleAction: $0, launch: launching)
