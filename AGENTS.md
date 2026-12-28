@@ -1,6 +1,6 @@
 # HELLDIVERS 2 FX Launcher development rules
 
-Updated **2026-12-28**
+Updated **2026-12-29**
 
 - Before development or resuming after handoff/compression, read this file, [permanent product requirements](PRODUCT_REQUIREMENTS.md), [current status](docs/DEVELOPMENT_STATUS.md), and the active entries in the [task ledger](docs/DEVELOPMENT_TASKS.md). Check the existing worktree and pending changes, fetch the responsible branch, review the existing PR and public Latest. Use [the documentation index](docs/README.md) to read only the affected compatibility, architecture, UI, performance and historical evidence. Preserve earlier task IDs and user decisions.
 - Reuse existing implementations, proven configurations, matching verification, CI jobs and cached inputs. Avoid unrelated refactors, repeated development/research/testing/builds and verbose stage reports. Parallelize independent work without competing for the same Mac, Guest, or mutable files. Continue independent work through a blocker; record evidence, a specific resume condition and a checkpoint. Do not change scope/acceptance without the user's authorization.
@@ -26,7 +26,7 @@ Updated **2026-12-28**
 - Use native SwiftUI/AppKit patterns and applicable SwiftUI, concurrency/performance skills without changing confirmed UI. Keep scoped regression coverage in existing Native CI/local suites, and update [known issues](docs/acceptance/KNOWN_ISSUES.md), compatibility/performance, architecture, product/UI, handoff/feature-index/ledger and guide by responsibility, not by duplicating history. For changed UI verify real Release behavior; deliver at most one high-resolution Simplified Chinese dual-theme summary image, reuse unchanged captures and omit extra videos/technical reports. Continuous frames and actual resource sampling are required to accept changed animation.
 
 - Run release compilation, automation, packaging and integrity checks through the existing GitHub Actions workflows first. Preserve DerivedData and verified component caches. Serialize any necessary local compilation, defer it during FX or gameplay, and check that workers started by the task have exited.
-- Follow the [Actions maintenance policy](docs/development/ACTIONS_MAINTENANCE.md): expire ordinary artifacts/internal DMGs/signed candidates and diagnostics after 3/7/14/14 days, respectively. Keep Release assets and archive needed evidence before expiry. Reuse valid caches and skip unnecessary full builds for documentation-only changes. Never cancel active release work or enable paid runners without authorization. Runner capacity is distinct from artifact storage.
+- Follow the [Actions maintenance policy](docs/development/ACTIONS_MAINTENANCE.md): expire ordinary artifacts/internal DMGs/signed candidates and diagnostics after 3/7/14/14 days, respectively. Keep Release assets and archive needed evidence before expiry. Reuse valid caches and skip unnecessary full builds for documentation-only changes. Never cancel active release work or enable paid runners without authorization. On capacity errors apply the policy automatically without further approval. For storage, reclaim only confirmed obsolete artifacts or caches. For runner shortages, cancel only superseded duplicate development jobs. Verify what remains and resume unfinished work.
 
 ## Proton-FX delivery and FXFG ownership
 
