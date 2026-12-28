@@ -1,5 +1,15 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.13 · 2026122901 · 已发布 Pre-release
+
+[Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) 源码 [d170214](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d17021445219b3d454e899bbcd491ddc3d868d52)，从包含 Beta.12 重构的 `dev/dot` 接续。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52347740294) 构建 ARM64 安装包。macOS 执行器不足时仅重排未开始的签名任务，[发布任务](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52353304264) 直接复用已验证的产物。回滚时安装完整的 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`，2026122802）及内置包 `3bac7c7`。
+
+- [Proton-FX 121401a](https://github.com/LSJOP/Proton-FX/commit/121401a9b8cdf5d8484314f5d6266888d118a866) 的 [统一包](https://github.com/LSJOP/Proton-FX/actions/runs/52346068717) 只更新宿主 FXFG 0.1.0-beta.3、Metal 库、版本锁和源码说明。Compatible 0.3.3-beta.2、Guest 0.1.0-beta.2 和其余文件保持原样。宿主租约与 Guest 清单分别核对，旧租约不能授权新宿主。
+- [四文件优化](https://github.com/LSJOP/Proton-FX/commit/94c0d67feee28820d068e72ece89f812ec7912f6) 限于 1080p 画质优先（实验）。第二阶段在 M4 Pro 上交换测试顺序，每个窗口 30 秒，四个窗口共实显 7,163 张中间帧。两次对照中，完整生成命令缓冲的 GPU 耗时中位数分别降低 17.6% 和 11.4%。少用一张约 8 MiB 的纹理。独立画质测试中，112 对输入的 232,243,200 个运动矢量逐位一致。性能优先、旧内核回退、HUD 和呈现逻辑保持原样。没有稳定的帧率、1% Low 或宿主内存收益结论。
+- DMG 内的最终候选在 FX 1.12.1 历史环境冷启动进入单人舰桥。DX11/DXMT 及四个实际加载的渲染文件已核对。画质优先前台 1920×1080 图层在 4.04 秒内新增 240 次有效中间帧实显，启动器确认帧生成运行中。关闭后 2.08 秒内确认 200 次原帧直呈，生成回执增量为零。退出后游戏、FX、磁盘、端口均已释放，设置和图形事务与启动前一致。实机状态曾记录运动场超时或缺失及呈现超期回退，短测无法据此计算超期率。未重复性能对照，未执行原地升级或多人测试。
+- DMG 内 App 与完整更新 ZIP 的 303 个文件树条目一致，完整更新 ZIP 与手动 ZIP 逐字节一致。已核对 App 代码签名、Beta Ed25519 签名及 [12 项公开资产](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) 的摘要。使用 Beta.12 的公钥和更新服务验证了新版本发现和签名。Stable、Latest、main 与正式通道保持原样。本版沿用 ad-hoc 签名，未公证。实验画质在快速转镜及近距离遮挡时仍可能出现块状伪影。
+- [校验表](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.13/SHA256SUMS.txt) 中 DMG 为 `8c4dcb54b08599d2cb6857f6f0c15a8d7cb3a5ef4a3ca650cb8465140297dddc`，[更新清单](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.13/beta-update-manifest.json) 为 `818c68351080919a51707d574178de464f85261f93bb0272db3291e34798022d`。私有验收摘要在 Proton-FX 的 `.local/evidence/beta13-1121/acceptance.json`。
+
 ## v1.6.1-beta.12 · 2026122802 · 已发布 Pre-release，统一研发基线
 
 从独立工作树 `refactor/launcher-beta11` 的 `2141db7` 接续两轮重构。冻结源码 [35c1019](https://github.com/LSJOP/helldivers2-fx-launcher/commit/35c10191f3f942b2505b0375726b6e69a9a588df)，发布回滚点为 [Beta.11](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.11)（`e33e00b`）。[Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12) 通过[同件发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52271962110)完成 Beta 通道同步。Stable 和 Latest 保持 v1.6.1，main、正式更新通道及已发布 Beta.11 未动。

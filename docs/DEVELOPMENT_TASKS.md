@@ -2,6 +2,10 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
+## v1.6.1-beta.13 · 2026122901 · 已发布
+
+[d170214 的发布与验证记录](DEVELOPMENT_STATUS.md)覆盖 FXFG 0.1.0-beta.3 的纯 VT 优化、签名验收件、实显与 Beta 更新通道。回滚点为 Beta.12 `35c1019`。保留实验路线冻结状态。
+
 ## v1.6.1-beta.12 · 2026122802 · 已发布 Pre-release，统一研发基线
 
 `refactor/launcher-beta11` 从 `2141db7` 继续，保留首轮 `26c6f43`、第二轮 `3b6a0fd` 和 `e686d15`，发布回滚点 `e33e00b`。第三轮 `47ee3c9` 优化运行观察、任务取消和视图刷新。`35c1019` 解决历史截图指纹差异，[一次构建及签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52258876159)与同件校验通过。一次单人舰桥实机验收已完成，主动退出时的游戏报错按现行规则不阻塞。[Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12) 已同步 Beta 更新通道，见[实机及同件发布记录](DEVELOPMENT_STATUS.md)。

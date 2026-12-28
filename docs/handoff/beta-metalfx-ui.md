@@ -1,5 +1,9 @@
 # Beta MetalFX 2× launcher handoff
 
+## Beta.13 · VT motion texture
+
+[Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) ships at `d170214` with the unified [121401a payload](https://github.com/LSJOP/Proton-FX/commit/121401a9b8cdf5d8484314f5d6266888d118a866). The lease follows FXFG host 0.1.0-beta.3. The Guest deployment stays at 0.1.0-beta.2 with its existing digest. Keep Compatible 0.3.3-beta.2. See the [verification record](../DEVELOPMENT_STATUS.md) and roll back with the complete Beta.12 app if necessary.
+
 ## Beta.12 · launcher baseline
 
 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12) shipped at `35c1019` (2026122802). Continue from the latest launcher `dev/dot` containing this revision. Reuse the existing launcher workflows, background observer and unified repair transactions. A3 and A4 stay independent until their results are ready to integrate. The [acceptance record](../DEVELOPMENT_STATUS.md) covers the unchanged Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.2 package, both modes, live switching and original presentation.

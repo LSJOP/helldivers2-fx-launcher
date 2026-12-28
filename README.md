@@ -62,7 +62,7 @@ Build `2026121013` · [Release commit `f68107e`](https://github.com/LSJOP/helldi
 
 ### Beta channel and project links
 
-Beta installs alongside Stable with separate settings, credentials and updates. [Beta.12 downloads](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)
+Beta installs alongside Stable with separate settings, credentials and updates. [Beta.13 downloads](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13)
 
 Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game names and marks belong to their owners. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Documentation](docs/README.md) · [Feedback](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 
@@ -110,7 +110,7 @@ FX 1.10.1 与 Thin JE／DX11 已在同一原有镜像完成冷、热启动、舰
 
 ### Beta 通道与项目链接
 
-Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。 [Beta.12 测试版下载](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)
+Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。 [Beta.13 测试版下载](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13)
 
 项目由 LSJOP 维护。启动器美术由 **MOTR7** 提供并授权使用。游戏名称与标志归权利人所有。 [第三方许可](THIRD_PARTY_NOTICES.md) · [文档](docs/README.md) · [问题反馈](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 
