@@ -1,5 +1,9 @@
 # Persistent development ledger / 开发任务台账
 
+## v1.6.1-beta.11 · 2026122801 · 指定实机复验通过
+
+[当前状态及验收证据](DEVELOPMENT_STATUS.md)记录原地升级、历史 Prefix 自动修复、同一会话动态切换和原始呈现恢复。冻结 dev/dot 的 e33e00b 及构建 52235240240，等待公开发布授权。
+
 ## v1.6.1-beta.10 · 2026122701 · 等待正式签名
 
 启动器 7ad6db3，Proton-FX fa2c5d4，FX 1.12.1，tail1121 576e13f / 3ff62aa。隔离 Guest 的空目录安装、Windows 进程启动、复用、修复、0.3.2 升级及故障回滚已验证。[签名输入](https://github.com/LSJOP/Proton-FX/actions/runs/52078045934)通过。签名流程 d04f6ac 等待所有者审核。签名包联动、游戏实机与发布待完成。详见[交接](handoff/beta-metalfx-ui.md)。
