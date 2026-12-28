@@ -9,7 +9,7 @@ struct LaunchProgressView: View {
         let colors = TacticalColors(scheme: scheme, theme: interfaceTheme)
         let workflow = state.environmentWorkflow
         let session = state.launchSession
-        let phase = if let graphics = state.graphicsProgressKey { state.t(graphics) }
+        let phase = if let graphics = state.graphicsProgress.titleKey { state.t(graphics) }
                     else if session.running { session.current.title(state.languageCode) }
                     else { state.t(workflow.phase.titleKey) }
         let shape = RoundedRectangle(cornerRadius: TacticalControlMetrics.buttonRadius)

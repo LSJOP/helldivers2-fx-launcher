@@ -130,6 +130,41 @@ struct LaunchSession {
 }
 
 
+/// Pure lifecycle decisions. The owner applies cancellation, UI and exit
+/// effects only after it has authenticated the observation's scope.
+enum GameRuntime: Equatable {
+    case unobserved, idle, dispatching(ContinuousClock.Instant), running, exiting
+
+    var locked: Bool {
+        switch self {
+        case .dispatching, .running, .exiting: true
+        case .unobserved, .idle: false
+        }
+    }
+
+    var gameRunning: Bool? {
+        switch self {
+        case .idle: false
+        case .running, .exiting: true
+        case .dispatching, .unobserved: nil
+        }
+    }
+
+    func observing(running: Bool?, hostRunning: Bool, dispatchFailed: Bool,
+                   now: ContinuousClock.Instant) -> Self {
+        guard let running else { return hostRunning && self == .idle ? .unobserved : self }
+        if running { return .running }
+        guard hostRunning else { return .idle }
+        // A healthy dispatch can precede process discovery. Allow one missing
+        // process sample during play before declaring the game finished.
+        switch self {
+        case .dispatching(let earliestExit) where !dispatchFailed && now < earliestExit: return self
+        case .running: return .exiting
+        default: return .idle
+        }
+    }
+}
+
 enum EnvironmentWorkflowDestination { case setup, game }
 
 enum EnvironmentWorkflowPhase: String {
@@ -278,10 +313,14 @@ enum LogTimestamp {
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return formatter
     }()
+    static func date(_ raw: String) -> Date? {
+        lock.withLock { fractional.date(from: raw) ?? standard.date(from: raw) }
+    }
+
     static func display(_ raw: String, timeZone: TimeZone = .autoupdatingCurrent) -> String {
         lock.lock(); defer { lock.unlock() }
         guard let date = fractional.date(from: raw) ?? standard.date(from: raw) else { return raw }
-        local.timeZone = timeZone
+        if local.timeZone != timeZone { local.timeZone = timeZone }
         return local.string(from: date)
     }
     static func displayTimestamps(in text: String, timeZone: TimeZone = .autoupdatingCurrent) -> String {

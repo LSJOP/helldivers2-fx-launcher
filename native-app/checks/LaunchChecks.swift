@@ -6,6 +6,26 @@ import Foundation
             guard value else { throw ErrorState("ASSERTION_FAILED", method: message) }
             print("PASS " + message)
         }
+        let now = ContinuousClock.now
+        let dispatched = GameRuntime.dispatching(now + .seconds(30))
+        func observed(_ state: GameRuntime, _ running: Bool?, host: Bool = true, failed: Bool = false,
+                      after: Duration = .zero) -> GameRuntime {
+            state.observing(running: running, hostRunning: host, dispatchFailed: failed, now: now + after)
+        }
+        try check(dispatched.locked && dispatched.gameRunning == nil, "dispatch blocks mutation without claiming play")
+        try check(observed(dispatched, false, after: .seconds(29)) == dispatched, "wait through the pre-process grace window")
+        try check(observed(dispatched, false, after: .seconds(30)) == .idle, "grace ends at the exact deadline")
+        try check(observed(dispatched, nil, failed: true) == dispatched && observed(dispatched, false, failed: true) == .idle,
+                  "a failed dispatch still requires trusted idle evidence")
+        try check(observed(.unobserved, true) == .running && observed(dispatched, true) == .running,
+                  "reopening and dispatch both restore the running lock")
+        let exiting = observed(.running, false)
+        try check(exiting == .exiting && exiting.locked && exiting.gameRunning == true, "first exit observation keeps the lock")
+        try check(observed(exiting, nil) == .exiting && observed(exiting, true) == .running, "disconnect cannot prove exit")
+        try check(observed(exiting, false) == .idle && observed(.running, false, host: false) == .idle,
+                  "second exit observation or verified host shutdown resumes idle")
+        try check(observed(.idle, nil) == .unobserved && observed(.idle, false) == .idle,
+                  "a lost observation revokes idle without replaying exit")
         var session = LaunchSession(); session.begin(root: "fixture")
         let firstID = session.taskID
         try check(firstID != nil && session.diagnostic(appVersion: "fixture")["task_id"]?.text == firstID?.uuidString, "launch task has a diagnostic identifier")

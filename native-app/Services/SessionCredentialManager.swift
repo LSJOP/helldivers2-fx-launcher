@@ -359,20 +359,26 @@ struct StartupGameObservationAttempt {
 }
 
 struct CredentialRedactor: Sendable {
-    let secrets: [String]
+    private let secrets: [String]
+    init(secrets: [String]) {
+        self.secrets = secrets.filter { !$0.isEmpty }.sorted { $0.count > $1.count }
+    }
+
+    // Only the constant patterns are shared. Secrets remain scoped to this snapshot.
+    private static let patterns = [
+        "(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)",
+        "(?im)(authorization[\\\"']?\\s*[:=]\\s*)[^\\r\\n]+",
+        "(?i)((?:password|passphrase|sudo_password|private[_-]?key|api[_-]?key|access[_-]?token|token|client[_-]?secret)[\\\"']?\\s*[:=]\\s*)(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;}]+)",
+        "(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+        "(?i)(https?://)[^\\s/@:]+:[^\\s/@]+@"
+    ].map { try! NSRegularExpression(pattern: $0) }
+
     func text(_ input: String) -> String {
         var value = input
-        for secret in secrets.filter({ !$0.isEmpty }).sorted(by: { $0.count > $1.count }) {
+        for secret in secrets {
             value = value.replacingOccurrences(of: secret, with: "[REDACTED]")
         }
-        for pattern in [
-            "(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)",
-            "(?im)(authorization[\\\"']?\\s*[:=]\\s*)[^\\r\\n]+",
-            "(?i)((?:password|passphrase|sudo_password|private[_-]?key|api[_-]?key|access[_-]?token|token|client[_-]?secret)[\\\"']?\\s*[:=]\\s*)(?:\\\"[^\\\"]*\\\"|'[^']*'|[^\\s,;}]+)",
-            "(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})",
-            "(?i)(https?://)[^\\s/@:]+:[^\\s/@]+@"
-        ] {
-            guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
+        for regex in Self.patterns {
             value = regex.stringByReplacingMatches(in: value, range: NSRange(value.startIndex..., in: value), withTemplate: "[REDACTED]")
         }
         return value
@@ -393,9 +399,6 @@ struct CredentialRedactor: Sendable {
     }
     func diagnostic(_ input: [String: JSONValue]) -> [String: JSONValue] {
         var result = event(input)
-        for key in input.keys where ["password", "passphrase", "sudo_password", "token", "authorization", "private_key"].contains(key.lowercased()) {
-            result[key] = .string("[REDACTED]")
-        }
         if let change = input["change"], containsSecret(change) {
             result.removeValue(forKey: "change")
             result["summary"] = .string("[REDACTED]")

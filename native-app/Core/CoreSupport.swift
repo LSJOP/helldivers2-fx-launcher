@@ -41,10 +41,16 @@ struct AppSessionLog: Sendable {
 }
 
 enum CoreClock {
-    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+    private static let lock = NSLock()
+    private static let seconds = ISO8601DateFormatter()
+    private static let milliseconds: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
-        if precise { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
-        return formatter.string(from: date)
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+        lock.withLock { (precise ? milliseconds : seconds).string(from: date) }
     }
     static var monotonic: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
@@ -511,6 +517,13 @@ enum CoreRedaction {
     static let secretKeys = ["password", "passphrase", "token", "secret", "authorization", "private_key", "api_key"]
 
     static func scrub(_ text: String, secrets: [String] = []) -> String {
+        let value = scrubReport(text, secrets: secrets)
+        return value.count > 4000 ? String(value.prefix(4000)) : value
+    }
+
+    /// A task report has its own row retention policy. Applying the per-message
+    /// prefix limit here would discard the terminal event and structured evidence.
+    static func scrubReport(_ text: String, secrets: [String] = []) -> String {
         var value = text
         for secret in secrets where !secret.isEmpty {
             value = value.replacingOccurrences(of: secret, with: "[REDACTED]")
@@ -522,7 +535,6 @@ enum CoreRedaction {
         value = value.replacingOccurrences(of: #"(?i)(ssh[_ -]?user|username|user)\s*[:=]\s*[A-Za-z_][A-Za-z0-9_.-]*"#, with: "$1=[USER]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?i)(identity[_ -]?file|ssh[_ -]?key)\s*[:=]\s*\S+"#, with: "$1=[REDACTED]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"#, with: "[IP]", options: .regularExpression)
-        if value.count > 4000 { value = String(value.prefix(4000)) }
         return value
     }
 

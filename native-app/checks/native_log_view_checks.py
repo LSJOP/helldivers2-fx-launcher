@@ -303,6 +303,16 @@ fixture = r"""
         }
         checkLateWidth(910)
         checkLateWidth(468)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        let oldest = row("2026-12-06T21:00:00Z", "旧行 👩🏽‍🔧\nsecond line")
+        let added = row("2026-12-06T21:00:02Z", "新行 🚀")
+        for next in [[newer, base, oldest], [tied, newer, base, oldest], [added, tied, newer, base],
+                     [added, tied], [added, tied, oldest], [added, base]] {
+            show(next, key: "rolling")
+            precondition(text.string == next.map(displayed).joined(), "Rolling UTF-16 patch must match full rendering")
+        }
+        print("PASS native log prepend, rotation, suffix replacement and trimming with multiline and non-BMP text")
+
         print("PASS late zero-to-wide AppKit tile and subsequent narrow resize with mixed Chinese labels and source widths")
         print("PASS all six explicit levels, filtering, palette and actual glyph/outline centering")
         print("PASS log timestamps, ordered prepend, cross-entry native plain copy, selection preservation, filter changes, and pause/resume through actual viewport bounds")

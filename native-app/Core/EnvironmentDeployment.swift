@@ -251,6 +251,14 @@ struct DeploymentOperation: Codable, Identifiable, Equatable {
 struct DeploymentPlan: Codable {
     let id: UUID, profileID: String, profileVersion: Int, snapshot: DeploymentSnapshot
     let operations: [DeploymentOperation]
+    static func decode(_ raw: JSONValue) throws -> Self {
+        try JSONDecoder().decode(Self.self, from: JSONEncoder().encode(raw))
+    }
+
+    func encoded() throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(self))
+    }
+
     var executable: [DeploymentOperation] { operations.filter { !$0.advisory && $0.blocked == nil && !$0.changes.isEmpty && !(snapshot.steamRunning && $0.requiresStoppedSteam) } }
     func setupObservationVerified(_ operation: DeploymentOperation) -> Bool {
         guard operation.blocked == nil, operation.changes.isEmpty else { return false }
@@ -281,6 +289,23 @@ struct DeploymentPlan: Codable {
             return !setupObservationVerified(operation)
         }
     }
+    /// Re-check the post-deployment snapshot before admitting a launch or saving a ready receipt.
+    func verificationFailure(launchGame: Bool, explicitCheck: Bool, mode: GraphicsMode) -> ErrorState? {
+        if let pending = executable.first {
+            return ErrorState("VERIFY_FAILED", details: ["component": .string(pending.component)])
+        }
+        if launchGame, let blocked = operations.first(where: {
+            ["fex", "proton", "tool", "launch", "steam", "game"].contains($0.component) && $0.blocked != nil
+        }) { return ErrorState(blocked.blocked ?? "VERIFY_FAILED", details: ["component": .string(blocked.component)]) }
+        guard !launchGame else { return nil }
+        if let unverified = explicitCheck ? firstUnverifiedCheckOperation(mode: mode) : firstUnverifiedSetupOperation {
+            return ErrorState(unverified.blocked ?? "VERIFY_FAILED",
+                             details: ["component": .string(unverified.component),
+                                       "reason": .string("unverified_" + unverified.component)])
+        }
+        return nil
+    }
+
     var detectionState: DeploymentState {
         let required = setupOperations
         if !required.isEmpty && required.allSatisfy({ $0.blocked == "UNSUPPORTED" }) { return .Unsupported }

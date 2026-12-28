@@ -71,7 +71,7 @@ struct DashboardView: View {
 
     private var compatibilitySegments: some View {
         HStack(spacing: 8) {
-            ForEach(AppState.CompatibilityTool.allCases, id: \.self) { tool in
+            ForEach(CompatibilityTool.allCases, id: \.self) { tool in
                 graphicsOption(tool.rawValue, selected: state.compatibilityTool == tool,
                                enabled: state.canSelectCompatibilityTool, identifier: "graphics.tool.\(tool.rawValue)") {
                     state.selectCompatibilityTool(tool)
@@ -214,27 +214,8 @@ struct DashboardView: View {
     private var graphicsSwitchFeedback: some View {
         ZStack(alignment: .topLeading) {
             if state.graphicsSwitching, let target = state.graphicsTarget {
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(state.t("ui.graphics.session.switching") + " · " + target)
-                            .fontWeight(.semibold)
-                        Spacer(minLength: 2)
-                        if let fraction = state.graphicsFraction {
-                            Text(fraction.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
-                        }
-                    }
-                    if let fraction = state.graphicsFraction {
-                        ProgressView(value: fraction).progressViewStyle(.linear).tint(c.yellow)
-                            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: fraction)
-                    } else if reduceMotion {
-                        Capsule().fill(c.yellow.opacity(0.65)).frame(height: 4)
-                    } else {
-                        ProgressView().progressViewStyle(.linear).tint(c.yellow)
-                    }
-                    if let stage = state.graphicsProgressKey { Text(state.t(stage)).foregroundStyle(c.muted) }
-                }
-                .frame(minHeight: 46, alignment: .topLeading)
-                .accessibilityIdentifier("graphics.switch-progress")
+                GraphicsSwitchProgress(target: target, language: state.languageCode, progress: state.graphicsProgress,
+                                       colors: c, reduceMotion: reduceMotion)
             } else if let error = state.graphicsError, state.graphicsTarget != nil,
                       !state.environmentWorkflow.launchesGame {
                 let message = error.message(state.languageCode)
@@ -616,6 +597,40 @@ private struct FXCandidateStyle: ButtonStyle {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selected)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+private struct GraphicsSwitchProgress: View {
+    let target: String
+    let language: String
+    let progress: GraphicsProgress
+    let colors: TacticalColors
+    let reduceMotion: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(NativeStrings.text("ui.graphics.session.switching", language: language) + " · " + target)
+                    .fontWeight(.semibold)
+                Spacer(minLength: 2)
+                if let fraction = progress.fraction {
+                    Text(fraction.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+                }
+            }
+            if let fraction = progress.fraction {
+                ProgressView(value: fraction).progressViewStyle(.linear).tint(colors.yellow)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: fraction)
+            } else if reduceMotion {
+                Capsule().fill(colors.yellow.opacity(0.65)).frame(height: 4)
+            } else {
+                ProgressView().progressViewStyle(.linear).tint(colors.yellow)
+            }
+            if let stage = progress.titleKey {
+                Text(NativeStrings.text(stage, language: language)).foregroundStyle(colors.muted)
+            }
+        }
+        .frame(minHeight: 46, alignment: .topLeading)
+        .accessibilityIdentifier("graphics.switch-progress")
     }
 }
 

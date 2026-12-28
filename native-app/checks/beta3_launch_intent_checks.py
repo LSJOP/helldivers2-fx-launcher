@@ -7,6 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / "Stores/AppState.swift").read_text()
+ROUTE = (ROOT / "Models/CompatibilityPlan.swift").read_text()
 CORE = (ROOT / "Core/NativeCoreService.swift").read_text()
 GRAPHICS = (ROOT / "Core/GraphicsModeService.swift").read_text()
 GUEST = (ROOT / "Core/GuestService.swift").read_text()
@@ -21,8 +22,9 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('guard probe.applied else', APP[start:start + 1600])
 
     def test_transaction_status_does_not_create_launch_authorization(self):
-        self.assertIn('requestedTool == .protonJE && requestedMode == .dx11 && transaction.armed', APP)
-        self.assertIn('transaction.present && !transaction.armed', APP)
+        self.assertIn("resumeGraphics = try route.resumeGraphics(transaction: transaction)", APP)
+        self.assertIn('requestedTool == .protonJE && requestedMode == .dx11 && transaction.armed', ROUTE)
+        self.assertIn('transaction.present && !transaction.armed', ROUTE)
 
     def test_explicit_environment_check_waits_for_owned_cold_boot_endpoint(self):
         connect = APP.split("var credentialQuery = launch", 1)[1].split(
@@ -48,7 +50,10 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn("String(describing: selectedFXRunning)", refresh)
         self.assertIn("metalFXObservationPending = true", refresh)
         self.assertLess(refresh.index("self.metalFXControlTask = nil"), refresh.index("self.refreshMetalFXRuntime()"))
-        self.assertLess(refresh.index("self.metalFXObservationScope == scope"), refresh.index("switch reply.result"))
+        self.assertIn("self.consumeMetalFXReceipt(reply, enabled: command?.enabled, scope: scope)", refresh)
+        receipt = refresh.split("private func consumeMetalFXReceipt(", 1)[1]
+        self.assertLess(receipt.index("metalFXObservationScope == scope"), receipt.index("switch reply.result"))
+        self.assertIn("guard !endingSession, metalFXControlPending == nil", receipt)
         dashboard = APP.split("var graphicsDashboardStatus:", 1)[1].split("private func resetGraphicsObservation", 1)[0]
         self.assertLess(dashboard.index("gameRuntime == .unobserved"), dashboard.index("ui.graphics.session.idle"))
 
@@ -68,7 +73,7 @@ class LaunchIntentChecks(unittest.TestCase):
     def test_dx12_graphics_launch_dispatches_once(self):
         route = CORE.split('case "graphics_apply":', 1)[1].split('case "observe_host_fx_only":', 1)[0]
         self.assertIn("GraphicsModeService.run(mode: mode, launch: launch", route)
-        self.assertNotIn('runGUI("launch_game"', route)
+        self.assertNotIn('runGUI("launch_game"', ROUTE)
         dispatch = GRAPHICS.split("func finishDX12(", 1)[1].split("if mode == .dx12, record == nil", 1)[0]
         self.assertEqual(dispatch.count("GuestService.launchGame("), 1)
         self.assertIn("try GuestService.waitForGame(", dispatch)
@@ -86,8 +91,10 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn("setPendingTool(.protonFX, scope: scope)", toggle)
         self.assertNotIn("startEnvironmentWorkflow(", toggle)
         self.assertNotIn("restart_fx", toggle)
-        self.assertIn("automaticSelectionScope != nil ? .protonFX", APP)
-        self.assertIn('pendingTool == .protonFX ? "fx_select" : "je_select"', APP)
+        self.assertIn("automaticFX: automaticSelectionScope != nil", APP)
+        self.assertIn("automaticFX ? .protonFX", ROUTE)
+        self.assertIn('applyCompatible(pendingTool.selectionAction', APP)
+        self.assertIn('self == .protonFX ? "fx_select" : "je_select"', ROUTE)
         self.assertIn('if tool == .protonJE { leaveMetalFXForManualSelection() }', APP)
         self.assertIn('wasProtonFX || compatibleAction == "fx_select"', GRAPHICS)
         stage = GRAPHICS.split("let pairRequested = unified || shouldStageMetalFX(", 1)[1].split(
@@ -203,7 +210,9 @@ class LaunchIntentChecks(unittest.TestCase):
                         observe.index("reclaimMemory(automatic: true)"))
 
     def test_failed_dispatch_releases_only_via_fresh_observed_idle(self):
-        self.assertIn('case .dispatching(let earliestExit)', APP)
+        lifecycle = (ROOT / "Models/LaunchSession.swift").read_text()
+        self.assertIn('case .dispatching(let earliestExit) where !dispatchFailed && now < earliestExit', lifecycle)
+        self.assertIn('gameRuntime.observing(running: running, hostRunning: hostRunning', APP)
         self.assertIn('terminalDispatchFailed', APP)
         self.assertIn('gameRuntime == .exiting ? .seconds(2)', APP)
 

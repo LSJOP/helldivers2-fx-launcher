@@ -129,6 +129,29 @@ enum FXGamePerformance {
             return .running
         }
 
+        static func launchState(stage: String?, activation: State?) -> State {
+            switch stage {
+            case "PreparingEnvironment", "InstallingComponents", "DownloadingProtonFX": .deploying
+            case "SwitchingEnvironment", "PreparingDXMT", "UpdatingDX11Configuration", "RestartingFX": .switching
+            case "LaunchingGame" where activation == .deploying: .initializing
+            default: activation ?? (stage == "LaunchingGame" ? .initializing : .checking)
+            }
+        }
+
+        /// An issued ticket may still be waiting for presentation in the current
+        /// session. Only consult the selected tool when there is no live answer.
+        static func requestedState(runtime: State?, verifiedVersion: String?, activation: State?,
+                                   pending: Bool, needsLaunch: @autoclosure () -> Bool) -> State {
+            if runtime == .running {
+                return state(requested: true, acceptedRuntime: runtime, verifiedVersion: verifiedVersion)
+            }
+            if let runtime, runtime.failed || runtime == .fallback || runtime == .unsupported { return runtime }
+            if pending { return .nextLaunch }
+            if let activation { return activation }
+            if runtime == .off || runtime == .nextLaunch || needsLaunch() { return .nextLaunch }
+            return state(requested: true, acceptedRuntime: runtime, verifiedVersion: verifiedVersion)
+        }
+
         /// Keep even a verified prior runtime state separate from the current request.
         static func state(requested: Bool, acceptedRuntime: State?, verifiedVersion: String? = nil) -> State {
             guard requested else { return .off }

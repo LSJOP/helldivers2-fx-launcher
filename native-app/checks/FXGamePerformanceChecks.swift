@@ -154,6 +154,23 @@ import Foundation
         precondition(FG.route(protonFX: true, dxmt: true, compatible: false, admitted: true) == .switchOnLaunch)
         precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: false) == .verifyOnLaunch)
         precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: true) == .live)
+        precondition(FG.launchState(stage: "DownloadingProtonFX", activation: nil) == .deploying)
+        precondition(FG.launchState(stage: "PreparingDXMT", activation: .deploying) == .switching)
+        precondition(FG.launchState(stage: "LaunchingGame", activation: .deploying) == .initializing)
+        precondition(FG.launchState(stage: "LaunchingGame", activation: .waitingForGame) == .waitingForGame)
+        func displayed(_ current: FG.State?, _ activation: FG.State? = nil,
+                       pending: Bool = false, version: String? = FG.bundledVersion) -> FG.State {
+            FG.requestedState(runtime: current, verifiedVersion: version, activation: activation,
+                              pending: pending, needsLaunch: true)
+        }
+        precondition(displayed(.running, version: nil) == .waitingForComponent)
+        precondition(displayed(.running, pending: true) == .running)
+        precondition(displayed(.fallback, pending: true) == .fallback)
+        precondition(displayed(.unsupported, pending: true) == .unsupported)
+        precondition(displayed(.prefixFailed) == .prefixFailed)
+        precondition(displayed(.off) == .nextLaunch)
+        precondition(displayed(nil, .waitingForGame) == .waitingForGame)
+        precondition(displayed(nil, .waitingForGame, pending: true) == .nextLaunch)
         var session = FG.ControlSession()
         session.observe("first", established: false)
         precondition(!session.canRequest("first", playing: true))

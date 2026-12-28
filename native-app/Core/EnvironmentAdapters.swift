@@ -789,11 +789,11 @@ extension NativeCoreService {
                 try SSHTransport.adoptReconnected(transport, configuration: request.configuration, context: context)
                 keepMaster = true
             }
-            return try scopedResult(["plan": try json(plan), "ssh_password_verified": .bool(transport.passwordWasSent)])
+            return try scopedResult(["plan": try plan.encoded(), "ssh_password_verified": .bool(transport.passwordWasSent)])
         }
         if method == "first_run_deploy" {
             guard let raw = params["deployment_plan"] else { throw CoreError("INVALID_ARGUMENT") }
-            let plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
+            let plan = try DeploymentPlan.decode(raw)
             let actual = try backend.snapshot()
             let policy = try EnvironmentProfile.bundled(forFXVersion: actual.fxVersion)
             guard actual.values["tool"] != GuestService.protonFX else { throw CoreError("PROTON_FX_HANDOFF_REQUIRED") }
@@ -856,7 +856,7 @@ extension NativeCoreService {
             }
             result["receipt"] = try json(receipt)
             if [.Completed, .NeedsConfiguration].contains(receipt.state), let refreshed = try? active.snapshot() {
-                result["next_plan"] = try json(DeploymentPlanBuilder.build(refreshed, profile: policy))
+                result["next_plan"] = try DeploymentPlanBuilder.build(refreshed, profile: policy).encoded()
             }
             if let rebooted, [.Completed, .NeedsConfiguration].contains(receipt.state) {
                 _ = try rebooted.hostIdentity()
