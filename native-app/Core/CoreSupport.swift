@@ -551,8 +551,6 @@ enum CoreRedaction {
     }
 }
 
-func localizedTechnical(_ value: String) -> String { value.isEmpty ? "unknown" : value }
-
 // Tracks owned native workers during AppKit's nested termination loop.
 enum CoreWorkerStatus {
     private static let lock = NSLock()
@@ -560,11 +558,4 @@ enum CoreWorkerStatus {
     static func enter() { lock.lock(); count += 1; lock.unlock() }
     static func leave() { lock.lock(); count -= 1; lock.unlock() }
     static var isActive: Bool { lock.lock(); defer { lock.unlock() }; return count > 0 }
-}
-
-final class CancellationFlag: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = false
-    func cancel() { lock.lock(); value = true; lock.unlock() }
-    var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return value }
 }

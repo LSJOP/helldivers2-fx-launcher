@@ -132,9 +132,7 @@ enum ConfigurationService {
         try CoreFS.ensurePrivateDirectory(directory)
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
-        var (liveConfiguration, liveRevision) = try read()
-        guard liveRevision == expectedRevision else { throw CoreError("CONFIG_CHANGED") }
-        _ = liveConfiguration
+        guard try read().revision == expectedRevision else { throw CoreError("CONFIG_CHANGED") }
         let backup = try CoreFS.backupFile(settingsURL, directory: directory, label: "settings.native-backup")
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -218,7 +216,4 @@ enum FXDefaultsSummary {
 
 enum NativeLanguageCodes {
     static let all = ["zh-CN", "en", "ja", "ko", "ru", "es", "de", "fr", "pt-BR", "zh-TW"]
-    static var isolatedTest: Bool {
-        ProcessInfo.processInfo.arguments.contains("--native-core-checks")
-    }
 }

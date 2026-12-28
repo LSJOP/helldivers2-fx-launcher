@@ -4,7 +4,6 @@ enum Page: String, CaseIterable, Identifiable {
     case dashboard, performance, logs, settings
     static let navigationPages = allCases
     var id: String { rawValue }
-    var menuTitle: String { title("en") }
     var symbol: String {
         switch self {
         case .dashboard: return "square.grid.2x2"

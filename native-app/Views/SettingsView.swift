@@ -40,52 +40,6 @@ struct SettingsView: View {
     }
 }
 
-// One native operation surface; all execution is delegated to AppState/NativeCoreService.
-struct LegacyOperationsView: View {
-    @ObservedObject var state: AppState
-    let scope: String
-    @ObservedObject private var tasks: TaskManager
-    init(state: AppState, scope: String) {
-        self.state = state; self.scope = scope; self.tasks = state.tasks
-    }
-    private var title: String {
-        switch scope {
-        case "environment": return state.t("ui.194")
-        case "fx": return state.t("ui.119")
-        case "logs": return state.t("ui.096")
-        default: return state.t("ui.008")
-        }
-    }
-    var body: some View {
-        TacticalPanel(number: "+", title: title, symbol: "slider.horizontal.3") {
-            if scope == "settings" {
-                TacticalInfoRow(title: state.t("ui.226"), value: state.t("ui.249"))
-                TacticalInfoRow(title: state.t("ui.073"), value: state.t("ui.233"))
-            }
-            if state.rows("get_legacy_catalog", "operations").isEmpty {
-                Text(state.t("ui.265"))
-            }
-            Text(state.t("ui.001"))
-                .font(TacticalTypography.caption).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 10)], alignment: .leading, spacing: 10) {
-                ForEach(state.rows("get_legacy_catalog", "operations").filter { $0["scope"]?.text == scope && !(["check_updates", "test_guest_sudo", "observe_launch"] + GUIAction.allCases.map(\.rawValue)).contains($0["method"]?.text ?? "") }, id: \.operationID) { row in
-                    let method = row["method"]?.text ?? ""
-                    let requiresConsent = row["confirmation"]?.boolean == true
-                    TacticalButton(title: operationTitle(method, state), symbol: requiresConsent ? "lock" : "doc.text.magnifyingglass",
-                                   disabledReason: tasks.busy ? state.t("ui.016") : nil) {
-                        state.operationSelection = NativeOperation(method: method)
-                    }
-                    .help(tasks.busy ? state.t("ui.016") : requiresConsent ? state.t("ui.222") : state.t("ui.223"))
-                }
-            }
-        }
-    }
-}
-
-private extension Dictionary where Key == String, Value == JSONValue {
-    var operationID: String { self["method"]?.text ?? "unknown" }
-}
-
 @MainActor private func operationTitle(_ method: String, _ state: AppState) -> String {
     let titles: [String: String] = [
         "read_configuration": "ui.244",
@@ -465,12 +419,12 @@ private struct ConnectionSettingsView: View {
         .task(id: credentials.mode) {
             if !automatic && !tasks.busy && revision == nil { state.runOperation("read_configuration") }
         }
-        .onChange(of: revision) { _ in host = ""; port = ""; username = "" }
-        .onChange(of: state.credentialConnectionStatus) { status in
+        .onChange(of: revision) { host = ""; port = ""; username = "" }
+        .onChange(of: state.credentialConnectionStatus) { _, status in
             if status == "connected" && credentials.saved.contains(.ssh) { clearSecretFields() }
         }
-        .onChange(of: credentials.mode) { _ in clearSecretFields() }
-        .onChange(of: state.runtimeRoot) { _ in clearSecretFields() }
+        .onChange(of: credentials.mode) { clearSecretFields() }
+        .onChange(of: state.runtimeRoot) { clearSecretFields() }
     }
 
     private func statusRow(_ title: String, status: String, key: String) -> some View {

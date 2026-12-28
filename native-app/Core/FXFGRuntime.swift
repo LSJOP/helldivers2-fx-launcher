@@ -48,9 +48,8 @@ enum FXFGRuntime {
         let verifiedHost = try host(fx: fx, tool: tool, supportsMetalFX: supportsMetalFX)
         // No session directory is exposed to a worker until immutable selection and
         // lease reservation have committed under the same cross-process lock.
-        guard let (directory, manifest, lease) = try store.reserveSelected(host: verifiedHost, fxPath: fx.path,
-                                diskIdentity: diskIdentity, control: control, guest: guest),
-              manifest.files.contains(where: { $0.path == "FXFGInputs.metallib" }) else { return nil }
+        guard let (directory, lease) = try store.reserveSelected(host: verifiedHost, fxPath: fx.path,
+                                diskIdentity: diskIdentity, control: control, guest: guest) else { return nil }
         try FileManager.default.createDirectory(at: control.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try FXFGComponent.initializeBoundControl(at: control, quality: UserDefaults.standard.bool(forKey: FXFGComponent.qualityKey))
@@ -67,8 +66,9 @@ enum FXFGRuntime {
     static func attach(_ plan: Plan?, fx: URL, context: CoreContext) throws {
         guard let plan else { return }
         let rows = try LaunchService.processTable(context: context)
-        let pid = try LaunchService.fxSupervisorPID(rows: rows, executable: LaunchService.normalizedExecutable(fx))
-        let workers = rows.values.filter { $0.pid != pid && LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
+        let executable = LaunchService.normalizedExecutable(fx)
+        let pid = try LaunchService.fxSupervisorPID(rows: rows, executable: executable)
+        let workers = rows.values.filter { $0.pid != pid && LaunchService.normalizedCommand($0.command) == executable
             && LaunchService.descendant($0.pid, of: pid, rows: rows) }
         guard workers.count == 1, let worker = workers.first else { throw FXFGComponent.Failure.busy }
         try plan.store.attach(plan.lease.token, pid: Int32(pid), lifetime: rows[pid]?.start,
@@ -212,7 +212,6 @@ extension FXFGRuntime {
         let boot = session.boot
         let args = "\(boot) \(pair.deploymentManifestSHA256)"
         // Bound this optional work independently from the remaining Steam launch budget.
-        let provision = manifest.files.contains { $0.path == "Compatible/release.json" }
         var deadline = min(CoreClock.monotonic + 45, context.deadline - 45)
         func remaining(_ limit: Double) throws -> Double {
             let seconds = min(limit, deadline - CoreClock.monotonic)
@@ -250,17 +249,14 @@ extension FXFGRuntime {
                 """, timeout: remaining(3), context: context).status == 0 else { return nil }
             response = try transport.run("\(command) check \(args)", timeout: remaining(6), context: context)
             if response.status != 0 && !verifyOnly {
-                var files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
-                var directories = ["x86_64-unix", "x86_64-windows"]
-                if provision {
-                    // Resolve large prerequisites only on a cache miss and only
-                    // inside the identity-bound setup transaction.
-                    try prepareInputs?()
-                    deadline = min(CoreClock.monotonic + 210, context.deadline - 45)
-                    files += FXFGComponent.compatibleInputs
-                    directories += ["Compatible", "Compatible/renderer",
-                                    "Compatible/renderer/x86_64-unix", "Compatible/renderer/x86_64-windows"]
-                }
+                // selected(host:) has already verified the complete Compatible bundle.
+                // Prepare its prerequisites only on an identity-bound cache miss.
+                try prepareInputs?()
+                deadline = min(CoreClock.monotonic + 210, context.deadline - 45)
+                let files = FXFGComponent.requiredGuestFiles.union([FXFGComponent.guestDeploymentManifest]).sorted()
+                    + FXFGComponent.compatibleInputs
+                let directories = ["x86_64-unix", "x86_64-windows", "Compatible", "Compatible/renderer",
+                                   "Compatible/renderer/x86_64-unix", "Compatible/renderer/x86_64-windows"]
                 let targets = files.map { path + "/" + ($0.hasPrefix("Guest/") ? String($0.dropFirst(6)) : $0) }
                 let subdirs = directories.map { path + "/" + $0 }
                 defer {
@@ -279,16 +275,14 @@ extension FXFGRuntime {
                 for (relative, remote) in zip(files, targets) {
                     try transport.upload(dir.appendingPathComponent(relative), to: remote, context: context, timeout: remaining(10))
                 }
-                response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(provision ? 180 : 35), context: context)
+                response = try transport.run("\(command) prepare \(path) \(args)", timeout: remaining(180), context: context)
             }
         }
         if response.status == 73 { throw PreparationFailure.prefix }
         guard response.status == 0, response.stdout.utf8.count <= 16384 else { return nil }
         let decoded = try JSONDecoder().decode(Receipt.self, from: Data(response.stdout.utf8))
-        if manifest.version == "0.1.0-beta.2" {
-            guard let prefix = decoded.prefix, ["ready", "repaired", "pending"].contains(prefix) else {
-                throw PreparationFailure.prefix
-            }
+        guard let prefix = decoded.prefix, ["ready", "repaired", "pending"].contains(prefix) else {
+            throw PreparationFailure.prefix
         }
         let result = try decoded.verified(boot: boot, manifest: manifest, fx: fx, disk: disk)
         try context.check()
@@ -365,7 +359,15 @@ extension FXFGRuntime {
             """#
         }
 
-        func monitor(_ settings: SSHTransport.Settings, report: (ActivationPhase) -> Void = { _ in }) {
+        func monitorAfterDispatch(_ result: [String: JSONValue], gameCount: Int,
+                                  settings: SSHTransport.Settings, report: (ActivationPhase) -> Void) {
+            guard result["fxfg_armed"]?.boolean == true else {
+                report(result["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)
+                return
+            }
+            report(.armed)
+            guard gameCount > 0 else { return }
+
             var phase = ActivationPhase.monitorRejected
             defer { report(phase) }
             guard requested, let executable = Bundle.main.executableURL,
@@ -452,24 +454,18 @@ extension FXFGRuntime {
         let lease = header.lease
         guard (try? store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity)) == lease,
               let worker = lease.workerPID else { return }
-        var stage = "worker"
         defer {
             try? store.stopWitness(lease, nonce: header.nonce)
         }
-        var previousReason = ""
         var revalidate = true
         do {
             while kill(worker, 0) == 0 {
-                stage = "status"
                 let s = try store.status(lease)
-                stage = "lease"
                 guard s.worker_pid == Int(worker), s.worker_nonce == header.nonce,
                       s.supported, try store.active(fxPath: lease.fxPath, diskIdentity: lease.diskIdentity, witness: true) == lease else { return }
-                stage = "intent"
                 let wanted = try store.wantsAdmission(lease, nonce: header.nonce)
                 let prove = wanted && !s.targetAdmitted
                 if prove && revalidate {
-                    stage = "observation"
                     let check = try observe(fx: URL(fileURLWithPath: lease.fxPath), diskIdentity: lease.diskIdentity,
                                             enabled: nil, context: CoreContext(timeout: 8))
                     guard check["component_version"]?.text == lease.version,
@@ -477,27 +473,20 @@ extension FXFGRuntime {
                     revalidate = false
                 }
                 if !wanted || s.targetAdmitted { revalidate = true }
-                stage = "request"
                 let start = CoreClock.monotonic
                 try FileHandle.standardOutput.write(contentsOf: Data((prove ? "w\n" : "p\n").utf8))
-                stage = "reply"
                 let response = try watchReply(STDIN_FILENO, limit: 2048, timeout: 4)
                 if prove {
                     let fresh = CoreClock.monotonic - start < 0.75
-                    let reason: String
-                    do {
-                        try store.admitGuestWitness(fresh ? response : Data(), lease: lease, status: s,
-                                                    boot: header.boot, digest: header.digest)
-                        reason = "matched"
-                    } catch let refusal as FXFGComponent.Store.Refusal { reason = refusal.rawValue }
-                    catch { reason = "unavailable" }
+                    // The store revokes invalid proof. A later sample may still qualify.
+                    try? store.admitGuestWitness(fresh ? response : Data(), lease: lease, status: s,
+                                                 boot: header.boot, digest: header.digest)
                 } else {
                     guard response == Data("alive".utf8) else { return }
                     if wanted && !s.requested {
                         _ = try? store.control(lease, observed: s, enabled: true, origin: .monitor)
                     }
                 }
-                stage = "worker"
                 Thread.sleep(forTimeInterval: prove ? 0.3 : 0.9)
             }
         } catch { return }
@@ -555,7 +544,7 @@ extension FXFGRuntime {
                   let entry = manifest.files.first(where: { $0.path == dispatcher }) else { return nil }
             phase = .currentWorker
             let status = try store.status(lease)
-            guard status.supported, (manifest.version != "0.1.0-beta.2" || status.dispatchReady),
+            guard status.supported, status.dispatchReady,
                   status.worker_pid == lease.workerPID.map(Int.init), !status.targetAdmitted,
                   requested else { return nil }
             phase = .ticketReady

@@ -243,6 +243,7 @@ struct UpdateReminderPreference: Codable {
 
     func start() {
         guard !gameplayActive, !running, distributionCheck == nil else { return }
+        if checkCooldownUntil != nil { refreshCheckCooldown() }
         // Public prerelease discovery remains available when independent signing is not provisioned.
         let beta = configuration.betaVersion != nil
         if beta && !configuration.betaSigningReady {
@@ -283,6 +284,8 @@ struct UpdateReminderPreference: Codable {
 
     func stop() {
         running = false
+        checkCooldownTask?.cancel()
+        checkCooldownTask = nil
         distributionCheck?.cancel()
         distributionCheck = nil
         verifiedLocalDistribution = false

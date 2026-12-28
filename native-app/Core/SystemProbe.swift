@@ -103,13 +103,6 @@ enum SystemProbe {
         if let chip, let cores = gpuCores(chip: chip) { result["gpu_cores"] = .number(Double(cores)) }
         return result
     }
-
-    static func hostHasFXProcesses(executable: URL) throws -> (running: Bool, foreign: Bool) {
-        let names = try CoreProcess.processNames()
-        let target = executable.path
-        let all = names.filter { URL(fileURLWithPath: $0).lastPathComponent == "steamac-vm" }
-        return (all.contains(target), all.contains { $0 != target })
-    }
 }
 
 /// Bundled + selected-FX prerequisites. Guest components stay explicitly unverified.
@@ -125,7 +118,6 @@ enum DependencyProbe {
         }
         rows.append(["id": .string("fx"), "name": .string("FX Steam Launcher"),
                      "version": .string(selectedFX.flatMap(bundleVersion) ?? "unknown"), "state": .string(fxState)])
-        let gvproxy = LaunchResources.gvproxyBinary
         rows.append(["id": .string("gvproxy"), "name": .string("gvproxy (bundled)"),
                      "version": .string("bundled"), "state": .string(LaunchResources.gvproxyState().state)])
         rows.append(["id": .string("ssh"), "name": .string("OpenSSH"),

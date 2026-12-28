@@ -131,11 +131,15 @@ struct FXIdentityChecks {
         ok(LaunchService.normalizedExecutable(renamedBundle) == renamedPath,
            "canonical executable is independent of Fx filename")
         let renamedRows = [101: row(101, 1, renamedPath), 102: row(102, 1, fxExe)]
+        ok(LaunchService.hasFXProcess(renamedBundle, rows: renamedRows), "snapshot matches renamed executable")
+        ok(!LaunchService.hasFXProcess(renamedBundle, rows: [102: row(102, 1, fxExe)]) &&
+           !LaunchService.hasFXProcess(renamedBundle, rows: [:]), "foreign and empty snapshots are not running")
         ok(LaunchService.foreignProcesses(rows: renamedRows, executable: fxExe).map(\.pid) == [101],
            "other recognized FX executable is a separate conflict candidate")
         let invalidInfo = ["CFBundleIdentifier": FXDiscoveryService.officialBundleIdentifier, "CFBundleExecutable": "../FXRuntime"]
         try! PropertyListSerialization.data(fromPropertyList: invalidInfo, format: .xml, options: 0).write(to: renamedInfo)
         ok(FXDiscoveryService.identity(of: renamedBundle.path) == nil, "bundle executable cannot escape MacOS")
+        ok(!LaunchService.hasFXProcess(renamedBundle, rows: renamedRows), "new scan does not cache a former executable")
         // Foundation's previous identity must retain every bit for existing
         // cached records and credentials, including subsecond birth times.
         func legacyIdentity(_ url: URL, type: FileAttributeType) -> String? {

@@ -241,34 +241,6 @@ enum TacticalControlMetrics {
     static let transition: Double = 0.2
 }
 
-struct TacticalCommandFrame: Shape {
-    var accentsOnly = false
-
-    func path(in rect: CGRect) -> Path {
-        let r = rect.insetBy(dx: 1, dy: 1)
-        let cut: CGFloat = 12
-        let arm: CGFloat = 30
-        var path = Path()
-        path.move(to: CGPoint(x: r.minX, y: r.minY + (accentsOnly ? arm : cut)))
-        if accentsOnly { path.addLine(to: CGPoint(x: r.minX, y: r.minY + cut)) }
-        path.addLine(to: CGPoint(x: r.minX + cut, y: r.minY))
-        path.addLine(to: CGPoint(x: r.minX + (accentsOnly ? arm : r.width - cut), y: r.minY))
-        if accentsOnly {
-            path.move(to: CGPoint(x: r.maxX, y: r.maxY - arm))
-        } else {
-            path.addLine(to: CGPoint(x: r.maxX, y: r.minY + cut))
-        }
-        path.addLine(to: CGPoint(x: r.maxX, y: r.maxY - cut))
-        path.addLine(to: CGPoint(x: r.maxX - cut, y: r.maxY))
-        path.addLine(to: CGPoint(x: r.maxX - (accentsOnly ? arm : r.width - cut), y: r.maxY))
-        if !accentsOnly {
-            path.addLine(to: CGPoint(x: r.minX, y: r.maxY - cut))
-            path.closeSubpath()
-        }
-        return path
-    }
-}
-
 struct TacticalButtonStyle: ButtonStyle {
     var primary = false
     var emphasized = false
@@ -671,102 +643,6 @@ private struct TacticalBridgeHeaderLayout: Layout {
     }
 }
 
-// Workflow illustrations never compete with controls in a narrow content area.
-struct TacticalFlowArtwork<Content: View>: View {
-    let asset: String
-    @ViewBuilder let content: Content
-    @State private var availableWidth: CGFloat = 0
-    @Environment(\.interfaceTheme) private var interfaceTheme
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
-        let controlsWidth: CGFloat = 440
-        let minimumArtworkWidth: CGFloat = 168
-        let reservedWidth = controlsWidth + 24 + 36
-        let artWidth = min(420, availableWidth * 0.36, availableWidth - reservedWidth)
-        let showArt = artWidth >= minimumArtworkWidth
-        HStack(alignment: .top, spacing: 24) {
-            content.fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .topLeading)
-            if showArt {
-                VStack(alignment: .trailing, spacing: 8) {
-                    HStack(spacing: 5) {
-                        Rectangle().fill(c.accent).frame(width: 40, height: 3)
-                        Rectangle().fill(c.line).frame(height: 1)
-                        Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(c.accent)
-                    }
-                    Image(asset).resizable().scaledToFit().frame(width: artWidth)
-                        .overlay(RoundedRectangle(cornerRadius: 4).stroke(c.line, lineWidth: 1))
-                    TacticalHazardBand().frame(width: 106, height: 9)
-                }
-                .frame(width: artWidth)
-                .accessibilityHidden(true).allowsHitTesting(false)
-            }
-        }
-        .padding(.horizontal, 18).padding(.vertical, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            ZStack {
-                TacticalPanelMaterial(cornerRadius: 0)
-                TacticalFlowBackdrop().foregroundStyle(c.accent.opacity(scheme == .dark ? 0.035 : 0.055))
-                GeometryReader { geometry in
-                    Color.clear
-                    .onAppear { availableWidth = geometry.size.width }
-                    .onChange(of: geometry.size.width) { _, width in availableWidth = width }
-                }
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            Rectangle().fill(c.accent.opacity(0.48)).frame(width: 58, height: 3)
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
-    }
-}
-
-/// Background graphics are decorative and carry no state or interaction.
-private struct TacticalFlowBackdrop: View {
-    var body: some View {
-        Canvas { context, size in
-            for index in 0..<7 {
-                let x = CGFloat(index) * 105
-                var path = Path(); path.move(to: CGPoint(x: x, y: size.height)); path.addLine(to: CGPoint(x: x + size.height * 0.55, y: 0))
-                context.stroke(path, with: .foreground, lineWidth: 1)
-            }
-        }.accessibilityHidden(true).allowsHitTesting(false)
-    }
-}
-
-struct TacticalHazardBand: View {
-    @Environment(\.interfaceTheme) private var interfaceTheme
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        Canvas { context, size in
-            let color = TacticalColors(scheme: scheme, theme: interfaceTheme).accent
-            for index in 0..<18 {
-                let x = CGFloat(index) * 16
-                var path = Path(); path.move(to: CGPoint(x: x, y: size.height)); path.addLine(to: CGPoint(x: x + 6, y: 0)); path.addLine(to: CGPoint(x: x + 13, y: 0)); path.addLine(to: CGPoint(x: x + 7, y: size.height)); path.closeSubpath()
-                context.fill(path, with: .color(color))
-            }
-        }.clipped().accessibilityHidden(true).allowsHitTesting(false)
-    }
-}
-
-struct TacticalFlowFooter: View {
-    @Environment(\.interfaceTheme) private var interfaceTheme
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let c = TacticalColors(scheme: scheme, theme: interfaceTheme)
-        HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 5) {
-                TacticalHazardBand().frame(width: 132, height: 13)
-                Rectangle().fill(c.accent).frame(width: 92, height: 3)
-                Rectangle().fill(c.line).frame(width: 148, height: 1)
-            }
-            Image(systemName: "shield.lefthalf.filled").font(.system(size: 23, weight: .bold)).foregroundStyle(c.accent)
-            Rectangle().fill(c.line).frame(maxWidth: .infinity).frame(height: 1)
-        }.padding(.top, 12).accessibilityHidden(true).allowsHitTesting(false)
-    }
-}
-
 // Decorative marks are independent of the workflow's actual state.
 struct TacticalFlowMark: View {
     @Environment(\.interfaceTheme) private var interfaceTheme
@@ -824,29 +700,6 @@ struct TacticalMetric: View {
         }.padding(14).frame(maxWidth: .infinity, minHeight: minimumHeight, alignment: .leading)
             .background { TacticalPanelMaterial(cornerRadius: 5, level: .nested) }
             .accessibilityElement(children: .combine)
-    }
-}
-
-// Presentation of existing evidence only. File presence never becomes runtime health.
-@MainActor enum TacticalEvidence {
-    static func dependency(_ value: String, _ state: AppState) -> String {
-        switch value {
-        case "running_bridge": return state.t("ui.167")
-        case "file_present_unverified": return state.t("ui.126")
-        case "missing": return state.t("ui.210")
-        case "invalid": return state.t("ui.127")
-        default: return state.t("ui.368")
-        }
-    }
-    static func name(_ name: String, _ state: AppState) -> String {
-        switch name {
-        case "Game components": return state.t("ui.135")
-        case "FX runtime": return state.t("ui.122")
-        case "gvproxy runtime": return state.t("ui.387")
-        case "SSH connection": return state.t("ui.287")
-        case "Multiplayer": return state.t("ui.191")
-        default: return name
-        }
     }
 }
 

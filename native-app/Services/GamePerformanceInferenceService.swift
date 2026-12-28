@@ -36,8 +36,9 @@ struct GamePerformanceInferenceService {
         }
     }
     static func differs(_ current: JSONValue?, _ reference: JSONValue?) -> Bool? {
-        guard let current, let reference, render(current) != "—", render(reference) != "—" else { return nil }
-        return render(current) != render(reference)
+        let currentText = render(current), referenceText = render(reference)
+        guard currentText != "—", referenceText != "—" else { return nil }
+        return currentText != referenceText
     }
 }
 
@@ -50,6 +51,9 @@ struct PerformanceConfigurationState {
     var lastApplied: [String: JSONValue] { snapshot["last_applied"]?.object ?? [:] }
     var backup: [String: JSONValue] { snapshot["backup"]?.object ?? [:] }
     var effectiveVerified: Bool { false } // No live Guest adoption probe in this editor.
+    func hasChanges(from baseline: [String: JSONValue], keys: [String]) -> Bool {
+        keys.contains { GamePerformanceInferenceService.differs(baseline[$0], edited[$0]) == true }
+    }
     mutating func acceptSnapshot(_ result: [String: JSONValue]) {
         snapshot = result; edited = current; preview = [:]
     }

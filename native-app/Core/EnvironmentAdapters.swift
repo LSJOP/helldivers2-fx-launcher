@@ -663,21 +663,6 @@ fi
 """#
 }
 
-/// FX writes reuse the audited version/hardware bounds, stopped-VM guard, scoped backup,
-/// preview token and readback. No historical CPU/RAM/GPU values are forced by setup.
-enum GraphicsConfigurationAdapter {
-    static func inspect(app: URL) throws -> [String: JSONValue] {
-        let rules = try PerformanceConfigurationService.capabilities(app: app)
-        var result = try PerformanceConfigurationService.snapshot(store: CFPreferencesStore(domain: PerformanceDomain.name), rules: rules)
-        result["hardware"] = .object(SystemProbe.hardware()); return result
-    }
-    static func apply(app: URL, values: [String: JSONValue], revision: String, token: String) throws -> [String: JSONValue] {
-        let rules = try PerformanceConfigurationService.capabilities(app: app)
-        return try PerformanceConfigurationService.commit(values: values, revision: revision, token: token, restore: false,
-            store: CFPreferencesStore(domain: PerformanceDomain.name), rules: rules) { _ in }
-    }
-}
-
 /// Network candidates are never automatically folded into the approved base plan.
 /// This adapter produces reversible per-interface changes only for a separately approved
 /// profile and an exact interface snapshot. Host global IPv6 is outside this API.

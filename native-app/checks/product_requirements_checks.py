@@ -18,7 +18,7 @@ def block(text, start, end):
 class ProductRequirements(unittest.TestCase):
     def test_routine_click_dispatches_without_modal(self):
         store = source("Stores/AppState.swift")
-        entry = block(store, "func perform(_ action: GUIAction)", "var latestGUIEvidence")
+        entry = block(store, "func perform(_ action: GUIAction)", "private func recordGUIOperation")
         self.assertIn("startEnvironmentWorkflow(launchGame: true)", entry)
         self.assertRegex(entry, r'runOperation\(action\.rawValue, params: \["confirmed": \.bool\(true\)\](?:, audibleResult: true)?\)')
         self.assertNotIn("operationSelection", entry)
@@ -82,7 +82,7 @@ class ProductRequirements(unittest.TestCase):
 
     def test_directx_action_respects_runtime_lock_and_preserves_saved_je_choice(self):
         store = source("Stores/AppState.swift")
-        choice = block(store, "func canSelectGraphicsMode", "func recoverDX12")
+        choice = block(store, "func canSelectGraphicsMode", "private func saveGraphicsChoice")
         self.assertIn("canSelectCompatibilityTool", choice)
         self.assertIn("case .protonFX: return mode == .dx11 || metalFXRequested", choice)
         self.assertLess(choice.index("leaveMetalFXForManualSelection()"), choice.index("compatibilitySelection: .protonJE, modeChange: .dx12"))

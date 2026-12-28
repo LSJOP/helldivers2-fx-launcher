@@ -1367,12 +1367,8 @@ actor NativeCoreService {
                     let dispatch = try GuestService.launchGame(transport, session: session, context: context, ticket: ticket)
                     stageEmit("WaitingForGame", "running")
                     let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: context)
-                    if let ticket {
-                        let armed = dispatch["fxfg_armed"]?.boolean == true
-                        emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (dispatch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
-                        if count > 0, armed {
-                            ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
-                        }
+                    ticket?.monitorAfterDispatch(dispatch, gameCount: count, settings: transport.settings) {
+                        emit("INFO", "MetalFX activation", $0.fields)
                     }
                     stageEmit("GameProcessDetected", "done")
                     var value = connected
@@ -1471,8 +1467,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
             stage = name
             emit(status == "failed" ? "ERROR" : "INFO", name, ["stage": .string(name), "status": .string(status)])
         }
-        advance("CheckingCompatibility", "running")
-        if let count = state["game_count"]?.integer, count > 0 {
+        func alreadyRunning(_ count: Int) -> [String: JSONValue] {
             var value = connected
             value["game_process_detected"] = .bool(true)
             value["game_process_count"] = .number(Double(count))
@@ -1481,6 +1476,10 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
             value["eac"] = .string("unverified")
             value["multiplayer"] = .string("unverified")
             return value
+        }
+        advance("CheckingCompatibility", "running")
+        if let count = state["game_count"]?.integer, count > 0 {
+            return alreadyRunning(count)
         }
         let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: context, revision: ConfigurationService.read().revision)
         backend.expectedGuestBoot = session.boot
@@ -1513,14 +1512,7 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         if ready == .gameAlreadyRunning {
             let count = try GuestService.state(transport, context: context, includeComponentHashes: false)["game_count"]?.integer ?? 0
             guard count > 0 else { throw CoreError("GAME_START_FAILED", ["reason": .string("game_appeared_during_preparation")]) }
-            var value = connected
-            value["game_process_detected"] = .bool(true)
-            value["game_process_count"] = .number(Double(count))
-            value["main_menu"] = .string("unverified")
-            value["single_player"] = .string("unverified")
-            value["eac"] = .string("unverified")
-            value["multiplayer"] = .string("unverified")
-            return value
+            return alreadyRunning(count)
         }
         advance("StartingSteam", "done")
         advance("LaunchingGame", "running")
@@ -1569,12 +1561,8 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
         let count = try GuestService.waitForGame(transport, attempts: 300, timeout: 150, context: context) {
             emit("INFO", "Waiting for game process", ["stage": .string("WaitingForGame"), "status": .string("waiting")])
         }
-        if let ticket {
-            let armed = launch["fxfg_armed"]?.boolean == true
-            emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (launch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
-            if count > 0, armed {
-                ticket.monitor(transport.settings) { emit("INFO", "MetalFX activation", $0.fields) }
-            }
+        ticket?.monitorAfterDispatch(launch, gameCount: count, settings: transport.settings) {
+            emit("INFO", "MetalFX activation", $0.fields)
         }
         advance("WaitingForGame", "done")
         var value = connected

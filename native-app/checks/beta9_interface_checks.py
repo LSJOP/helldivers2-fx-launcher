@@ -73,7 +73,7 @@ class Beta9Interface(unittest.TestCase):
 
     def test_secondary_header_and_trend_use_selected_theme(self):
         components = self.read("App/DesignSystem/TacticalComponents.swift")
-        header = components.split("struct TacticalPageHeader:", 1)[1].split("// Workflow illustrations", 1)[0]
+        header = components.split("struct TacticalPageHeader:", 1)[1].split("// Decorative marks", 1)[0]
         self.assertIn('theme == .annihilation ? "AnnihilationBridgeHeader" : "SuperEarthBridgeHeader"', header)
         backdrop = components.split("struct TacticalHeroBackdrop:", 1)[1].split("// Shared secondary-page bridge", 1)[0]
         self.assertIn('Image(TacticalPageHeader.artwork(for: interfaceTheme))', backdrop)

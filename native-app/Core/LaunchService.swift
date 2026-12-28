@@ -104,6 +104,14 @@ enum LaunchService {
         URL(fileURLWithPath: command).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    // Scope path resolution to this process snapshot. New observations must
+    // resolve the selected FX again, including after a restart or replacement.
+    static func hasFXProcess(_ fx: URL, rows: [Int: ProcessRow]) -> Bool {
+        guard !rows.isEmpty else { return false }
+        let executable = normalizedExecutable(fx)
+        return rows.values.contains { normalizedCommand($0.command) == executable }
+    }
+
     /// Require one common supervisor for every process of the exact executable.
     /// Worker count and intermediary helpers vary; disconnected roots and cycles
     /// never authorize a write. The endpoint and disk are verified independently.
@@ -655,10 +663,6 @@ enum LaunchService {
 }
 
 extension SSHTransport {
-    func commandArgs() -> [String] {
-        ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
-         "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", settings.host, "sh", "-s"]
-    }
     func sudoVerifyArgs() -> [String] {
         ["-S", settings.socketPath, "-p", String(settings.port), "-l", settings.username,
          "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", settings.host, "LC_ALL=C sudo -S -p '' -v"]

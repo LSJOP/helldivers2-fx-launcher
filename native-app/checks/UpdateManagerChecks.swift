@@ -84,6 +84,21 @@ import Foundation
         for _ in 0..<100 where throttled.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
         try check(deferredAttempts == 2 && throttled.status == .noReleases &&
                   throttled.errorCode == nil, "retry after cooldown reaches the original Beta discovery path")
+        // A stopped updater should not wake itself, but cannot bypass a retry deadline on restart.
+        let paused = AppUpdateManager(preferences: preferences, info: betaInfo, lookupBeta: {
+            throw BetaUpdateHTTPFailure(response: HTTPURLResponse(url: NativeReleaseService.api, statusCode: 429,
+                httpVersion: "HTTP/2", headerFields: ["Retry-After": "1"])!)
+        })
+        paused.checkForUpdates()
+        for _ in 0..<100 where paused.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        let deadline = paused.checkCooldownUntil
+        paused.stop()
+        try check(deadline != nil && paused.checkCooldownUntil == deadline && !paused.canRequestUpdateCheck,
+                  "shutdown keeps the Beta rate limit intact")
+        paused.start()
+        defer { paused.stop() }
+        for _ in 0..<150 where !paused.canRequestUpdateCheck { try await Task.sleep(for: .milliseconds(12)) }
+        try check(paused.canRequestUpdateCheck && paused.status == .ready, "restart observes the original retry deadline")
         let refused = AppUpdateManager(preferences: preferences, info: betaInfo, lookupBeta: {
             let response = HTTPURLResponse(url: NativeReleaseService.api, statusCode: 403,
                                            httpVersion: "HTTP/2", headerFields: nil)!

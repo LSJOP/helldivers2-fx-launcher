@@ -203,6 +203,8 @@ enum FXFGComponent {
               else { throw Failure.integrity }
         let raw = try regular(directory.appendingPathComponent("manifest.json"), limit: 256 * 1024)
         let m = try JSONDecoder().decode(Manifest.self, from: raw)
+        guard (1...128).contains(m.files.count) else { throw Failure.manifest }
+        let expected = Set(m.files.map(\.path))
         guard m.schema == 1, m.channel == "beta", safeVersion(m.version),
               m.controlSchema == 1, m.architecture == "arm64", m.renderExtent == .beta1080p,
               m.fxVersion == "1.12.1", m.fxBuild == m.fxVersion, m.fxGitCommit == "b131bc3aa9",
@@ -211,16 +213,15 @@ enum FXFGComponent {
               m.wmtrABI == 1, m.protonMode == "proton-fx-compatible-reclaim", m.graphicsMode == "dx11-dxmt",
               m.minimumMacOS.range(of: #"^[0-9]+\.[0-9]+(\.[0-9]+)?$"#, options: .regularExpression) != nil,
               m.minimumMacOS.compare("26.0", options: .numeric) != .orderedAscending,
-              !m.files.isEmpty, m.files.count <= 128, Set(m.files.map(\.path)).count == m.files.count,
+              expected.count == m.files.count,
               m.files.allSatisfy({ safePath($0.path) && (1...268435456).contains($0.bytes)
                    && $0.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil }),
               Set(["libwmtr_host.dylib", "FXFGInputs.metallib", "Guest/dispatch.pyz", "Compatible/release.json"])
-                  .isSubset(of: Set(m.files.map(\.path))) else { throw Failure.manifest }
+                  .isSubset(of: expected) else { throw Failure.manifest }
         let directory = directory.appendingPathComponent("payload")
         let manifest = m
         guard directory.resolvingSymlinksInPath().standardizedFileURL.path == directory.standardizedFileURL.path else { throw Failure.integrity }
         let fm = FileManager.default
-        let expected = Set(manifest.files.map(\.path))
         guard let tree = fm.enumerator(at: directory, includingPropertiesForKeys: [.isSymbolicLinkKey, .isRegularFileKey]) else { throw Failure.integrity }
         var actual = Set<String>()
         for case let file as URL in tree {
@@ -417,7 +418,7 @@ extension FXFGComponent {
             return (bundle.payload, bundle.manifest)
         }
         func reserveSelected(host: Host, fxPath: String, diskIdentity: String, control: URL,
-                             guest: GuestBootPreparation) throws -> (URL, Manifest, Lease)? {
+                             guest: GuestBootPreparation) throws -> (URL, Lease)? {
             guard let (dir, m) = try selected(host: host),
                   guest.matches(m, fxPath: fxPath, diskIdentity: diskIdentity) else { return nil }
             return try locked {
@@ -426,7 +427,7 @@ extension FXFGComponent {
                 lease.libraryPath = dir.appendingPathComponent("libwmtr_host.dylib").path
                 lease.protonMode = m.protonMode
                 var all = try leases().filter(live); all.append(lease)
-                try write(all, root.appendingPathComponent("leases.json")); return (dir, m, lease)
+                try write(all, root.appendingPathComponent("leases.json")); return (dir, lease)
             }
         }
 

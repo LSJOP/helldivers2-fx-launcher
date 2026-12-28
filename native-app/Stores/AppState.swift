@@ -356,7 +356,7 @@ final class AppState: ObservableObject {
     }
 
     private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false, changeMode: Bool = false) {
-        guard LauncherDistribution.isBeta,
+        guard !endingSession, LauncherDistribution.isBeta,
               !NativeLocalization.isolatedUXSmoke else { return }
         // Let the initial host scan finish before competing for the Core lane.
         if enabled == nil && !hasLoaded && selectedFXRunning == nil { return }
@@ -576,6 +576,7 @@ final class AppState: ObservableObject {
     var canManageFXLifecycle: Bool { selectedFXRunning == true && !tasks.busy && canPrepareEnvironment }
 
     private func observeGame(running: Bool?, hostRunning: Bool) {
+        guard !endingSession else { return }
         guard let running else {
             updates.setInstallationScopeUnverified(hostRunning)
             if hostRunning, gameRuntime == .idle {
@@ -622,12 +623,8 @@ final class AppState: ObservableObject {
     private func suspendGameMaintenance() {
         frameRateRead?.cancel()
         frameRateRead = nil
-        guestNetworkTask?.cancel()
-        guestProbeID = nil
-        guestRefreshPending = false
-        protonFXCheck?.cancel()
-        protonFXCheck = nil
-        protonFXUpdateChecking = false
+        cancelGuestProbe()
+        cancelProtonFXCheck()
         updates.setGameplayActive(true)
     }
 
@@ -885,9 +882,15 @@ final class AppState: ObservableObject {
         return t(steamCompatibility[prefix + "_installed"]?.boolean == false ? "ui.graphics.toolMissing" : "ui.368")
     }
 
+    private func cancelProtonFXCheck() {
+        protonFXCheck?.cancel()
+        protonFXCheck = nil
+        protonFXUpdateChecking = false
+    }
+
     func checkProtonFXUpdate(force: Bool = false) {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
-              protonFXCheck == nil, !gameMaintenancePaused else { return }
+              !endingSession, protonFXCheck == nil, !gameMaintenancePaused else { return }
         let now = ProcessInfo.processInfo.systemUptime
         // A failed fetch also uses the cooldown. The Settings action can explicitly retry.
         if !force, let lastProtonFXCheck, now - lastProtonFXCheck < 3600 { return }
@@ -1039,23 +1042,6 @@ final class AppState: ObservableObject {
         graphicsHasTransaction = present
         return (present, present && reply.result["phase"]?.text == GraphicsModeService.Stage.armed.rawValue)
     }
-    private var dx11DashboardStatus: DashboardStatus {
-        if compatibilityTool == .protonFX || compatibilityStatusKey != nil {
-            return .dx11(enabled: true, checking: environmentWorkflow.active && graphicsStage != nil,
-                         active: compatibilityTool == .protonFX && graphicsRuntimeVerified && !stale,
-                         invalid: graphicsError != nil || steamCompatibility["unreadable"]?.boolean == true,
-                         pending: compatibilityTool == .protonFX && (!steamUsesProtonFX || steamCompatibility["fx_installed"]?.boolean == false))
-        }
-        let confirmedError = ["GRAPHICS_RECOVERY_REQUIRED", "GRAPHICS_PROFILE_CONFLICT"].contains(graphicsError?.code ?? "")
-            || ["graphics_mode_not_active", "dxmt_injection_unverified", "dxmt_configuration_changed_after_steam_start"]
-                .contains(graphicsError?.details["reason"]?.text ?? "")
-        return .dx11(enabled: graphicsChoice == .dx11,
-                     checking: environmentWorkflow.active && graphicsStage != nil,
-                     active: !stale && graphicsRuntimeVerified, invalid: dxmtBackendMismatch || confirmedError,
-                     pending: graphicsChoice == .dx11 && graphicsConfigured != .dx11 && !stale && steamTool != nil)
-    }
-
-    var graphicsChoiceKey: String { graphicsChoice == .dx11 ? "ui.graphics.configuredDX11" : "ui.graphics.stable" }
     var selectedGraphicsMode: GraphicsMode? {
         switch compatibilityTool {
         case .protonJE: return graphicsChoice
@@ -1147,11 +1133,6 @@ final class AppState: ObservableObject {
         startEnvironmentWorkflow(launchGame: false, modeChange: requested)
     }
 
-    func recoverDX12() {
-        guard canSelectCompatibilityTool, compatibilityTool == .protonJE else { return }
-        startEnvironmentWorkflow(launchGame: false, modeChange: .dx12)
-    }
-
     private func saveGraphicsChoice(_ choice: GraphicsMode) {
         let requested = choice == .dx11
         if !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested {
@@ -1211,13 +1192,7 @@ final class AppState: ObservableObject {
         if let revision = reply.result["configuration_revision"]?.integer {
             workflowLog(taskID, "DX11 configuration revision \(revision): \(reply.result["configuration_action"]?.text ?? "verified")")
         }
-        if launch {
-            dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
-            graphicsRuntimeVerified = dxmtProcess != nil
-            launchSession.complete(reply.result, at: reply.observedAt)
-            recordLaunch()
-            guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
-        }
+        if launch { try completeGraphicsLaunch(reply) }
     }
 
     #if DEBUG
@@ -1259,19 +1234,11 @@ final class AppState: ObservableObject {
             fxSelection.reconcile([["path": .string(root), "identity_valid": .bool(true), "structure": .string("metadata_valid")]], incomplete: false)
             runtimeRoot = root
             try? credentials.bindGuest(boot)
-            let snapshot = DeploymentSnapshot(target: "fixture", boot: boot, revision: "fixture", fxVersion: "fixture", osVersion: "fixture", architecture: "aarch64", steamRunning: false, gameRunning: false, freeBytes: 0,
-                facts: scenario == "failure" ? ["fex_status": "repair", "fex_diagnostic_reason": "RF_BUNDLE_PAYLOAD_UNAVAILABLE"] : [:], values: [:])
-            let operations = ["fex", "proton", "steam", "game"].map { component in
-                DeploymentOperation(id: component, component: component, currentVersion: ["fex", "proton"].contains(component) ? "verified" : "present", targetVersion: "fixture", changes: [:], permission: "", estimatedBytes: 0, needsRestart: false, backupLocation: "", rollback: "", verification: "", requirement: .REQUIRED, blocked: scenario == "failure" && component == "fex" ? "ARTIFACT_UNAVAILABLE" : nil)
-            }
-            firstRunPlan = DeploymentPlan(id: UUID(), profileID: "fixture", profileVersion: 1, snapshot: snapshot, operations: operations)
             if scenario == "failure" {
-                firstRunState = .Failed
                 environmentWorkflow = EnvironmentWorkflow(phase: .failed, completedSteps: 3,
                     failure: ErrorState("ARTIFACT_UNAVAILABLE", details: ["component": .string("fex"), "diagnostic_reason": .string("RF_BUNDLE_PAYLOAD_UNAVAILABLE")]),
                     evidence: ["fx_runtime_repair_attempted": .bool(true), "fx_runtime_resource_source": .string("bundle-first")])
             } else {
-                firstRunState = .Completed
                 environmentWorkflow = EnvironmentWorkflow(phase: .completed, completedSteps: 5)
             }
             selection = .dashboard
@@ -1349,15 +1316,6 @@ final class AppState: ObservableObject {
         let storage = CoreFS.nativeData().appendingPathComponent("saved-credentials-v1", isDirectory: true)
         return SessionCredentialManager(store: LocalCredentialStore(root: storage), mode: mode)
     }()
-    @Published var firstRunPlan: DeploymentPlan?
-    @Published var firstRunState: DeploymentState = .NotChecked
-    @Published var firstRunFEX: [String: JSONValue] = [:]
-    @Published var firstRunFEXTicket: UUID?
-    @Published var firstRunFEXRestore: UUID?
-    @Published var firstRunReceipt: DeploymentReceipt?
-    @Published var firstRunReceipts: [DeploymentReceipt] = []
-    @Published var firstRunFailure: String?
-    private var firstRunEventGeneration: UUID?
     private var recentReadyPlan: (plan: DeploymentPlan, scope: String, observed: TimeInterval)?
     private func recordCheckReuse(_ reason: String) {
         diagnosticTask?.reusedChecks.append(reason)
@@ -1385,137 +1343,29 @@ final class AppState: ObservableObject {
         }
     }
 
+    private func deploymentEvents(_ taskID: UUID, input: [String: JSONValue], target: String,
+                                  trackStage: Bool) -> @Sendable ([String: JSONValue]) -> Void {
+        { [weak self] event in
+            if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated",
+               let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)),
+               let value = input[role.bridgeField]?.text {
+                Task { @MainActor in await self?.credentials.authenticated(role, value: value, target: target) }
+            }
+            Task { @MainActor in
+                guard let self, self.environmentWorkflow.taskID == taskID else { return }
+                self.recordMeasurements(event, taskID: taskID)
+                self.workflowEvent(event, taskID: taskID)
+                if trackStage, self.environmentWorkflow.phase == .deploying,
+                   let stage = event["deployment_state"]?.text, DeploymentState(rawValue: stage) != nil {
+                    self.environmentWorkflow.deploymentStage = stage
+                }
+            }
+        }
+    }
+
     private func retainReadyPlan(_ plan: DeploymentPlan, scope: String) {
         recentReadyPlan = plan.executable.isEmpty && plan.firstUnverifiedSetupOperation == nil
             ? (plan, scope, ProcessInfo.processInfo.systemUptime) : nil
-    }
-
-    func firstRunAction(_ method: String, receipt: UUID? = nil, selected: Set<String> = []) {
-        guard !tasks.busy, canPrepareEnvironment else { return }
-        recentReadyPlan = nil
-        if method == "first_run_fex_install" { firstRunFEXRestore = receipt }
-        let generation = UUID(); firstRunEventGeneration = generation
-        let started = ProcessInfo.processInfo.systemUptime
-        beginDiagnostic(generation, intent: method, launchesGame: false)
-        workflowLog(generation, "\(method): started", operation: method, status: "started")
-        let root = runtimeRoot, launch = fxSelection.launchParameters(runtimeRoot: runtimeRoot)
-        let plan = firstRunPlan
-        firstRunFailure = nil
-        credentialIssue = nil
-        firstRunState = method == "first_run_detect" || ["first_run_fex_audit", "first_run_fex_build"].contains(method) ? .Checking : method == "first_run_receipts" ? firstRunState : .AwaitingAuthorization
-        tasks.start { [weak self] in
-            guard let self else { return }
-            do {
-                var input = launch
-                input["confirmed"] = .bool(true)
-                if method != "first_run_receipts" {
-                    let connection = try await self.credentialInput(launch)
-                    self.bindDiagnosticEnvironment(generation, binding: connection.binding)
-                    input.merge(connection.parameters) { _, value in value }
-                }
-                if method == "first_run_deploy", let plan {
-                    input["deployment_plan"] = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(plan))
-                    input["approved_steps"] = .array(plan.executable.map { .string($0.id) })
-                    input["restart_vm_approved"] = .bool(plan.executable.contains { $0.needsRestart })
-                    self.firstRunState = .Deploying
-                }
-                if let receipt { input["receipt_id"] = .string(receipt.uuidString); input["approved_steps"] = .array(selected.sorted().map { .string($0) }) }
-                let revision = input["credential_revision"]?.text ?? ""
-                let hostIdentity = input["credential_host_identity"]?.text ?? ""
-                var credentialTarget = [root, revision, hostIdentity].joined(separator: "|")
-                let authInput = input
-                let requestCredentialTarget = credentialTarget
-                let timeout: TimeInterval
-                switch method {
-                case "first_run_fex_build": timeout = 6500
-                case "first_run_deploy": timeout = 1500
-                default: timeout = method.hasPrefix("first_run_fex_") ? 400 : 180
-                }
-                let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.recordMeasurements(event, taskID: generation)
-                        guard self.firstRunEventGeneration == generation else { return }
-                        if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated",
-                           let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)), let value = authInput[role.bridgeField]?.text {
-                            await self.credentials.authenticated(role, value: value, target: requestCredentialTarget)
-                        }
-                        if let raw = event["deployment_state"]?.text, let status = DeploymentState(rawValue: raw) { self.firstRunState = status }
-                        if let raw = event["deployment_state"]?.text, DeploymentState(rawValue: raw) != nil {
-                            self.workflowLog(generation, "\(method): \(raw)")
-                        }
-                        if event["kind"]?.text == "deployment_component", let component = event["component"]?.text,
-                           ["fex", "proton", "steam", "tool", "launch", "vulkan"].contains(component),
-                           let status = event["status"]?.text, ["running", "done", "failed", "deferred"].contains(status) {
-                            self.workflowLog(generation, "\(component): \(status)", level: status == "failed" ? .error : status == "deferred" ? .warning : status == "done" ? .success : .info)
-                        }
-                    }
-                }
-                let reply = try await self.core.request(method, timeout: timeout, params: input, onEvent: onEvent)
-                if let transition = reply.result["reboot_transition"]?.object {
-                    guard method == "first_run_deploy", authInput["restart_vm_approved"]?.boolean == true,
-                          let old = transition["from"]?.text, let new = transition["to"]?.text,
-                          let identity = transition["host_identity"]?.text else { throw ErrorState("PROTOCOL_ERROR") }
-                    let reboundTarget = [root, revision, identity].joined(separator: "|")
-                    try self.credentials.acceptExpectedReboot(from: old, to: new, target: credentialTarget, reboundTarget: reboundTarget)
-                    credentialTarget = reboundTarget
-                }
-                if reply.result["ssh_password_verified"]?.boolean == true, let value = authInput["password"]?.text {
-                    await self.credentials.authenticated(.ssh, value: value, target: credentialTarget)
-                }
-                self.firstRunEventGeneration = nil
-                if let review = reply.result["fex_audit"]?.object {
-                    if let boot = reply.result["guest_boot"]?.text { try self.credentials.observeGuest(boot) }
-                    self.firstRunFEX = review
-                    self.firstRunFEXTicket = reply.result["fex_ticket"]?.text.flatMap(UUID.init(uuidString:))
-                    self.firstRunFEXRestore = reply.result["fex_restore_ticket"]?.text.flatMap(UUID.init(uuidString:))
-                    self.firstRunState = .NeedsConfiguration
-                }
-                if let value = reply.result["plan"] {
-                    let plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(value))
-                    try self.credentials.observeGuest(plan.snapshot.boot)
-                    self.firstRunPlan = plan
-                    self.retainReadyPlan(plan, scope: credentialTarget)
-                    self.firstRunState = plan.detectionState
-                }
-                if let value = reply.result["receipt"] {
-                    let receipt = try JSONDecoder().decode(DeploymentReceipt.self, from: JSONEncoder().encode(value))
-                    self.firstRunReceipt = receipt; self.firstRunState = receipt.state; self.firstRunFailure = receipt.failure
-                    self.firstRunPlan = nil // Every subsequent operation requires a fresh scan.
-                }
-                if let value = reply.result["next_plan"] {
-                    let next = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(value))
-                    try self.credentials.observeGuest(next.snapshot.boot)
-                    self.firstRunPlan = next
-                    self.retainReadyPlan(next, scope: credentialTarget)
-                    if [.Completed, .NeedsConfiguration].contains(self.firstRunState) {
-                        self.firstRunState = next.detectionState == .Ready ? .Completed : next.detectionState
-                    }
-                }
-                if let value = reply.result["receipts"] { self.firstRunReceipts = try JSONDecoder().decode([DeploymentReceipt].self, from: JSONEncoder().encode(value)) }
-                let reportPlan = reply.result["plan"] != nil || reply.result["next_plan"] != nil ? self.firstRunPlan : nil
-                self.finishDiagnostic(generation, failure: self.firstRunFailure.map { ErrorState($0, method: method) },
-                                      plan: reportPlan, evidence: reply.result)
-                if self.firstRunFailure == nil {
-                    self.workflowLog(generation, "\(method): completed (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)",
-                                     level: self.firstRunState == .Completed ? .success : .info)
-                }
-            } catch {
-                self.firstRunEventGeneration = nil
-                let code = (error as? ErrorState)?.code ?? (error as? CoreError)?.code ?? "DEPLOYMENT_FAILED"
-                self.workflowLog(generation, "\(method): \(code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - started)))s)",
-                                 level: code == "CANCELLED" ? .info : .error)
-                self.finishDiagnostic(generation, failure: error as? ErrorState ?? ErrorState(code, method: method))
-                self.firstRunFailure = code
-                if method.hasPrefix("first_run_fex_"), let failure = error as? ErrorState {
-                    self.firstRunFEX["error"] = .string(code)
-                    self.firstRunFEX["summary"] = failure.details["summary"]
-                }
-                self.firstRunState = code == "RECOVERY_REQUIRED" ? .RecoveryRequired : .Failed
-                if ["CREDENTIAL_SCOPE_CHANGED", "TARGET_CHANGED", "FX_IDENTITY_UNVERIFIED", "FX_ENTRY_MISMATCH"].contains(code) { self.clearSessionCredentials(); self.firstRunPlan = nil }
-                self.handleCredentialFailure(ErrorState(code, method: method))
-            }
-        }
     }
 
     @Published private(set) var fxSelection: FXSelectionManager = {
@@ -1612,7 +1462,7 @@ final class AppState: ObservableObject {
     }
 
     private func finishFXEnvironmentFeedback(taskID: UUID) {
-        guard checkedFXEnvironmentTask == taskID, environmentWorkflow.phase == .completed else { return }
+        guard !endingSession, checkedFXEnvironmentTask == taskID, environmentWorkflow.phase == .completed else { return }
         checkFXEnvironmentSuccessKey = checkFXEnvironmentChanged
             ? "ui.fx.environment.repairSucceeded" : "ui.fx.environment.ready"
         checkFXEnvironmentFeedback?.cancel()
@@ -1752,7 +1602,6 @@ final class AppState: ObservableObject {
             stopFXConnectionObservation()
             clearSessionCredentials()
             credentialIssue = nil
-            guiSnapshots = [:]
             performanceConfigurationState = PerformanceConfigurationState()
         }
         fxSelection.select(path)
@@ -1836,7 +1685,7 @@ final class AppState: ObservableObject {
                 observedEnvironmentImage = nil
                 checkFXEnvironmentSuccessKey = nil
                 stopFXConnectionObservation()
-                clearSessionCredentials(); clearNetworkState(); guiSnapshots = [:]; performanceConfigurationState = PerformanceConfigurationState(); targetInspection = [:]; targetInspectionError = nil; inspectedTarget = nil
+                clearSessionCredentials(); clearNetworkState(); performanceConfigurationState = PerformanceConfigurationState(); targetInspection = [:]; targetInspectionError = nil; inspectedTarget = nil
                 if !runtimeRoot.isEmpty, !NativeLocalization.isolatedUXSmoke {
                     UserDefaults.standard.set(runtimeRoot, forKey: "NativeRememberedRuntimeRoot")
                 }
@@ -1875,13 +1724,18 @@ final class AppState: ObservableObject {
     @Published private(set) var performanceConfigurationState = PerformanceConfigurationState()
     var performanceConfiguration: [String: JSONValue] { performanceConfigurationState.snapshot }
     var performancePreview: [String: JSONValue] { performanceConfigurationState.preview }
+    var currentPerformance: [String: JSONValue] {
+        performanceConfiguration["current"]?.object ?? performanceSnapshot["current"]?.object ?? [:]
+    }
+    var latestPerformanceOperation: GUIOperationRecord? {
+        guiRecords.values.lazy.filter { $0.method.hasPrefix("performance_") }.max { $0.startedAt < $1.startedAt }
+    }
     var editedPerformance: [String: JSONValue] {
         get { performanceConfigurationState.edited }
         set { performanceConfigurationState.edited = newValue; performanceConfigurationState.preview = [:] }
     }
     @Published private(set) var performanceSnapshot: [String: JSONValue] = [:]
     @Published private(set) var guiRecords: [String: GUIOperationRecord] = [:]
-    @Published private(set) var guiSnapshots: [String: [String: JSONValue]] = [:]
     @Published private(set) var sshConfiguration: [String: JSONValue] = [:]
     @Published private(set) var sshConnectionTarget: [String: JSONValue] = [:]
     @Published private(set) var operationResult: [String: JSONValue] = [:]
@@ -1991,7 +1845,6 @@ final class AppState: ObservableObject {
         if method == "launch_game" { launchSession.begin(root: selectedRoot, taskID: generation); recordLaunch() }
         if method == "observe_launch", selectedRoot != launchSession.root { launchSession.begin(root: selectedRoot) }
         guiRecords[method] = GUIOperationRecord(method: method, target: selectedRoot)
-        if GUIAction(rawValue: method) != nil { guiSnapshots = [:] }
         operationError = nil; operationResult = [:]; operationEvents = []
         credentialIssue = nil
         if method.hasPrefix("performance_") { performanceConfigurationState.preview = [:] }
@@ -2074,7 +1927,6 @@ final class AppState: ObservableObject {
                 }
                 let reply = try await self.core.request(method, timeout: operationTimeout, params: input, onEvent: onEvent)
                 if let action = GUIAction(rawValue: method), !action.accepts(reply.result) { throw ErrorState("PROTOCOL_ERROR", method: method) }
-                if reply.result["fx_host_running"]?.boolean == false { self.guiSnapshots = [:] }
                 if ["stop_fx", "restart_fx"].contains(method) {
                     self.clearSessionCredentials()
                     self.selectedFXRunning = reply.result["fx_host_running"]?.boolean
@@ -2092,9 +1944,8 @@ final class AppState: ObservableObject {
                 if method == "read_configuration" { self.sshConfiguration = reply.result }
                 if ["save_configuration", "restore_configuration"].contains(method) {
                     self.clearSessionCredentials()
-                    self.guiSnapshots = [:]; self.sshConnectionTarget = [:]
+                    self.sshConnectionTarget = [:]
                     self.clearNetworkState()
-                    self.firstRunPlan = nil; self.firstRunReceipt = nil; self.firstRunState = .NotChecked
                     self.sshConfiguration = try await self.core.request("read_configuration").result
                 }
                 self.operationResult = reply.result
@@ -2103,7 +1954,6 @@ final class AppState: ObservableObject {
                     self.performanceConfigurationState.acceptSnapshot(reply.result)
                 }
                 if ["performance_preview", "performance_restore_preview"].contains(method), self.runtimeRoot == selectedRoot { self.performanceConfigurationState.acceptPreview(reply.result) }
-                if GUIAction(rawValue: method) != nil, self.runtimeRoot == selectedRoot { self.guiSnapshots[method] = reply.result }
                 self.guiRecords[method]?.finish()
                 if audibleResult { InterfaceSound.shared.finish(taskID: generation, succeeded: true) }
                 self.finishDiagnostic(generation, evidence: reply.result)
@@ -2159,11 +2009,6 @@ final class AppState: ObservableObject {
         // An explicit control click supplies consent; Core still verifies the target,
         // operation authorization, readiness and conflicting work independently.
         runOperation(action.rawValue, params: ["confirmed": .bool(true)], audibleResult: true)
-    }
-    var latestGUIEvidence: [String: JSONValue] {
-        if environmentWorkflow.phase != .idle { return environmentWorkflow.evidence }
-        return guiRecords.values.filter { $0.target == runtimeRoot && $0.status == .succeeded && guiSnapshots[$0.method] != nil }
-            .max { $0.startedAt < $1.startedAt }.flatMap { guiSnapshots[$0.method] } ?? [:]
     }
     private func recordGUIOperation(_ method: String) {
         guard let record = guiRecords[method] else { return }
@@ -2484,17 +2329,10 @@ final class AppState: ObservableObject {
         previewProtonFX = false
         graphicsStage = nil
         environmentWorkflow.evidence.merge(reply.result) { _, current in current }
-        if launch {
-            dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
-            graphicsRuntimeVerified = dxmtProcess != nil
-            launchSession.complete(reply.result, at: reply.observedAt)
-            recordLaunch()
-            guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
-        }
+        if launch { try completeGraphicsLaunch(reply) }
         if finishWorkflow {
             environmentWorkflow.completedSteps = launch ? 6 : 5
             environmentWorkflow.phase = .completed
-            firstRunState = .Completed
         }
         return (true, usedParams, rebound ?? connection)
     }
@@ -2526,7 +2364,6 @@ final class AppState: ObservableObject {
                     operation: intent, status: "started")
         workflowLog(taskID, "\(t(EnvironmentWorkflowPhase.startingFX.titleKey)): \(logStatus("started"))",
                     stage: EnvironmentWorkflowPhase.startingFX.rawValue, status: "running")
-        firstRunPlan = nil
         if launchGame {
             if metalFXRequested {
                 metalFXActivation = nil
@@ -2548,9 +2385,10 @@ final class AppState: ObservableObject {
         resetGraphicsObservation()
         tasks.start { [weak self] in
             guard let self else { return }
+            var diagnosticPlan: DeploymentPlan?
             defer {
                 if self.environmentWorkflow.phase == .completed {
-                    self.finishDiagnostic(taskID, plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
+                    self.finishDiagnostic(taskID, plan: diagnosticPlan, evidence: self.environmentWorkflow.evidence)
                     if launchGame, self.launchSession.processDetected {
                         self.credentialIssue = nil
                         self.credentialConnectionError = nil
@@ -2838,7 +2676,6 @@ final class AppState: ObservableObject {
                     }
                     self.environmentWorkflow.completedSteps = launchGame ? 6 : 5
                     self.environmentWorkflow.phase = .completed
-                    self.firstRunState = .Completed
                     return
                 }
                 if launchGame, !triedConfiguredLaunch, requestedTool == .protonJE, pendingTool == nil,
@@ -2896,7 +2733,7 @@ final class AppState: ObservableObject {
                     }
                 }
                 if launchGame, let blocker = plan.observedMissingGameBlocker {
-                    self.firstRunPlan = plan
+                    diagnosticPlan = plan
                     throw ErrorState(blocker.blocked ?? "GAME_INSTALL_REQUIRED", details: ["component": .string("game")])
                 }
                 self.graphicsStage = "PreparingEnvironment"
@@ -2924,25 +2761,14 @@ final class AppState: ObservableObject {
                 ]
                 if let repair = plan.operations.first(where: { $0.component == "fex" })?.blocked,
                    repairableFXReasons.contains(repair) {
-                    self.firstRunPlan = plan
+                    diagnosticPlan = plan
                     self.workflowPhase(.deploying)
                     self.workflowLog(taskID, "FX runtime: automatic repair started")
                     self.environmentWorkflow.evidence["fx_runtime_repair_attempted"] = .bool(true)
                     self.environmentWorkflow.evidence["fx_runtime_resource_source"] = .string("bundle-first")
                     input["credential_guest_boot"] = .string(boot)
-                    let repairCredentials = input
-                    let repaired = try await self.core.request("first_run_fex_repair", timeout: 6500, params: input) { [weak self] event in
-                        if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated",
-                           let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)),
-                           let value = repairCredentials[role.bridgeField]?.text {
-                            Task { @MainActor in await self?.credentials.authenticated(role, value: value, target: target) }
-                        }
-                        Task { @MainActor in
-                            guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                            self.recordMeasurements(event, taskID: taskID)
-                            self.workflowEvent(event, taskID: taskID)
-                        }
-                    }
+                    let repaired = try await self.core.request("first_run_fex_repair", timeout: 6500, params: input,
+                        onEvent: self.deploymentEvents(taskID, input: input, target: target, trackStage: false))
                     self.environmentWorkflow.evidence["fx_runtime_repair_attempted"] = repaired.result["repair_attempted"] ?? .bool(true)
                     self.environmentWorkflow.evidence["fx_runtime_resource_source"] = repaired.result["repair_source"] ?? .string("unknown")
                     self.environmentWorkflow.evidence["fx_runtime_verification"] = repaired.result["verification"] ?? .null
@@ -2955,7 +2781,7 @@ final class AppState: ObservableObject {
                     raw = refreshed
                     plan = try JSONDecoder().decode(DeploymentPlan.self, from: JSONEncoder().encode(raw))
                 }
-                self.firstRunPlan = plan
+                diagnosticPlan = plan
                 for component in ["fex", "proton", "steam", "game"] {
                     if let operation = plan.operations.first(where: { $0.component == component }) {
                     self.workflowLog(taskID, "\(component == "fex" ? "FX runtime" : component): \(operation.detectionPassed ? "verified" : "unverified")")
@@ -2984,26 +2810,11 @@ final class AppState: ObservableObject {
                     input["deployment_plan"] = raw
                     input["approved_steps"] = .array(plan.executable.map { .string($0.id) })
                     input["restart_vm_approved"] = .bool(true)
-                    let deploymentCredentials = input
-                    let deployed = try await self.core.request("first_run_deploy", timeout: 1500, params: input) { [weak self] event in
-                        if event["kind"]?.text == "credential_status", event["status"]?.text == "authenticated",
-                           let role = event["credential_kind"]?.text.flatMap(CredentialKind.init(rawValue:)),
-                           let value = deploymentCredentials[role.bridgeField]?.text {
-                            Task { @MainActor in await self?.credentials.authenticated(role, value: value, target: target) }
-                        }
-                        Task { @MainActor in
-                            guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                            self.recordMeasurements(event, taskID: taskID)
-                            self.workflowEvent(event, taskID: taskID)
-                            if self.environmentWorkflow.phase == .deploying, let stage = event["deployment_state"]?.text, DeploymentState(rawValue: stage) != nil {
-                                self.environmentWorkflow.deploymentStage = stage
-                            }
-                        }
-                    }
+                    let deployed = try await self.core.request("first_run_deploy", timeout: 1500, params: input,
+                        onEvent: self.deploymentEvents(taskID, input: input, target: target, trackStage: true))
                     self.environmentWorkflow.evidence.merge(deployed.result.filter { $0.key.hasPrefix("guest_mutation_") }) { _, value in value }
                     if let receipt = deployed.result["receipt"] {
                         let record = try JSONDecoder().decode(DeploymentReceipt.self, from: JSONEncoder().encode(receipt))
-                        self.firstRunReceipt = record
                         self.checkFXEnvironmentChanged = self.checkFXEnvironmentChanged || !record.applied.isEmpty
                         guard [.Completed, .NeedsConfiguration].contains(record.state) else {
                             throw ErrorState(record.failure ?? "DEPLOYMENT_FAILED")
@@ -3033,7 +2844,7 @@ final class AppState: ObservableObject {
                 self.workflowPhase(.verifying)
                 try Task.checkCancellation()
                 let fresh = verifiedPlan
-                self.firstRunPlan = fresh
+                diagnosticPlan = fresh
                 if protonRepair {
                     self.environmentWorkflow.evidence["proton_repair"] = .string(
                         fresh.snapshot.facts["proton_manifest"] == "verified" ? "verified" : "verification_failed")
@@ -3053,7 +2864,6 @@ final class AppState: ObservableObject {
                 }
                 let verifiedTarget = root + "|" + revision + "|" + (input["credential_host_identity"]?.text ?? identity)
                 self.retainReadyPlan(fresh, scope: verifiedTarget)
-                self.firstRunState = .Completed
                 self.environmentWorkflow.completedSteps = 5
                 if requestedMode == .dx11 {
                     applyingJEMode = true
@@ -3075,18 +2885,9 @@ final class AppState: ObservableObject {
                 } else if launchGame {
                     self.workflowPhase(.launching)
                     self.launchSession.begin(root: root, taskID: taskID)
-                    let reply = try await self.core.request("launch_game", timeout: 600, params: input) { [weak self] event in
-                        Task { @MainActor in
-                            guard let self, self.environmentWorkflow.taskID == taskID else { return }
-                            self.consumeLaunchEvent(event)
-                            self.recordMeasurements(event, taskID: taskID)
-                            self.workflowEvent(event, taskID: taskID)
-                        }
-                    }
-                    self.launchSession.complete(reply.result, at: reply.observedAt)
-                    self.environmentWorkflow.evidence.merge(reply.result) { _, value in value }
-                    self.recordLaunch()
-                    guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
+                    let reply = try await self.core.request("launch_game", timeout: 600, params: input,
+                                                            onEvent: self.launchEvents(taskID))
+                    try self.completeGameDispatch(reply)
                     self.environmentWorkflow.completedSteps = 6
                 }
                 if requestedMode == .dx12, let tool = fresh.snapshot.values["tool"] {
@@ -3133,7 +2934,7 @@ final class AppState: ObservableObject {
                 self.environmentWorkflow.failure = ErrorState(failure.code, method: failure.method,
                                                               details: self.credentials.redactor.diagnostic(failure.details))
                 self.finishDiagnostic(taskID, failure: failure, stage: self.environmentWorkflow.phase.rawValue,
-                                      plan: self.firstRunPlan, evidence: self.environmentWorkflow.evidence)
+                                      plan: diagnosticPlan, evidence: self.environmentWorkflow.evidence)
                 let reason = self.environmentWorkflow.failure?.details["reason"]?.text.map { String($0.prefix(300)) }
                 let exitCode = failure.details["steam_exit_code"]?.integer ?? failure.details["exit_code"]?.integer
                 let exitNote = exitCode.map { " / exit_code=" + String($0) } ?? ""
@@ -3144,7 +2945,6 @@ final class AppState: ObservableObject {
                 self.environmentWorkflow.phase = failure.code == "CANCELLED" ? .cancelled : .failed
                 self.workflowLog(taskID, "\(self.environmentWorkflow.phase.rawValue): \(failure.code) (\(Int(max(0, ProcessInfo.processInfo.systemUptime - self.workflowStarted)))s)", level: .error)
                 self.appendLog(.error, "environment_workflow: " + failure.code)
-                self.firstRunState = .Failed
                 if launchGame { self.terminalDispatchFailed = true }
                 if failure.details["recovery"]?.text == "restored", let scope = verifiedChoiceScope {
                     if applyingPendingTool && automaticSelectionScope == nil { self.setPendingTool(nil, scope: scope) }
@@ -3187,11 +2987,8 @@ final class AppState: ObservableObject {
         return fresh
     }
 
-    private func dispatchAlreadyConfigured(_ input: [String: JSONValue], launch: [String: JSONValue],
-                                           connection: CredentialInput, root: String, taskID: UUID) async throws {
-        workflowPhase(.launching)
-        launchSession.begin(root: root, taskID: taskID)
-        let onEvent: @Sendable ([String: JSONValue]) -> Void = { [weak self] event in
+    private func launchEvents(_ taskID: UUID) -> @Sendable ([String: JSONValue]) -> Void {
+        { [weak self] event in
             Task { @MainActor in
                 guard let self, self.environmentWorkflow.taskID == taskID else { return }
                 self.consumeLaunchEvent(event)
@@ -3199,17 +2996,38 @@ final class AppState: ObservableObject {
                 self.workflowEvent(event, taskID: taskID)
             }
         }
+    }
+
+    private func completeGameDispatch(_ reply: CoreReply) throws {
+        launchSession.complete(reply.result, at: reply.observedAt)
+        environmentWorkflow.evidence.merge(reply.result) { _, value in value }
+        try recordDetectedLaunch(reply)
+    }
+
+    private func completeGraphicsLaunch(_ reply: CoreReply) throws {
+        dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
+        graphicsRuntimeVerified = dxmtProcess != nil
+        launchSession.complete(reply.result, at: reply.observedAt)
+        try recordDetectedLaunch(reply)
+    }
+
+    private func recordDetectedLaunch(_ reply: CoreReply) throws {
+        recordLaunch()
+        guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
+    }
+
+    private func dispatchAlreadyConfigured(_ input: [String: JSONValue], launch: [String: JSONValue],
+                                           connection: CredentialInput, root: String, taskID: UUID) async throws {
+        workflowPhase(.launching)
+        launchSession.begin(root: root, taskID: taskID)
         let (reply, used, refreshed) = try await requestLaunchRebindingBeforeDispatch("launch_game", timeout: 600, params: input,
-            launch: launch, previous: connection, onEvent: onEvent)
+            launch: launch, previous: connection, onEvent: launchEvents(taskID))
         if reply.result["ssh_password_verified"]?.boolean == true, let password = used["password"]?.text {
             await credentials.authenticated(.ssh, value: password, target: refreshed?.scope ?? connection.scope)
         }
         credentialIssue = nil
         credentialConnectionError = nil
-        launchSession.complete(reply.result, at: reply.observedAt)
-        environmentWorkflow.evidence.merge(reply.result) { _, value in value }
-        recordLaunch()
-        guard reply.result["game_process_detected"]?.boolean == true else { throw ErrorState("GAME_LAUNCH_FAILED") }
+        try completeGameDispatch(reply)
         if input["configured_image"] == nil, reply.result["game_launch_command_succeeded"]?.boolean == true,
            let tool = reply.result["tool"]?.text,
            let value = input["requested_launch_graphics"]?.text, let mode = GraphicsMode(rawValue: value) {
@@ -3411,14 +3229,19 @@ final class AppState: ObservableObject {
         }
     }
 
-    func clearNetworkState() {
+    private func cancelGuestProbe() {
+        // Keep the task handle so a successor waits for any in-flight read.
         guestNetworkTask?.cancel()
         guestProbeID = nil
+        guestRefreshPending = false
+    }
+
+    func clearNetworkState() {
+        cancelGuestProbe()
         guestNetworkParameters = nil
         guestNetworkKey = nil
         guestConnectionKey = nil
         lastGuestProbe = nil
-        guestRefreshPending = false
         guestNetworkConnected = false
         networkIPv6 = [:]
         networkError = nil
@@ -3608,7 +3431,8 @@ final class AppState: ObservableObject {
         gameRuntime = .unobserved
         liveGameBinding = nil
         nextCompatibilityRead = nil
-        updates.setGameplayActive(false)
+        // Resetting the connection during termination must not restart the updater.
+        if !endingSession { updates.setGameplayActive(false) }
         fxCredentialState = nil
         credentialSudoStatus = "idle"
         connectedMaster = nil
@@ -3622,7 +3446,7 @@ final class AppState: ObservableObject {
 
     private func observeFXConnection(initialDelay: Duration = .zero) {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested,
-              connectionMonitor == nil, fxSelection.selected != nil else { return }
+              !endingSession, connectionMonitor == nil, fxSelection.selected != nil else { return }
         let root = runtimeRoot
         connectionMonitor = Task { [weak self] in
             if initialDelay > .zero {
@@ -4100,8 +3924,15 @@ final class AppState: ObservableObject {
         return CoreRedaction.scrub(credentials.redactor.text(text.replacingOccurrences(of: NSHomeDirectory(), with: "~")))
     }
     func forgetSavedCredentials() { credentials.forgetSaved(); SSHTransport.closeOwnedMasters() }
-    func clearSessionCredentials() { recentReadyPlan = nil; credentials.clear(); SSHTransport.closeOwnedMasters(); firstRunFEX = [:]; firstRunFEXTicket = nil; firstRunFEXRestore = nil }
+    func clearSessionCredentials() {
+        recentReadyPlan = nil
+        credentials.clear()
+        SSHTransport.closeOwnedMasters()
+    }
+    private var endingSession = false
     func endSession() {
+        guard !endingSession else { return }
+        endingSession = true
         operationGeneration = UUID()
         tasks.cancel()
         fxDiscoveryCompletion?.cancel()
@@ -4112,9 +3943,9 @@ final class AppState: ObservableObject {
         hostMemory.stop()
         hostNetwork.stop()
         updates.stop()
-        protonFXCheck?.cancel()
-        protonFXCheck = nil
-        protonFXUpdateChecking = false
+        checkFXEnvironmentFeedback?.cancel()
+        checkFXEnvironmentFeedback = nil
+        cancelProtonFXCheck()
         stopFXConnectionObservation()
         SSHTransport.closeOwnedMasters(finishingApp: true)
         clearSessionCredentials()
@@ -4154,6 +3985,7 @@ final class AppState: ObservableObject {
                 appendLog(.error, "\(method): \(failure.code)")
             }
         }
+        guard !endingSession else { return }
         if let scan = results["list_fx_versions"] { snapshot["list_fx_versions"] = scan }
         results = snapshot
         observedAt = snapshotTime
@@ -4181,10 +4013,5 @@ final class AppState: ObservableObject {
         sessionLogs.append(AppSessionLog(at: CoreClock.stamp(precise: true), source: source,
                                          message: credentials.redactor.text(line), severity: severity))
         if sessionLogs.count > 200 { sessionLogs.removeFirst(sessionLogs.count - 200) }
-    }
-    var logText: String {
-        let bridgeLogs = rows("get_logs", "entries").map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
-        let liveLogs = runtimeLogs.map { ($0["at"]?.text ?? "") + "  " + ($0["message"]?.text ?? "") }
-        return credentials.redactor.text((sessionLogs.map { $0.at + "  " + $0.message } + bridgeLogs + liveLogs).sorted().joined(separator: "\n"))
     }
 }

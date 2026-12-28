@@ -168,12 +168,3 @@ struct CredentialRecoveryAction: View {
         }
     }
 }
-
-struct FactRow: View {
-    let title: String
-    let value: String
-    var body: some View {
-        LabeledContent(title) { Text(value).textSelection(.enabled) }
-            .padding(.vertical, 5)
-    }
-}

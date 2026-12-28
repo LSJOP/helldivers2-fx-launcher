@@ -2,12 +2,11 @@ import SwiftUI
 
 struct GamePerformanceView: View {
     @ObservedObject var state: AppState
-    private let keys = ["cpus", "memMiB", "vulkanDriver", "metalHUD", "superResolution"]
+    private let keys = PerformanceDomain.keys
     private var snapshot: [String: JSONValue] { state.performanceSnapshot }
     private var hardware: [String: JSONValue] { snapshot["hardware"]?.object ?? [:] }
     private var configuration: [String: JSONValue] { state.performanceConfiguration }
     private var rules: [String: JSONValue] { configuration["capabilities"]?.object ?? [:] }
-    private var current: [String: JSONValue] { configuration["current"]?.object ?? snapshot["current"]?.object ?? [:] }
     private func l(_ text: String) -> String { state.t(text) }
     private func failureMessage(_ code: String) -> String {
         switch code {
@@ -29,13 +28,14 @@ struct GamePerformanceView: View {
         }
     }
     private var reviewing: Bool { !state.performancePreview.isEmpty }
-    private var changed: Bool { keys.contains { GamePerformanceInferenceService.differs(current[$0], state.editedPerformance[$0]) == true } }
     private func flag(_ key: String) -> Binding<Bool> {
         Binding(get: { state.editedPerformance[key]?.boolean ?? false }, set: { state.editedPerformance[key] = .bool($0) })
     }
-    private var plan: GamePerformanceInferenceService.Plan { GamePerformanceInferenceService().infer(snapshot) }
     private var reading: Bool { state.guiRecords["read_performance"]?.status == .running }
     var body: some View {
+        let plan = GamePerformanceInferenceService().infer(snapshot)
+        let current = state.currentPerformance
+        let changed = state.performanceConfigurationState.hasChanges(from: current, keys: keys)
         VStack(alignment: .leading, spacing: 20) {
             TacticalPageHeader(title: state.t("ui.134"))
             TacticalButton(title: state.t("ui.243"), symbol: "arrow.clockwise", primary: true,
@@ -80,7 +80,7 @@ struct GamePerformanceView: View {
                 if let status = configuration["status"]?.text {
                     Text(status == "restored" ? l("ui.integrated.015") : l("ui.integrated.016"))
                 }
-                if let record = state.guiRecords.values.filter({ $0.method.hasPrefix("performance_") }).max(by: { $0.startedAt < $1.startedAt }) {
+                if let record = state.latestPerformanceOperation {
                     if record.status == .running { ProgressView(phase) }
                     if let error = record.error {
                         TacticalWarningBanner(text: failureMessage(error.code), isError: true)

@@ -485,7 +485,7 @@ enum GraphicsModeService {
                       preparedFXFGGuest: FXFGComponent.GuestBootPreparation? = nil) throws {
         guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
+        guard !LaunchService.hasFXProcess(fx, rows: rows) else {
             throw CoreError("FX_ALREADY_RUNNING")
         }
         try LaunchService.verifyDiskAvailable(record.disk, fx: fx, context: request.context)
@@ -690,7 +690,7 @@ enum GraphicsModeService {
         let fxLock = try CoreFileLock.acquire(LaunchService.lockURL)
         defer { fxLock.release() }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
+        let running = LaunchService.hasFXProcess(fx, rows: rows)
         let disk = running ? try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true)
             : NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
         var source = try transaction(fx: fx, disk: disk)
@@ -784,7 +784,7 @@ enum GraphicsModeService {
         }
 
         let currentRows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        let vmRunning = currentRows.values.contains { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }
+        let vmRunning = LaunchService.hasFXProcess(fx, rows: currentRows)
         let mutationDisk: String
         if vmRunning {
             mutationDisk = try id(ofDisk: observedDisk(fx, context: request.context))
@@ -1070,9 +1070,7 @@ enum GraphicsModeService {
             }
             func restoreCompatibleHost(_ mode: GraphicsMode, saved: Transaction) throws {
                 let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-                let active = processes.values.contains {
-                    LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
-                }
+                let active = LaunchService.hasFXProcess(fx, rows: processes)
                 if !active {
                     transport.closeMaster()
                     try start(mode, record: saved, request: request, fx: fx, transport: transport,
@@ -1204,12 +1202,8 @@ enum GraphicsModeService {
                 defer { ticket?.disarm(transport) }
                 let dispatch = try GuestService.launchGame(transport, session: session, context: request.context, ticket: ticket)
                 let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
-                if let ticket {
-                    let armed = dispatch["fxfg_armed"]?.boolean == true
-                    request.emit("INFO", "MetalFX activation", (armed ? FXFGRuntime.ActivationPhase.armed : (dispatch["fxfg_prefix_error"]?.boolean == true ? .prefixDependency : .notArmed)).fields)
-                    if count > 0, armed {
-                        ticket.monitor(transport.settings) { request.emit("INFO", "MetalFX activation", $0.fields) }
-                    }
+                ticket?.monitorAfterDispatch(dispatch, gameCount: count, settings: transport.settings) {
+                    request.emit("INFO", "MetalFX activation", $0.fields)
                 }
                 value["game_process_detected"] = .bool(count > 0)
                 value["game_launch_command_succeeded"] = dispatch["started"] ?? .bool(false)
@@ -1289,9 +1283,7 @@ enum GraphicsModeService {
             guard try id(ofDisk: active.disk) == mutationDisk else { throw CoreError("TARGET_CHANGED") }
             stage("RestoringEnvironment")
             let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-            let running = rows.values.contains {
-                LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
-            }
+            let running = LaunchService.hasFXProcess(fx, rows: rows)
             if !running {
                 transport.closeMaster()
                 try start(.dx12, record: active, request: request, fx: fx, transport: transport)
@@ -1370,9 +1362,7 @@ enum GraphicsModeService {
             func resumePreviousDX11() throws {
                 stage("RestoringEnvironment")
                 let processes = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-                if processes.values.contains(where: {
-                    LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx)
-                }) {
+                if LaunchService.hasFXProcess(fx, rows: processes) {
                     (session, machine, runningMode) = try connect()
                     guard machine == active.machine else { throw CoreError("TARGET_CHANGED") }
                 } else {

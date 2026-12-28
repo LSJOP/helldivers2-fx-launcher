@@ -84,13 +84,6 @@ struct PerformanceRules: Sendable {
     }
 }
 
-enum PerformanceError {
-    static func normalize(_ error: Error) -> CoreError {
-        if let core = error as? CoreError { return core }
-        return CoreError("PERF_STORE")
-    }
-}
-
 enum PerformanceConfigurationService {
     static var directory: URL { CoreFS.nativeData().appendingPathComponent("performance-v2", isDirectory: true) }
 

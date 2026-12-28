@@ -139,7 +139,7 @@ enum NetworkProfileService {
             try save(profile)
             return ["result": .object(after), "profile": .object(profile), "changed": .bool(!devices.isEmpty)]
         } catch {
-            try? restore(confirmed: true)
+            _ = try? restore(confirmed: true)
             throw error
         }
     }
@@ -199,13 +199,6 @@ enum DiagnosticsStore {
         defer { try? handle.close() }
         try handle.seekToEnd()
         try handle.write(contentsOf: line)
-    }
-
-    static func recordLaunchProbe(_ report: [String: JSONValue]) -> [String: JSONValue] {
-        let row: [String: JSONValue] = ["id": .string(UUID().uuidString), "kind": .string("launch_probe"),
-                                        "time": .string(CoreClock.stamp()), "data": .object(report)]
-        try? append(row)
-        return row
     }
 
     static func recordMatch(_ result: String, note: String) throws -> [String: JSONValue] {

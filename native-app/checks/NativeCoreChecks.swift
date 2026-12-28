@@ -167,6 +167,19 @@ func checkFXFGDispatch() {
             fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
         let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
                                                epoch: String(repeating: "b", count: 64), nonce: "fixture", entryHash: digest)
+        let settings = SSHTransport.Settings(host: "fixture.invalid", port: 0, username: "", auth: "",
+                                             identityFile: "", cdpLocalPort: 0, socketPath: "")
+        let dispatchCases: [([String: JSONValue], Int, [FXFGRuntime.ActivationPhase])] = [
+            ([:], 1, [.notArmed]),
+            (["fxfg_prefix_error": .bool(true)], 1, [.prefixDependency]),
+            (["fxfg_armed": .bool(true)], 0, [.armed]),
+            (["fxfg_armed": .bool(true)], 1, [.armed, .monitorRejected])
+        ]
+        for (result, count, expected) in dispatchCases {
+            var phases: [FXFGRuntime.ActivationPhase] = []
+            ticket.monitorAfterDispatch(result, gameCount: count, settings: settings) { phases.append($0) }
+            check(phases == expected, "FXFG monitors only an armed dispatch with a process, missing worker fails closed")
+        }
         let normal = GuestScripts.launchGame(boot: boot)
         check(!normal.contains("fxfg_guest_deploy") && normal.components(separatedBy: "steam -applaunch").count == 2,
               "ordinary launch has one Steam dispatch and no FXFG installer")

@@ -28,7 +28,12 @@ import Foundation
         var editor = PerformanceConfigurationState()
         let original: [String: JSONValue] = ["current":.object(["cpus":.number(8)]), "revision":.string("a"), "effective":.string("unverified")]
         editor.acceptSnapshot(original)
+        try check(!editor.hasChanges(from: editor.current, keys: ["cpus"]), "unchanged values do not enable Apply")
         editor.edited["cpus"] = .number(6)
+        try check(editor.hasChanges(from: editor.current, keys: ["cpus"]) &&
+                  !editor.hasChanges(from: [:], keys: ["cpus"]) &&
+                  !editor.hasChanges(from: editor.current, keys: ["metalHUD"]),
+                  "only a known difference in a displayed setting enables Apply")
         try check(editor.current["cpus"]?.integer == 8 && editor.edited["cpus"]?.integer == 6, "unsaved edits cannot mutate current configuration")
         editor.acceptPreview(["plan":.object(["revision":.string("old")]), "token":.string("token")])
         try check(editor.preview.isEmpty, "stale preview cannot enter confirmation state")
