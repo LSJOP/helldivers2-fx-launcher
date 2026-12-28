@@ -88,6 +88,66 @@ func checkBoundFXBootDisk() {
     }
 }
 
+func checkCompatibleMetalColdBoot(root: URL) {
+    do {
+        let folder = CoreFS.nativeData().appendingPathComponent("graphics-mode", isDirectory: true)
+        guard CoreFS.appSupport().standardizedFileURL.path == root.standardizedFileURL.path else {
+            throw CheckFailure.failed("fixture root")
+        }
+        try CoreFS.ensurePrivateDirectory(folder)
+        let fx = root.appendingPathComponent("FX.app")
+        let disk = root.appendingPathComponent("selected.img")
+        try Data([1]).write(to: disk)
+        let identity = try GraphicsModeService.id(ofDisk: disk.path)
+        let scope = CoreHash.sha256(Data((fx.path + "|" + identity).utf8))
+        let scoped = folder.appendingPathComponent(scope + ".json")
+        let standalone = folder.appendingPathComponent(scope + ".compatible-metal")
+        let digest = String(repeating: "b", count: 64)
+        let original = GraphicsModeService.Transaction(fxPath: fx.path, disk: disk.path, diskIdentity: identity,
+            machine: String(repeating: "a", count: 32), executable: digest, revision: "fixture",
+            stage: .armed, launchOverrides: ["--no-share"])
+        func boot(_ unified: Bool = true, verified: String? = nil) throws -> GraphicsModeService.Transaction {
+            try GraphicsModeService.configuredMetalBootRecord(fx: fx, disk: disk.path,
+                verifiedDiskID: verified ?? identity, executable: digest, unified: unified)
+        }
+        let bytes = try JSONEncoder().encode(original)
+        try bytes.write(to: scoped)
+        let current = try boot()
+        let rollback = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk.path)
+        let unchanged = try Data(contentsOf: scoped)
+        check(current.machine == original.machine && rollback == nil && unchanged == bytes,
+              "unified cold boot reuses an exact armed transaction without claiming standalone rollback")
+        let refusal = "FX_CONFIGURED_BOOT_UNVERIFIED"
+        checkThrows(refusal, "ordinary Compatible boot still needs its standalone receipt") { _ = try boot(false) }
+        checkThrows(refusal, "scoped boot rejects a different verified image") { _ = try boot(verified: "other") }
+        for field in ["disk", "fx", "executable", "restoring", "shutdown", "overrides", "machine"] {
+            var invalid = original
+            switch field {
+            case "disk": invalid.disk += ".moved"
+            case "fx": invalid.fxPath += ".other"
+            case "executable": invalid.executable = String(repeating: "c", count: 64)
+            case "restoring": invalid.stage = .restoring
+            case "shutdown": invalid.shutdownIdentity = "stopping"
+            case "overrides": invalid.launchOverrides = nil
+            default: invalid = .init(fxPath: fx.path, disk: disk.path, diskIdentity: identity, machine: "",
+                                    executable: digest, revision: "fixture", stage: .armed, launchOverrides: [])
+            }
+            try JSONEncoder().encode(invalid).write(to: scoped)
+            checkThrows(refusal, "scoped cold boot rejects invalid \(field)") { _ = try boot() }
+        }
+        try bytes.write(to: scoped)
+        try Data("invalid".utf8).write(to: standalone)
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "invalid standalone cannot fall through to scoped") { _ = try boot() }
+        var direct = original
+        direct.stage = .preparing
+        try JSONEncoder().encode(direct).write(to: standalone)
+        checkThrows(refusal, "unarmed standalone cannot fall through to scoped") { _ = try boot() }
+        try bytes.write(to: standalone)
+        let normal = try boot(false)
+        check(normal.diskIdentity == identity, "standalone cold boot remains usable")
+    } catch { check(false, "isolated Compatible cold boot fixture: \(error)") }
+}
+
 func checkFXFGDispatch() {
     let activationPhases = FXFGRuntime.ActivationPhase.allCases
     check(Set(activationPhases.map(\.rawValue)).count == activationPhases.count &&
@@ -310,6 +370,7 @@ func runChecks() {
     let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
     try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1)
+    checkCompatibleMetalColdBoot(root: root)
     let resources = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources/launch")
     setenv("HD2FX_LAUNCH_RESOURCES", resources.path, 1)
     defer { try? FileManager.default.removeItem(at: root) }

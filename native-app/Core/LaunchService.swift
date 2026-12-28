@@ -501,17 +501,12 @@ enum LaunchService {
             return true
         }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
-            guard let configuredImage, let disk else {
+            guard let configuredImage, let disk, request.configuration["verified_ssh_image"]?.text == configuredImage else {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
             }
-            let diskIdentity = try GraphicsModeService.id(ofDisk: disk)
-            guard request.context.verifiedSSHDiskFile == diskIdentity,
-                  request.configuration["verified_ssh_image"]?.text == configuredImage,
-                  let record = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk),
-                  record.stage == .armed, record.shutdownIdentity == nil,
-                  record.executable == integrity["actual_sha256"]?.text else {
-                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
-            }
+            let record = try GraphicsModeService.configuredMetalBootRecord(
+                fx: fx, disk: disk, verifiedDiskID: request.context.verifiedSSHDiskFile,
+                executable: integrity["actual_sha256"]?.text, unified: FXFGRuntime.usesUnifiedPackage(fx: fx))
             try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
                                           compatibleEnvironment: [], componentTool: configuredTool)
             return true

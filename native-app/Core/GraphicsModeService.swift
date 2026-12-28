@@ -164,6 +164,40 @@ enum GraphicsModeService {
         return record
     }
 
+    /// Switching to Compatible while DXMT is already armed leaves the original
+    /// scoped transaction in charge of rollback. Only boot may reuse it. In
+    /// particular, never pass it to je_select as a standalone DX12 baseline.
+    static func configuredMetalBootRecord(fx: URL, disk: String, verifiedDiskID: String?,
+                                          executable: String?, unified: Bool) throws -> Transaction {
+        let identity = try id(ofDisk: disk)
+        guard identity == verifiedDiskID, let executable else { throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED") }
+        let standalone = compatibleReceipt(fx: fx, diskID: identity)
+        var info = stat()
+        let record: Transaction
+        if lstat(standalone.path, &info) == 0 {
+            guard let saved = try compatibleMetalRecord(fx: fx, disk: disk) else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            record = saved
+        } else {
+            // Never rebind a moved receipt, scan another FX, or fall through
+            // from a malformed or inaccessible standalone receipt.
+            guard errno == ENOENT, unified,
+                  let scoped = try load(scopedReceipt(fx: fx, diskID: identity)),
+                  scoped.fxPath == fx.path, scoped.disk == disk,
+                  scoped.launchOverrides != nil,
+                  scoped.machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil else {
+                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+            }
+            record = scoped
+        }
+        guard record.diskIdentity == identity, record.stage == .armed,
+              record.shutdownIdentity == nil, record.executable == executable else {
+            throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
+        }
+        return record
+    }
+
     static func report(fx: URL?, disk: String?) throws -> [String: JSONValue] {
         let state = try fx.flatMap { try load(fx: $0, disk: disk) }
         let support = fx.map { (try? capability($0)) != nil ? "available" : "unsupported" } ?? "unverified"
