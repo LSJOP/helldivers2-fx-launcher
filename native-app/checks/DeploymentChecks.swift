@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 import Darwin
 
@@ -48,6 +51,66 @@ final class FileDeploymentBackend: DeploymentBackend {
                 try check(code == nil || code == error.code, name); return
             } catch { if code == nil { try check(true, name); return }; throw error }
             throw CoreError("EXPECTED_FAILURE", ["test": .string(name)])
+        }
+        func route(_ tool: CompatibilityTool, launch: Bool = true, restore: Bool = false,
+                   change: GraphicsMode? = nil, pending: GraphicsMode? = nil, automatic: Bool = false,
+                   pendingTool: CompatibilityTool? = nil) -> CompatibilityPlan {
+            CompatibilityPlan(launchGame: launch, restoreTool: restore, requestedTool: tool, modeChange: change,
+                              scopedMode: pending, defaultMode: .dx12, automaticFX: automatic, scopedTool: pendingTool)
+        }
+        let armed = (present: true, armed: true)
+        let je = route(.protonJE, change: .dx11)
+        try check(je.canUseHistory && je.requestedMode == .dx11 && (try je.resumeGraphics(transaction: armed)),
+                  "only a matching JE DX11 launch can resume an armed transaction")
+        try check(!route(.protonJE, restore: true).canUseHistory &&
+                  !(try route(.protonJE).resumeGraphics(transaction: armed)),
+                  "restore ignores history and DX12 never replays an armed DX11 transaction")
+        let fx = route(.protonFX, pending: .dx12)
+        try check(fx.requestedMode == .dx11 && fx.pendingMode == nil && !(try fx.resumeGraphics(transaction: armed)),
+                  "Proton-FX keeps the JE choice separate and always verifies DX11")
+        let handoff = route(.protonJE, pending: .dx11, automatic: true, pendingTool: .protonJE)
+        try check(!handoff.canUseHistory && handoff.pendingTool?.selectionAction == "fx_select" &&
+                  !(try handoff.resumeGraphics(transaction: armed)),
+                  "pending FX handoff prevents the saved JE shortcut")
+        let setup = route(.protonJE, launch: false, pending: .dx11, pendingTool: .protonFX)
+        try check(setup.pendingTool == nil && setup.pendingMode == nil && !setup.canUseHistory &&
+                  (try setup.resumeGraphics(transaction: (true, false))),
+                  "setup can recover an incomplete transaction without replaying launch preferences")
+        do {
+            _ = try je.resumeGraphics(transaction: (true, false))
+            throw CoreError("EXPECTED_RECOVERY")
+        } catch let error as ErrorState {
+            try check(error.code == "GRAPHICS_RECOVERY_REQUIRED", "unfinished graphics mutation blocks dispatch")
+        }
+        func recover(_ state: String?, possible: Bool = true, locked: Bool = false, code: String = "CANCELLED")
+            -> (requiresRecovery: Bool, error: ErrorState) {
+            let failure = ErrorState(code, method: "graphics", details: state.map { ["recovery": .string($0)] } ?? [:])
+            return CompatibilityPlan.recovery(for: failure, switching: true, mutationPossible: possible, alreadyLocked: locked)
+        }
+        try check(recover(nil).requiresRecovery && recover("unchanged", locked: true).requiresRecovery &&
+                  recover("unchanged", code: "GRAPHICS_RECOVERY_REQUIRED").requiresRecovery,
+                  "uncertain mutation or a preexisting recovery lock stays blocked")
+        try check(!recover("restored").requiresRecovery && !recover("unchanged").requiresRecovery &&
+                  recover(nil, possible: false).error.details["recovery"]?.text == "unchanged" &&
+                  recover("restored").error.method == "graphics",
+                  "verified rollback and pre-mutation cancellation preserve the original error scope")
+        let priorToolStatus: [String: JSONValue] = ["tool": .string(GuestService.protonJE), "je_version": .string("JE")]
+        let install: [String: JSONValue] = ["state": .string("configured"), "tool": .string(GuestService.protonFX),
+                                             "runtime_version": .string("0.3.3-beta.2"), "rollback_available": .bool(true)]
+        let applied = try CompatibilityTool.applying(install, to: priorToolStatus) ?? [:]
+        try check(applied["fx_installed"] == .bool(true) && applied["fx_version"] == install["runtime_version"] &&
+                  applied["fx_applied"] == .bool(true) && applied["je_version"] == priorToolStatus["je_version"] &&
+                  applied["fx_rollback_available"] == .bool(true), "install receipt preserves JE and rollback availability")
+        let restored = try CompatibilityTool.applying(["state": .string("configured"), "tool": .string(GuestService.protonJE)], to: applied)
+        try check(restored?["fx_applied"] == .bool(false) && restored?["fx_version"] == applied["fx_version"],
+                  "JE handoff does not erase the Compatible installation")
+        try check(try CompatibilityTool.applying(["state": .string("other_tool")], to: applied) == nil,
+                  "an unrelated tool probe cannot publish a new selection")
+        do {
+            _ = try CompatibilityTool.applying(["state": .string("configured")], to: priorToolStatus)
+            throw CoreError("EXPECTED_RECEIPT_ERROR")
+        } catch let error as ErrorState {
+            try check(error.code == "GRAPHICS_TRANSACTION_FAILED", "missing tool fails before selection publication")
         }
         let actions = ["fx_select", "fx_auto", "fx_verify", "fx_update", "fx_rollback", "je_select", "unknown"]
         for requested in [false, true] {
@@ -213,6 +276,16 @@ final class FileDeploymentBackend: DeploymentBackend {
         try check(setupOnly.observedMissingGameBlocker?.blocked == "GAME_INSTALL_REQUIRED"
                   && !setupOnly.operations.contains { ["launch", "tool"].contains($0.component) },
                   "missing executable is a precise launch blocker without rejecting independent setup")
+        try check(setupOnly.verificationFailure(launchGame: false, explicitCheck: false, mode: .dx12) == nil &&
+                  setupOnly.verificationFailure(launchGame: true, explicitCheck: false, mode: .dx12)?.code == "GAME_INSTALL_REQUIRED",
+                  "setup succeeds independently of game installation, dispatch stays blocked")
+        try check(focused.verificationFailure(launchGame: false, explicitCheck: true, mode: .dx11) == nil &&
+                  focused.verificationFailure(launchGame: false, explicitCheck: true, mode: .dx12)?.details["reason"]?.text == "unverified_vulkan",
+                  "active rendering path determines explicit setup verification")
+        let roundTrip = try DeploymentPlan.decode(p.encoded())
+        try check(roundTrip.id == p.id && roundTrip.executable.map(\.id) == p.executable.map(\.id) &&
+                  roundTrip.verificationFailure(launchGame: true, explicitCheck: false, mode: .dx11)?.code == "VERIFY_FAILED",
+                  "serialized deployment preserves the approved actions and rejects unfinished work")
         beforeGameInstall.facts["fex_runtime"] = "unverified"
         try check(DeploymentPlanBuilder.build(beforeGameInstall, profile: profile).firstUnverifiedSetupOperation?.component == "fex",
                   "pre-game setup still requires a successful FEX runtime probe")

@@ -207,8 +207,7 @@ jobs:
             export HD2_UI_CAPTURE_PENDING=1
           fi
           if [[ "$NATIVE_SCOPE" == full ]]; then
-            bash native-app/script/run_checks.sh
-            bash native-app/script/run_update_checks.sh
+            bash native-app/script/run_checks.sh --with-updates
             python3 native-app/checks/update_signing_checks.py
           else
             python3 native-app/checks/dashboard_led_checks.py

@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 
 // Simulated process rows and sudo reply only. No FX or Guest is launched.

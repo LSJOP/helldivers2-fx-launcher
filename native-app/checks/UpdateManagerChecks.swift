@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 
 @main struct UpdateManagerChecks {
@@ -7,6 +10,17 @@ import Foundation
             guard value else { throw NSError(domain: message,code:1) }
             passed += 1; print("PASS " + message)
         }
+        let sample = UpdateDownloadProgress(received: 25, total: 100, limit: 200)
+        try check(sample?.fraction == 0.25 && sample?.remainingBytes == 75 &&
+                  sample == UpdateDownloadProgress(received: 25, total: 100, limit: 200),
+                  "repeated download samples keep a consistent fraction and byte count")
+        try check(UpdateDownloadProgress(received: 0, total: 0, limit: 1) == nil &&
+                  UpdateDownloadProgress(received: -1, total: 1, limit: 1) == nil &&
+                  UpdateDownloadProgress(received: 0, total: 2, limit: 1) == nil,
+                  "invalid samples cannot move the download UI outside the manifest length")
+        let finished = UpdateDownloadProgress(received: 101, total: 100, limit: 200)
+        try check(finished?.fraction == 1 && finished?.remainingBytes == 0,
+                  "overrun display is bounded independently of archive verification")
         let name = "com.lsjop.update-fixture." + UUID().uuidString
         let preferences = UserDefaults(suiteName:name)!
         defer { preferences.removePersistentDomain(forName:name) }
@@ -36,6 +50,24 @@ import Foundation
             "CFBundleShortVersionString": "1.6.0",
             "HD2BetaReleaseVersion": "1.6.0-beta.2"
         ]
+        var attempts = 0
+        let interrupted = AppUpdateManager(preferences: preferences, info: valid.merging(betaInfo) { _, new in new },
+                                           lookupBeta: {
+            attempts += 1
+            if attempts == 1 { try await Task.sleep(for: .seconds(15)) }
+            return nil
+        })
+        interrupted.checkForUpdates()
+        for _ in 0..<100 where attempts == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        interrupted.cancel()
+        for _ in 0..<100 where interrupted.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        try check(interrupted.status == .cancelled && interrupted.canRequestUpdateCheck && !interrupted.canCancelOperation,
+                  "cancelled Beta discovery releases the update slot")
+        interrupted.checkForUpdates()
+        for _ in 0..<100 where interrupted.canCancelOperation { try await Task.sleep(for: .milliseconds(5)) }
+        try check(attempts == 2 && interrupted.canRequestUpdateCheck && interrupted.status != .cancelled,
+                  "retry after cancellation uses a fresh operation")
+        interrupted.stop()
         let beta = AppUpdateManager(preferences: preferences, info: valid.merging(betaInfo) { _, new in new },
                                     lookupBeta: {
             LauncherManualRelease(tag: "v1.6.0-beta.10",

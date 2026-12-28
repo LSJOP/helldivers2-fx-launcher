@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 import CoreFoundation
 import Darwin
@@ -111,6 +114,60 @@ func checkSameGPTCredentialIsolation(root: URL) async throws {
 
 @main
 struct NativeCoreIntegrationChecks {
+    @MainActor private static func checkTaskLifetimeAndLogs() async {
+        let tasks = TaskManager()
+        var entered = false
+        var cancelled = false
+        let started = tasks.start {
+            entered = true
+            do { try await Task.sleep(for: .seconds(15)) } catch { cancelled = Task.isCancelled }
+        }
+        for _ in 0..<100 where !entered { try? await Task.sleep(for: .milliseconds(5)) }
+        ok(started && entered && tasks.busy && !tasks.start {}, "foreground workflow excludes a second transaction")
+        tasks.cancel()
+        for _ in 0..<100 where tasks.busy { try? await Task.sleep(for: .milliseconds(5)) }
+        ok(cancelled && !tasks.busy && tasks.start {}, "cancelled foreground work releases its slot for retry")
+        for _ in 0..<100 where tasks.busy { try? await Task.sleep(for: .milliseconds(5)) }
+        ok(!tasks.busy, "normal retry completion also releases the task slot")
+
+        let logs = SessionLogs()
+        let id = UUID()
+        var diagnostic = TaskDiagnosticRecord(id: id, intent: "repair", launchedGame: false,
+                                              startUptime: 5, startAt: "fixture", metadata: [:])
+        for i in 0...600 {
+            let at = i == 1 ? "2026-12-28T00:00:00.001Z" : "2026-12-28T00:00:00Z"
+            let line = i == 1 ? "verification error fixture-secret /Users/fixture/record 192.0.2.6" : "event \(i)"
+            let row: [String: JSONValue] = ["at": .string(at), "task_id": .string(id.uuidString),
+                "message": .string(line), "level": .string(i == 1 ? "ERROR" : "INFO")]
+            diagnostic.append(row)
+            logs.append(.init(at: at, source: "Fixture", message: line, severity: .info))
+            logs.appendRuntime(row)
+        }
+        ok(logs.session.count == 200 && logs.session.first?.message == "event 401" &&
+           logs.runtime.count == 500 && logs.runtime.first?["message"]?.text == "event 101",
+           "live log buffers rotate independently at the original bounds")
+        diagnostic.recordComponents(nil, evidence: ["fx_host_running": .bool(true), "game_process_detected": .bool(false),
+            "proton_repair": .string("verified"), "private_field": .string("excluded-untrusted-value")])
+        ok(diagnostic.observations["FX host"] == .passed && diagnostic.observations["Game process"] != .passed &&
+           diagnostic.technicalEvidence["proton_repair"] == .string("verified") && diagnostic.technicalEvidence["private_field"] == nil,
+           "component evidence preserves only approved fields and positive observations")
+        let report = TaskDiagnosticRecord.report(diagnostic, launch: LaunchSession(), language: "en",
+                                                  redactor: CredentialRedactor(secrets: ["fixture-secret"]))
+        ok(diagnostic.omittedLogLines == 351 && report.contains("verification error [REDACTED]") &&
+           !report.contains("fixture-secret") && !report.contains("/Users/fixture") && !report.contains("192.0.2.6") &&
+           report.contains("351 noncritical entries omitted"),
+           "a rotated error remains redacted in the independent task export")
+        let payload = report.components(separatedBy: "Technical details (JSON)\n").last ?? ""
+        let json = try? JSONDecoder().decode([String: JSONValue].self, from: Data(payload.utf8))
+        ok(json?["task_log"]?.array.count == 250 &&
+           json?["technical_evidence"]?.object["proton_repair"] == .string("verified") &&
+           CoreRedaction.scrub(String(repeating: "x", count: 4500)).count == 4000,
+           "complete redacted JSON keeps all retained events while individual Core messages stay capped")
+        let ordered = report.components(separatedBy: "Technical details (JSON)").first ?? ""
+        ok(ordered.range(of: #"event 0[\s\S]*event 599[\s\S]*event 600[\s\S]*verification error"#, options: .regularExpression) != nil,
+           "task report sorts fractional timestamps and preserves ingestion order for ties")
+    }
+
     @MainActor static func main() async {
         let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-integration-\(UUID().uuidString)")
         try! FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -125,6 +182,7 @@ struct NativeCoreIntegrationChecks {
             print("Same-GPT checks: \(passed) passed, \(failed) failed")
             exit(failed == 0 ? 0 : 1)
         }
+        await checkTaskLifetimeAndLogs()
 
         let observation = run("credential_target", [
             "observe_only": .bool(true), "observe_game": .bool(true),

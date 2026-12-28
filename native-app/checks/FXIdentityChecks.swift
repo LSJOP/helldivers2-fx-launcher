@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 
 // FX instance identity regression checks. Pure fixtures only; no FX/ps/network is touched.

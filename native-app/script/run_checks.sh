@@ -48,16 +48,31 @@ fi
 # Dashboard status matrix uses the same resolver as the live view; no runtime actions.
 /usr/bin/python3 -I -B checks/dashboard_led_checks.py >evidence/dashboard-status-checks.txt 2>&1
 
+# Build the current checkout once per job. Share only this process's Swift 5
+# fixture module, never a cached object from another SDK, architecture or run.
+fixture_dir="$(mktemp -d "$ROOT_DIR/build/fixture-core.XXXXXXXX")"
+trap 'rm -rf -- "$fixture_dir"' EXIT
+fixture_flags=(-swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK"
+               -module-cache-path "$ROOT_DIR/build/ModuleCache" -parse-as-library)
+/usr/bin/xcrun swiftc "${fixture_flags[@]}" -whole-module-optimization -enable-testing \
+  -module-name LauncherFixtureCore -emit-module -emit-module-path "$fixture_dir/LauncherFixtureCore.swiftmodule" \
+  -emit-object -o "$fixture_dir/LauncherFixtureCore.o" \
+  Models/{BridgeModels,LaunchSession,CompatibilityPlan,SessionLogs}.swift Core/*.swift \
+  Services/{LocalCredentialStore,SessionCredentialManager,TaskManager,AppUpdateManager,FXGamePerformance,UpdateReleaseService}.swift \
+  UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift >evidence/fixture-core-compile.txt 2>&1
+
+compile_core_check() {
+  local name="$1"
+  shift
+  /usr/bin/xcrun swiftc "${fixture_flags[@]}" -D HD2_SHARED_CORE -I "$fixture_dir" \
+    "$fixture_dir/LauncherFixtureCore.o" "$@" "checks/$name.swift" -o "build/$name"
+}
+
 # SSH regression: arguments, controlling terminal, password echo, error classes.
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
-  -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/SSHChecks.swift \
-  -o build/SSHChecks >evidence/ssh-compile.txt 2>&1
+compile_core_check SSHChecks >evidence/ssh-compile.txt 2>&1
 ./build/SSHChecks >evidence/ssh-checks.txt 2>&1
 
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
- -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/PrivilegedExecutorChecks.swift \
- -o build/PrivilegedExecutorChecks >evidence/privileged-compile.txt 2>&1
+compile_core_check PrivilegedExecutorChecks >evidence/privileged-compile.txt 2>&1
 ./build/PrivilegedExecutorChecks >evidence/privileged-checks.txt 2>&1
 /usr/bin/python3 -I -B script/check_memory_only.py >evidence/memory-only-audit.json
 
@@ -68,28 +83,17 @@ fi
 ./build/HostNetworkChecks >evidence/host-network-checks.txt 2>&1
 
 # Runtime network transactions and actual diagnostic protocol validation, isolated.
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
- -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/NetworkChecks.swift \
- -o build/NetworkChecks >evidence/network-compile.txt 2>&1
+compile_core_check NetworkChecks >evidence/network-compile.txt 2>&1
 ./build/NetworkChecks >evidence/network-checks.txt 2>&1
 
 # Native core contract, isolation and integrity checks.
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
-  -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/FXLifecycleChecks.swift checks/NativeCoreChecks.swift \
-  -o build/NativeCoreChecks >evidence/native-core-compile.txt 2>&1
+compile_core_check NativeCoreChecks checks/FXLifecycleChecks.swift >evidence/native-core-compile.txt 2>&1
 ./build/NativeCoreChecks >evidence/native-core-checks.txt 2>&1
 
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
-  -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift Services/LocalCredentialStore.swift Services/SessionCredentialManager.swift checks/NativeCoreIntegrationChecks.swift \
-  -o build/NativeCoreIntegrationChecks >evidence/native-integration-compile.txt 2>&1
+compile_core_check NativeCoreIntegrationChecks >evidence/native-integration-compile.txt 2>&1
 ./build/NativeCoreIntegrationChecks >evidence/native-integration-checks.txt 2>&1
 
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
-  -module-cache-path "$ROOT_DIR/build/ModuleCache" \
-  Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/FXIdentityChecks.swift \
-  -o build/FXIdentityChecks >evidence/fx-identity-compile.txt 2>&1
+compile_core_check FXIdentityChecks >evidence/fx-identity-compile.txt 2>&1
 ./build/FXIdentityChecks >evidence/fx-identity-checks.txt 2>&1
 
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Models/LaunchSession.swift checks/LaunchChecks.swift -o build/LaunchChecks >evidence/launch-compile.txt 2>&1
@@ -111,6 +115,10 @@ fi
 /usr/bin/plutil -lint "HELLDIVERS 2 FX Launcher.xcodeproj/project.pbxproj" >evidence/project-lint.txt
 cat evidence/native-core-checks.txt evidence/native-integration-checks.txt evidence/fx-identity-checks.txt
 
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Core/*.swift Services/UpdateReleaseService.swift UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift checks/DeploymentChecks.swift -o build/DeploymentChecks >evidence/deployment-compile.txt 2>&1
+compile_core_check DeploymentChecks >evidence/deployment-compile.txt 2>&1
 ./build/DeploymentChecks >evidence/deployment-checks.txt 2>&1
 cat evidence/deployment-checks.txt
+
+if [[ "${1:-}" == --with-updates ]]; then
+  source "$ROOT_DIR/script/run_update_checks.sh"
+fi
