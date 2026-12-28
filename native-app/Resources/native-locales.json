@@ -664,7 +664,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "Cold starts show setup progress and failures. The running indicator requires a presented generated frame. Quality mode remains experimental.",
     "ui.update.highlights.1.6.1-beta.12.1": "The launcher reuses process data during gameplay and skips redundant checks while a task is running.",
     "ui.update.highlights.1.6.1-beta.12.2": "Network monitoring continues when the window is hidden. The dashboard shows the latest sample when you return.",
-    "ui.update.highlights.1.6.1-beta.12.3": "Logs update only the rows that change. Cancelling or retrying a download clears progress from the previous attempt."
+    "ui.update.highlights.1.6.1-beta.12.3": "Logs update only the rows that change. Cancelling or retrying a download clears progress from the previous attempt.",
+    "ui.update.highlights.1.6.1-beta.13.1": "MetalFX uses less GPU time to generate frames in experimental Quality mode.",
+    "ui.update.highlights.1.6.1-beta.13.2": "At 1080p, this mode skips one intermediate texture, saving about 8 MiB of texture memory in testing.",
+    "ui.update.highlights.1.6.1-beta.13.3": "Performance mode, in-game switching and automatic fallback to original frames are unchanged."
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1331,7 +1334,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "冷启动时显示准备进度和失败原因，确认生成帧实际呈现后才显示插帧已生效。画质优先仍为实验模式。",
     "ui.update.highlights.1.6.1-beta.12.1": "游戏运行时，启动器复用同一次采集的进程信息，执行任务期间减少重复检查。",
     "ui.update.highlights.1.6.1-beta.12.2": "窗口被遮挡时网络监测继续运行，返回总览即可看到最新数据。",
-    "ui.update.highlights.1.6.1-beta.12.3": "日志只刷新有变化的行。取消或重试下载后，旧任务的进度不再干扰显示。"
+    "ui.update.highlights.1.6.1-beta.12.3": "日志只刷新有变化的行。取消或重试下载后，旧任务的进度不再干扰显示。",
+    "ui.update.highlights.1.6.1-beta.13.1": "使用 MetalFX 画质优先（实验）模式时，生成中间帧所需的 GPU 时间更短。",
+    "ui.update.highlights.1.6.1-beta.13.2": "在 1080p 测试中，该模式少用一张中间纹理，节省约 8 MiB 纹理空间。",
+    "ui.update.highlights.1.6.1-beta.13.3": "性能优先模式、游戏中动态启停插帧和自动回退到原始帧的行为保持不变。"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -1998,7 +2004,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "コールドスタート時に準備状況と失敗理由を表示します。生成フレームの表示を確認してから実行中と表示します。画質優先は引き続き実験機能です。",
     "ui.update.highlights.1.6.1-beta.12.1": "ゲーム中は一度取得したプロセス情報を再利用し、タスクの実行中は重複する確認を省きます。",
     "ui.update.highlights.1.6.1-beta.12.2": "ウインドウが隠れていてもネットワークの監視は続きます。ダッシュボードに戻ると最新の値が表示されます。",
-    "ui.update.highlights.1.6.1-beta.12.3": "ログは変更のある行だけを更新します。ダウンロードをキャンセルしたり再試行したりすると、前の進捗表示が消えます。"
+    "ui.update.highlights.1.6.1-beta.12.3": "ログは変更のある行だけを更新します。ダウンロードをキャンセルしたり再試行したりすると、前の進捗表示が消えます。",
+    "ui.update.highlights.1.6.1-beta.13.1": "MetalFX の画質優先（試験版）で、中間フレームの生成にかかる GPU 時間を短縮しました。",
+    "ui.update.highlights.1.6.1-beta.13.2": "1080p のテストでは、このモードで中間テクスチャを 1 枚減らし、テクスチャ用メモリを約 8 MiB 節約できました。",
+    "ui.update.highlights.1.6.1-beta.13.3": "パフォーマンス優先、ゲーム中のフレーム生成の切り替え、元のフレームへの自動復帰に変更はありません。"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2665,7 +2674,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "콜드 스타트 시 준비 상황과 오류를 표시합니다. 생성된 프레임이 실제로 표시된 후에만 실행 중으로 표시합니다. 화질 우선 모드는 실험 단계입니다.",
     "ui.update.highlights.1.6.1-beta.12.1": "게임 중에는 한 번 수집한 프로세스 정보를 재사용하고 작업 실행 중에는 중복 확인을 줄입니다.",
     "ui.update.highlights.1.6.1-beta.12.2": "창이 가려져도 네트워크 모니터링은 계속됩니다. 대시보드로 돌아오면 최신 값이 표시됩니다.",
-    "ui.update.highlights.1.6.1-beta.12.3": "로그에서 변경된 행만 갱신합니다. 다운로드를 취소하거나 다시 시도하면 이전 진행률이 사라집니다."
+    "ui.update.highlights.1.6.1-beta.12.3": "로그에서 변경된 행만 갱신합니다. 다운로드를 취소하거나 다시 시도하면 이전 진행률이 사라집니다.",
+    "ui.update.highlights.1.6.1-beta.13.1": "MetalFX 화질 우선(실험적) 모드에서 중간 프레임을 생성하는 데 걸리는 GPU 시간이 줄었습니다.",
+    "ui.update.highlights.1.6.1-beta.13.2": "1080p 테스트에서 이 모드는 중간 텍스처를 한 장 덜 사용해 텍스처 메모리를 약 8 MiB 절약했습니다.",
+    "ui.update.highlights.1.6.1-beta.13.3": "성능 우선 모드, 게임 중 프레임 생성 전환 및 원본 프레임으로의 자동 복귀는 그대로 유지됩니다."
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3332,7 +3344,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "При холодном запуске видны ход подготовки и ошибки. Генерация считается активной после показа созданного кадра. Режим качества остаётся экспериментальным.",
     "ui.update.highlights.1.6.1-beta.12.1": "Во время игры лаунчер повторно использует данные одного снимка процессов и пропускает лишние проверки при выполнении задач.",
     "ui.update.highlights.1.6.1-beta.12.2": "Мониторинг сети продолжается, даже если окно скрыто. При возврате на главную панель видны свежие данные.",
-    "ui.update.highlights.1.6.1-beta.12.3": "В журнале обновляются только изменённые строки. При отмене или повторе загрузки старые данные о ходе загрузки сбрасываются."
+    "ui.update.highlights.1.6.1-beta.12.3": "В журнале обновляются только изменённые строки. При отмене или повторе загрузки старые данные о ходе загрузки сбрасываются.",
+    "ui.update.highlights.1.6.1-beta.13.1": "В экспериментальном режиме «Качество» MetalFX тратит меньше времени графического процессора на генерацию кадров.",
+    "ui.update.highlights.1.6.1-beta.13.2": "В тестах при 1080p этот режим использовал на одну промежуточную текстуру меньше, сэкономив около 8 МиБ памяти для текстур.",
+    "ui.update.highlights.1.6.1-beta.13.3": "Режим «Производительность», переключение генерации кадров в игре и автоматический возврат к исходным кадрам работают как прежде."
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -3999,7 +4014,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "El inicio en frío muestra el progreso y los errores. La generación solo aparece activa tras presentar un fotograma generado. El modo de calidad sigue siendo experimental.",
     "ui.update.highlights.1.6.1-beta.12.1": "Durante la partida, el lanzador reutiliza los datos de cada consulta de procesos y evita comprobaciones duplicadas mientras hay una tarea en curso.",
     "ui.update.highlights.1.6.1-beta.12.2": "La red se sigue supervisando con la ventana oculta. Al volver al panel verás los datos más recientes.",
-    "ui.update.highlights.1.6.1-beta.12.3": "Solo se actualizan las líneas del registro que cambian. Al cancelar o reintentar una descarga se borra el progreso anterior."
+    "ui.update.highlights.1.6.1-beta.12.3": "Solo se actualizan las líneas del registro que cambian. Al cancelar o reintentar una descarga se borra el progreso anterior.",
+    "ui.update.highlights.1.6.1-beta.13.1": "En el modo Calidad experimental, MetalFX necesita menos tiempo de GPU para generar fotogramas.",
+    "ui.update.highlights.1.6.1-beta.13.2": "En las pruebas a 1080p, este modo usó una textura intermedia menos y ahorró unos 8 MiB de memoria de texturas.",
+    "ui.update.highlights.1.6.1-beta.13.3": "El modo Rendimiento, la opción de activar o desactivar la generación durante la partida y el retorno automático a los fotogramas originales siguen igual."
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4666,7 +4684,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "Beim Kaltstart werden Fortschritt und Fehler angezeigt. Die Framegenerierung gilt erst als aktiv, wenn ein erzeugter Frame angezeigt wurde. Der Qualitätsmodus bleibt experimentell.",
     "ui.update.highlights.1.6.1-beta.12.1": "Im Spiel verwendet der Launcher die Daten derselben Prozessabfrage mehrfach und vermeidet doppelte Prüfungen bei laufenden Aufgaben.",
     "ui.update.highlights.1.6.1-beta.12.2": "Die Netzwerküberwachung läuft auch bei verdecktem Fenster weiter. Wenn du zur Übersicht zurückkehrst, siehst du die neuesten Werte.",
-    "ui.update.highlights.1.6.1-beta.12.3": "Das Protokoll aktualisiert nur geänderte Zeilen. Beim Abbrechen oder Wiederholen eines Downloads wird der vorherige Fortschritt ausgeblendet."
+    "ui.update.highlights.1.6.1-beta.12.3": "Das Protokoll aktualisiert nur geänderte Zeilen. Beim Abbrechen oder Wiederholen eines Downloads wird der vorherige Fortschritt ausgeblendet.",
+    "ui.update.highlights.1.6.1-beta.13.1": "Im experimentellen Modus „Qualität“ benötigt MetalFX weniger GPU-Zeit für die Erzeugung von Zwischenbildern.",
+    "ui.update.highlights.1.6.1-beta.13.2": "Bei Tests mit 1080p kam dieser Modus mit einer Zwischentextur weniger aus und sparte rund 8 MiB Texturspeicher.",
+    "ui.update.highlights.1.6.1-beta.13.3": "Der Modus „Leistung“, das Umschalten im Spiel und die automatische Rückkehr zu den Originalbildern bleiben unverändert."
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5333,7 +5354,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "Le démarrage à froid affiche la progression et les erreurs. La génération est signalée comme active après affichage d’une image générée. Le mode qualité reste expérimental.",
     "ui.update.highlights.1.6.1-beta.12.1": "En jeu, le lanceur réutilise les données de chaque relevé des processus et évite les contrôles en double pendant une tâche.",
     "ui.update.highlights.1.6.1-beta.12.2": "La surveillance du réseau continue lorsque la fenêtre est masquée. Le tableau de bord affiche les dernières mesures à votre retour.",
-    "ui.update.highlights.1.6.1-beta.12.3": "Seules les lignes modifiées du journal sont actualisées. Annuler ou relancer un téléchargement efface la progression précédente."
+    "ui.update.highlights.1.6.1-beta.12.3": "Seules les lignes modifiées du journal sont actualisées. Annuler ou relancer un téléchargement efface la progression précédente.",
+    "ui.update.highlights.1.6.1-beta.13.1": "En mode Qualité expérimental, MetalFX utilise moins de temps GPU pour générer les images intermédiaires.",
+    "ui.update.highlights.1.6.1-beta.13.2": "Lors des tests en 1080p, ce mode a utilisé une texture intermédiaire de moins et économisé environ 8 Mio de mémoire de textures.",
+    "ui.update.highlights.1.6.1-beta.13.3": "Le mode Performances, la possibilité d’activer ou de désactiver la génération en jeu et le retour automatique aux images d’origine restent inchangés."
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -6000,7 +6024,10 @@
     "ui.update.highlights.1.6.1-beta.11.3": "A inicialização a frio mostra o progresso e os erros. A geração só aparece como ativa após a exibição de um quadro gerado. O modo de qualidade continua experimental.",
     "ui.update.highlights.1.6.1-beta.12.1": "Durante o jogo, o inicializador reutiliza os dados de cada consulta de processos e evita verificações repetidas enquanto uma tarefa está em andamento.",
     "ui.update.highlights.1.6.1-beta.12.2": "O monitoramento da rede continua com a janela oculta. Ao voltar ao painel, você verá os dados mais recentes.",
-    "ui.update.highlights.1.6.1-beta.12.3": "Apenas as linhas alteradas do registro são atualizadas. Cancelar ou repetir um download limpa o progresso anterior."
+    "ui.update.highlights.1.6.1-beta.12.3": "Apenas as linhas alteradas do registro são atualizadas. Cancelar ou repetir um download limpa o progresso anterior.",
+    "ui.update.highlights.1.6.1-beta.13.1": "No modo Qualidade experimental, o MetalFX usa menos tempo de GPU para gerar quadros intermediários.",
+    "ui.update.highlights.1.6.1-beta.13.2": "Nos testes em 1080p, esse modo usou uma textura intermediária a menos e economizou cerca de 8 MiB de memória de texturas.",
+    "ui.update.highlights.1.6.1-beta.13.3": "O modo Desempenho, a opção de ativar e desativar a geração de quadros durante o jogo e o retorno automático aos quadros originais continuam iguais."
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6667,6 +6694,9 @@
     "ui.update.highlights.1.6.1-beta.11.3": "冷啟動會顯示準備進度和失敗原因。確認生成的影格已顯示後，才會標示補幀生效。畫質優先仍為實驗模式。",
     "ui.update.highlights.1.6.1-beta.12.1": "遊戲執行時，啟動器會重複使用同一次擷取的程序資訊，執行工作期間減少重複檢查。",
     "ui.update.highlights.1.6.1-beta.12.2": "視窗被遮住時仍會持續監測網路，回到總覽即可看到最新資料。",
-    "ui.update.highlights.1.6.1-beta.12.3": "記錄只更新有變動的列。取消或重試下載後，舊工作的進度不再影響顯示。"
+    "ui.update.highlights.1.6.1-beta.12.3": "記錄只更新有變動的列。取消或重試下載後，舊工作的進度不再影響顯示。",
+    "ui.update.highlights.1.6.1-beta.13.1": "使用 MetalFX 畫質優先（實驗）模式時，產生中間影格所需的 GPU 時間更短。",
+    "ui.update.highlights.1.6.1-beta.13.2": "在 1080p 測試中，這個模式少用一張中間紋理，節省約 8 MiB 的紋理記憶體。",
+    "ui.update.highlights.1.6.1-beta.13.3": "效能優先模式、遊戲中切換影格生成和自動退回原始影格的運作方式維持不變。"
   }
 }

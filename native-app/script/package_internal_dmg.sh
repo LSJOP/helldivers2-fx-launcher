@@ -69,7 +69,7 @@ if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
     /bin/bash "$root/script/run_visual_effect_checks.sh" "$output/Products" > "$output/visual-effects-checks.log" 2>&1 \
         || { cat "$output/visual-effects-checks.log" >&2; exit 1; }
     /usr/bin/python3 -I -B "$root/script/prepare_beta_bundle.py" "$app"
-    if [[ "$release_version" == 1.6.1-beta.12 ]]; then
+    if [[ "$release_version" == 1.6.1-beta.13 ]]; then
         /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" \
             --stage-beta "$app/Contents/Resources"
     fi

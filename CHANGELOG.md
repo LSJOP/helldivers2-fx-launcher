@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.13
+
+<!-- highlights-en:start -->
+- MetalFX uses less GPU time to generate frames in experimental Quality mode.
+- At 1080p, this mode skips one intermediate texture, saving about 8 MiB of texture memory in testing.
+- Performance mode, in-game switching and automatic fallback to original frames are unchanged.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.12
 
 <!-- highlights-en:start -->

@@ -166,7 +166,7 @@ func checkFXFGDispatch() {
         let digest = String(repeating: "a", count: 64)
         let fx = root.appendingPathComponent("FX.app")
         let store = try FXFGComponent.Store(root: root.appendingPathComponent("beta"))
-        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: "0.1.0-beta.1",
+        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: FXFGComponent.bundledVersion,
             fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
         let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
                                                epoch: String(repeating: "b", count: 64), nonce: "fixture", entryHash: digest)
@@ -215,22 +215,35 @@ func checkFXFGDispatch() {
                   "FXFG only arms after idle, dispatches once and disarms failed preparation [\(expected)]")
         }
         let files = FXFGComponent.requiredGuestFiles.map { FXFGComponent.File(path: $0, sha256: digest, bytes: 1) }
-        let manifest = FXFGComponent.Manifest(schema: 1, version: lease.version, channel: "beta", sourceCommit: "",
+        let deployment = "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5"
+        var manifest = FXFGComponent.Manifest(schema: 1, version: lease.version, channel: "beta", sourceCommit: "",
             fxVersion: "", fxBuild: "", fxGitCommit: "", officialWMTRSHA256: "", wmtrABI: 1, minimumMacOS: "",
             architecture: "", protonMode: GuestService.protonFX, graphicsMode: "", controlSchema: 1,
             files: files, guestRuntime: .init(schema: 1, windowProtocol: 1,
-                wineMetalSlots: 147, componentVersion: lease.version, baseTool: GuestService.protonFX,
-                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: digest))
+                wineMetalSlots: 147, componentVersion: "0.1.0-beta.2", baseTool: GuestService.protonFX,
+                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: deployment))
         let hashes = Dictionary(uniqueKeysWithValues: files.map { (String($0.path.dropFirst(6)), $0.sha256) })
-        let reply = FXFGRuntime.Receipt(boot: boot, sha256: digest, files: hashes)
+        let reply = FXFGRuntime.Receipt(boot: boot, sha256: deployment, files: hashes)
         let prepared = try reply.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)
         let saved = try JSONDecoder().decode(FXFGComponent.GuestBootPreparation.self, from: JSONEncoder().encode(prepared))
         check(prepared == saved && !saved.matches(manifest, fxPath: fx.path, diskIdentity: "other"),
               "cached Guest receipt retains dispatch identity across cold boot")
-        let partial = FXFGRuntime.Receipt(boot: boot, sha256: digest, files: [:])
+        let partial = FXFGRuntime.Receipt(boot: boot, sha256: deployment, files: [:])
         check((try? reply.verified(boot: "other", manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil &&
               (try? partial.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil,
               "stale boot and incomplete Guest response cannot authorize cold launch")
+        let previous = FXFGComponent.GuestBootPreparation(fxPath: fx.path, diskIdentity: lease.diskIdentity,
+            baseTool: GuestService.protonFX, version: "0.1.0-beta.2", deploymentSHA256: deployment, deployedFiles: hashes)
+        check(!previous.matches(manifest, fxPath: fx.path, diskIdentity: lease.diskIdentity),
+              "the previous host lease cannot authorize the new host with the same Guest")
+        for (version, hash) in [(lease.version, deployment), ("0.1.0-beta.2", digest)] {
+            manifest.guestRuntime = .init(schema: 1, windowProtocol: 1, wineMetalSlots: 147,
+                componentVersion: version, baseTool: GuestService.protonFX, wineMetalPESHA256: "",
+                wineMetalELFSHA256: "", deploymentManifestSHA256: hash)
+            let wrong = FXFGRuntime.Receipt(boot: boot, sha256: hash, files: hashes)
+            check((try? wrong.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil,
+                  "reject a relabelled or substituted Guest even if the receipt agrees")
+        }
     } catch { check(false, "FXFG dispatch fixture completed") }
 }
 
@@ -243,7 +256,7 @@ func checkFXFGWatch() {
         let store = try C.Store(root: folder.appendingPathComponent("beta"))
         let control = folder.appendingPathComponent("session")
         try C.initializeBoundControl(at: control)
-        let lease = C.Lease(token: UUID().uuidString, version: "0.1.0-beta.2", fxPath: "fixture", diskIdentity: "disk",
+        let lease = C.Lease(token: UUID().uuidString, version: C.bundledVersion, fxPath: "fixture", diskIdentity: "disk",
                             controlPath: control.path, supervisorPID: nil, created: Date())
         try JSONEncoder().encode([lease]).write(to: store.root.appendingPathComponent("leases.json"))
         try store.attach(lease.token, pid: getpid())

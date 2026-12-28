@@ -17,7 +17,7 @@ import Darwin
         let control = sandbox.appendingPathComponent("session")
         try C.initializeBoundControl(at: control)
         func fixtureLease() throws -> C.Lease {
-            let lease = C.Lease(token: UUID().uuidString, version: "0.1.0-beta.2", fxPath: "fixture", diskIdentity: "disk",
+            let lease = C.Lease(token: UUID().uuidString, version: C.bundledVersion, fxPath: "fixture", diskIdentity: "disk",
                                 controlPath: control.path, supervisorPID: nil, created: Date())
             try JSONEncoder().encode([lease]).write(to: root.appendingPathComponent("leases.json"))
             return lease

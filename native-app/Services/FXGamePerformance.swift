@@ -19,7 +19,7 @@ enum FXGamePerformance {
     enum FrameGeneration {
         static let preferenceKey = "NativeBetaMetalFXFrameGenerationRequested"
         static let compatibleVersion = "0.3.3-beta.2"
-        static let bundledVersion = "0.1.0-beta.2"
+        static let bundledVersion = FXFGComponent.bundledVersion
 
         // Reuse the game observer. An inactive launcher only needs this check
         // when its status card is visible beside the game.

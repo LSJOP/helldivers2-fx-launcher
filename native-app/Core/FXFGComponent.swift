@@ -6,6 +6,8 @@ import Security
 /// A single in-bundle version of Proton-FX. The launcher's signed distribution
 /// supplies the inventory. Guest state and previous installs are not sources.
 enum FXFGComponent {
+    static let bundledVersion = "0.1.0-beta.3"
+
     enum Failure: Error { case manifest, incompatible, integrity, busy }
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
     struct RenderExtent: Codable, Equatable, Sendable {
@@ -18,6 +20,13 @@ enum FXFGComponent {
         let schema, windowProtocol, wineMetalSlots: Int
         let componentVersion, baseTool, wineMetalPESHA256, wineMetalELFSHA256: String
         let deploymentManifestSHA256: String
+
+        // The VT kernels changed on the host only. The Guest still installs the
+        // exact Compatible beta.2 receipt, even when the host lease is newer.
+        var matchesBundledGuest: Bool {
+            componentVersion == "0.1.0-beta.2" &&
+            deploymentManifestSHA256 == "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5"
+        }
     }
     struct Manifest: Codable, Sendable {
         let schema: Int
@@ -35,8 +44,8 @@ enum FXFGComponent {
 
         func matches(_ manifest: Manifest, fxPath: String, diskIdentity: String) -> Bool {
             guard self.fxPath == fxPath, self.diskIdentity == diskIdentity,
-                  let guest = manifest.guestRuntime,
-                  guest.baseTool == baseTool, guest.componentVersion == version,
+                  version == manifest.version, version == bundledVersion,
+                  let guest = manifest.guestRuntime, guest.matchesBundledGuest, guest.baseTool == baseTool,
                   guest.deploymentManifestSHA256 == deploymentSHA256 else { return false }
             let entries = manifest.files.filter { requiredGuestFiles.contains($0.path) }
             let expected = entries.reduce(into: [String: String]()) {
@@ -113,7 +122,7 @@ enum FXFGComponent {
     static func requireProductionGuest(_ manifest: Manifest) throws {
         guard let guest = manifest.guestRuntime, guest.schema == 1,
               guest.windowProtocol == 1, guest.wineMetalSlots == 147,
-              guest.componentVersion == manifest.version, guest.baseTool == manifest.protonMode,
+              manifest.version == bundledVersion, guest.matchesBundledGuest, guest.baseTool == manifest.protonMode,
               guest.baseTool.range(of: #"^[a-z0-9][a-z0-9.-]{0,95}$"#, options: .regularExpression) != nil,
               [guest.wineMetalPESHA256, guest.wineMetalELFSHA256, guest.deploymentManifestSHA256].allSatisfy({
                    $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil
@@ -255,7 +264,7 @@ enum FXFGComponent {
         let pinned = m.files.filter { ($0.path.hasPrefix("Guest/") || $0.path.hasPrefix("Compatible/") ||
             ["libwmtr_host.dylib", "FXFGInputs.metallib"].contains($0.path)) && $0.path != "Compatible/release.json" }
         guard lock.schema == 1, lock.profile == "tail1121", lock.compatibleVersion == "0.3.3-beta.2",
-              m.version == "0.1.0-beta.2", lock.componentVersion == m.version,
+              m.version == bundledVersion, lock.componentVersion == m.version,
               lock.fxVersion == m.fxVersion, lock.fxBuild == m.fxBuild,
               lock.fxGitCommit == m.fxGitCommit, lock.officialWMTRSHA256 == m.officialWMTRSHA256,
               Set(compatibleInputs).isSubset(of: Set(lock.pins.keys)), pinned.count == lock.pins.count,
