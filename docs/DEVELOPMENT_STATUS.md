@@ -1,12 +1,14 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.6.1-beta.11 · 2026122801 · 统一构建及实机验收
+## v1.6.1-beta.11 · 2026122801 · 已发布 Pre-release
 
 [Proton-FX 3bac7c7](https://github.com/LSJOP/Proton-FX/actions/runs/52170742835) 已通过 34 项载荷核验。启动器通过原生签名和更新签名分发内置组件，取消独立签名、目录及审批。该版本统一绑定 Compatible 0.3.3-beta.2 与 FXFG 0.1.0-beta.2，目标 FX 1.12.1。修复历史 Prefix 漏检、Host 首次状态晚于派发准备和实际呈现状态判定。启动器 cf705d9 已从 Beta.10 原地升级并自动补齐历史 Prefix 的 WineMetal。9ce9fbb 已修复 Host 回执中的数字布尔值。[该构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52171002619) 在用户 FX 1.12.1 冷启动后进入舰桥，确认 DXMT、两种模式的生成帧回执和关停后的原始呈现。该候选在启动器取得焦点后重新开启时会偶发错误。
 
 [正式候选 e33e00b](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52235240240) 保留 e32f7c5 的失焦交接修复，并解决已切换 DXMT 的历史环境冷启动误拒。仅当独立记录缺失时，统一包可按原 FX、磁盘与可执行文件身份复用已就绪的 DXMT 记录，不改变回滚归属。DMG、完整更新包、Core 包和 Beta 签名校验通过，实装 App 与签名更新归档的 303 项一致。
 
-2026-12-28 在 macOS 外置盘授权弹窗关闭后，从未运行的 FX 通过启动器直接进入真实历史环境的单人舰桥。核实 DX11 参数及进程内 D3D11、DXGI、WineMetal 映射。关闭时原始呈现增加 935 次，生成数不变。启动器在前台重新开启时显示「等待游戏画面」，返回游戏后实验画质和性能模式均取得新的呈现回执。游戏退出后虚拟机正常关机。这些是选定区间的回执增量，不作性能或画质评测。窗口完全遮挡时暂停状态刷新，初次授权耗时过长可能需要重新点击启动。保留原构建，等待用户授权发布。
+2026-12-28 在 macOS 外置盘授权弹窗关闭后，从未运行的 FX 通过启动器直接进入真实历史环境的单人舰桥。核实 DX11 参数及进程内 D3D11、DXGI、WineMetal 映射。关闭时原始呈现增加 935 次，生成数不变。启动器在前台重新开启时显示「等待游戏画面」，返回游戏后实验画质和性能模式均取得新的呈现回执。游戏退出后虚拟机正常关机。这些是选定区间的回执增量，不作性能或画质评测。窗口完全遮挡时暂停状态刷新，初次授权耗时过长可能需要重新点击启动。
+
+[Beta.11](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.11) 已通过[同件发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52241703177)同步 Beta 更新通道。公开 [SHA256SUMS](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.11/SHA256SUMS.txt)、Beta Ed25519 签名、DMG、完整包、Core 及复用模块与候选匹配。Stable / Latest 仍为 v1.6.1。画质优先模式快速转镜和近距离遮挡仍有块状伪影风险。
 
 ## v1.6.1-beta.10 · 2026122701 · 已发布 Pre-release
 
