@@ -4,7 +4,7 @@
 
 ## v1.6.1-beta.14 · 2026122902 · 内部候选
 
-[交付状态](DEVELOPMENT_STATUS.md)与[实机指标边界](handoff/beta-metalfx-ui.md#beta14)。沿用已验证的两种模式和整包回滚。未纳入提前呈现、自适应降载和未经证实的转译改动。已核对 [同件构建和签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52375772658)（`d2a21b4`），应用冷启动及独立 DEV 的两种模式冒烟完成。公开发布待确认。
+[交付状态](DEVELOPMENT_STATUS.md)与[实机指标边界](handoff/beta-metalfx-ui.md#beta14)。沿用已验证的两种模式和整包回滚。未纳入提前呈现、自适应降载和未经证实的转译改动。已核对 [同件构建和签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52375772658)（`d2a21b4`），应用冷启动及独立 DEV 的两种模式冒烟完成。已获发布授权，因[独立选盘失败](handoff/beta-metalfx-ui.md#cold-isolation)暂停。只补验历史副本冷启动、舰桥实显、关闭恢复和退出。
 
 ## v1.6.1-beta.13 · 2026122901 · 已发布
 

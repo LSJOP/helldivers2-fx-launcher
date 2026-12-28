@@ -4,11 +4,13 @@
 
 从 `dev/dot` 的 `a9abae7` 接续，保留 [Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) 完整回滚点 `d170214`。组件交付 [7161dc3](https://github.com/LSJOP/Proton-FX/commit/7161dc3b35f02a853c0dd04e10e08d196581d951) 使用 FXFG 0.1.0-beta.4，Compatible 0.3.3-beta.2 与 Guest 未改。主题图片保留整组校验，解码后的临时对象尽早释放。未改呈现调度、游戏安装、更新机制或 Stable。
 
-[同场对照与限制](handoff/beta-metalfx-ui.md#beta14)支持减少生成 GPU 耗时和实验画质的局部漂移。未确认原始渲染、1% Low、操作延迟或宿主内存稳定改善。此阶段只准备内部验收件，发布和更新通道另待确认。
+[同场对照与限制](handoff/beta-metalfx-ui.md#beta14)支持减少生成 GPU 耗时和实验画质的局部漂移。未确认原始渲染、1% Low、操作延迟或宿主内存稳定改善。已授权发布，独立副本的一键冷启动验收未通过。
 
 [Native CI #320](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52375772658) 使用 [d2a21b4](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d2a21b44a9a10472b552b72748083a084fa82145)，内部包已完成构建和 Beta 签名，发布任务跳过。签名任务第一次未获执行器，仅重排该任务。ARM64 DMG、完整 ZIP、Core 和更新清单校验通过。DMG 内的应用与完整更新包 303 项内容一致。DMG SHA-256 为 `401fd818314f3683d74de4cdf73823c41c687b97a3726426f95ae0c8b8fc70e8`，清单 SHA-256 为 `73caec016d69283a0aaa2ad2ebe5204ee4bea46258a936c785458e5c3b8491af`。
 
-[最终冒烟](handoff/beta-metalfx-ui.md#beta14)分开验证应用冷启动与独立 DEV 游戏加载。开启窗内，性能优先有 241 张、实验画质优先有 247 张生成帧严格夹在原帧之间，关停稳定后均恢复纯原帧。已释放测试资源。远端 `dev/dot` 保留候选源码，确认发布前只保留本地验收记录。
+[最终冒烟](handoff/beta-metalfx-ui.md#beta14)分开验证应用冷启动与独立 DEV 游戏加载。开启窗内，性能优先有 241 张、实验画质优先有 247 张生成帧严格夹在原帧之间，关停稳定后均恢复纯原帧。已释放测试资源。远端 `dev/dot` 保留候选源码。
+
+**2026-12-29 发布阻塞**。补测时，临时受限环境跨进程启动 FX 丢失选盘参数，FX 打开了原盘。已正常退出，原盘修改时间变化。只读抽查的存档及设置摘要一致，未进入游戏。详见[选盘记录](handoff/beta-metalfx-ui.md#cold-isolation)。未发布，Beta 通道仍为 Beta.13。Beta.15 等待发布完成后接续。
 
 ## v1.6.1-beta.13 · 2026122901 · 已发布 Pre-release
 
