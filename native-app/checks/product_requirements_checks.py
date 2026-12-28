@@ -126,7 +126,12 @@ class ProductRequirements(unittest.TestCase):
 
     def test_passive_disk_observation_suppresses_unchanged_ui_events_not_identity_reads(self):
         store = source("Stores/AppState.swift")
-        observation = block(store, "private func updateFXConnection(", 'let running = binding["fx_running"]')
+        observation = block(store, "private func applyConnectionObservation(", 'let running = binding["fx_running"]')
+        self.assertIn("if observedEnvironmentImage != nil { observedEnvironmentImage = nil }", store)
+        apply = block(store, "private func applyConnectionObservation(", "private func updateFXConnection(")
+        self.assertNotIn("credentialInput(", apply)
+        self.assertNotIn("core.request(", apply)
+        self.assertLess(store.index("let running = applyConnectionObservation("), store.index("guard explicit else { return }", store.index("private func updateFXConnection(")))
         lines = [line.strip() for line in observation.splitlines()]
         assignment = lines.index('let observedDisk = binding["disk"]?.text')
         self.assertEqual(lines[assignment + 1:assignment + 3], [

@@ -1500,7 +1500,6 @@ final class AppState: ObservableObject {
                                                           params: request, background: true).result
                 guard self.acceptsStartupGameObservation(root: root),
                       binding["fx_running"]?.boolean == true else { return }
-                self.selectedFXRunning = true
                 let observation: [String: JSONValue]
                 if binding["game_running"]?.boolean != nil, binding["ssh_master"] != nil {
                     observation = binding
@@ -3334,14 +3333,71 @@ final class AppState: ObservableObject {
             if initialDelay > .zero {
                 do { try await Task.sleep(for: initialDelay) } catch { return }
             }
-            while let self, !Task.isCancelled, self.runtimeRoot == root {
-                if !self.tasks.busy { await self.updateFXConnection() }
-                let delay: Duration = self.tasks.busy ? .seconds(2)
-                    : self.gameRuntime == .exiting ? .seconds(2)
-                    : self.gameMaintenancePaused || self.credentialConnectionStatus == "waiting" ? .seconds(3) : .seconds(10)
+            while !Task.isCancelled, self?.runtimeRoot == root, self?.endingSession == false {
+                if let tasks = self?.tasks, tasks.busy {
+                    // The existing foreground owner signals completion. Don't
+                    // wake every two seconds while deployment is in progress.
+                    await tasks.waitUntilIdle()
+                    continue
+                }
+                await self?.updateFXConnection()
+                guard !Task.isCancelled, let delay = self?.connectionObservationDelay else { return }
                 do { try await Task.sleep(for: delay) } catch { return }
             }
         }
+    }
+
+    private var connectionObservationDelay: Duration {
+        tasks.busy ? .seconds(2) : gameRuntime.observationDelay(waitingForConnection: credentialConnectionStatus == "waiting")
+    }
+
+    /// Consume one completed observation. No credential lookup, authentication
+    /// or environment repair is permitted by a passive refresh.
+    private func applyConnectionObservation(_ binding: [String: JSONValue], root: String,
+                                            launch: [String: JSONValue]) -> Bool {
+        // Avoid republishing the same display path on each poll. Its physical
+        // stamp can still change, so update the operation identity every time.
+        let observedDisk = binding["disk"]?.text
+        if credentialDisk != observedDisk { credentialDisk = observedDisk }
+        rememberObservedActionDisk(binding, root: root)
+        let running = binding["fx_running"]?.boolean == true
+        if selectedFXRunning != running { selectedFXRunning = running }
+        if !running {
+            if observedEnvironmentImage != nil { observedEnvironmentImage = nil }
+            var updated = fxSelection
+            if updated.invalidateObservedEnvironmentImage(for: root) { fxSelection = updated }
+        }
+        liveGameBinding = running && binding["ssh_master"] != nil && binding["observed_endpoint"] != nil
+            ? binding : nil
+        let currentGame = running ? binding["game_running"]?.boolean : false
+        let processes = binding["game_renderer_processes"]?.array
+        if let process = dxmtProcess, currentGame == false || processes?.contains(.string(process)) == false {
+            resetGraphicsObservation()
+        }
+        if let process = binding["compatible_dxmt_process"]?.text {
+            if steamTool == nil { steamCompatibility["tool"] = .string(GuestService.protonFX) }
+            dxmtProcess = process
+            if !graphicsRuntimeVerified { graphicsRuntimeVerified = true }
+        }
+        let previousDX12 = dashboardDX12Process.flatMap { processes?.contains(.string($0)) == true ? $0 : nil }
+        let observedDX12 = currentGame == true ? binding["dashboard_dx12_process"]?.text ?? previousDX12 : nil
+        if dashboardDX12Process != observedDX12 { dashboardDX12Process = observedDX12 }
+        let backend = binding["guest_graphics_backend"]?.text
+        let mismatch = compatibilityTool == .protonJE && graphicsChoice == .dx11
+            && currentGame == true && backend == "vulkan"
+        if dxmtBackendMismatch != mismatch { dxmtBackendMismatch = mismatch }
+        observeFrameRateScope(binding, game: currentGame, hostRunning: running)
+        observeGame(running: currentGame, hostRunning: running)
+        if !gameMaintenancePaused {
+            if running, binding["steam_compatibility"] != nil {
+                observeCompatibility(binding)
+                nextCompatibilityRead = .now + .seconds(30)
+            } else if !running, !steamCompatibility.isEmpty {
+                steamCompatibility = [:]
+            }
+            if currentGame == false { refreshGuestNetwork(launch: launch, binding: binding) }
+        }
+        return running
     }
 
     private func updateFXConnection(explicit: Bool = false, candidate: String = "", keyPassphrase: String = "") async {
@@ -3368,53 +3424,12 @@ final class AppState: ObservableObject {
                let observation = try await core.observeLiveGame(query, binding: liveGameBinding) {
                 binding = observation
             } else {
+                try Task.checkCancellation()
                 binding = try await core.request("credential_target", timeout: 30, params: query, background: background).result
             }
             try Task.checkCancellation()
-            guard root == runtimeRoot else { return }
-            // Avoid republishing the same display path on each poll. Its physical
-            // stamp can still change, so update the operation identity every time.
-            let observedDisk = binding["disk"]?.text
-            if credentialDisk != observedDisk { credentialDisk = observedDisk }
-            rememberObservedActionDisk(binding, root: root)
-            let running = binding["fx_running"]?.boolean == true
-            if selectedFXRunning != running { selectedFXRunning = running }
-            if !running {
-                observedEnvironmentImage = nil
-                var updated = fxSelection
-                if updated.invalidateObservedEnvironmentImage(for: root) { fxSelection = updated }
-            }
-            if binding["ssh_master"] != nil { liveGameBinding = binding }
-            else if !running { liveGameBinding = nil }
-            let currentGame = running ? binding["game_running"]?.boolean : false
-            if let process = dxmtProcess,
-               currentGame == false || binding["game_renderer_processes"]?.array.contains(.string(process)) == false {
-                resetGraphicsObservation()
-            }
-            if let process = binding["compatible_dxmt_process"]?.text {
-                if steamTool == nil { steamCompatibility["tool"] = .string(GuestService.protonFX) }
-                dxmtProcess = process
-                if !graphicsRuntimeVerified { graphicsRuntimeVerified = true }
-            }
-            let liveProcesses = binding["game_renderer_processes"]?.array ?? []
-            let previousDX12 = dashboardDX12Process.flatMap { liveProcesses.contains(.string($0)) ? $0 : nil }
-            let observedDX12 = currentGame == true ? binding["dashboard_dx12_process"]?.text ?? previousDX12 : nil
-            if dashboardDX12Process != observedDX12 { dashboardDX12Process = observedDX12 }
-            let backend = binding["guest_graphics_backend"]?.text
-            let mismatch = compatibilityTool == .protonJE && graphicsChoice == .dx11
-                && currentGame == true && backend == "vulkan"
-            if dxmtBackendMismatch != mismatch { dxmtBackendMismatch = mismatch }
-            observeFrameRateScope(binding, game: currentGame, hostRunning: running)
-            observeGame(running: currentGame, hostRunning: running)
-            if !gameMaintenancePaused {
-                if running, binding["steam_compatibility"] != nil {
-                    observeCompatibility(binding)
-                    nextCompatibilityRead = .now + .seconds(30)
-                } else if !running, !steamCompatibility.isEmpty {
-                    steamCompatibility = [:]
-                }
-                if currentGame == false { refreshGuestNetwork(launch: launch, binding: binding) }
-            }
+            guard !endingSession, root == runtimeRoot else { return }
+            let running = applyConnectionObservation(binding, root: root, launch: launch)
             guard explicit else { return } // Never resolve credentials or authenticate from a passive Host refresh.
             let master = binding["ssh_master"]?.integer
             key = binding["identity"]?.text
@@ -3481,6 +3496,7 @@ final class AppState: ObservableObject {
                 if candidate.isEmpty { await credentials.authenticated(.ssh, value: secret, target: connection.scope) }
                 else { await credentials.acceptSharedPassword(secret, target: connection.scope) }
             }
+            guard !Task.isCancelled, !endingSession, root == runtimeRoot else { return }
             credentialIssue = nil
             credentialConnectionStatus = "connected"
             lastLoggedConnectionFailure = nil
@@ -3516,6 +3532,7 @@ final class AppState: ObservableObject {
                 if !candidate.isEmpty && credentials.password != secret { await credentials.acceptSharedPassword(secret, target: connection.scope) }
                 await credentials.authenticated(.sudo, value: secret, target: connection.scope)
             }
+            guard !Task.isCancelled, !endingSession, root == runtimeRoot else { return }
             credentialSudoStatus = "connected"
             lastConnectionKey = key
             connectedMaster = current["ssh_master"]?.integer
@@ -3525,13 +3542,10 @@ final class AppState: ObservableObject {
             let failure = error as? ErrorState ?? ErrorState("CORE_UNAVAILABLE")
             if ["BUSY", "CANCELLED"].contains(failure.code) { return }
             if !gameMaintenancePaused { resetGraphicsObservation() }
-            if failure.code == "CREDENTIAL_SCOPE_CHANGED" {
-                credentialConnectionStatus = "waiting"
-                if explicit { credentialConnectionError = failure }
-                return
-            }
-            if !sshConnected && ["ssh_listener_not_ready", "network_not_ready", "selected_fx_not_running"].contains(failure.details["reason"]?.text ?? "") {
-                credentialConnectionStatus = "waiting"
+            let waitingForHost = !sshConnected && ["ssh_listener_not_ready", "network_not_ready", "selected_fx_not_running"]
+                .contains(failure.details["reason"]?.text ?? "")
+            if failure.code == "CREDENTIAL_SCOPE_CHANGED" || waitingForHost {
+                if credentialConnectionStatus != "waiting" { credentialConnectionStatus = "waiting" }
                 if explicit { credentialConnectionError = failure }
                 return
             }
@@ -3543,7 +3557,7 @@ final class AppState: ObservableObject {
                 lastConnectionKey = key
                 credentialSudoStatus = "failed"
                 if failure.code == "SUDO_AUTH_FAILED" { credentials.reject(.sudo) }
-            } else {
+            } else if credentialConnectionStatus != "failed" {
                 credentialConnectionStatus = "failed"
             }
             if credentialConnectionError?.code != failure.code {

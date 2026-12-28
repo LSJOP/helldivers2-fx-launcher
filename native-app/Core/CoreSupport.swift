@@ -406,22 +406,22 @@ enum CoreProcess {
         if let environment { process.environment = environment } else {
             process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
         }
-        let output = Pipe(), errors = Pipe(), stdin = Pipe()
+        let output = Pipe(), errors = Pipe(), stdin = input == nil ? nil : Pipe()
         process.standardOutput = output
         process.standardError = errors
-        process.standardInput = input == nil ? FileHandle.nullDevice : stdin
+        if let stdin { process.standardInput = stdin }
+        else { process.standardInput = FileHandle.nullDevice }
         do { try process.run() } catch { throw CoreError("PROCESS_UNAVAILABLE", ["binary": .string(URL(fileURLWithPath: executable).lastPathComponent)]) }
         if let startedCounter { context?.record(startedCounter) }
         // Large reviewed package manifests must not block cancellation while the peer
         // stops reading. Pump stdin together with stdout/stderr under the same deadline.
         let inputData = input?.data(using: .utf8) ?? Data()
-        var inputOffset = 0, inputOpen = input != nil
-        if inputOpen {
-            let fd = stdin.fileHandleForWriting.fileDescriptor
+        var inputOffset = 0, writer = stdin?.fileHandleForWriting
+        if let fd = writer?.fileDescriptor {
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             _ = fcntl(fd, F_SETNOSIGPIPE, 1)
-        } else { try? stdin.fileHandleForWriting.close() }
-        defer { if inputOpen { try? stdin.fileHandleForWriting.close() } }
+        }
+        defer { try? writer?.close() }
         func stopAndReap() {
             if process.isRunning {
                 process.terminate()
@@ -451,8 +451,10 @@ enum CoreProcess {
                 stderrOffset = end + 1
             }
         }
+        // Both streams are drained serially. Reuse the same scratch space on
+        // subsequent wakeups, including the final drain after child exit.
+        var chunk = [UInt8](repeating: 0, count: 8192)
         func drain(_ handle: FileHandle, into buffer: inout Data) throws {
-            var chunk = [UInt8](repeating: 0, count: 8192)
             for _ in 0..<32 {
                 let count = read(handle.fileDescriptor, &chunk, chunk.count)
                 if count == 0 { return }
@@ -468,17 +470,17 @@ enum CoreProcess {
         while true {
             if context?.isCancelled == true { throw CoreError("CANCELLED") }
             if CoreClock.monotonic >= deadline { timedOut = true; stopAndReap(); break }
-            if inputOpen {
+            if let handle = writer {
                 if inputOffset < inputData.count {
                     let written = inputData.withUnsafeBytes { raw in
-                        write(stdin.fileHandleForWriting.fileDescriptor, raw.baseAddress!.advanced(by: inputOffset), min(32768, inputData.count - inputOffset))
+                        write(handle.fileDescriptor, raw.baseAddress!.advanced(by: inputOffset), min(32768, inputData.count - inputOffset))
                     }
                     if written > 0 { inputOffset += written }
                     else if written < 0 && ![EAGAIN, EWOULDBLOCK, EINTR].contains(errno) {
-                        try? stdin.fileHandleForWriting.close(); inputOpen = false
+                        try? handle.close(); writer = nil
                     }
                 }
-                if inputOpen && inputOffset == inputData.count { try? stdin.fileHandleForWriting.close(); inputOpen = false }
+                if inputOffset == inputData.count { try? handle.close(); writer = nil }
             }
             try drain(output.fileHandleForReading, into: &out)
             try drain(errors.fileHandleForReading, into: &err)

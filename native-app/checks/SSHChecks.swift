@@ -29,6 +29,15 @@ import Darwin
             else { failures += 1; print("FAIL \(name)") }
         }
         let measured = CoreContext(timeout: 5)
+        for input: String? in [nil, "", String(repeating: "流水 abc\n", count: 16_384)] {
+            var messages: [String] = []
+            let result = try CoreProcess.run("/bin/sh", ["-c", "echo start >&2; cat; echo end >&2"],
+                                             input: input, timeout: 5, onStderrLine: { messages.append($0) })
+            check(result.status == 0 && !result.timedOut && result.stdout == (input ?? "") &&
+                  messages == ["start", "end"], "streaming subprocess handles EOF, output and diagnostic lines")
+        }
+        let timed = try CoreProcess.run("/bin/sleep", ["5"], timeout: 0.1)
+        check(timed.timedOut && timed.status == -1, "timed worker is reaped without a stdin pipe")
         _ = try CoreProcess.run("/usr/bin/true", [], context: measured, startedCounter: "fixture_processes")
         _ = try CoreProcess.run("/usr/bin/true", [], context: measured)
         do { _ = try CoreProcess.run("/nonexistent-fixture-binary", [], context: measured, startedCounter: "fixture_processes") }

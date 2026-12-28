@@ -214,7 +214,9 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('case .dispatching(let earliestExit) where !dispatchFailed && now < earliestExit', lifecycle)
         self.assertIn('gameRuntime.observing(running: running, hostRunning: hostRunning', APP)
         self.assertIn('terminalDispatchFailed', APP)
-        self.assertIn('gameRuntime == .exiting ? .seconds(2)', APP)
+        self.assertIn('gameRuntime.observationDelay(waitingForConnection:', APP)
+        self.assertIn('if self == .exiting { return .seconds(2) }', lifecycle)
+        self.assertIn('await tasks.waitUntilIdle()', APP)
 
 
 if __name__ == "__main__":

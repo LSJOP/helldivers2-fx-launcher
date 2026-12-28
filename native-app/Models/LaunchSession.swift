@@ -150,6 +150,11 @@ enum GameRuntime: Equatable {
         }
     }
 
+    func observationDelay(waitingForConnection: Bool) -> Duration {
+        if self == .exiting { return .seconds(2) }
+        return locked || waitingForConnection ? .seconds(3) : .seconds(10)
+    }
+
     func observing(running: Bool?, hostRunning: Bool, dispatchFailed: Bool,
                    now: ContinuousClock.Instant) -> Self {
         guard let running else { return hostRunning && self == .idle ? .unobserved : self }

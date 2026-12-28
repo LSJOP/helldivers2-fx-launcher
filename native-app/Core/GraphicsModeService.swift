@@ -284,21 +284,17 @@ enum GraphicsModeService {
         let holder: LaunchService.ProcessRow
     }
 
-    private static func observedDiskHolder(_ fx: URL, rows table: [Int: LaunchService.ProcessRow],
+    private static func observedDiskHolder(_ fx: URL, group: LaunchService.FXProcessGroup,
                                            context: CoreContext, requireSignedLayer: Bool) throws -> OpenedDisk {
-        let executable = LaunchService.normalizedExecutable(fx)
-        let pid = try LaunchService.fxSupervisorPID(rows: table, executable: executable)
-        let eligible = table.values.filter {
-            LaunchService.normalizedCommand($0.command) == executable
-                && LaunchService.descendant($0.pid, of: pid, rows: table)
-        }
+        let pid = group.supervisor.pid
+        let eligible = group.members
         let pids = eligible.map(\.pid).sorted().map(String.init).joined(separator: ",")
         let result = try CoreProcess.run("/usr/sbin/lsof", ["-nP", "-p", pids, "-Fpfant"], timeout: 10, context: context)
         guard result.status == 0, !result.timedOut else {
             throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_descriptor_scan_failed")])
         }
         var process: Int?, access = "", type = ""
-        let layerPath = layer(fx).resolvingSymlinksInPath().path
+        let layerPath = requireSignedLayer ? layer(fx).resolvingSymlinksInPath().path : nil
         let bundlePath = fx.resolvingSymlinksInPath().path
         var layers = Set<Int>()
         var disks: [Int: Set<String>] = [:]
@@ -309,7 +305,7 @@ enum GraphicsModeService {
             case "a": access = String(line.dropFirst())
             case "t": type = String(line.dropFirst())
             case "n":
-                guard let process, type == "REG", access == "r" || access == "u" else { continue }
+                guard let process, type == "REG", access == "u" || (requireSignedLayer && access == "r") else { continue }
                 let path = String(line.dropFirst())
                 guard path.hasPrefix("/") else { continue }
                 let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
@@ -333,7 +329,7 @@ enum GraphicsModeService {
         let holders = pairs.map { $0.0 }
         let leaves = holders.filter { holder in
             !holders.contains {
-                $0.pid != holder.pid && LaunchService.descendant($0.pid, of: holder.pid, rows: table)
+                $0.pid != holder.pid && LaunchService.descendant($0.pid, of: holder.pid, rows: group.rows)
             }
         }
         guard leaves.count == 1, let holder = leaves.first else {
@@ -347,7 +343,13 @@ enum GraphicsModeService {
 
     static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext,
                              requireSignedLayer: Bool = false) throws -> String {
-        try observedDiskHolder(fx, rows: table, context: context, requireSignedLayer: requireSignedLayer).path
+        let group = try LaunchService.fxProcessGroup(rows: table, executable: LaunchService.normalizedExecutable(fx))
+        return try observedDisk(fx, group: group, context: context, requireSignedLayer: requireSignedLayer)
+    }
+
+    static func observedDisk(_ fx: URL, group: LaunchService.FXProcessGroup, context: CoreContext,
+                             requireSignedLayer: Bool = false) throws -> String {
+        try observedDiskHolder(fx, group: group, context: context, requireSignedLayer: requireSignedLayer).path
     }
 
     private static func observedDisk(_ fx: URL, context: CoreContext) throws -> String {
@@ -532,7 +534,8 @@ enum GraphicsModeService {
     private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest, persist: Bool = true) throws {
         let executable = LaunchService.normalizedExecutable(fx)
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        let disk = try observedDiskHolder(fx, rows: rows, context: request.context, requireSignedLayer: true)
+        let group = try LaunchService.fxProcessGroup(rows: rows, executable: executable)
+        let disk = try observedDiskHolder(fx, group: group, context: request.context, requireSignedLayer: true)
         guard disk.path == record.disk, try id(ofDisk: record.disk) == record.diskIdentity else {
             throw CoreError("TARGET_CHANGED")
         }

@@ -112,7 +112,7 @@ actor NativeCoreService {
         backgroundInFlight = background
         defer { inFlight = false; backgroundInFlight = false; sharedRequest = nil }
         let context = CoreContext(timeout: timeout)
-        let work = Task.detached(priority: .userInitiated) {
+        let work = Task.detached(priority: background ? .utility : .userInitiated) {
             try Self.perform(method, params: params, context: context, onEvent: onEvent)
         }
         if Self.shareableMethods.contains(method) { sharedRequest = (method, params, work) }
@@ -551,16 +551,22 @@ actor NativeCoreService {
         let fx = URL(fileURLWithPath: identity.path)
         try LaunchService.enforceFXActionInstance(fx, expected: params["expected_fx_file"]?.text ?? context.actionExpectedFXFile)
         let executable = LaunchService.normalizedExecutable(fx)
-        let digest = try CoreHash.sha256File(URL(fileURLWithPath: executable))
         let rows = try LaunchService.processTable(context: context)
-        let running = rows.values.contains { LaunchService.normalizedCommand($0.command) == executable }
-        let supervisor = running ? try LaunchService.credentialSupervisor(rows: rows, executable: executable) : ""
+        let group = try LaunchService.runningFX(rows: rows, executable: executable)
+        let running = group != nil
+        let supervisor = try group?.credentialIdentity ?? ""
+        // A stopped game observation only feeds the disk label and action stamp.
+        // Never mint a credential identity from this limited answer. A connection,
+        // a launch and every preflight still resolve the complete binding.
+        let stoppedObservation = !running && !includeGuest && !allowUnopenedExpectedDisk &&
+            params["observe_only"]?.boolean == true && params["observe_game"]?.boolean == true &&
+            params["credential_host_identity"] == nil && params["strict_action_disk"]?.boolean != true
+        let digest = stoppedObservation ? nil : try CoreHash.sha256File(URL(fileURLWithPath: executable))
         let preferences = fxSettings ?? fxPreferences(fx)
         let disk: String?
-        let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
-        if running {
+        if let group {
             do {
-                disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+                disk = try GraphicsModeService.observedDisk(fx, group: group, context: context)
             } catch let issue as CoreError {
                 // Background observation can report missing evidence without authorizing writes.
                 // A launch wait may retry only unopened disk evidence on the same supervisor.
@@ -571,14 +577,17 @@ actor NativeCoreService {
                 }
                 disk = nil
             }
-        } else if let configured, let transaction = try GraphicsModeService.load(fx: fx, disk: configured),
-                  (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
-                  (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
-            // The host key identifies the verified image. Live authorization is
-            // separately bound to the current settings revision and FX process.
-            disk = transaction.disk
         } else {
-            disk = configured
+            // A running FX uses only its opened image. Read the next-boot
+            // preference (and any saved transaction) only for a stopped FX.
+            let configured = configuredCredentialDisk(fx, preferences: preferences, context: context)
+            if let configured, let transaction = try GraphicsModeService.load(fx: fx, disk: configured), let digest,
+               (try? GraphicsModeService.id(ofDisk: transaction.disk)) == transaction.diskIdentity,
+               (transaction.executable == digest || FXDiscoveryService.integrity(app: fx, context: context)["state"]?.text == "verified") {
+                disk = transaction.disk
+            } else {
+                disk = configured
+            }
         }
         let fileIdentity = disk.flatMap { try? GraphicsModeService.id(ofDisk: $0) }
         if !(allowUnopenedExpectedDisk && running && disk == nil) {
@@ -591,12 +600,19 @@ actor NativeCoreService {
                 expectedPath: expectedPath,
                 expectedStamp: params["expected_disk_stamp"]?.text)
         }
+        var value: [String: JSONValue] = ["fx_running": .bool(running), "fx_supervisor": .string(supervisor)]
+        if let disk, let fileIdentity {
+            value["disk"] = .string(disk)
+            value["disk_file_identity"] = .string(fileIdentity)
+            if let stamp = FXDiscoveryService.diskMetadata(at: disk) { value["disk_stamp"] = .string(stamp) }
+        }
+        guard let digest else { return value }
         let guid = disk.flatMap { diskGUID($0, context: context) }
         let diskIdentity = [guid, fileIdentity].compactMap { $0 }.joined(separator: "|")
         let savedSSH = configuration["ssh"]?.object ?? ConfigurationService.sshDefaults
         let accountKey = CoreHash.sha256(Data((identity.path + "|" + digest + "|" + diskIdentity).utf8))
         var ssh = savedSSH
-        let livePort = running ? try LaunchService.activeSSHPort(fx: fx, rows: rows, context: context) : nil
+        let livePort = try group.flatMap { try LaunchService.activeSSHPort(fx: fx, group: $0, context: context) }
         let configuredPort = preferences["sshPort"] as? Int
         if UserDefaults.standard.string(forKey: "SteamOSCredentialMode") != "manual" {
             // FX's published host-side forward binds loopback. Its generated
@@ -620,14 +636,11 @@ actor NativeCoreService {
             "host": savedSSH["host"] ?? .null, "port": savedSSH["port"] ?? .null,
             "username": savedSSH["username"] ?? .null, "auth": savedSSH["auth"] ?? .null,
             "identity_file": savedSSH["identity_file"] ?? .null, "guest_disk": fileIdentity.map(JSONValue.string) ?? .null]
-        var value: [String: JSONValue] = ["identity": .string(key), "revision": .string(revision),
-                                         "fx_running": .bool(running), "fx_supervisor": .string(supervisor),
-                                         "effective_ssh": .object(ssh),
-                                         "official_account_key": .string(accountKey)]
-        if let disk, let fileIdentity {
-            value["disk"] = .string(disk)
-            value["disk_file_identity"] = .string(fileIdentity)
-            if let stamp = FXDiscoveryService.diskMetadata(at: disk) { value["disk_stamp"] = .string(stamp) }
+        value["identity"] = .string(key)
+        value["revision"] = .string(revision)
+        value["effective_ssh"] = .object(ssh)
+        value["official_account_key"] = .string(accountKey)
+        if disk != nil, fileIdentity != nil {
             let user = ssh["username"]?.text ?? "steamos"
             value["persistence_identity"] = .string(CoreHash.sha256(Data(("steamos-image-v2|" + diskIdentity + "|" + user).utf8)))
             if guid != nil {
@@ -822,15 +835,25 @@ actor NativeCoreService {
                   (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint
             else { return nil }
             let observation = try Self.observeConnection(params, transport: transport, context: context)
-            guard observation["game_running"] != nil else { return nil }
+            try context.check()
             guard (try? LaunchService.endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: context)) == endpoint else { return nil }
-            var value = binding
-            for key in ["steam_compatibility", "game_running", "game_renderer_processes",
-                        "dashboard_dx12_process", "guest_graphics_backend", "compatible_dxmt_process", "observed_game_boot"] { value.removeValue(forKey: key) }
-            value.merge(observation) { _, observed in observed }
-            return value
+            // An inconclusive Guest reply on the same connection is unknown.
+            // Do not send the identical SSH command again through the slow path.
+            if observation["game_running"] == nil, transport.masterPID(context: context) != master { return nil }
+            return Self.mergeGameObservation(observation, into: binding)
         }
         return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
+    }
+
+    static func mergeGameObservation(_ observation: [String: JSONValue],
+                                     into binding: [String: JSONValue]) -> [String: JSONValue] {
+        var value = binding
+        for key in ["steam_compatibility", "game_running", "game_renderer_processes",
+                    "dashboard_dx12_process", "guest_graphics_backend", "compatible_dxmt_process", "observed_game_boot"] {
+            value.removeValue(forKey: key)
+        }
+        value.merge(observation) { _, observed in observed }
+        return value
     }
 
     private static func observeConnection(_ params: [String: JSONValue], transport: SSHTransport,

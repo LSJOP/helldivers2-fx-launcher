@@ -20,6 +20,15 @@ import Foundation
         try check(observed(.unobserved, true) == .running && observed(dispatched, true) == .running,
                   "reopening and dispatch both restore the running lock")
         let exiting = observed(.running, false)
+        try check(exiting.observationDelay(waitingForConnection: true) == .seconds(2) &&
+                  exiting.observationDelay(waitingForConnection: false) == .seconds(2),
+                  "exit confirmation has priority over waiting for a connection")
+        try check([dispatched, .running].allSatisfy { $0.observationDelay(waitingForConnection: false) == .seconds(3) },
+                  "dispatch and running observations keep their three-second cadence")
+        try check([GameRuntime.idle, .unobserved].allSatisfy {
+            $0.observationDelay(waitingForConnection: false) == .seconds(10) &&
+            $0.observationDelay(waitingForConnection: true) == .seconds(3)
+        }, "normal idle and disconnected observation cadences")
         try check(exiting == .exiting && exiting.locked && exiting.gameRunning == true, "first exit observation keeps the lock")
         try check(observed(exiting, nil) == .exiting && observed(exiting, true) == .running, "disconnect cannot prove exit")
         try check(observed(exiting, false) == .idle && observed(.running, false, host: false) == .idle,

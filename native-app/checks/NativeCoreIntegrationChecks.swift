@@ -62,6 +62,30 @@ func checkSameGPTCredentialIsolation(root: URL) async throws {
     }
     let intent: [String: JSONValue] = ["fx_path": .string(fixture.path), "expected_fx_file": .string(expectedFX),
         "expected_disk_file": .string(expectedDisk), "expected_disk_path": .string(a.path)]
+    var monitor = intent
+    monitor["observe_game"] = .bool(true)
+    monitor["observe_only"] = .bool(true)
+    func observe(_ disk: URL, strict: Bool = false) throws -> [String: JSONValue] {
+        var params = monitor
+        if strict { params["strict_action_disk"] = .bool(true) }
+        return try NativeCoreService.credentialTarget(params, context: CoreContext(timeout: 5),
+            includeGuest: false, fxSettings: ["diskImage": disk.path])
+    }
+    let inactive = try observe(a)
+    ok(inactive["fx_running"]?.boolean == false && inactive["disk"] == tA["disk"] &&
+       inactive["disk_stamp"] == tA["disk_stamp"] && inactive["disk_file_identity"] == tA["disk_file_identity"],
+       "stopped observation preserves the physical action stamp and disk label")
+    ok(Set(inactive.keys).isSubset(of: ["fx_running", "fx_supervisor", "disk", "disk_stamp", "disk_file_identity"]),
+       "no SSH credentials, master, saved identity or Guest evidence from stopped observation")
+    let strictA = try observe(a, strict: true)
+    ok(strictA["identity"]?.text == liveA && strictA["disk_guid"]?.text == g,
+       "strict action still resolves the whole binding on a stopped FX")
+    do {
+        _ = try observe(b)
+        ok(false, "stopped observation must reject a changed physical disk")
+    } catch let error as CoreError {
+        ok(error.code == "TARGET_CHANGED", "stopped observation still enforces the expected disk")
+    }
     func validatesIntent(_ path: String, expected: String?) -> Bool {
         do {
             _ = try NativeCoreService.credentialTarget(intent, context: CoreContext(timeout: 5), includeGuest: false,
@@ -124,11 +148,29 @@ struct NativeCoreIntegrationChecks {
         }
         for _ in 0..<100 where !entered { try? await Task.sleep(for: .milliseconds(5)) }
         ok(started && entered && tasks.busy && !tasks.start {}, "foreground workflow excludes a second transaction")
+        let observer = Task { await tasks.waitUntilIdle() }
+        await Task.yield()
+        observer.cancel()
+        await observer.value
+        ok(tasks.busy && !cancelled, "cancelling the passive wait leaves the foreground owner running")
         tasks.cancel()
-        for _ in 0..<100 where tasks.busy { try? await Task.sleep(for: .milliseconds(5)) }
+        await tasks.waitUntilIdle()
         ok(cancelled && !tasks.busy && tasks.start {}, "cancelled foreground work releases its slot for retry")
-        for _ in 0..<100 where tasks.busy { try? await Task.sleep(for: .milliseconds(5)) }
+        await tasks.waitUntilIdle()
         ok(!tasks.busy, "normal retry completion also releases the task slot")
+
+        let bound: [String: JSONValue] = ["identity": .string("current"), "ssh_master": .number(29),
+            "observed_endpoint": .string("same"), "game_running": .bool(true), "game_renderer_processes": .array([]),
+            "steam_compatibility": .object([:]), "compatible_dxmt_process": .string("old"),
+            "dashboard_dx12_process": .string("past"), "guest_graphics_backend": .string("vulkan"),
+            "observed_game_boot": .string("previous")]
+        let unknown = NativeCoreService.mergeGameObservation([:], into: bound)
+        ok(unknown.count == 3 && unknown["identity"] == bound["identity"] &&
+           unknown["observed_endpoint"] == bound["observed_endpoint"] && unknown["ssh_master"] == bound["ssh_master"],
+           "inconclusive observation keeps the binding without repeating stale game and renderer evidence")
+        let idle = NativeCoreService.mergeGameObservation(["game_running": .bool(false)], into: bound)
+        ok(idle["game_running"]?.boolean == false && idle["compatible_dxmt_process"] == nil,
+           "verified idle replaces previous state without carrying renderer evidence")
 
         let logs = SessionLogs()
         let id = UUID()

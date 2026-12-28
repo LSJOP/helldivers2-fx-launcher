@@ -115,33 +115,63 @@ enum LaunchService {
     /// Require one common supervisor for every process of the exact executable.
     /// Worker count and intermediary helpers vary; disconnected roots and cycles
     /// never authorize a write. The endpoint and disk are verified independently.
-    static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
-        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid)
-        guard !matches.isEmpty else {
-            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
+    struct FXProcessGroup {
+        let rows: [Int: ProcessRow]
+        let supervisor: ProcessRow
+        let members: [ProcessRow]
+
+        var credentialIdentity: String {
+            get throws {
+                guard !supervisor.start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+                return "\(supervisor.pid)|\(supervisor.start)"
+            }
         }
-        let roots = matches.filter { candidate in
-            matches.allSatisfy { descendant($0, of: candidate, rows: rows) }
+    }
+
+    static func runningFX(rows: [Int: ProcessRow], executable: String) throws -> FXProcessGroup? {
+        // Resolve aliases once per distinct command in this snapshot only.
+        // Use exact path bytes so even canonically equivalent names stay separate.
+        var matches: [Data: Bool] = [:]
+        let members = rows.values.filter { row in
+            let path = Data(row.command.utf8)
+            if let match = matches[path] { return match }
+            let match = normalizedCommand(row.command) == executable
+            matches[path] = match
+            return match
         }
-        guard roots.count == 1, let root = roots.first, var cursor = rows[root]?.ppid else {
+        guard !members.isEmpty else { return nil }
+        let roots = members.filter { candidate in
+            members.allSatisfy { descendant($0.pid, of: candidate.pid, rows: rows) }
+        }
+        guard roots.count == 1, let root = roots.first else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("duplicate_fx_processes")])
         }
-        var seen: Set<Int> = [root]
+        var cursor = root.ppid
+        var seen: Set<Int> = [root.pid]
         while let parent = rows[cursor] {
             guard seen.insert(cursor).inserted else {
                 throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
             }
             cursor = parent.ppid
         }
-        return root
+        return FXProcessGroup(rows: rows, supervisor: root, members: members)
+    }
+
+    static func fxProcessGroup(rows: [Int: ProcessRow], executable: String) throws -> FXProcessGroup {
+        guard let group = try runningFX(rows: rows, executable: executable) else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
+        }
+        return group
+    }
+
+    static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
+        try fxProcessGroup(rows: rows, executable: executable).supervisor.pid
     }
 
     /// The supervisor owns the launch. A legitimate same-executable VM
     /// child becoming visible does not replace that supervisor or its authorization.
     static func credentialSupervisor(rows: [Int: ProcessRow], executable: String) throws -> String {
-        let pid = try fxSupervisorPID(rows: rows, executable: executable)
-        guard let start = rows[pid]?.start, !start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
-        return "\(pid)|\(start)"
+        try fxProcessGroup(rows: rows, executable: executable).credentialIdentity
     }
 
     /// Recognize foreign FX from the owning bundle and its executable metadata.
@@ -205,11 +235,14 @@ enum LaunchService {
     /// Match the network implementation before reading its live forward or using its listener.
     static func networkProcesses(fx: URL, supervisor: Int,
                                  rows: [Int: ProcessRow], context: CoreContext?) throws -> [ProcessRow] {
-        let children = rows.values.filter { descendant($0.pid, of: supervisor, rows: rows) }
         let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
         let bundled = verifiedBundledNetworkPath(rows: rows, supervisor: supervisor)
-        let managed = children.filter { normalizedCommand($0.command) == bundled }
-        let upstream = children.filter { normalizedCommand($0.command) == stock }
+        var managed: [ProcessRow] = [], upstream: [ProcessRow] = []
+        for row in rows.values where descendant(row.pid, of: supervisor, rows: rows) {
+            let path = normalizedCommand(row.command)
+            if path == bundled { managed.append(row) }
+            if path == stock { upstream.append(row) }
+        }
         if !upstream.isEmpty { _ = try diagnosticNetworkExecutable(fx: fx, context: context) }
         return managed + upstream
     }
@@ -224,13 +257,12 @@ enum LaunchService {
         return port
     }
 
-    static func activeSSHPort(fx: URL, rows: [Int: ProcessRow], context: CoreContext) throws -> Int? {
-        guard let supervisor = try? fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx)) else { return nil }
+    static func activeSSHPort(fx: URL, group: FXProcessGroup, context: CoreContext) throws -> Int? {
         // Discovery reads only argv. Before using the hint, endpointIdentity
         // verifies the selected binary and the listener's actual ownership.
         let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
-        let network = rows.values.filter { row in
-            descendant(row.pid, of: supervisor, rows: rows) &&
+        let network = group.rows.values.filter { row in
+            descendant(row.pid, of: group.supervisor.pid, rows: group.rows) &&
             (normalizedCommand(row.command) == stock || URL(fileURLWithPath: row.command).lastPathComponent == "gvproxy-eim")
         }
         guard network.count == 1, let process = network.first else { return nil }
@@ -242,9 +274,10 @@ enum LaunchService {
     static func endpointIdentity(fx: URL, gvproxy: URL, transport: SSHTransport, context: CoreContext?) throws -> String {
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
         let rows = try processTable(context: context)
-        let supervisor = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+        let group = try fxProcessGroup(rows: rows, executable: normalizedExecutable(fx))
+        let supervisor = group.supervisor.pid
         if let context, let expected = context.verifiedSSHDiskFile {
-            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            let disk = try GraphicsModeService.observedDisk(fx, group: group, context: context)
             guard try GraphicsModeService.id(ofDisk: disk) == expected else { throw CoreError("TARGET_CHANGED") }
         }
         let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"],
@@ -289,12 +322,10 @@ enum LaunchService {
         while true {
             try context.check()
             let rows = try processTable(context: context)
-            let supervisor: Int
-            do { supervisor = try fxSupervisorPID(rows: rows, executable: executable) }
-            catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
+            guard let group = try runningFX(rows: rows, executable: executable) else {
                 throw CoreError("FX_NOT_RUNNING")
             }
-            guard let start = rows[supervisor]?.start else { throw CoreError("FX_NOT_RUNNING") }
+            let supervisor = group.supervisor.pid, start = group.supervisor.start
             if let instance, instance.pid != supervisor || instance.start != start { throw CoreError("TARGET_CHANGED") }
             instance = (supervisor, start)
             do {
@@ -306,7 +337,7 @@ enum LaunchService {
                 // network child. It never changes or authorizes the SSH target.
                 // Inspect once, not on every retry; an unknown hint is harmless.
                 let timedOut = CoreClock.monotonic >= deadline
-                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, rows: rows, context: context) : nil
+                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, group: group, context: context) : nil
                 if let failure = incompleteSSHForward(reason: error.details["reason"]?.text ?? "",
                                                       observedPort: port, expectedPort: transport.settings.port,
                                                       timedOut: timedOut) { throw failure }

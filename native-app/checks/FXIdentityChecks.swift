@@ -70,6 +70,27 @@ struct FXIdentityChecks {
         let indirect = [23: row(23, 1, fxExe), 24: row(24, 23, "/bin/sh"), 25: row(25, 24, fxExe)]
         ok((try? LaunchService.fxSupervisorPID(rows: indirect, executable: fxExe)) == 23,
            "supervisor: intermediate helper")
+        let group = try? LaunchService.fxProcessGroup(rows: indirect, executable: fxExe)
+        ok(group?.members.map(\.pid).sorted() == [23, 25] && group?.rows[24]?.pid == 24,
+           "disk holders use the exact executable while preserving intermediary ancestry")
+        ok((try? group?.credentialIdentity) == (try? LaunchService.credentialSupervisor(rows: indirect, executable: fxExe)),
+           "credential and disk observations use the same verified supervisor")
+        do {
+            let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+                .appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: folder) }
+            let alias = folder.appendingPathComponent("renamed FX")
+            let program = folder.appendingPathComponent("original")
+            try Data().write(to: program)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: program)
+            let table = [71: row(71, 1, alias.path), 72: row(72, 71, alias.path)]
+            let first = try LaunchService.runningFX(rows: table, executable: program.path)
+            try FileManager.default.removeItem(at: alias)
+            try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: URL(fileURLWithPath: "/bin/sh"))
+            let next = try LaunchService.runningFX(rows: table, executable: program.path)
+            ok(first?.members.count == 2 && next == nil, "alias changes are rechecked on the next snapshot")
+        } catch { ok(false, "process alias fixture") }
         let duplicate = [26: row(26, 1, fxExe), 27: row(27, 1, fxExe)]
         do { _ = try LaunchService.fxSupervisorPID(rows: duplicate, executable: fxExe); ok(false, "independent same executable rejected") }
         catch let e as CoreError { ok(e.details["reason"]?.text == "duplicate_fx_processes", "independent same executable rejected") }
