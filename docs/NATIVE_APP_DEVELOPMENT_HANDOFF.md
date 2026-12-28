@@ -1,12 +1,12 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
-Beta 通用流程只引用 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)。以下旧 Beta 专项矩阵保留原阶段事实，不是新版本重复游戏、安装或原地升级的默认门槛；当前范围以最新状态、台账和用户授权为准。
+从[最新状态](DEVELOPMENT_STATUS.md)和[任务台账](DEVELOPMENT_TASKS.md)接续。Beta 通用流程见 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)，统一组件交付见[专项交接](handoff/beta-metalfx-ui.md)。下文仅保留历史版本事实和当时的任务范围，不沿用旧版发布授权、分支安排或测试门槛。
 
 ## v1.6.1 · dev/core
 
 继续使用现有 dev/core 工作目录。将 [Beta.5 精确标签](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) 从 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) 接入。按[当前开发状态](DEVELOPMENT_STATUS.md)核对云端候选与正式版门槛。先复用历史 DX12 和 Thin JE 最相关证据，以现有物理盘和原 FX 配置验证受影响路径，维持 Proton-FX 独立保护。
 
-## 当前 v1.6.1-beta.3 · dev/dot / PR #24
+## v1.6.1-beta.3 · dev/dot / PR #24
 
 - 从[当前状态](DEVELOPMENT_STATUS.md)和[台账 B163](DEVELOPMENT_TASKS.md)恢复上下文，再按影响读取[兼容档案](COMPATIBILITY.md)、[帧率档案](GAME_PERFORMANCE.md)、[故障和回归入口](acceptance/KNOWN_ISSUES.md)。不重做历史成功路径；双方以同一文档为事实基准，Dashi HD2-6 管任务。
 - 维持同一授权原镜像、游戏设置和保留下来的 JE/DX11，不克隆、重装、复测联机或重放已证实崩溃。分开补当前正常退出及性能；DX12 对照已验历史会话与当前过场停滞。Proton-FX 候选需上游签名/ABI 核对且实机成功；不得混用旧 ABI 或替换摘要。
@@ -43,7 +43,7 @@ The Beta work stays on dev/dot. Use the independent Stable branch as directed by
 - `fix/simplify-update-button` 仍是开放草稿 [PR #8](https://github.com/LSJOP/helldivers2-fx-launcher/pull/8) 的来源，保留。其他未确认独有提交的历史分支先保留。
 
 
-## 当前 v1.5.2 Stable · 2026-12-10
+## v1.5.2 Stable · 2026-12-10
 
 - 已发布构建 2026121001，标签源码 `936e1f1`。继续使用现有 `dev/core` 工作目录。
 - [开发状态](DEVELOPMENT_STATUS.md#v152-stable--2026-12-10)记录双语截图、节点排序、发布证据及准入缺口。大陆或香港端点只有在获得可靠使用政策依据后才进入新的 Binding 验证。

@@ -1,5 +1,9 @@
 # Persistent development ledger / 开发任务台账
 
+## 启动器重构 · 本地候选
+
+`refactor/launcher-beta11` 的首轮清理和图形事务锁修复已完成。源码、验证范围及后续工作见[当前状态](DEVELOPMENT_STATUS.md)。回滚到已发布标签 `v1.6.1-beta.11`。保持 A3、A4 独立，未安排本分支发布。
+
 ## v1.6.1-beta.11 · 2026122801 · 已发布
 
 [当前状态及验收证据](DEVELOPMENT_STATUS.md)记录候选 e33e00b 的实机范围、同件发布与已知限制。[Beta.11 更新清单](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.11/beta-update-manifest.json)使用现有 Beta 信任根。
