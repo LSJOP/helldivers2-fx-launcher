@@ -642,9 +642,13 @@ class GraphicsChecks(unittest.TestCase):
                     self.assertEqual(local.read_bytes(), before)
 
             started.side_effect = observe_restart
-            with mock.patch.dict(SCOPE, {"ensure_idle": mock.Mock()}):
+            # Retain each real handle so GC cannot hide a leaked transaction lock.
+            fcntl = SCOPE["fcntl"]
+            with mock.patch.dict(SCOPE, {"ensure_idle": mock.Mock()}), \
+                 mock.patch.object(fcntl, "flock", wraps=fcntl.flock) as lock:
                 with self.assertRaisesRegex(MODULE["Refused"], "steam_service_start_failed"):
                     call("migrate")
+                self.assertTrue(lock.call_args.args[0].closed, "rollback must release the lock before retry")
                 self.assertEqual(local.read_bytes(), before)
                 self.assertEqual(json.loads(conf.read_text()), mapping)
                 self.assertEqual([path.stat().st_ino for path in (live, saved)], prefix_ids)
@@ -653,7 +657,9 @@ class GraphicsChecks(unittest.TestCase):
                 stopped.assert_called_once()
                 self.assertEqual(started.call_count, 2)
 
+                lock.reset_mock()
                 result = call("migrate")
+                self.assertTrue(lock.call_args.args[0].closed, "success must release the lock")
                 self.assertEqual(result["state"], "configured")
                 self.assertEqual(result["tool"], mapping["name"])
                 self.assertTrue(MODULE["has_dx11_argument"](local.read_text()))

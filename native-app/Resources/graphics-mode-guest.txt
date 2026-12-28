@@ -1,6 +1,7 @@
 """Fixed SSH worker for the signed FX graphics layer."""
 import base64
 import ctypes
+from contextlib import ExitStack
 from dataclasses import replace
 import fcntl
 import hashlib
@@ -1302,6 +1303,11 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
 
 
 def main(action, expected_boot, revision, scope, restore_tool="0", verification="e30="):
+    with ExitStack() as resources:
+        return run_action(resources, action, expected_boot, revision, scope, restore_tool, verification)
+
+
+def run_action(resources, action, expected_boot, revision, scope, restore_tool, verification):
     restore_tool = restore_tool == "1"
     revision = int(revision)
     require(revision > 0 and re.fullmatch(r"[a-f0-9]{64}", scope), "graphics_target_changed")
@@ -1674,7 +1680,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
             require(isinstance(legacy, dict), "dxmt_legacy_evidence_unverified")
             return recover_legacy_layer(legacy)
 
-    lock = lock_path.open("a")
+    lock = resources.enter_context(lock_path.open("a"))
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     record = json.loads(receipt.read_text()) if receipt.exists() else None
     parked = mutable_path(parked_slot(data, record, thin_dxmt), home)
