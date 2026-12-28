@@ -156,15 +156,23 @@ enum FXFGComponent {
     /// payload. There is no endpoint, catalogue, key or trust override.
     struct Binding: Decodable, Sendable {
         struct Source: Decodable, Sendable { let repository, commit: String }
+        // The signed launcher names both the exact consumer and the build
+        // recorded inside the immutable upstream package.
+        struct Launcher: Decodable, Sendable {
+            let version, build, payloadVersion, payloadBuild: String
+        }
         let schema: Int
         let availability, manifestSHA256: String
         let reviewedSource: Source
+        let launcherBinding: Launcher
         func matches(_ bundle: VerifiedBundle, version: String, build: String) -> Bool {
             schema == 1 && availability == "ready" &&
             reviewedSource.repository == "https://github.com/LSJOP/Proton-FX" &&
             reviewedSource.commit == bundle.manifest.sourceCommit &&
             manifestSHA256 == bundle.manifestSHA256 &&
-            version == bundle.release.appVersion && build == bundle.release.appBuild
+            version == launcherBinding.version && build == launcherBinding.build &&
+            bundle.release.appVersion == launcherBinding.payloadVersion &&
+            bundle.release.appBuild == launcherBinding.payloadBuild
         }
     }
 
@@ -173,6 +181,7 @@ enum FXFGComponent {
     private static let appBinding: Binding? = {
         let app = Bundle.main
         guard app.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.beta",
+              app.object(forInfoDictionaryKey: "HD2UpdateChannel") as? String == "beta",
               let file = app.url(forResource: "metalfx-component-status-v1", withExtension: "json"),
               let bytes = try? regular(file, limit: 65536),
               let binding = try? JSONDecoder().decode(Binding.self, from: bytes),

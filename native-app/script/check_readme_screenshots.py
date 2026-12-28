@@ -26,7 +26,10 @@ def check(root, allow_ui_pending=False):
     try:records={item['path']:item for item in manifest.get('screenshots',[])}
     except (KeyError,TypeError,AttributeError):return ['Invalid screenshot provenance records'],0
     reviewed=manifest.get('reviewed_ui_source_sha256',manifest.get('ui_source_sha256'))
-    if not allow_ui_pending and reviewed and reviewed!=ui_fingerprint(root):errors.append('UI source changed since screenshot review; recapture visible changes or explicitly document/review unchanged UI')
+    if not isinstance(reviewed,str) or not re.fullmatch('[a-f0-9]{64}',reviewed):
+        errors.append('Missing or invalid screenshot review fingerprint')
+    elif not allow_ui_pending and reviewed!=ui_fingerprint(root):
+        errors.append('UI source changed since screenshot review; recapture visible changes or explicitly document/review unchanged UI')
     english = root / 'README.md'
     chinese = root / 'README.zh-CN.md'
     if not english.is_file() or not chinese.is_file():

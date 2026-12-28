@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.12
+
+<!-- highlights-en:start -->
+- The launcher reuses process data during gameplay and skips redundant checks while a task is running.
+- Network monitoring continues when the window is hidden. The dashboard shows the latest sample when you return.
+- Logs update only the rows that change. Cancelling or retrying a download clears progress from the previous attempt.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.11
 
 <!-- highlights-en:start -->

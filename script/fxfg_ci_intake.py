@@ -1,4 +1,4 @@
-"""Install one pinned Proton-FX Actions artifact as private Beta.11 build input."""
+"""Install the pinned Proton-FX Actions artifact as a private Beta build input."""
 import argparse
 import hashlib
 import json

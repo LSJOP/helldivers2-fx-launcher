@@ -1,5 +1,7 @@
 """Bind the unified Proton-FX payload to the reviewed launcher checkout and Beta App."""
 import argparse
+import atexit
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -14,8 +16,11 @@ DECLARATION = "metalfx-component-status-v1.json"
 TRUSTED = ROOT / "native-app/Resources" / DECLARATION
 REPOSITORY = "LSJOP/Proton-FX"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
-BETA_VERSION = "1.6.1-beta.11"
-APP_BUILD = "2026122801"
+BETA_VERSION = "1.6.1-beta.12"
+APP_BUILD = "2026122802"
+# Keep the original release lock and every component byte from the reviewed run.
+PAYLOAD_VERSION = "1.6.1-beta.11"
+PAYLOAD_BUILD = "2026122801"
 COMPONENT_VERSION = "0.1.0-beta.2"
 COMPATIBLE_VERSION = "0.3.3-beta.2"
 RELEASE_LOCK_SHA256 = "22555d077ba02800d2627bcd7449063f566442a6769babd7e6751826fd7d2627"
@@ -38,6 +43,8 @@ def build_binding():
     row = read_declaration(TRUSTED)
     origin, ci = row.get("reviewedSource"), row.get("buildInput")
     if (row.get("availability") != "held" or row.get("approvedComponent") is not None or row.get("payloads") != []
+            or row.get("launcherBinding") != dict(version=BETA_VERSION, build=APP_BUILD,
+                                                  payloadVersion=PAYLOAD_VERSION, payloadBuild=PAYLOAD_BUILD)
             or not isinstance(origin, dict) or origin.get("repository") != "https://github.com/" + REPOSITORY
             or not isinstance(origin.get("commit"), str) or not re.fullmatch("[a-f0-9]{40}", origin["commit"])
             or not isinstance(row.get("manifestSHA256"), str) or not HEX.fullmatch(row["manifestSHA256"])
@@ -65,7 +72,7 @@ def info_if_present(resources):
 def require_app(identity):
     if (identity.get("CFBundleIdentifier"), identity.get("HD2UpdateChannel"), identity.get("HD2BetaReleaseVersion"),
             identity.get("CFBundleVersion")) != (BETA_ID, "beta", BETA_VERSION, APP_BUILD):
-        raise ValueError("Proton-FX payload is restricted to the exact Beta.11 App and build")
+        raise ValueError("Proton-FX payload is restricted to the exact Beta App and build")
 
 
 def verify_release_lock(directory):
@@ -77,7 +84,7 @@ def verify_release_lock(directory):
     if hashlib.sha256(data).hexdigest() != RELEASE_LOCK_SHA256:
         raise ValueError("Proton-FX release lock digest differs")
     release = json.loads(data)
-    binding = {"appVersion": BETA_VERSION, "appBuild": APP_BUILD, "componentVersion": COMPONENT_VERSION,
+    binding = {"appVersion": PAYLOAD_VERSION, "appBuild": PAYLOAD_BUILD, "componentVersion": COMPONENT_VERSION,
                "compatibleVersion": COMPATIBLE_VERSION, "profile": "tail1121"}
     if not isinstance(release, dict) or any(release.get(k) != v for k, v in binding.items()):
         raise ValueError("Proton-FX release lock binding differs")
@@ -106,35 +113,43 @@ def verify_manifest(directory, binding):
     return paths
 
 
-def verify_tree(directory):
-    # Compile the launcher's own verifier. No executable or trust input from the artifact.
-    with tempfile.TemporaryDirectory(prefix="proton-fx-release-check-") as scratch:
-        executable = Path(scratch) / "verify"
-        try:
-            subprocess.run([
-                "/usr/bin/xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
-                str(ROOT / "native-app/Core/FXFGComponent.swift"),
-                str(ROOT / "native-app/checks/FXFGBundledReleaseCheck.swift"),
-                "-o", str(executable),
-            ], check=True, timeout=180)
-            result = subprocess.run(
-                [str(executable), str(directory.resolve())], check=True, timeout=90, stdout=subprocess.PIPE
-            )
-            return json.loads(result.stdout)
-        except (subprocess.SubprocessError, OSError) as exc:
-            raise ValueError("Proton-FX runtime tree verification failed") from exc
+@functools.lru_cache(maxsize=1)
+def runtime_verifier():
+    # One compiler invocation per process. Never cache a tree check or run artifact code.
+    scratch = tempfile.TemporaryDirectory(prefix="proton-fx-release-check-")
+    atexit.register(scratch.cleanup)
+    executable = Path(scratch.name) / "verify"
+    subprocess.run([
+        "/usr/bin/xcrun", "swiftc", "-swift-version", "6", "-parse-as-library",
+        str(ROOT / "native-app/Core/FXFGComponent.swift"),
+        str(ROOT / "native-app/checks/FXFGBundledReleaseCheck.swift"),
+        "-o", str(executable),
+    ], check=True, timeout=180)
+    return executable
+
+
+def verify_tree(directory, declaration):
+    try:
+        result = subprocess.run(
+            [str(runtime_verifier()), str(directory.resolve()), BETA_VERSION, APP_BUILD],
+            input=json.dumps(declaration).encode(), check=True, timeout=90, stdout=subprocess.PIPE
+        )
+        return json.loads(result.stdout)
+    except (subprocess.SubprocessError, OSError) as exc:
+        raise ValueError("Proton-FX runtime tree verification failed") from exc
 
 
 def verify_bundle(directory, binding):
     paths = verify_manifest(directory, binding)
     verify_release_lock(directory)
     expected = {"version": COMPONENT_VERSION, "sourceCommit": binding["reviewedSource"]["commit"],
-                "manifestSHA256": binding["manifestSHA256"], "appVersion": BETA_VERSION,
-                "appBuild": APP_BUILD, "payloads": paths}
-    if verify_tree(directory) != expected:
+                "manifestSHA256": binding["manifestSHA256"], "appVersion": PAYLOAD_VERSION,
+                "appBuild": PAYLOAD_BUILD, "payloads": paths}
+    ready = {**binding, "availability": "ready", "approvedComponent": COMPONENT_VERSION,
+             "openGates": [], "payloads": paths}
+    if verify_tree(directory, ready) != expected:
         raise ValueError("Runtime verifier does not match the reviewed Proton-FX build")
-    return {**binding, "availability": "ready", "approvedComponent": COMPONENT_VERSION,
-            "openGates": [], "payloads": paths}
+    return ready
 
 
 def verify(resources):
@@ -159,7 +174,7 @@ def verify(resources):
                 or directory.exists() or directory.is_symlink()):
             raise ValueError("Restricted App cannot contain a component approval or payload")
         if (identity.get("CFBundleIdentifier") == BETA_ID and identity.get("HD2UpdateChannel") == "beta"
-                and identity.get("HD2BetaReleaseVersion") in (BETA_VERSION, "1.6.1-beta.8", "1.6.1-beta.10")):
+                and identity.get("HD2BetaReleaseVersion") in (BETA_VERSION, PAYLOAD_VERSION, "1.6.1-beta.8", "1.6.1-beta.10")):
             raise ValueError("Beta requires the unified Proton-FX package")
         return row
 

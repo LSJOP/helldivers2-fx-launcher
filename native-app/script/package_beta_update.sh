@@ -29,6 +29,10 @@ xcrun swiftc "$root/UpdateHelper/ArchivePathPolicy.swift" "$root/UpdateHelper/Up
 base="HELLDIVERS2-FX-Launcher-v$tag-arm64-update.zip"
 mkdir "$work/artifacts"
 args=()
+if (( $# != 3 )); then
+    [[ $# == 5 && "$4" == /* && "$5" =~ ^[0-9a-f]{64}$ ]]
+    args+=(--verified-archive "$4" "$5")
+fi
 if [[ -n "${HD2_BETA_PREVIOUS_DIR:-}" ]]; then
     args+=(--previous "$HD2_BETA_PREVIOUS_DIR" --previous-verifier "$work/verify-beta")
 fi

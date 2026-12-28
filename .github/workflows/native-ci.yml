@@ -120,7 +120,6 @@ jobs:
           python3 script/check_docs.py --allow-pending-tag
           args=()
           if [[ "$DOT_CANDIDATE_PR" == true ]] ||
-             [[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_REF" == refs/heads/dev/dot ]] ||
              [[ "$GITHUB_REF" == refs/heads/dev/core &&
                 "${{ inputs.stable_candidate || inputs.package || steps.scope.outputs.candidate == 'true' || steps.scope.outputs.internal == 'true' }}" == true ]]; then
             args+=(--allow-ui-pending)
@@ -166,9 +165,9 @@ jobs:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
-      # Beta.11 production components enter only a separately requested package.
+      # Beta.12 production components enter only a separately requested package.
       # A normal dev/dot push can still compile and test without the embedded package.
-      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version != '1.6.1-beta.11' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
+      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.12' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version == '' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,7 +200,6 @@ jobs:
       - name: Run affected fixtures
         run: |
           if [[ "$DOT_CANDIDATE_PR" == true ]] ||
-             [[ "$GITHUB_REPOSITORY" == LSJOP/helldivers2-fx-launcher && "$GITHUB_REF" == refs/heads/dev/dot ]] ||
              [[ "$GITHUB_REF" == refs/heads/dev/core &&
                 ( "$PREPARE_STABLE" == true || "$PACKAGE_INTERNAL" == true ) ]]; then
             export HD2_UI_CAPTURE_PENDING=1
@@ -226,7 +224,7 @@ jobs:
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Verify the pinned Proton-FX Compatible artifact and embedded manifest
         id: proton_intake
-        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.11' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.12' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ secrets.PROTON_FX_ARTIFACTS_READ_TOKEN || github.token }}
@@ -295,16 +293,12 @@ jobs:
   sign-beta:
     name: Sign exact arm64 Beta update
     needs: [checks, macos]
-    # The unified Beta.11 build uses only the reviewed input from this pinned checkout.
-    # Older protected Betas cannot be re-signed on a push.
+    # Only the explicit package job for this checkout can obtain the Beta signer.
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
-      needs.checks.outputs.beta_version != '' && needs.macos.outputs.beta_isolation_verified == 'true' &&
-      ((needs.checks.outputs.beta_version == '1.6.1-beta.11' &&
-        github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
-        !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true') ||
-       (needs.checks.outputs.beta_version != '1.6.1-beta.11' && needs.checks.outputs.beta_version != '1.6.1-beta.10' &&
-        needs.checks.outputs.beta_version != '1.6.1-beta.8' && github.event_name == 'push'))
+      needs.checks.outputs.beta_version == '1.6.1-beta.12' && needs.macos.outputs.beta_isolation_verified == 'true' &&
+      github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
+      !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true'
     runs-on: ${{ needs.checks.outputs.macos_runner || 'macos-26' }}
     timeout-minutes: 20
     environment: beta-release-signing
@@ -325,6 +319,7 @@ jobs:
           test -x /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild
           echo "DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Verify and extract the exact tested App
+        id: tested_app
         shell: bash
         run: |
           set -euo pipefail
@@ -334,17 +329,21 @@ jobs:
           test "$(cat "$input/SOURCE-COMMIT.txt")" = "$GITHUB_SHA"
           (cd "$input" && shasum -a 256 -c SHA256SUMS.txt)
           mkdir "$RUNNER_TEMP/hd2-sign-app"
-          ditto -x -k "$input/HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip" "$RUNNER_TEMP/hd2-sign-app"
+          archive="HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip"
+          test -f "$input/$archive" && test ! -L "$input/$archive"
+          sha="$(awk -v name="./$archive" '$2 == name {print $1}' "$input/SHA256SUMS.txt")"
+          [[ "$sha" =~ ^[0-9a-f]{64}$ ]]
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+          ditto -x -k "$input/$archive" "$RUNNER_TEMP/hd2-sign-app"
           app="$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app"
           codesign --verify --deep --strict "$app"
-          if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then
-            python3 -I -B script/metalfx_release_gate.py "$app/Contents/Resources"
-          fi
+          python3 -I -B script/metalfx_release_gate.py "$app/Contents/Resources"
           python3 -I -B script/ui_release_gate.py --app "$app" --expected-commit "$GITHUB_SHA" --expected-beta "$BETA_VERSION"
           test "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$app/Contents/Info.plist")" = "$(cat native-app/Config/BetaUpdatePublicKey.txt)"
       - name: Sign the Beta manifest and application archives
         shell: bash
         env:
+          TESTED_ZIP_SHA256: ${{ steps.tested_app.outputs.sha256 }}
           BETA_SIGNING_KEY_BASE64: ${{ secrets.BETA_SIGNING_KEY_BASE64 }}
         run: |
           set -euo pipefail
@@ -360,23 +359,19 @@ jobs:
               out.write(data)
           PYKEY
           unset BETA_SIGNING_KEY_BASE64
-          if [[ "$BETA_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-beta\.([1-9][0-9]*)$ ]] &&
-             (( ${BASH_REMATCH[2]} > 1 )); then
-            previous="v${BASH_REMATCH[1]}-beta.$(( ${BASH_REMATCH[2]} - 1 ))"
-            # Beta.11 must be checked against the exact last published signed catalogue.
-            if [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then previous=v1.6.1-beta.10; fi
-            if gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets                  --jq 'select(.isDraft==false and .isPrerelease==true)|[.assets[].name]|index("beta-update-manifest.sig")' 2>/dev/null | grep -qx '[0-9][0-9]*'; then
-              export HD2_BETA_PREVIOUS_DIR="$RUNNER_TEMP/hd2-beta-previous"
-              gh release download "$previous" --repo "$GITHUB_REPOSITORY" --dir "$HD2_BETA_PREVIOUS_DIR" \
-                --pattern beta-update-manifest.json --pattern beta-update-manifest.sig
-              test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.json"
-              test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"
-            elif [[ "$BETA_VERSION" == 1.6.1-beta.11 ]]; then
-              echo "Cannot verify the published Beta.10 upgrade baseline" >&2
-              exit 1
-            fi
+          previous=v1.6.1-beta.11
+          if ! gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets \
+              --jq 'select(.isDraft==false and .isPrerelease==true)|[.assets[].name]|index("beta-update-manifest.sig")' | grep -qx '[0-9][0-9]*'; then
+            echo "Cannot verify the published Beta.11 upgrade baseline" >&2
+            exit 1
           fi
-          bash native-app/script/package_beta_update.sh "$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app" "$RUNNER_TEMP/hd2-beta-signed" "$key"
+          export HD2_BETA_PREVIOUS_DIR="$RUNNER_TEMP/hd2-beta-previous"
+          gh release download "$previous" --repo "$GITHUB_REPOSITORY" --dir "$HD2_BETA_PREVIOUS_DIR" \
+            --pattern beta-update-manifest.json --pattern beta-update-manifest.sig
+          test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.json"
+          test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"
+          bash native-app/script/package_beta_update.sh "$RUNNER_TEMP/hd2-sign-app/HELLDIVERS 2 FX Launcher Beta.app" \
+            "$RUNNER_TEMP/hd2-beta-signed" "$key" "$RUNNER_TEMP/hd2-sign-input/HELLDIVERS2-FX-Launcher-v$BETA_VERSION-arm64.zip" "$TESTED_ZIP_SHA256"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-beta-update

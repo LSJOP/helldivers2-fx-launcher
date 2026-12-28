@@ -61,7 +61,7 @@ if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-c
     cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
     screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
 fi
-if [[ "$tag" == v1.6.1-beta.11 ]]; then
+if [[ "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 ]]; then
   proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import metalfx_release_gate as gate; print(gate.build_binding()["reviewedSource"]["commit"])')"
 fi
 cd "$publish"
@@ -111,25 +111,25 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
-if [[ "$tag" == v1.6.1-beta.11 ]]; then
-  # The installer and dispatcher changed. The Guest native libraries retain their prior sources.
+if [[ "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 ]]; then
+  # Both versions embed the same Compatible, Host and Guest files.
   for source in "$proton_source" bd185568f9b9404d8c7e11d203ad60344fd7247a; do
     gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
   done
-  cat >> notes.md <<FXFG_BETA11
+  cat >> notes.md <<FXFG_UNIFIED
 
 ### MetalFX 部署和限制 / Deployment and limits
 
-可从 Beta.10 原地升级。启动器内置 Proton-FX Compatible 0.3.3-beta.2 和 FXFG 0.1.0-beta.2，无需单独下载。打开帧率详情中的 MetalFX 开关后，启动器会选择 Proton-FX 与 DX11/DXMT。若当前游戏需要切换环境，请退出游戏后从启动器再次启动。关闭插帧会保留 DX11/DXMT。
+启动器内置 Proton-FX Compatible 0.3.3-beta.2 和 FXFG 0.1.0-beta.2，无需单独下载。打开帧率详情中的 MetalFX 开关后，启动器会选择 Proton-FX 与 DX11/DXMT。若当前游戏需要切换环境，请退出游戏后从启动器再次启动。关闭插帧会保留 DX11/DXMT。
 
-Upgrade in place from Beta.10. The launcher includes Proton-FX Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.2 in one package. Turn on MetalFX in frame rate details to select Proton-FX and DX11/DXMT. If the running game needs a different configuration, exit the game and launch it again through the launcher. Turning MetalFX off keeps DX11/DXMT.
+The launcher includes Proton-FX Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.2 in one package. Turn on MetalFX in frame rate details to select Proton-FX and DX11/DXMT. If the running game needs a different configuration, exit the game and launch it again through the launcher. Turning MetalFX off keeps DX11/DXMT.
 
-快速转镜及近距离遮挡时仍可能出现块状伪影。画质优先为实验模式。瞬时零回执、呈现时间预测偏差及已知 DXMT 退出异常仍在追踪。
+首次访问外置磁盘时，macOS 可能会请求授权。实验性画质优先模式在快速转镜或近距离遮挡时仍可能出现块状伪影。瞬时零回执、呈现时间预测偏差及已知 DXMT 退出异常仍在追踪。
 
-Fast pans and close occlusion can still cause block artifacts. Quality mode remains experimental. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain under review.
+macOS may request permission the first time you access an external drive. Experimental Quality mode may show block artifacts during fast camera movement or close occlusion. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain under review.
 
 [主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/bd185568f9b9404d8c7e11d203ad60344fd7247a) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/$proton_source) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
-FXFG_BETA11
+FXFG_UNIFIED
 fi
 
 if [[ "$tag" == v1.6.1-beta.10 ]]; then
@@ -151,7 +151,7 @@ First use checks FX 1.12.1 and the component inventory. The installer reuses int
 FXFG_HOST
 fi
 
-if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 ]]; then
+if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 ]]; then
   # Keep corresponding source available at the same publication as the binaries.
   cat >> notes.md <<'FXFG_SOURCE'
 

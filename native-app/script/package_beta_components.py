@@ -11,7 +11,7 @@ import subprocess
 import tempfile
 
 from beta_release_notes import reviewed_highlights
-from package_component_update import DESTINATIONS, ROOT, asset, inventory, published_asset, zip_app
+from package_component_update import DESTINATIONS, MAX_BYTES, ROOT, asset, inventory, published_asset, zip_app
 
 BETA_ID = 'com.lsjop.helldivers2fx.native.phase1.beta'
 BETA_ROOT = 'HELLDIVERS 2 FX Launcher Beta.app'
@@ -26,7 +26,7 @@ def copy_tree(source, target, *, skip=()):
     shutil.copytree(source, target, symlinks=True, ignore=ignore)
 
 
-def previous_modules(previous, public_key, verifier):
+def previous_modules(previous, public_key, verifier, version):
     if previous is None:
         return {}
     path = previous / (BETA_STEM + '.json')
@@ -42,13 +42,35 @@ def previous_modules(previous, public_key, verifier):
         raise ValueError('An independent Beta manifest verifier is required to reuse previous assets')
     subprocess.run([str(verifier), public_key, str(path), str(previous / (BETA_STEM + '.sig')),
                     '--manifest-only'], check=True)
+    if version == '1.6.1-beta.12' and (
+            old['version'], old['build'], old['sourceCommit']) != (
+            '1.6.1-beta.11', 2026122801, 'e33e00bffa1a36b82071022be680b6baa9b24553'):
+        raise ValueError('Unexpected signed Beta.11 baseline')
     modules = old['components']['modules']
     if len(modules) != len(DESTINATIONS) or {item['id'] for item in modules} != set(DESTINATIONS):
         raise ValueError('Invalid previous Beta destinations')
     return {item['id']: item for item in modules}
 
 
-def stage(app, output, previous, minimum_build, verifier=None):
+def full_archive(app, full, tag, verified):
+    if verified is None:
+        zip_app(app, full)
+        return asset(full, tag)
+    # The signing job extracted and verified this ZIP before receiving the key.
+    # Copy its bytes and compare the staged digest to that pre-extraction input.
+    source, expected = Path(verified[0]), verified[1]
+    if (not source.is_absolute() or source.is_symlink() or not source.is_file()
+            or source.name != f'HELLDIVERS2-FX-Launcher-{tag}-arm64.zip'
+            or not 0 < source.stat().st_size <= MAX_BYTES or not re.fullmatch('[0-9a-f]{64}', expected)):
+        raise ValueError('Invalid tested Beta archive')
+    shutil.copyfile(source, full)
+    result = asset(full, tag)
+    if result['sha256'] != expected or not 0 < result['expandedBytes'] <= MAX_BYTES:
+        raise ValueError('Tested Beta archive changed or exceeds protocol limits')
+    return result
+
+
+def stage(app, output, previous, minimum_build, verifier=None, verified=None):
     if app.name != BETA_ROOT or not app.is_absolute() or app.resolve() != app or not output.is_dir() or any(output.iterdir()):
         raise ValueError('Expected the canonical Beta App and an empty private staging directory')
     resources = app / 'Contents/Resources'
@@ -84,9 +106,8 @@ def stage(app, output, previous, minimum_build, verifier=None):
     versions['rf-fex'] = json.loads((resources / 'rf-fex-package-v1.json').read_bytes())['version']
     versions['proton-je'] = versions['Proton-JE']
 
-    old = previous_modules(previous, info['SUPublicEDKey'], verifier)
-    zip_app(app, full)
-    full_artifact = asset(full, tag)
+    old = previous_modules(previous, info['SUPublicEDKey'], verifier, version)
+    full_artifact = full_archive(app, full, tag, verified)
     if full_artifact['expandedBytes'] != target_size:
         raise ValueError('Full ZIP differs from the signed target size')
     modules = []
@@ -146,6 +167,8 @@ if __name__ == '__main__':
     parser.add_argument('empty_staging_directory', type=Path)
     parser.add_argument('--previous', type=Path)
     parser.add_argument('--previous-verifier', type=Path)
+    parser.add_argument('--verified-archive', nargs=2, metavar=('ZIP', 'SHA256'))
     parser.add_argument('--minimum-build', type=int, default=1)
     arguments = parser.parse_args()
-    stage(arguments.app, arguments.empty_staging_directory, arguments.previous, arguments.minimum_build, arguments.previous_verifier)
+    stage(arguments.app, arguments.empty_staging_directory, arguments.previous, arguments.minimum_build,
+          arguments.previous_verifier, arguments.verified_archive)

@@ -18,7 +18,8 @@ class ScreenshotChecks(unittest.TestCase):
         homepage=self.root/'README.md'
         chinese=self.root/'README.zh-CN.md'
         homepage.write_text(homepage.read_text()+'\n## 简体中文\n'+chinese.read_text())
-        (self.root/'docs/images/manifest.json').write_text(json.dumps(dict(screenshots=records)))
+        (self.root/'docs/images/manifest.json').write_text(json.dumps(dict(
+            screenshots=records,ui_source_sha256=module.ui_fingerprint(self.root))))
     def tearDown(self):self.temp.cleanup()
     def test_matching_language_paths(self):self.assertEqual(module.check(self.root),([],3))
     def replace(self,name,old,new):
@@ -31,6 +32,24 @@ class ScreenshotChecks(unittest.TestCase):
         (self.root/'docs/images/en/dashboard.png').unlink();self.assertTrue(module.check(self.root)[0])
     def test_changed_bytes_require_review(self):
         (self.root/'docs/images/en/dashboard.png').write_bytes(b'changed');self.assertTrue(module.check(self.root)[0])
+    def test_review_cannot_be_omitted_or_reused_after_localization_changes(self):
+        p=self.root/'docs/images/manifest.json'
+        data=json.loads(p.read_text())
+        capture=data.pop('ui_source_sha256')
+        p.write_text(json.dumps(data))
+        self.assertTrue(module.check(self.root)[0])
+        data['ui_source_sha256']=capture
+        data['reviewed_ui_source_sha256']=None
+        p.write_text(json.dumps(data))
+        self.assertTrue(module.check(self.root)[0])
+        catalog=self.root/'native-app/Resources/native-locales.json'
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text('{"en":{}}')
+        data['reviewed_ui_source_sha256']=module.ui_fingerprint(self.root)
+        p.write_text(json.dumps(data))
+        self.assertEqual(module.check(self.root)[0],[])
+        catalog.write_text('{"en":{"title":"Edited"}}')
+        self.assertTrue(module.check(self.root)[0])
     def test_bilingual_homepage_requires_chinese_section(self):
         self.replace('README.md','## 简体中文','## Other');self.assertTrue(module.check(self.root)[0])
     def test_ui_source_drift_requires_review(self):

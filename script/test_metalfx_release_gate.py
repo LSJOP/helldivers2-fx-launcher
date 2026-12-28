@@ -37,8 +37,8 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         self.trusted.write_text(json.dumps(self.baseline))
         self.file.write_bytes(self.trusted.read_bytes())
         self.summary = dict(version=gate.COMPONENT_VERSION, sourceCommit=self.component["sourceCommit"],
-                            manifestSHA256=self.baseline["manifestSHA256"], appVersion=gate.BETA_VERSION,
-                            appBuild=gate.APP_BUILD, payloads=self.paths)
+                            manifestSHA256=self.baseline["manifestSHA256"], appVersion=gate.PAYLOAD_VERSION,
+                            appBuild=gate.PAYLOAD_BUILD, payloads=self.paths)
         for key, value in [("TRUSTED", self.trusted), ("PRIVATE_INPUT", self.source),
                            ("RELEASE_LOCK_SHA256", hashlib.sha256(self.lock.read_bytes()).hexdigest())]:
             context = patch.object(gate, key, value)
@@ -59,11 +59,21 @@ class MetalFXReleaseGateTests(unittest.TestCase):
 
     def test_only_the_bound_app_can_stage_components(self):
         for identity in [dict(channel="stable"), dict(bundle_id="other"), dict(release="1.6.1-beta.10"),
+                         dict(release=gate.PAYLOAD_VERSION), dict(build=gate.PAYLOAD_BUILD),
                          dict(release="1.6.1-beta.8"), dict(build="2026122701")]:
             self.identity(**identity)
             with self.subTest(identity=identity), self.assertRaisesRegex(ValueError, "restricted"):
                 gate.stage_beta(self.resources)
         self.assertFalse((self.resources / "FXFG").exists())
+
+    def test_consumer_and_original_payload_are_both_pinned(self):
+        trusted = gate.build_binding()
+        for key in ("version", "build", "payloadVersion", "payloadBuild"):
+            with self.subTest(key=key):
+                wrong = {**trusted["launcherBinding"], key: "other"}
+                self.trusted.write_text(json.dumps({**trusted, "launcherBinding": wrong}))
+                with self.assertRaisesRegex(ValueError, "binding"):
+                    gate.build_binding()
 
     def test_reviewed_release_lock_is_required_even_for_a_matching_pair(self):
         gate.verify_release_lock(self.source)
@@ -110,7 +120,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
     def test_held_marker_cannot_make_a_ui_only_beta(self):
         self.identity(release="1.6.1-beta.7")
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
-        for version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11"):
+        for version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", gate.BETA_VERSION):
             self.identity(release=version)
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "requires the unified"):
                 gate.verify(self.resources)
@@ -131,7 +141,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         ready = self.ready()
         with patch.object(gate, "verify_tree", return_value=self.summary) as verifier:
             self.assertEqual(gate.verify(self.resources), ready)
-            verifier.assert_called_once_with(self.resources / "FXFG")
+            verifier.assert_called_once_with(self.resources / "FXFG", ready)
             for field, wrong in [("reviewedSource", {"repository": "foreign", "commit": "a"*40}),
                                  ("buildInput", {}), ("manifestSHA256", "c"*64), ("payloads", [])]:
                 with self.subTest(field=field):

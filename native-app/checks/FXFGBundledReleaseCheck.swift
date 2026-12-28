@@ -4,8 +4,14 @@ import Foundation
 /// digest against the launcher checkout before accepting the nested inventory.
 @main struct FXFGBundledReleaseCheck {
     static func main() throws {
-        guard CommandLine.arguments.count == 2 else { throw FXFGComponent.Failure.manifest }
-        let bundle = try FXFGComponent.verifyBundle(at: URL(fileURLWithPath: CommandLine.arguments[1]))
+        let args = CommandLine.arguments
+        guard args.count == 4 else { throw FXFGComponent.Failure.manifest }
+        let bundle = try FXFGComponent.verifyBundle(at: URL(fileURLWithPath: args[1]))
+        let binding = try JSONDecoder().decode(FXFGComponent.Binding.self,
+                                               from: FileHandle.standardInput.readDataToEndOfFile())
+        guard binding.matches(bundle, version: args[2], build: args[3]) else {
+            throw FXFGComponent.Failure.integrity
+        }
         let m = bundle.manifest
         let result: [String: Any] = ["version": m.version, "sourceCommit": m.sourceCommit,
             "manifestSHA256": bundle.manifestSHA256, "appVersion": bundle.release.appVersion,

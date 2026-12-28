@@ -3,6 +3,12 @@
   "feature": "MetalFX 2x",
   "availability": "held",
   "approvedComponent": null,
+  "launcherBinding": {
+    "version": "1.6.1-beta.12",
+    "build": "2026122802",
+    "payloadVersion": "1.6.1-beta.11",
+    "payloadBuild": "2026122801"
+  },
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
     "commit": "3bac7c74ef8e0f4863eca02d0f1f2060bf250cc4"
