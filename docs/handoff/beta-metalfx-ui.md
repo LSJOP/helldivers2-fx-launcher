@@ -1,5 +1,15 @@
 # Beta MetalFX 2× launcher handoff
 
+<a id="beta14"></a>
+
+## Beta.14 · Route B
+
+Use FXFG host 0.1.0-beta.4 from [127635e](https://github.com/LSJOP/Proton-FX/commit/127635eec3ec4494da3af9442dc71f20f45cb4ee) and [the unified package](https://github.com/LSJOP/Proton-FX/actions/runs/52368851847). Compatible 0.3.3-beta.2 and Guest 0.1.0-beta.2 retain their deployed bytes. Roll back the whole application to Beta.13 `d170214` and payload `121401a`. The change to theme image lifetimes in `38a34ec` preserves the fallback for an invalid set.
+
+The same private M4 Pro bridge session used FX 1.12.1, DX11/DXMT and a 1080p layer at 120 Hz. The shared OFF window measured 59.73 displayed FPS. In 30-second pairs, GPU median/P95 per generation command buffer changed from 6.53/9.34 to 5.71/8.17 ms in Performance and from 6.18/8.69 to 5.95/8.59 and 6.16/8.77 to 5.83/8.48 ms in Quality. The first Quality pair ran candidate first. The two versions showed 5,379 and 5,383 verified intermediate frames across three performance windows each. No steady window showed a zero or repeated display time. Original GPU completion to display increased by 0.46–1.59 ms at the median. Input-to-display latency was not measured.
+
+Across four separate 15-second Quality windows, 448 paired outputs shared the same input, with one side presented. Stable high-contrast edge drift above four codes fell from 0.317% to 0.261%. Among changing pixels, exact matches to either endpoint fell from 7.11% to 4.93%. These are proxies. Close occlusions, cloth and menus can still show artifacts. One candidate pan had two drawable timeouts, one zero original receipt and two original receipts at the same display time. One positive intermediate receipt lacked both verified neighbors and was excluded. Leave the original presentation deadlines and fallback in place. Do not ship measurement switches, research inputs or the experimental load controller.
+
 ## Beta.13 · VT motion texture
 
 [Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) ships at `d170214` with the unified [121401a payload](https://github.com/LSJOP/Proton-FX/commit/121401a9b8cdf5d8484314f5d6266888d118a866). The lease follows FXFG host 0.1.0-beta.3. The Guest deployment stays at 0.1.0-beta.2 with its existing digest. Keep Compatible 0.3.3-beta.2. See the [verification record](../DEVELOPMENT_STATUS.md) and roll back with the complete Beta.12 app if necessary.

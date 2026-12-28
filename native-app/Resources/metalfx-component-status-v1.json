@@ -4,21 +4,21 @@
   "availability": "held",
   "approvedComponent": null,
   "launcherBinding": {
-    "version": "1.6.1-beta.13",
-    "build": "2026122901",
-    "payloadVersion": "1.6.1-beta.13",
-    "payloadBuild": "2026122901"
+    "version": "1.6.1-beta.14",
+    "build": "2026122902",
+    "payloadVersion": "1.6.1-beta.14",
+    "payloadBuild": "2026122902"
   },
   "reviewedSource": {
     "repository": "https://github.com/LSJOP/Proton-FX",
-    "commit": "121401a9b8cdf5d8484314f5d6266888d118a866"
+    "commit": "7161dc3b35f02a853c0dd04e10e08d196581d951"
   },
-  "manifestSHA256": "57be02f39ed789fe596cde5972fe30668390529cf057b4bf09b655ce2b6a9b09",
+  "manifestSHA256": "27defd936eecec96b5e9b97e4313213f17bcd22be792b77c4b3a6bcb5c0bd530",
   "buildInput": {
-    "runID": 52346068717,
-    "jobID": 161901535088,
-    "artifactID": 18070283542,
-    "artifactSHA256": "d8d9db6efb7de867a5db0cc0f59d58faccabed0e895d4bc027921fe80dcfbc25"
+    "runID": 52368851847,
+    "jobID": 161996469905,
+    "artifactID": 18079344872,
+    "artifactSHA256": "8b22889e36f844ce4ac28bd2bbbb615cb6210f787e1145f33091f38c0ec490d8"
   },
   "candidateContract": {
     "architecture": "arm64",

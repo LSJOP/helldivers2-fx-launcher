@@ -16,14 +16,14 @@ DECLARATION = "metalfx-component-status-v1.json"
 TRUSTED = ROOT / "native-app/Resources" / DECLARATION
 REPOSITORY = "LSJOP/Proton-FX"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
-BETA_VERSION = "1.6.1-beta.13"
-APP_BUILD = "2026122901"
+BETA_VERSION = "1.6.1-beta.14"
+APP_BUILD = "2026122902"
 # This host update ships in a new, complete Compatible inventory.
 PAYLOAD_VERSION = BETA_VERSION
 PAYLOAD_BUILD = APP_BUILD
-COMPONENT_VERSION = "0.1.0-beta.3"
+COMPONENT_VERSION = "0.1.0-beta.4"
 COMPATIBLE_VERSION = "0.3.3-beta.2"
-RELEASE_LOCK_SHA256 = "ccc4629145168d1254582191173d856d9df876aceaf124485bc78a19d055d685"
+RELEASE_LOCK_SHA256 = "7dec8cd14a6b52707eeb960c10e81631db64f9b364f73411072b0b551f1cc620"
 PRIVATE_INPUT = ROOT / "native-app/PrivateResources/FXFG"
 PAYLOAD_COUNT = 34
 HEX = re.compile(r"[a-f0-9]{64}")
@@ -175,7 +175,7 @@ def verify(resources):
             raise ValueError("Restricted App cannot contain a component approval or payload")
         if (identity.get("CFBundleIdentifier") == BETA_ID and identity.get("HD2UpdateChannel") == "beta"
                 and identity.get("HD2BetaReleaseVersion") in (BETA_VERSION, "1.6.1-beta.8", "1.6.1-beta.10",
-                                                               "1.6.1-beta.11", "1.6.1-beta.12")):
+                                                               "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13")):
             raise ValueError("Beta requires the unified Proton-FX package")
         return row
 

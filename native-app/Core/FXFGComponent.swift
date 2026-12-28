@@ -6,7 +6,7 @@ import Security
 /// A single in-bundle version of Proton-FX. The launcher's signed distribution
 /// supplies the inventory. Guest state and previous installs are not sources.
 enum FXFGComponent {
-    static let bundledVersion = "0.1.0-beta.3"
+    static let bundledVersion = "0.1.0-beta.4"
 
     enum Failure: Error { case manifest, incompatible, integrity, busy }
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }

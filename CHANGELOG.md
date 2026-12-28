@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.14
+
+<!-- highlights-en:start -->
+- In 1080p tests, MetalFX used less GPU time per generated frame in both Performance and experimental Quality modes.
+- Experimental Quality mode reduces drift along stationary edges during camera turns. Some artifacts may remain around moving characters.
+- The launcher loads theme images as needed. Switching frame generation on and off in the game still works as before.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.13
 
 <!-- highlights-en:start -->

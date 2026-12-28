@@ -140,7 +140,7 @@ def verify(signed, package, key, tag, commit, build):
     manual = f"HELLDIVERS2-FX-Launcher-{tag}-arm64.zip"
     required = {dmg,manual,SOURCES,"THIRD_PARTY_NOTICES.md","component-input-provenance.json"}
     require(set(package_sums) == required, "Verified package lacks exact component/source evidence")
-    if tag in ("v1.6.1-beta.12", "v1.6.1-beta.13"):
+    if tag in ("v1.6.1-beta.12", "v1.6.1-beta.13", "v1.6.1-beta.14"):
         require(package_sums[manual] == m["sha256"], "Full update must match the tested arm64 ZIP")
     for name in sorted(required):
         p = package/name

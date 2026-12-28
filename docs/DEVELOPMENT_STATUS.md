@@ -1,5 +1,11 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.14 · 2026122902 · 内部候选
+
+从 `dev/dot` 的 `a9abae7` 接续，保留 [Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) 完整回滚点 `d170214`。组件交付 [7161dc3](https://github.com/LSJOP/Proton-FX/commit/7161dc3b35f02a853c0dd04e10e08d196581d951) 使用 FXFG 0.1.0-beta.4，Compatible 0.3.3-beta.2 与 Guest 未改。主题图片保留整组校验，解码后的临时对象尽早释放。未改呈现调度、游戏安装、更新机制或 Stable。
+
+[同场对照与限制](handoff/beta-metalfx-ui.md#beta14)支持减少生成 GPU 耗时和实验画质的局部漂移。未确认原始渲染、1% Low、操作延迟或宿主内存稳定改善。此阶段只准备内部验收件，发布和更新通道另待确认。
+
 ## v1.6.1-beta.13 · 2026122901 · 已发布 Pre-release
 
 [Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) 源码 [d170214](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d17021445219b3d454e899bbcd491ddc3d868d52)，从包含 Beta.12 重构的 `dev/dot` 接续。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52347740294) 构建 ARM64 安装包。macOS 执行器不足时仅重排未开始的签名任务，[发布任务](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52353304264) 直接复用已验证的产物。回滚时安装完整的 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`，2026122802）及内置包 `3bac7c7`。
