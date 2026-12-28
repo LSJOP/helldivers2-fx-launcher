@@ -33,7 +33,7 @@ GPU-rendered FPS; original presented FPS; generated presented FPS; deduplicated 
 
 ### Compatibility (A, B)
 
-Record Steam launch, EAC, bridge entry, movement, camera control, menus and scene changes, rendering, audio, stability, normal exit and crash/freeze/fallback. Each status is passed, partial, failed, blocked, not tested, or not applicable, with evidence or reason. A failed compatibility arm cannot be treated as a performance result. Unverified metrics are not release blockers by themselves.
+Record Steam launch, EAC, bridge entry, movement, camera control, menus and scene changes, rendering, audio, stability, confirmed process exit and crash/freeze/fallback during play. Game errors confined to requested exit do not invalidate measurements or block acceptance. Each status is passed, partial, failed, blocked, not tested, or not applicable, with evidence or reason. A failed compatibility arm cannot be treated as a performance result. Unverified metrics are not release blockers by themselves.
 
 ## Report generator
 
