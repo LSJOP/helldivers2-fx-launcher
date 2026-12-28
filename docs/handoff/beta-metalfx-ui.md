@@ -1,5 +1,9 @@
 # Beta MetalFX 2× launcher handoff
 
+## Beta.12 · launcher baseline
+
+[Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12) shipped at `35c1019` (2026122802). Continue from the latest launcher `dev/dot` containing this revision. Reuse the existing launcher workflows, background observer and unified repair transactions. A3 and A4 stay independent until their results are ready to integrate. The [acceptance record](../DEVELOPMENT_STATUS.md) covers the unchanged Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.2 package, both modes, live switching and original presentation.
+
 ## Beta.11 · embedded Compatible package
 
 [Beta.11](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.11) shipped at e33e00b (2026122801). See the [release and acceptance record](../DEVELOPMENT_STATUS.md) for the exact artifacts and limitations. Keep the published tag as the rollback point.

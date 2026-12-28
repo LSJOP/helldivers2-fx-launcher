@@ -43,6 +43,8 @@ interrupt an official worker to replace WMTR.
 
 ## Permanent Stable and Beta release roles
 
+- Start every launcher feature, fix or optimization at the latest verified launcher `dev/dot` containing the released Beta.12 refactor (`35c1019`). Retain older branches and tags for evidence and rollback. Never restart development from a superseded Beta.
+
 - Beta development, acceptance, builds and publication follow [BETA_DEVELOPMENT_RULES.md](BETA_DEVELOPMENT_RULES.md). Specialized documents reference that policy and retain only their own scope, protocol and evidence.
 - Stable development and release acceptance remain governed by the existing rules and [Stable release policy](docs/NATIVE_UPDATES.md#current-release-policy--发布规则); publishing Beta does not promote or merge it into Stable.
 

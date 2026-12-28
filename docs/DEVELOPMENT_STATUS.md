@@ -1,10 +1,10 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.6.1-beta.12 · 2026122802 · 已按约定范围验收，待发布确认
+## v1.6.1-beta.12 · 2026122802 · 已发布 Pre-release，统一研发基线
 
-从独立工作树 `refactor/launcher-beta11` 的 `2141db7` 接续两轮重构。冻结源码 [35c1019](https://github.com/LSJOP/helldivers2-fx-launcher/commit/35c10191f3f942b2505b0375726b6e69a9a588df)，发布回滚点为 [Beta.11](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.11)（`e33e00b`）。签名使用启动器远端 `dev/dot`，候选未公开，Stable、Latest、main 和已发布通道保持原状。
+从独立工作树 `refactor/launcher-beta11` 的 `2141db7` 接续两轮重构。冻结源码 [35c1019](https://github.com/LSJOP/helldivers2-fx-launcher/commit/35c10191f3f942b2505b0375726b6e69a9a588df)，发布回滚点为 [Beta.11](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.11)（`e33e00b`）。[Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12) 通过[同件发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52271962110)完成 Beta 通道同步。Stable 和 Latest 保持 v1.6.1，main、正式更新通道及已发布 Beta.11 未动。
 
-### 第三轮 · 后台观察和候选构建
+### 第三轮 · 后台观察和构建复用
 
 - `47ee3c9` 只在同一份进程表内共享 FX 主管进程、子进程和路径判断。查询前后分别复核实际磁盘、监听归属和进程身份。已验证连接的单次未知结果清除旧进程证据并维持游戏锁，不立即重复查询。FX 已停止时，游戏状态查询只返回主机和磁盘显示信息，不能授权。显式操作保留完整身份、凭据、恢复与事务校验。
 - AppState 复用前台任务的忙闲通知，取消观察不会终止部署。派发与运行、待确认退出、普通空闲间隔分别保持 3、2、10 秒。完全被遮挡时合并网络界面通知，继续每 5 秒采样，恢复显示时发布最新值。应用退出停止监听。仍只在确认退出后读取 FX 官方帧率。
@@ -43,7 +43,9 @@
 
 首次使用外置磁盘可能需要 macOS 授权。实验画质模式在快速转镜和近距离遮挡时仍可能出现块状伪影。
 
-等待明确发布确认，沿用冻结源码和本次产物。仅在 Beta.12 正式发布且 Beta 通道同步后，将该版本确立为统一研发起点，同步两个仓库的开发规则和交接入口。后续功能、修复和性能优化从包含该提交的最新启动器 `dev/dot` 开始。旧 Beta 只供追溯与回滚，不从旧分支重做已重构的功能。A3、A4 独立研究，产品化按新架构接入，不提前合并 Stable 或 main。
+已核对 12 个公开资产，8 个小文件完整下载，4 个大文件核对 GitHub 全量 SHA-256 和公开分段数据。复核[发布摘要](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.12/SHA256SUMS.txt)、[清单](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.12/beta-update-manifest.json)和[签名](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1-beta.12/beta-update-manifest.sig)。用 Beta.11 同版更新服务、已安装版本公钥和公开地址验证 2026122801 可发现并验签 2026122802，未实际安装。App 使用 ad-hoc 签名，未经 Apple 公证。
+
+从包含 `35c1019` 的最新启动器 `dev/dot` 接续。独立分支保留三轮重构、实机验收与回滚记录。两个仓库按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)交接，A3、A4 独立研究，产品化时按新架构接入。
 
 ### 第二轮 · 工作流、刷新和编译复用
 
