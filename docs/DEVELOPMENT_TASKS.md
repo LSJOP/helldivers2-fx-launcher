@@ -2,9 +2,17 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
-## v1.6.1-beta.15 · 2026122904 · 候选待确认
+<a id="beta16"></a>
 
-[启动器 c6f9c25](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde) 已完成制造、验签和隔离冷启动。保留实测有效的实验画质修改。原始渲染、时序及稳定性结论和未通过的直通连续性检查见[联合验证](handoff/beta-metalfx-ui.md#beta15)。保留已签名文件，等待用户确认。未创建 Beta.15 Release 或更新通道条目。按[开发状态](DEVELOPMENT_STATUS.md)区分源码、交接提交与当前已发布版本。
+## Beta.16 · 已移交，尚未验收
+
+- 在同一场景和相同组件组合下分别检查原始渲染 FPS 与 1% Low、Presenter 延迟、GPU 调度和内存管理。记录原帧和生成帧各自的耗时及波动。
+- 优先复现关闭插帧后的重复时间戳和帧号缺口，核查实验画质短暂退回仅原帧、低帧率显示节奏、快速转镜和遮挡伪影、细小滚动文字模糊。分开记录生成、实际显示及直通回执。
+- A3、A4、DX12 和 GPTK 继续冻结。沿用[隔离和证据边界](handoff/beta-metalfx-ui.md#cold-isolation)，禁止访问正式游玩磁盘。
+
+## v1.6.1-beta.15 · 2026122904 · 已发布
+
+[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 已按 [启动器 c6f9c25](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde) 的同一份已验签候选发布。Beta 通道已更新，保留 Beta.14 完整回滚。[联合验证](handoff/beta-metalfx-ui.md#beta15)包括局部画质改善、未证实的原帧及延迟收益和未通过的直通连续性检查。
 
 ## v1.6.1-beta.14 · 2026122903 · 已发布
 

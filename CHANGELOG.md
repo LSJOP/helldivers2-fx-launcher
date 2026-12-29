@@ -20,6 +20,8 @@ No pending changes.
 - Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur.
 <!-- highlights-en:end -->
 
+In two 1080p solo bridge comparisons, median GPU time to generate an intermediate frame fell by about 0.09 ms in experimental Quality mode. P95 rose in the second pair. Brief original-only bursts occurred. With generation off, 303 positive passthrough receipts included 6 repeated timestamps and 7 gaps in frame numbering. The continuity check failed. No improvement in original FPS, 1% low, input latency, memory use or stability has been established.
+
 ### v1.6.1-beta.14
 
 <!-- highlights-en:start -->
