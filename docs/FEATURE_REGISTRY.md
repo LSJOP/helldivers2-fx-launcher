@@ -1,5 +1,7 @@
 # 功能与开发状态索引
 
+> [FX 麦克风补丁候选](DEVELOPMENT_TASKS.md#fx-mic)为启动器声明 Steam 和游戏语音用途，覆盖十种系统语言。授权由 macOS 管理。
+
 > v1.6.3 Stable 在「总览 → 帧率记录」新增 MetalFX 2× 性能优先插帧。默认关闭，按用户选择保存。实验画质模式仍限 Beta。[组件与兼容条件](COMPATIBILITY.md#metalfx163) · [交付与验收](DEVELOPMENT_STATUS.md)
 
 > v1.6.2 Stable 沿用 v1.6.1 正式架构。启动与图形重启核对同一磁盘，日志增量刷新，取消更新后忽略旧进度。实验插帧限于 Beta。[交付与验收](DEVELOPMENT_STATUS.md)

@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+## FX 麦克风补丁候选 · 2026-12-30
+
+从[验收台账](DEVELOPMENT_TASKS.md#fx-mic)接续 `41e1653`。保留当前音频配置和 macOS 授权选择。发布须另行确认，在正式构建中复查用途说明、签名和实际授权归属。DEV 测试包只用于验证。
+
 ## v1.6.2 Stable · dev/core
 
 以[当前状态](DEVELOPMENT_STATUS.md)和[台账](DEVELOPMENT_TASKS.md)为准。任何可启动 FX 的验证都遵守 [DEV 磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)，不访问正式游玩磁盘。保留 v1.6.1 回滚及独立签名通道。Beta 的实验插帧不进入正式包。

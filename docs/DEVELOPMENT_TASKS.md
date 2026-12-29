@@ -1,5 +1,24 @@
 # Persistent development ledger / 开发任务台账
 
+<a id="fx-mic"></a>
+## FX microphone · 2026-12-30 · pending release approval
+
+Branch `fix/fx-microphone-permission`, source `41e1653ef3eb144664cbfa0906ca3cbf3416d7d6`. The isolated test app reused the v1.6.3 build 2026122906 executable and payload from `3d55642`. The only product changes were the microphone purpose string in Info.plist and ten localized InfoPlist.strings files. The test bundle was signed locally and checked against the frozen inputs. The bundle check rejected the old app for the missing key and passed on the patched app. Locale checks, plist lint, signature and resource verification passed. No distributable was built.
+
+- **Read-only diagnosis.** The live v1.6.2 launcher was responsible for FX 1.12.1 microphone requests. macOS recorded 31 refusals for missing `NSMicrophoneUsageDescription`. The game held an active Wine recording stream, yet all 192,000 input values were zero over two seconds while playback had signal. ALSA exposed both directions. PipeWire was unmuted on `output:stereo-fallback+input:stereo-fallback` with the VirtIO input selected. The playback monitor was a separate endpoint.
+- **History.** The [earlier output-only workaround](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md) addressed [FX #177](https://github.com/fxgl/steamac/issues/177). [PR #203](https://github.com/fxgl/steamac/pull/203) covers asynchronous startup. No matching legacy receipt or pending recovery was present. Keep `restore_audio()` and `duplex_audio()` scoped to existing recovery paths. No device, volume, mute or migration changes ship in this patch.
+- **Steam.** On the existing isolated v1.6.3 writable DEV copy, the desktop voice test bound steamwebhelper capture and playback. Two four-second windows showed input peaks of 20,910 and 27,318 in signed 16-bit PCM, meter movement and playback signal. Temporary desktop graphics flags avoided a black window and Zink failure. The test changed DEV gain automatically and it was restored from 89% to the original 130%. This run used the development host's permission context.
+- **Game.** With the launcher as the responsible process, macOS prompted once and recorded approval. FX opened the DualSense input at 48 kHz stereo after 6,519 ms including user response, then in 57 ms. HELLDIVERS 2 used open mic through Proton-FX and WinePulse. The same capture stream stayed bound to input 48. The in-game voice indicator responded to speech. Four-second meters on the bound source and separate playback monitor yielded the following counts. No audio recordings were retained.
+
+| Live state | Nonzero input / 384,000 | Nonzero playback / 384,000 | Presentation change |
+| --- | ---: | ---: | --- |
+| Off | 330,120 | 382,855 | 445 original, 0 generated |
+| Performance | 377,237 | 382,536 | 280 generated |
+
+**Restart.** A new launcher process and Guest boot retained approval without prompting. FX opened the same device in 81 ms and 279,892 of 288,000 input values were nonzero in three seconds. After the [DEV launch selection issue](acceptance/KNOWN_ISSUES.md#fx-mic), selecting Performance through the existing launcher returned the game to the bridge with the same Steam Proton-FX mapping. FX reopened capture in 85 ms without a prompt. In two new four-second samples the same game stream had 380,251 nonzero input values with generation active (+270 presentations) and 381,427 after restoring Off (+494 original, 0 generated). Playback had 382,552 and 382,792 nonzero values respectively.
+
+**Scope.** The signed FX worker, its physical writable image, read-only layer, listener and authenticated Guest were checked under the [DEV isolation policy](NATIVE_DEVELOPMENT.md#dev-disk-isolation). The game, FX and test launcher exited normally. The disk lock and listener were released. AppID 553850 Cloud sync stayed disabled with no transfers or conflicts. Local evidence set `fx-microphone-20261230` includes `levels.txt`, `tcc.txt`, `first/steamMic{1,2}.log`, `second/{off,actualon}-{mic,mode}.log`, `fourth/aggregate.txt` and `replay/cold-{game,off}-results.log`. See [remaining limits](acceptance/KNOWN_ISSUES.md#fx-mic). Stable and Beta channels remain unchanged.
+
 ## v1.6.3 Stable · 2026122906
 
 [v1.6.3 Stable](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) shipped from [3d55642](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c), based on v1.6.2 and the production tree at `ebfa287`. The Mac mini took over after the hosted arm64 queue exceeded ten minutes. [Release verification #48](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52529534521) verified the signed draft, promoted it to Latest and synchronized both README files. The 10 public assets matched the approved sizes and SHA-256 digests. The v1.6.2 rollback and Beta.15 assets are unchanged.
