@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.6.1</p>
+<p align="center">Stable Release · v1.6.2</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.1/HELLDIVERS2-FX-Launcher-v1.6.1-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.2/HELLDIVERS2-FX-Launcher-v1.6.2-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">Release history</a> | <a href="CHANGELOG.md">Changelog</a></p>
@@ -64,7 +64,7 @@ In v1.6.1, FX 1.10.1 with Thin JE／DX11 completed cold and warm launches, movem
 ### Changelog
 
 <!-- stable-build:start -->
-Build `2026121013` · [Release commit `f68107e`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6)
+Build `2026122905` · [Release commit `39d6cb7`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)
 <!-- stable-build:end -->
 
 [Release notes](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [Full changelog](CHANGELOG.md)
