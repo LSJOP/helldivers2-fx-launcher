@@ -1,5 +1,33 @@
 # Beta MetalFX 2× launcher handoff
 
+<a id="beta15"></a>
+
+## Beta.15 · Experimental Quality and presentation
+
+[Launcher c6f9c25](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde) uses [FXFG 0.1.0-beta.5](https://github.com/LSJOP/Proton-FX/blob/5f7bef0fa3a7bc6b696d38219596080329548cba/docs/handoff/fxfg.md#beta15) and Compatible 0.3.3-beta.2. The only graphics code changes are local edge decisions and a redundant-work fast path in the Quality Metal library. Keep Performance, OFF, the original-frame Presenter, history reset, fallback kernels, DXMT, WineMetal and FEX unchanged. No adaptive quality downgrade was adopted.
+
+The same M4 Pro solo bridge session used FX 1.12.1, DX11/DXMT and a 1920×1080 layer at 120 Hz. Separate 30-second Quality windows used orders 15/14 and 14/15. Both 15-second movement checks used 51 pairs of identical inputs with one side displayed. Stable high-contrast drift fell from 0.277% to 0.263% and from 0.217% to 0.202%. Thin scrolling text could regress in the controlled cases. Retain the private comparison, the unmatched windows and the six switch cycles independently of the final DMG smoke.
+
+| Quality metric | Pair 1, 14 → 15 | Pair 2, 14 → 15 |
+|---|---:|---:|
+| Rendered FPS | 26.57 → 26.47 | 26.77 → 26.23 |
+| Rendered 1% low | 20.28 → 20.42 | 20.66 → 19.89 |
+| Original GPU end to display median, ms | 26.60 → 26.57 | 26.55 → 26.38 |
+| Generation GPU median, ms | 2.972 → 2.885 | 2.970 → 2.886 |
+| Generation GPU P95, ms | 3.041 → 2.908 | 2.990 → 3.097 |
+| Original-only intervals | 0/797 → 0/794 | 2/802 → 6/787 |
+
+All twelve paired five-second generation medians fell. The second candidate run recovered after two original-only bursts of length two and four. Frame time, original rendering, input latency and stability gains remain unproven. Original drawable acquisition took around 0.003 ms at the median in these Quality windows. Historical target-to-display time and the time of producer completion both contributed to the earlier latency change. A shorter WMTR polling experiment and an alternate presentation schedule had adverse results. Do not enable them.
+
+<a id="beta15-delivery"></a>
+
+### Signed local delivery, unpublished
+
+- Build 2026122904 used Xcode 27.3 on the Mac mini. [Native CI #324](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52487705933) completed the Linux checks. The arm64 job was still queued at the local takeover and was cancelled before execution. App minimum macOS 14.0. [Compatible #256](https://github.com/LSJOP/Proton-FX/actions/runs/52486938376) supplies all 34 entries, including the macOS 26 Metal library. The app has an ad hoc signature without Apple notarization. The signed Beta manifest and the 303-entry DMG/ZIP comparison passed.
+- The DEV meter and the actual DMG library were built from identical Metal source. A focused test found no differing vectors across 31,104,000 comparisons or differing post-pass RGB values across 24,883,200 pixels. The one-click launch used a private historical CoW under the inherited [DEV filesystem policy](../NATIVE_DEVELOPMENT.md#dev-disk-isolation). Both FX workers were bound to the same private disk, with only the read-only vendor layer alongside it. The post-deployment worker loaded the expected libraries and Guest modules. Both Steam Cloud events were disabled. All test processes, disk handles and the SSH listener were released.
+- On the solo bridge, the Quality status counter increased by 180. Thirteen consecutive receipt batches overlapping this window had 193 intermediates strictly between the corresponding originals and two more without both neighbors inside the sample. OFF increased the positive passthrough counter by 301 and generated none. Thirteen OFF batches contained 303 positive original records at 297 distinct times, seven missing IDs and no reversed time. Batch and status boundaries differ. Preserve the failed OFF continuity check. A single deadline miss occurred across the full worker lifetime. These smoke windows are excluded from performance comparisons.
+- Keep the 12 staged files in the FXFG worktree under `.local/build/beta15/v1.6.1-beta.15` and the matching notes under `.local/build/beta15/2026122904`. DMG SHA-256 `8a587a246bacc0de7c4761f945415683f3866ca4ef77cc507a7409b04a95b9bc`. Manifest SHA-256 `d41396ac011ca21422aa2d8ed83d20b9baf2e815f26d96c5c3538848478196f1`. On explicit release authorization use this exact candidate and source. Keep `dev/dot` remote at the candidate until same-artifact publication. Publish the handoff-only commit afterwards. Rollback uses the complete [Beta.14](#beta14) app.
+
 <a id="beta14"></a>
 
 ## Beta.14 · Route B

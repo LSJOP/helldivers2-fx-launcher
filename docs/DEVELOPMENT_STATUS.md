@@ -1,5 +1,13 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.15 · 2026122904 · 已制备，等待发布确认
+
+候选固定为 [c6f9c25](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde)、FXFG 0.1.0-beta.5、Compatible 0.3.3-beta.2、[组件锁 3ef9ba9](https://github.com/LSJOP/Proton-FX/commit/3ef9ba9bc930290d1ce937b6a92b52853ba43987)。[同场对照](handoff/beta-metalfx-ui.md#beta15)支持实验画质局部修正和较低的生成 GPU 中位耗时。没有确认原始 FPS、1% Low、操作延迟、稳定性或内存改善。薄字、近景遮挡和低帧率下的显示节奏仍有限制。暂不建议晋级 Stable。
+
+[Native CI #324](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52487705933) 的 arm64 任务连续排队超过十分钟，Mac mini 接手后取消了尚未执行的同源任务。本地 Release 经 DMG、完整 ZIP、303 项应用内容、34 项组件、Beta Ed25519 签名与 12 项交付文件核对。最终 DMG 在强制隔离副本上一键进入单人舰桥。实验画质窗口核实 193 组严格交替实显，关闭后恢复原帧直通。关闭窗口有 6 个重复时间戳和 7 个帧号缺口，不能确认逐帧连续。测试资源已释放。
+
+Beta 通道仍为 [Beta.14](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14)，完整回滚用 `4db62d3` 和 `7161dc3`。确认后只能发布本次同件，不得使用 #324 的运行号冒充已完成的构建。源码、校验值与待发布范围见[交付记录](handoff/beta-metalfx-ui.md#beta15-delivery)。
+
 ## v1.6.1-beta.14 · 2026122903 · 已发布 Pre-release
 
 [Beta.14](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14) 使用启动器 [4db62d3](https://github.com/LSJOP/helldivers2-fx-launcher/commit/4db62d36641ab7f587b97f53d2806e7b4efe1feb)、[FXFG 0.1.0-beta.4](https://github.com/LSJOP/Proton-FX/commit/7161dc3b35f02a853c0dd04e10e08d196581d951) 和 Compatible 0.3.3-beta.2，Guest 仍为 0.1.0-beta.2。组件清单构建号保持 2026122902。主题图片保留整组校验，解码后尽早释放临时对象。完整回滚用 [Beta.13](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.13) `d170214`。
@@ -7,8 +15,6 @@
 [同场对照](handoff/beta-metalfx-ui.md#beta14)支持生成 GPU 耗时下降和实验画质的局部边缘改善。未确认原始 FPS、1% Low、操作延迟或宿主内存稳定改善。#320 因[选盘事故](handoff/beta-metalfx-ui.md#cold-isolation)永久停用。保留原盘现状、只读备份、定向校验记录及硬性 DEV 隔离。修复后的一键冷启动已通过，独立副本单人舰桥开启窗新增 180 张有效生成帧，关闭稳定窗原帧正回执增加 294、生成增加 0。游戏、FX、磁盘句柄与 SSH 监听均已释放。
 
 [云端 #322](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52463350430) 报告执行器不足，Mac mini 接手后仅取消尚未执行的同源 [#323](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52465641003)。发布直接使用本机 arm64 Release 产物。DMG 与完整 ZIP 内应用的 303 项内容、34 项组件、公开的 12 项资产、Beta Ed25519 签名和旧版客户端发现均已核验。DMG SHA-256 为 `553432834f6b51ca623df438c9d35fbfd7caec047e8bc200433ebc54f2ea43d1`，清单为 `86d23480a9faa29b37e282fbf06ebc75a5dd2ea09d47f2504bdc33570408b29b`。Stable、Latest、main 与正式更新通道保持原状。
-
-Beta.15 从这一版本接续原始渲染、呈现时序、局部画质及稳定性联合验证。按实际收益选取可回滚的修改。仅准备候选，不自动发布。
 
 ## v1.6.1-beta.13 · 2026122901 · 已发布 Pre-release
 
