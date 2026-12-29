@@ -247,7 +247,12 @@ final class HostNetworkMonitor: ObservableObject {
         case unverified, noBehaviorAttributes, behaviorAttributesObserved
     }
 
-    @Published private(set) var snapshot = HostNetworkSnapshot()
+    // The same snapshot backs diagnostics and the dashboard. Keep collecting
+    // samples when covered, but don't lay out invisible cards on every reply.
+    private(set) var snapshot = HostNetworkSnapshot()
+    private var presentationVisible = true
+    private var needsPresentation = false
+    private var visibilityObserver: AnyCancellable?
     private let logger = Logger(subsystem: "com.lsjop.helldivers2fx.native.phase1", category: "host-network")
     private var monitor: NWPathMonitor?
     private var networkSettingsStore: SCDynamicStore?
@@ -408,10 +413,17 @@ final class HostNetworkMonitor: ObservableObject {
     private var guestStatus: HostNetworkStatus?
 
     func recordGuest(_ status: HostNetworkStatus?) {
+        guard status != guestStatus || status != snapshot.guest else { return }
         guestStatus = status
-        var updated = snapshot
-        updated.guest = status
-        publish(updated)
+        publish(snapshot)
+    }
+
+    func setPresentationVisible(_ visible: Bool) {
+        presentationVisible = visible
+        if visible && needsPresentation {
+            needsPresentation = false
+            objectWillChange.send()
+        }
     }
     private var loop: Task<Void, Never>?
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -420,6 +432,13 @@ final class HostNetworkMonitor: ObservableObject {
 
     func start() {
         guard monitor == nil else { return }
+        if let app = NSApp {
+            setPresentationVisible(app.occlusionState.contains(.visible))
+            visibilityObserver = NotificationCenter.default.publisher(for: NSApplication.didChangeOcclusionStateNotification, object: app)
+                .sink { [weak self] _ in
+                    MainActor.assumeIsolated { self?.setPresentationVisible(app.occlusionState.contains(.visible)) }
+                }
+        }
         if !selectionAvailable(selectedRegion) { selectRegion(nil) }
         let monitor = NWPathMonitor()
         self.monitor = monitor
@@ -442,8 +461,11 @@ final class HostNetworkMonitor: ObservableObject {
     }
 
     func stop() {
+        visibilityObserver = nil
         monitorID = UUID()
         invalidate()
+        needsPresentation = false
+        presentationVisible = true
         loop = nil
         monitor?.cancel()
         monitor = nil
@@ -727,6 +749,8 @@ final class HostNetworkMonitor: ObservableObject {
         if log && (snapshot.ipv4.status != updated.ipv4.status || snapshot.udp.status != updated.udp.status) {
             logger.info("Host IPv4=\(updated.ipv4.status.rawValue, privacy: .public) UDP=\(updated.udp.status.rawValue, privacy: .public)")
         }
+        if presentationVisible { objectWillChange.send() }
+        else { needsPresentation = true }
         snapshot = updated
     }
 }

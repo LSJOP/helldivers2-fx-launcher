@@ -151,6 +151,18 @@ struct UpdateReminderPreference: Codable {
 }
 
 // Updates only the current Launcher. No Python/Core/FX or Guest update calls.
+/// Keep progress and remaining bytes from the same transfer sample.
+struct UpdateDownloadProgress: Equatable, Sendable {
+    let fraction: Double
+    let remainingBytes: Int64
+
+    init?(received: Int64, total: Int64, limit: Int64) {
+        guard total > 0, received >= 0, total <= limit else { return nil }
+        fraction = min(1, Double(received) / Double(total))
+        remainingBytes = max(0, total - received)
+    }
+}
+
 @MainActor final class AppUpdateManager: NSObject, ObservableObject {
     @Published private(set) var canCheck = true
     @Published private(set) var automaticChecks = false
@@ -167,8 +179,10 @@ struct UpdateReminderPreference: Codable {
     @Published private(set) var candidate: NativeUpdateCandidate?
     @Published private(set) var betaRelease: LauncherManualRelease?
     @Published private(set) var cachedArchive: URL?
-    @Published private(set) var downloadProgress: Double?
-    @Published private(set) var remainingDownloadBytes: Int64?
+    @Published private var transfer: UpdateDownloadProgress?
+    private var downloadID: UUID?
+    var downloadProgress: Double? { transfer?.fraction }
+    var remainingDownloadBytes: Int64? { transfer?.remainingBytes }
     @Published private(set) var channel = "stable"
     let configuration: UpdateConfiguration
     private let lookupBeta: () async throws -> LauncherManualRelease?
@@ -243,6 +257,7 @@ struct UpdateReminderPreference: Codable {
 
     func start() {
         guard !gameplayActive, !running, distributionCheck == nil else { return }
+        if checkCooldownUntil != nil { refreshCheckCooldown() }
         // Public prerelease discovery remains available when independent signing is not provisioned.
         let beta = configuration.betaVersion != nil
         if beta && !configuration.betaSigningReady {
@@ -283,6 +298,8 @@ struct UpdateReminderPreference: Codable {
 
     func stop() {
         running = false
+        checkCooldownTask?.cancel()
+        checkCooldownTask = nil
         distributionCheck?.cancel()
         distributionCheck = nil
         verifiedLocalDistribution = false
@@ -589,7 +606,13 @@ struct UpdateReminderPreference: Codable {
 
     func downloadVerifiedArchive(installAfterDownload: Bool = false) {
         guard canDownload, let candidate, operation == nil else { return }
-        canCheck = false; status = .checking; errorCode = nil; downloadProgress = nil; remainingDownloadBytes = nil
+        let id = UUID()
+        let limit = candidate.manifest.length
+        downloadID = id
+        canCheck = false
+        status = .checking
+        errorCode = nil
+        if transfer != nil { transfer = nil }
         onSessionLog?(.info, "Verified update preparation started")
         operation = Task { [weak self] in
             guard let self else { return }
@@ -598,16 +621,18 @@ struct UpdateReminderPreference: Codable {
                 let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
                     .appendingPathComponent(NativeReleaseService.cachePath(Bundle.main.bundleIdentifier ?? ""), isDirectory: true)
                 self.cachedArchive = try await self.service.prepareUpdate(candidate, installed: Bundle.main.bundleURL, to: base) { [weak self] received, total in
+                    guard let sample = UpdateDownloadProgress(received: received, total: total, limit: limit) else { return }
                     Task { @MainActor [weak self] in
-                        guard let self, [.checking, .downloading, .verifying].contains(self.status), total > 0,
-                              received >= 0, total <= candidate.manifest.length else { return }
-                        self.status = .downloading
-                        self.downloadProgress = min(1, Double(received) / Double(total))
-                        self.remainingDownloadBytes = max(0, total - received)
+                        // A URLSession callback may outlive a cancelled download or its retry.
+                        guard let self, self.downloadID == id, self.operation?.isCancelled == false,
+                              [.checking, .downloading, .verifying].contains(self.status) else { return }
+                        if self.status != .downloading { self.status = .downloading }
+                        if self.transfer != sample { self.transfer = sample }
                     }
                 } verifying: {
                     await MainActor.run {
-                        guard [.checking, .downloading].contains(self.status) else { return }
+                        guard self.downloadID == id, !Task.isCancelled,
+                              [.checking, .downloading].contains(self.status) else { return }
                         self.status = .verifying
                     }
                 }
@@ -616,7 +641,9 @@ struct UpdateReminderPreference: Codable {
                 self.onSessionLog?(.success, "Update payload verified and staged")
                 readyToInstall = installAfterDownload
             } catch { self.record(error) }
-            self.operation = nil; self.canCheck = true
+            self.downloadID = nil
+            self.operation = nil
+            self.canCheck = true
             if readyToInstall { self.handoffInstallation() }
             self.refreshReminder()
         }

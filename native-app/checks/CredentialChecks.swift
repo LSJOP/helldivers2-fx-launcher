@@ -168,6 +168,16 @@ import Foundation
         try check(replacement.password == fake && replacement.guestBoot == nil &&
                   !replacement.reusable(.ssh) && !replacement.reusable(.sudo),
                   "new listener keeps same-disk input in memory, but no live authorization")
+        let overlapping = CredentialRedactor(secrets: [String(fake.prefix(7)), fake, ""])
+        try check(overlapping.text(fake) == "[REDACTED]", "longest overlapping secret is removed first")
+        let unrelated = CredentialRedactor(secrets: [])
+        try check(unrelated.text(fake) == fake, "shared patterns never retain earlier session credentials")
+        let synthetic = ["api_key=\(fake)", "Authorization: bearer \(fake)", "https://name:\(fake)@example.invalid",
+                         "-----BEGIN PRIVATE KEY-----\n\(fake)\n-----END PRIVATE KEY-----"]
+        try check(synthetic.allSatisfy { !unrelated.text($0).contains(fake) }, "structured and multiline secrets remain masked")
+        let sensitive = ["Password", "passphrase", "sudo_password", "token", "Authorization", "private_key", "access_token", "client_secret"]
+        try check(sensitive.allSatisfy { unrelated.diagnostic([$0: .string(fake)])[$0] == .string("[REDACTED]") },
+                  "diagnostics redact every sensitive key through the event filter")
         let redactor = CredentialRedactor(secrets: [fake])
         try check(!redactor.text(fake + " Authorization: Bearer " + fake).contains(fake), "secret and authorization redacted")
         let nested = redactor.event(["nested": .object(["password": .string(fake)]), "items": .array([.string(fake)])])

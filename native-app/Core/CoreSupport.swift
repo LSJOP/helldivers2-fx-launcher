@@ -41,10 +41,16 @@ struct AppSessionLog: Sendable {
 }
 
 enum CoreClock {
-    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+    private static let lock = NSLock()
+    private static let seconds = ISO8601DateFormatter()
+    private static let milliseconds: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
-        if precise { formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds] }
-        return formatter.string(from: date)
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    static func stamp(_ date: Date = Date(), precise: Bool = false) -> String {
+        lock.withLock { (precise ? milliseconds : seconds).string(from: date) }
     }
     static var monotonic: TimeInterval { ProcessInfo.processInfo.systemUptime }
 }
@@ -93,6 +99,8 @@ final class CoreContext: @unchecked Sendable {
     let deadline: TimeInterval
     var actionExpectedFXFile: String?
     var actionExpectedDiskFile: String?
+    var actionExpectedDiskPath: String?
+    var actionExpectedDiskStamp: String?
     var verifiedSSHImage: String?
     var verifiedSSHDiskFile: String?
     var verifiedSSHSettings: [String: JSONValue]?
@@ -400,22 +408,22 @@ enum CoreProcess {
         if let environment { process.environment = environment } else {
             process.environment = ["PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"]
         }
-        let output = Pipe(), errors = Pipe(), stdin = Pipe()
+        let output = Pipe(), errors = Pipe(), stdin = input == nil ? nil : Pipe()
         process.standardOutput = output
         process.standardError = errors
-        process.standardInput = input == nil ? FileHandle.nullDevice : stdin
+        if let stdin { process.standardInput = stdin }
+        else { process.standardInput = FileHandle.nullDevice }
         do { try process.run() } catch { throw CoreError("PROCESS_UNAVAILABLE", ["binary": .string(URL(fileURLWithPath: executable).lastPathComponent)]) }
         if let startedCounter { context?.record(startedCounter) }
         // Large reviewed package manifests must not block cancellation while the peer
         // stops reading. Pump stdin together with stdout/stderr under the same deadline.
         let inputData = input?.data(using: .utf8) ?? Data()
-        var inputOffset = 0, inputOpen = input != nil
-        if inputOpen {
-            let fd = stdin.fileHandleForWriting.fileDescriptor
+        var inputOffset = 0, writer = stdin?.fileHandleForWriting
+        if let fd = writer?.fileDescriptor {
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
             _ = fcntl(fd, F_SETNOSIGPIPE, 1)
-        } else { try? stdin.fileHandleForWriting.close() }
-        defer { if inputOpen { try? stdin.fileHandleForWriting.close() } }
+        }
+        defer { try? writer?.close() }
         func stopAndReap() {
             if process.isRunning {
                 process.terminate()
@@ -445,8 +453,10 @@ enum CoreProcess {
                 stderrOffset = end + 1
             }
         }
+        // Both streams are drained serially. Reuse the same scratch space on
+        // subsequent wakeups, including the final drain after child exit.
+        var chunk = [UInt8](repeating: 0, count: 8192)
         func drain(_ handle: FileHandle, into buffer: inout Data) throws {
-            var chunk = [UInt8](repeating: 0, count: 8192)
             for _ in 0..<32 {
                 let count = read(handle.fileDescriptor, &chunk, chunk.count)
                 if count == 0 { return }
@@ -462,17 +472,17 @@ enum CoreProcess {
         while true {
             if context?.isCancelled == true { throw CoreError("CANCELLED") }
             if CoreClock.monotonic >= deadline { timedOut = true; stopAndReap(); break }
-            if inputOpen {
+            if let handle = writer {
                 if inputOffset < inputData.count {
                     let written = inputData.withUnsafeBytes { raw in
-                        write(stdin.fileHandleForWriting.fileDescriptor, raw.baseAddress!.advanced(by: inputOffset), min(32768, inputData.count - inputOffset))
+                        write(handle.fileDescriptor, raw.baseAddress!.advanced(by: inputOffset), min(32768, inputData.count - inputOffset))
                     }
                     if written > 0 { inputOffset += written }
                     else if written < 0 && ![EAGAIN, EWOULDBLOCK, EINTR].contains(errno) {
-                        try? stdin.fileHandleForWriting.close(); inputOpen = false
+                        try? handle.close(); writer = nil
                     }
                 }
-                if inputOpen && inputOffset == inputData.count { try? stdin.fileHandleForWriting.close(); inputOpen = false }
+                if inputOffset == inputData.count { try? handle.close(); writer = nil }
             }
             try drain(output.fileHandleForReading, into: &out)
             try drain(errors.fileHandleForReading, into: &err)
@@ -511,6 +521,13 @@ enum CoreRedaction {
     static let secretKeys = ["password", "passphrase", "token", "secret", "authorization", "private_key", "api_key"]
 
     static func scrub(_ text: String, secrets: [String] = []) -> String {
+        let value = scrubReport(text, secrets: secrets)
+        return value.count > 4000 ? String(value.prefix(4000)) : value
+    }
+
+    /// A task report has its own row retention policy. Applying the per-message
+    /// prefix limit here would discard the terminal event and structured evidence.
+    static func scrubReport(_ text: String, secrets: [String] = []) -> String {
         var value = text
         for secret in secrets where !secret.isEmpty {
             value = value.replacingOccurrences(of: secret, with: "[REDACTED]")
@@ -522,7 +539,6 @@ enum CoreRedaction {
         value = value.replacingOccurrences(of: #"(?i)(ssh[_ -]?user|username|user)\s*[:=]\s*[A-Za-z_][A-Za-z0-9_.-]*"#, with: "$1=[USER]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?i)(identity[_ -]?file|ssh[_ -]?key)\s*[:=]\s*\S+"#, with: "$1=[REDACTED]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"#, with: "[IP]", options: .regularExpression)
-        if value.count > 4000 { value = String(value.prefix(4000)) }
         return value
     }
 

@@ -52,7 +52,7 @@ enum LaunchService {
         if let expectedStamp, FXDiscoveryService.diskMetadata(at: disk) != expectedStamp {
             throw CoreError("TARGET_CHANGED", ["reason": .string("selected_image_file_changed")])
         }
-        try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expectedFile)
+        try enforceFXBootDisk(selected: disk, requiredIdentity: expectedFile)
     }
 
     static func fxVersion(_ app: URL) -> String { DependencyProbe.bundleVersion(app) ?? "unknown" }
@@ -107,33 +107,63 @@ enum LaunchService {
     /// Require one common supervisor for every process of the exact executable.
     /// Worker count and intermediary helpers vary; disconnected roots and cycles
     /// never authorize a write. The endpoint and disk are verified independently.
-    static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
-        let matches = rows.values.filter { normalizedCommand($0.command) == executable }.map(\.pid)
-        guard !matches.isEmpty else {
-            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
+    struct FXProcessGroup {
+        let rows: [Int: ProcessRow]
+        let supervisor: ProcessRow
+        let members: [ProcessRow]
+
+        var credentialIdentity: String {
+            get throws {
+                guard !supervisor.start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+                return "\(supervisor.pid)|\(supervisor.start)"
+            }
         }
-        let roots = matches.filter { candidate in
-            matches.allSatisfy { descendant($0, of: candidate, rows: rows) }
+    }
+
+    static func runningFX(rows: [Int: ProcessRow], executable: String) throws -> FXProcessGroup? {
+        // Resolve aliases once per distinct command in this snapshot only.
+        // Use exact path bytes so even canonically equivalent names stay separate.
+        var matches: [Data: Bool] = [:]
+        let members = rows.values.filter { row in
+            let path = Data(row.command.utf8)
+            if let match = matches[path] { return match }
+            let match = normalizedCommand(row.command) == executable
+            matches[path] = match
+            return match
         }
-        guard roots.count == 1, let root = roots.first, var cursor = rows[root]?.ppid else {
+        guard !members.isEmpty else { return nil }
+        let roots = members.filter { candidate in
+            members.allSatisfy { descendant($0.pid, of: candidate.pid, rows: rows) }
+        }
+        guard roots.count == 1, let root = roots.first else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("duplicate_fx_processes")])
         }
-        var seen: Set<Int> = [root]
+        var cursor = root.ppid
+        var seen: Set<Int> = [root.pid]
         while let parent = rows[cursor] {
             guard seen.insert(cursor).inserted else {
                 throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("fx_topology_unverified")])
             }
             cursor = parent.ppid
         }
-        return root
+        return FXProcessGroup(rows: rows, supervisor: root, members: members)
+    }
+
+    static func fxProcessGroup(rows: [Int: ProcessRow], executable: String) throws -> FXProcessGroup {
+        guard let group = try runningFX(rows: rows, executable: executable) else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_fx_not_running")])
+        }
+        return group
+    }
+
+    static func fxSupervisorPID(rows: [Int: ProcessRow], executable: String) throws -> Int {
+        try fxProcessGroup(rows: rows, executable: executable).supervisor.pid
     }
 
     /// The supervisor owns the launch. A legitimate same-executable VM
     /// child becoming visible does not replace that supervisor or its authorization.
     static func credentialSupervisor(rows: [Int: ProcessRow], executable: String) throws -> String {
-        let pid = try fxSupervisorPID(rows: rows, executable: executable)
-        guard let start = rows[pid]?.start, !start.isEmpty else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
-        return "\(pid)|\(start)"
+        try fxProcessGroup(rows: rows, executable: executable).credentialIdentity
     }
 
     /// Recognize foreign FX from the owning bundle and its executable metadata.
@@ -197,11 +227,14 @@ enum LaunchService {
     /// Match the network implementation before reading its live forward or using its listener.
     static func networkProcesses(fx: URL, supervisor: Int,
                                  rows: [Int: ProcessRow], context: CoreContext?) throws -> [ProcessRow] {
-        let children = rows.values.filter { descendant($0.pid, of: supervisor, rows: rows) }
         let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
         let bundled = verifiedBundledNetworkPath(rows: rows, supervisor: supervisor)
-        let managed = children.filter { normalizedCommand($0.command) == bundled }
-        let upstream = children.filter { normalizedCommand($0.command) == stock }
+        var managed: [ProcessRow] = [], upstream: [ProcessRow] = []
+        for row in rows.values where descendant(row.pid, of: supervisor, rows: rows) {
+            let path = normalizedCommand(row.command)
+            if path == bundled { managed.append(row) }
+            if path == stock { upstream.append(row) }
+        }
         if !upstream.isEmpty { _ = try diagnosticNetworkExecutable(fx: fx, context: context) }
         return managed + upstream
     }
@@ -216,13 +249,12 @@ enum LaunchService {
         return port
     }
 
-    static func activeSSHPort(fx: URL, rows: [Int: ProcessRow], context: CoreContext) throws -> Int? {
-        guard let supervisor = try? fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx)) else { return nil }
+    static func activeSSHPort(fx: URL, group: FXProcessGroup, context: CoreContext) throws -> Int? {
         // Discovery reads only argv. Before using the hint, endpointIdentity
         // verifies the selected binary and the listener's actual ownership.
         let stock = fx.appendingPathComponent("Contents/Resources/gvproxy").resolvingSymlinksInPath().path
-        let network = rows.values.filter { row in
-            descendant(row.pid, of: supervisor, rows: rows) &&
+        let network = group.rows.values.filter { row in
+            descendant(row.pid, of: group.supervisor.pid, rows: group.rows) &&
             (normalizedCommand(row.command) == stock || URL(fileURLWithPath: row.command).lastPathComponent == "gvproxy-eim")
         }
         guard network.count == 1, let process = network.first else { return nil }
@@ -234,9 +266,10 @@ enum LaunchService {
     static func endpointIdentity(fx: URL, gvproxy: URL, transport: SSHTransport, context: CoreContext?) throws -> String {
         guard SSHTransport.localHost(transport.settings.host) else { throw CoreError("LOCAL_FX_REQUIRED") }
         let rows = try processTable(context: context)
-        let supervisor = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+        let group = try fxProcessGroup(rows: rows, executable: normalizedExecutable(fx))
+        let supervisor = group.supervisor.pid
         if let context, let expected = context.verifiedSSHDiskFile {
-            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
+            let disk = try GraphicsModeService.observedDisk(fx, group: group, context: context)
             guard try GraphicsModeService.id(ofDisk: disk) == expected else { throw CoreError("TARGET_CHANGED") }
         }
         let listeners = try fileDescriptors(arguments: ["-nP", "-iTCP:\(transport.settings.port)", "-sTCP:LISTEN", "-Fpn"],
@@ -281,12 +314,10 @@ enum LaunchService {
         while true {
             try context.check()
             let rows = try processTable(context: context)
-            let supervisor: Int
-            do { supervisor = try fxSupervisorPID(rows: rows, executable: executable) }
-            catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
+            guard let group = try runningFX(rows: rows, executable: executable) else {
                 throw CoreError("FX_NOT_RUNNING")
             }
-            guard let start = rows[supervisor]?.start else { throw CoreError("FX_NOT_RUNNING") }
+            let supervisor = group.supervisor.pid, start = group.supervisor.start
             if let instance, instance.pid != supervisor || instance.start != start { throw CoreError("TARGET_CHANGED") }
             instance = (supervisor, start)
             do {
@@ -298,7 +329,7 @@ enum LaunchService {
                 // network child. It never changes or authorizes the SSH target.
                 // Inspect once, not on every retry; an unknown hint is harmless.
                 let timedOut = CoreClock.monotonic >= deadline
-                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, rows: rows, context: context) : nil
+                let port = (!didWait || timedOut) ? try activeSSHPort(fx: fx, group: group, context: context) : nil
                 if let failure = incompleteSSHForward(reason: error.details["reason"]?.text ?? "",
                                                       observedPort: port, expectedPort: transport.settings.port,
                                                       timedOut: timedOut) { throw failure }
@@ -437,28 +468,101 @@ enum LaunchService {
         }
     }
 
-    static func enforceFXBootDisk(selected: String?, explicitSelection: Bool,
-                                  requiredIdentity: String? = nil) throws {
-        if explicitSelection, selected == nil {
+    static func enforceFXBootDisk(selected: String?, requiredIdentity: String?) throws {
+        guard let selected, selected.hasPrefix("/"), !selected.contains("\0"),
+              !selected.contains(where: \.isNewline), !selected.contains(":"),
+              URL(fileURLWithPath: selected).resolvingSymlinksInPath().path == selected else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("selected_image_unavailable")])
+        }
+        var disk = stat()
+        guard lstat(selected, &disk) == 0, disk.st_mode & S_IFMT == S_IFREG, disk.st_nlink == 1 else {
             throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("configured_disk_missing")])
         }
-        if let requiredIdentity {
-            guard let selected, try GraphicsModeService.id(ofDisk: selected) == requiredIdentity else {
-                throw CoreError("TARGET_CHANGED", ["reason": .string("expected_boot_disk_mismatch")])
-            }
+        if let requiredIdentity, "\(disk.st_dev):\(disk.st_ino)" != requiredIdentity {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("expected_boot_disk_mismatch")])
         }
     }
 
-    /// An opt-in local acceptance fixture can restrict (never redirect) boot
-    /// to an expected file identity. Published builds do not read this setting.
-    private static var requiredLocalFXAcceptanceDisk: String? {
-        #if DEBUG
-        let environment = ProcessInfo.processInfo.environment
-        if environment["HD2FX_NATIVE_TEST_ROOT"]?.isEmpty == false {
-            return environment["HD2FX_NATIVE_TEST_REQUIRED_DISK"]
+    // Additional constraints on private launches. These values can never
+    // redirect a selection, grant access or substitute for an OS boundary.
+    static func checkPrivateBoot(_ disk: String, identity: String, environment: [String: String]) throws {
+        let required = environment["HD2FX_NATIVE_TEST_REQUIRED_DISK"]
+        guard environment["HD2FX_NATIVE_TEST_ROOT"] != nil || required != nil else { return }
+        guard let root = environment["HD2FX_NATIVE_TEST_ROOT"], root.hasPrefix("/"),
+              let home = environment["CFFIXED_USER_HOME"], home == environment["HOME"],
+              root == home + "/data", required == identity,
+              disk == home + "/Library/Application Support/es.fxgam.steamac/steamos.img" else {
+            throw CoreError("TARGET_CHANGED", ["reason": .string("local_acceptance_disk_mismatch")])
         }
-        #endif
-        return nil
+    }
+
+    // Launch Services may discard the complete argument vector and environment
+    // of a sandboxed caller. Construct the only disk pair here and execute the
+    // verified binary directly, inheriting the caller's file restrictions.
+    static func bootInvocation(arguments: [String], environment: [String], disk: String,
+                               layer: String, parent: [String: String]) throws -> ([String], [String: String]) {
+        guard disk.hasPrefix("/"), !disk.contains(":"), !disk.contains("\0"), !disk.contains(where: \.isNewline),
+              !arguments.isEmpty, !arguments.contains(where: {
+            $0 == "--" || $0 == "--disk" || $0.hasPrefix("--disk=") || $0.contains("\0")
+        }), layer.hasPrefix("/"), !layer.contains(":"), !layer.contains("\0"),
+              !layer.contains(where: \.isNewline), disk != layer else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        var child = parent.filter { ["HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "__CF_USER_TEXT_ENCODING"].contains($0.key) }
+        child["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+        for item in environment {
+            let parts = item.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard parts.count == 2 else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+            let name = String(parts[0])
+            guard !parts[1].isEmpty, !item.contains("\0"), !item.contains(where: \.isNewline),
+                  ["STEAMAC_DEFAULTS_DOMAIN", "CFFIXED_USER_HOME", "STEAMAC_GAME_STATS_FILE", "STEAMAC_STREAM_DIR",
+                   "WMTR_DRAWABLES"].contains(name) || name.hasPrefix("PROTON_FX_"),
+                  child[name] == nil || child[name] == String(parts[1]) else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+            child[name] = String(parts[1])
+        }
+        var result = arguments
+        if let root = parent["HD2FX_NATIVE_TEST_ROOT"] {
+            // No bootable disk in the FX worker's own default location.
+            let home = root + "/fx-home"
+            child["CFFIXED_USER_HOME"] = home
+            child["HOME"] = home
+            child["STEAMAC_DEFAULTS_DOMAIN"] = "io.github.lsjop.hd2fx.dev"
+            child["STEAMAC_GAME_STATS_FILE"] = home + "/game-stats.json"
+            child["STEAMAC_STREAM_DIR"] = home + "/stream"
+            for flag in ["--no-share", "--no-share-library", "--no-lan-remote-play"] where !result.contains(flag) {
+                result.append(flag)
+            }
+        }
+        return (result + ["--disk", disk, "--disk", layer + ":ro"], child)
+    }
+
+    static func launchBoundFX(_ fx: URL, disk: String, identity: String, executableDigest: String,
+                              arguments: [String], environment: [String] = [], context: CoreContext) throws -> Int {
+        let parent = ProcessInfo.processInfo.environment
+        try checkPrivateBoot(disk, identity: identity, environment: parent)
+        let executable = normalizedExecutable(fx)
+        let layer = fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
+        let (argv, env) = try bootInvocation(arguments: arguments, environment: environment, disk: disk,
+                                             layer: layer.path, parent: parent)
+        let binary = URL(fileURLWithPath: executable)
+        let process = Process()
+        process.executableURL = binary
+        process.arguments = argv
+        process.environment = env
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try enforceFXActionInstance(fx, expected: context.actionExpectedFXFile)
+        var info = stat()
+        guard executable == fx.appendingPathComponent("Contents/MacOS/steamac-vm").path,
+              try CoreHash.sha256File(binary) == executableDigest,
+              context.verifiedSSHDiskFile.map({ $0 == identity }) ?? true,
+              layer.resolvingSymlinksInPath().path == layer.path, lstat(layer.path, &info) == 0,
+              info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        try enforceFXActionDisk(disk, expectedFile: context.actionExpectedDiskFile ?? context.verifiedSSHDiskFile,
+                                expectedPath: context.actionExpectedDiskPath, expectedStamp: context.actionExpectedDiskStamp)
+        try enforceFXBootDisk(selected: disk, requiredIdentity: identity)
+        try context.check()
+        do { try process.run() } catch { throw CoreError("FX_START_FAILED") }
+        return Int(process.processIdentifier)
     }
 
     @discardableResult
@@ -468,17 +572,18 @@ enum LaunchService {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
-        let expectedBootDisk = request.context.actionExpectedDiskFile ?? requiredLocalFXAcceptanceDisk ?? request.context.verifiedSSHDiskFile
-        if let required = requiredLocalFXAcceptanceDisk, expectedBootDisk != required {
-            throw CoreError("TARGET_CHANGED", ["reason": .string("local_acceptance_disk_mismatch")])
+        guard let expectedBootDisk = request.context.actionExpectedDiskFile ?? request.context.verifiedSSHDiskFile else {
+            throw CoreError("FX_IDENTITY_UNVERIFIED", ["reason": .string("missing_boot_binding")])
+        }
+        if let verified = request.context.verifiedSSHDiskFile, verified != expectedBootDisk {
+            throw CoreError("TARGET_CHANGED")
         }
         let current = try fxState(request: request, fx: fx)
         if current["fx_host_running"]?.boolean == true {
-            if let expected = expectedBootDisk {
-                let rows = try processTable(context: request.context)
-                let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: request.context)
-                try enforceFXBootDisk(selected: disk, explicitSelection: true, requiredIdentity: expected)
-            }
+            let rows = try processTable(context: request.context)
+            let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: request.context)
+            try enforceFXBootDisk(selected: disk, requiredIdentity: expectedBootDisk)
+            try checkPrivateBoot(disk, identity: expectedBootDisk, environment: ProcessInfo.processInfo.environment)
             _ = try checkFXEntry(request: request, fx: fx, requireRunning: true)
             return false
         }
@@ -490,18 +595,18 @@ enum LaunchService {
         let transport = SSHTransport.make(request.configuration)
         let preferences = NativeCoreService.fxPreferences(fx)
         let disk = NativeCoreService.configuredCredentialDisk(fx, preferences: preferences, context: request.context)
-        try enforceFXBootDisk(selected: disk, explicitSelection: (preferences["diskImage"] as? String)?.isEmpty == false,
-                              requiredIdentity: expectedBootDisk)
+        try enforceFXBootDisk(selected: disk, requiredIdentity: expectedBootDisk)
+        guard let disk, let digest = integrity["actual_sha256"]?.text else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        try checkPrivateBoot(disk, identity: expectedBootDisk, environment: ProcessInfo.processInfo.environment)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
         if resumeArmedGraphics {
-            guard expectedBootDisk != nil, let disk,
-                  let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
+            guard let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
                   graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
             return true
         }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
-            guard let configuredImage, let disk else {
+            guard let configuredImage else {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
             }
             let diskIdentity = try GraphicsModeService.id(ofDisk: disk)
@@ -516,21 +621,16 @@ enum LaunchService {
                                           compatibleEnvironment: [])
             return true
         }
-        if graphicsMode == .dx11, let disk,
+        if graphicsMode == .dx11,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
             try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
             return true
         }
-        var arguments = launchArguments(transport: transport)
+        let arguments = launchArguments(transport: transport)
         guard !arguments.isEmpty else { throw CoreError("GVPROXY_UNAVAILABLE") }
-        if let disk {
-            arguments += ["--disk", disk, "--disk", fx.appendingPathComponent("Contents/Resources/steamac-layer.img").path + ":ro"]
-        }
         request.emit("StartingFX", "running", [:])
-        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
-        try enforceFXActionDisk(disk, expectedFile: expectedBootDisk, expectedPath: nil)
-        let open = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path, "--args"] + arguments, timeout: 20, context: request.context)
-        guard open.status == 0 else { throw CoreError("FX_START_FAILED", ["exit_code": .number(Double(open.status))]) }
+        let launched = try launchBoundFX(fx, disk: disk, identity: expectedBootDisk, executableDigest: digest,
+                                         arguments: arguments, context: request.context)
         request.emit("WaitingForFXReady", "running", [:])
         let deadline = CoreClock.monotonic + 30
         while CoreClock.monotonic < deadline {
@@ -538,7 +638,9 @@ enum LaunchService {
             Thread.sleep(forTimeInterval: 0.25)
             let rows = try processTable(context: request.context)
             do {
-                _ = try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx))
+                guard try fxSupervisorPID(rows: rows, executable: normalizedExecutable(fx)) == launched else {
+                    throw CoreError("TARGET_CHANGED")
+                }
             } catch let error as CoreError where error.details["reason"]?.text == "selected_fx_not_running" {
                 continue
             }

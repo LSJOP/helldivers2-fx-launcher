@@ -1,5 +1,9 @@
 # Persistent development ledger / 开发任务台账
 
+## v1.6.2 Stable · 2026122905
+
+Retain the published v1.6.1 architecture. Port the tested launcher changes from `47ee3c9`, `3b6a0fd`, `38a34ec` and `45ee32a` selectively. Verify physical disk binding, signed FX updates on the same JE disk, background observation, log editing and redaction, cancellation and signed update compatibility. Keep the existing Stable identifiers, default routes, settings, saves, updater and rollback. Experimental frame generation stays in Beta. See [development status](DEVELOPMENT_STATUS.md) for release evidence.
+
 Beta.5 and Beta.6 public signed Pre-releases are delivered. The production public update service and full fallback passed; the exact Beta.5 GUI discovered a signed Beta.6 candidate; normal-environment installation/restart and remaining runtime acceptance are tracked below. The Beta.4 notes below are a historical baseline, not current certification. Scope includes the original §1–59 and all later additions. Code presence, fixture results, on-device observation and public delivery are separate. Links use public source or CI evidence; no local account names, credentials or test image paths are recorded.
 
 - Repository: `LSJOP/helldivers2-fx-launcher`, `dev/dot`, [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24).

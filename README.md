@@ -20,7 +20,14 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### What's new in v1.6.1
+### What's new in v1.6.2
+
+- The launcher now checks the selected disk before starting FX or restarting it for a graphics change. It stops if it cannot verify the disk.
+- Logs refresh only changed lines. Long diagnostic reports keep the final event and still hide sensitive data.
+- After you cancel or retry an update, progress from the previous download no longer appears.
+- Frame generation stays off in Stable. Experimental MetalFX frame generation is available only in Beta.
+
+### Everyday use
 
 - **One-click launch** configures supported environments on first use, repairs verified problems when possible, and reuses ready configurations. After an FX reconnect, the launcher can resume the same task once it verifies the original image.
 - **Proton-JE and DX11** are the defaults. Compatible FX versions use Thin Proton-JE v1.0.0. Existing graphics and compatibility tool choices are preserved.
@@ -29,6 +36,8 @@ An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX 
 - **FX frame rate records** appear after the game exits, with no extra in-game sampling. The launcher keeps the last verified result. The interface follows macOS language preferences and supports ten languages.
 
 ### Launcher overview
+
+These screenshots show the unchanged layout in v1.6.1.
 
 ![Dashboard with graphics mode and memory management](docs/images/en/v1.6.1/dashboard.jpg)
 
@@ -50,7 +59,7 @@ Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signi
 
 ### Compatibility and known issues
 
-FX 1.10.1 with Thin JE／DX11 completed cold and warm launches, movement on the ship bridge, menu interaction and normal exit on the same existing image. Bridge transitions can pause, and earlier sessions sometimes became unresponsive. Stock Proton-JE／DX12 and independently signed Proton-FX Compatible remain available when supported. [Compatibility](docs/COMPATIBILITY.md) · [Known issues](docs/acceptance/KNOWN_ISSUES.md)
+In v1.6.1, FX 1.10.1 with Thin JE／DX11 completed cold and warm launches, movement on the ship bridge, menu interaction and normal exit on the same existing image. Bridge transitions can pause, and earlier sessions sometimes became unresponsive. Stock Proton-JE／DX12 and independently signed Proton-FX Compatible remain available when supported. [Compatibility](docs/COMPATIBILITY.md) · [Known issues](docs/acceptance/KNOWN_ISSUES.md)
 
 ### Changelog
 
@@ -62,7 +71,7 @@ Build `2026121013` · [Release commit `f68107e`](https://github.com/LSJOP/helldi
 
 ### Beta channel and project links
 
-Beta installs alongside Stable with separate settings, credentials and updates. [Beta.5 release](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)
+Beta installs alongside Stable with separate settings, credentials and updates. [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) tests MetalFX frame generation. Its passthrough continuity check failed.
 
 Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game names and marks belong to their owners. [Third-party notices](THIRD_PARTY_NOTICES.md) · [Documentation](docs/README.md) · [Feedback](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 
@@ -70,7 +79,14 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.6.1 新功能
+### v1.6.2 新功能
+
+- 启动 FX 或因切换图形模式重启时，启动器会核对所选磁盘。无法确认磁盘身份时停止启动。
+- 日志只刷新变化的行。长篇诊断报告会保留末尾事件，并继续隐藏敏感信息。
+- 取消或重试更新后，旧下载任务的进度不再干扰显示。
+- 正式版保持关闭插帧。实验性 MetalFX 插帧仅在 Beta 版提供。
+
+### 日常使用
 
 - **一键启动**。首次运行自动配置支持的环境，发现可验证的问题时按需修复，环境就绪后快速启动。FX 重新连接时，启动器可在核对原镜像后继续原任务。
 - **Proton-JE 与 DX11** 为默认选项。支持的 FX 优先使用 Thin Proton-JE v1.0.0，保留已有的兼容工具和图形模式选择。
@@ -79,6 +95,8 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 - **FX 官方帧率记录**在退出后读取，游戏运行期间没有新增采样。启动器保留最近一次有效结果。界面跟随 macOS 语言偏好，支持十种语言。
 
 ### 启动器总览
+
+以下截图来自 v1.6.1，本版沿用原有布局。
 
 ![图形运行模式与内存管理](docs/images/zh-CN/v1.6.1/dashboard.jpg)
 
@@ -100,7 +118,7 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 ### 兼容性与已知问题
 
-FX 1.10.1 与 Thin JE／DX11 已在同一原有镜像完成冷、热启动、舰桥移动、菜单操作和正常退出。舰桥转场仍可能停顿，历史版本曾偶发长时间无响应。支持相应能力的环境仍可使用基础 Proton-JE／DX12 和独立签名的 Proton-FX Compatible。 [兼容性说明](docs/COMPATIBILITY.md) · [已知问题](docs/acceptance/KNOWN_ISSUES.md)
+v1.6.1 使用 FX 1.10.1 与 Thin JE／DX11，已在同一原有镜像完成冷、热启动、舰桥移动、菜单操作和正常退出。舰桥转场仍可能停顿，历史版本曾偶发长时间无响应。支持相应能力的环境仍可使用基础 Proton-JE／DX12 和独立签名的 Proton-FX Compatible。 [兼容性说明](docs/COMPATIBILITY.md) · [已知问题](docs/acceptance/KNOWN_ISSUES.md)
 
 ### 更新日志
 
@@ -110,7 +128,7 @@ FX 1.10.1 与 Thin JE／DX11 已在同一原有镜像完成冷、热启动、舰
 
 ### Beta 通道与项目链接
 
-Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。 [Beta.5 发布页](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5)
+Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 提供实验性 MetalFX 插帧，关闭插帧后的直通回执连续性检查未通过。
 
 项目由 LSJOP 维护。启动器美术由 **MOTR7** 提供并授权使用。游戏名称与标志归权利人所有。 [第三方许可](THIRD_PARTY_NOTICES.md) · [文档](docs/README.md) · [问题反馈](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 

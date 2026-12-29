@@ -67,21 +67,66 @@ func checkStablePreferenceMigration() {
 
 func checkBoundFXBootDisk() {
     do {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fx-boot-disk-check-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("fx boot 磁盘 " + UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: root) }
         let first = root.appendingPathComponent("selected.img"), copy = root.appendingPathComponent("copy.img")
         try Data([0]).write(to: first)
-        try FileManager.default.copyItem(at: first, to: copy)
+        try fm.copyItem(at: first, to: copy)
         let disk = try GraphicsModeService.id(ofDisk: first.path)
-        try LaunchService.enforceFXBootDisk(selected: first.path, explicitSelection: true, requiredIdentity: disk)
-        try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: false)
-        check(true, "allow the bound disk and preserve genuine unconfigured first start")
-        checkThrows("TARGET_CHANGED", "a copied image cannot substitute for the pinned local acceptance target") {
-            try LaunchService.enforceFXBootDisk(selected: copy.path, explicitSelection: true, requiredIdentity: disk)
+        try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
+        checkThrows("TARGET_CHANGED", "a copy cannot substitute for the pinned image") {
+            try LaunchService.enforceFXBootDisk(selected: copy.path, requiredIdentity: disk)
         }
-        checkThrows("FX_IDENTITY_UNVERIFIED", "a missing explicitly selected image cannot boot the default mirror") {
-            try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: true)
+        for selected in [nil, "", root.path, first.path + ":ro", first.path + "\0", first.path + ".missing"] as [String?] {
+            checkThrows("FX_IDENTITY_UNVERIFIED", "no default or invalid image at boot") {
+                try LaunchService.enforceFXBootDisk(selected: selected, requiredIdentity: nil)
+            }
+        }
+        let link = root.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: link, withDestinationURL: first)
+        checkThrows("FX_IDENTITY_UNVERIFIED", "symlink is not an independent target") {
+            try LaunchService.enforceFXBootDisk(selected: link.path, requiredIdentity: disk)
+        }
+        try fm.removeItem(at: link)
+        try fm.linkItem(at: first, to: link)
+        checkThrows("FX_IDENTITY_UNVERIFIED", "reject multiple names for the same writable file") {
+            try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
+        }
+        try fm.removeItem(at: link)
+        let childDisk = root.path + "/Library/Application Support/es.fxgam.steamac/steamos.img"
+        var testEnv = ["HOME": root.path, "CFFIXED_USER_HOME": root.path, "HD2FX_NATIVE_TEST_ROOT": root.path + "/data"]
+        checkThrows("TARGET_CHANGED", "private boot requires a physical binding") {
+            try LaunchService.checkPrivateBoot(childDisk, identity: disk, environment: testEnv)
+        }
+        testEnv["HD2FX_NATIVE_TEST_REQUIRED_DISK"] = disk
+        try LaunchService.checkPrivateBoot(childDisk, identity: disk, environment: testEnv)
+        checkThrows("TARGET_CHANGED", "private boot cannot redirect outside its isolated home") {
+            try LaunchService.checkPrivateBoot(first.path, identity: disk, environment: testEnv)
+        }
+        let cli = ["--gvproxy", root.path + "/network helper", "--ssh-port", "2222"]
+        let layer = root.path + "/signed layer.img"
+        let (argv, env) = try LaunchService.bootInvocation(arguments: cli,
+            environment: ["WMTR_DRAWABLES=3", "WMTR_DRAWABLES=3", "PROTON_FX_SESSION=/a b=c"],
+            disk: first.path, layer: layer, parent: testEnv.merging(["STEAMAC_VM_CHILD": "1"]) { a,_ in a })
+        check(argv.suffix(4) == ["--disk", first.path, "--disk", layer + ":ro"] &&
+              argv.prefix(cli.count).elementsEqual(cli) && env["WMTR_DRAWABLES"] == "3" &&
+              env["PROTON_FX_SESSION"] == "/a b=c" && env["STEAMAC_VM_CHILD"] == nil &&
+              env["HOME"] == root.path + "/data/fx-home", "direct launch preserves argument boundaries with a separate empty FX home")
+        for flags in [[], ["--"], ["--disk", copy.path], ["--disk=" + copy.path], ["--disk\0bad"]] {
+            checkThrows("FX_IDENTITY_UNVERIFIED", "no missing flags or competing disk in launch overrides") {
+                _ = try LaunchService.bootInvocation(arguments: flags, environment: [], disk: first.path, layer: layer, parent: [:])
+            }
+        }
+        checkThrows("GRAPHICS_PROFILE_CONFLICT", "ambiguous environment fails before spawn") {
+            _ = try LaunchService.bootInvocation(arguments: cli, environment: ["WMTR_DRAWABLES=2", "WMTR_DRAWABLES=3"],
+                                                 disk: first.path, layer: layer, parent: [:])
+        }
+        try fm.removeItem(at: first)
+        try fm.moveItem(at: copy, to: first)
+        checkThrows("TARGET_CHANGED", "same path replacement before spawn") {
+            try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
         }
     } catch {
         check(false, "isolated boot disk guard completed")
@@ -235,6 +280,10 @@ func runChecks() {
     ssh_key=/Users/developer/.ssh/id_ed25519
     token=fixture-secret
     """
+    let multiline = String(repeating: "fixture line\n", count: 500) + "password=DO_NOT_PUBLISH\nFinal event"
+    let fullReport = CoreRedaction.scrubReport(multiline)
+    check(CoreRedaction.scrub(multiline).count == 4000 && fullReport.hasSuffix("Final event")
+          && !fullReport.contains("DO_NOT_PUBLISH"), "task reports redact late secrets and preserve the terminal event")
     let redactedDiagnostic = CoreRedaction.scrub(diagnosticFixture)
     check(!redactedDiagnostic.contains("deck-user") && !redactedDiagnostic.contains("developer"),
           "diagnostic report removes usernames and personal paths")
@@ -613,6 +662,31 @@ func runChecks() {
         let baseline = GraphicsModeService.Transaction(fxPath: fx, disk: disk, diskIdentity: diskID,
             machine: machine, executable: digest, revision: "fixture", stage: .armed,
             launchOverrides: ["--display", "fixture"], originalPreferenceDomain: "fixture.fx")
+        let updatedDigest = String(repeating: "c", count: 64)
+        let signed: [String: JSONValue] = ["fx_path": .string(fx), "state": .string("verified"),
+            "publisher_signature": .bool(true), "actual_sha256": .string(updatedDigest)]
+        let launchDigest = try GraphicsModeService.dx11BootDigest(baseline, diskID: diskID, compatible: false,
+                                                                  integrity: signed)
+        check(launchDigest == updatedDigest && baseline.executable == digest,
+              "a signed FX upgrade on the same JE disk leaves the saved binding untouched until Guest verification")
+        for field in ["state", "publisher_signature", "actual_sha256"] {
+            var invalid = signed
+            invalid[field] = nil
+            checkThrows("FX_INTEGRITY_UNVERIFIED", "missing publisher or executable evidence rejects JE rebind") {
+                _ = try GraphicsModeService.dx11BootDigest(baseline, diskID: diskID, compatible: false, integrity: invalid)
+            }
+        }
+        checkThrows("TARGET_CHANGED", "another image cannot inherit the old graphics transaction") {
+            _ = try GraphicsModeService.dx11BootDigest(baseline, diskID: "7:12", compatible: false, integrity: signed)
+        }
+        checkThrows("FX_IDENTITY_UNVERIFIED", "Compatible still requires its exact executable binding") {
+            _ = try GraphicsModeService.dx11BootDigest(baseline, diskID: diskID, compatible: true, integrity: signed)
+        }
+        var pending = baseline
+        pending.stage = .preparing
+        checkThrows("FX_IDENTITY_UNVERIFIED", "unfinished JE setup cannot adopt a different executable") {
+            _ = try GraphicsModeService.dx11BootDigest(pending, diskID: diskID, compatible: false, integrity: signed)
+        }
         let valid = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
                                                                diskID: diskID, machine: machine)
         check(valid?.originalPreferenceDomain == "fixture.fx" && valid?.launchOverrides == ["--display", "fixture"],

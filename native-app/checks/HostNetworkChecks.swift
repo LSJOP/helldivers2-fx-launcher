@@ -1,8 +1,10 @@
 import Foundation
 import Network
+import Combine
 
 @main struct HostNetworkChecks {
     static func main() async throws {
+        checkHiddenUpdates()
         checkStateMatrix()
         checkPublicExitEvidence()
         checkHistory()
@@ -12,6 +14,30 @@ import Network
         checkGeoIP()
         try await checkUDP()
         print("PASS host network evidence, ring history, regional fallback, local GeoIP, and reused IPv4 STUN socket")
+    }
+
+    @MainActor static func checkHiddenUpdates() {
+        let monitor = HostNetworkMonitor()
+        var changes = 0
+        let token = monitor.objectWillChange.sink { changes += 1 }
+        defer { token.cancel() }
+        monitor.setPresentationVisible(false)
+        for _ in 0..<4 {
+            monitor.recordGuest(.passed)
+            monitor.recordGuest(.unverified)
+        }
+        precondition(changes == 0 && monitor.snapshot.guest == .unverified)
+        monitor.setPresentationVisible(true)
+        monitor.setPresentationVisible(true)
+        monitor.recordGuest(.unverified)
+        precondition(changes == 1)
+        monitor.recordGuest(.failed)
+        precondition(changes == 2 && monitor.snapshot.guest == .failed)
+        monitor.setPresentationVisible(false)
+        monitor.recordGuest(.passed)
+        monitor.stop()
+        monitor.setPresentationVisible(true)
+        precondition(changes == 2)
     }
 
     static func checkStateMatrix() {

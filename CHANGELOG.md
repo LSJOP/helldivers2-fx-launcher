@@ -12,6 +12,83 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.15
+
+<!-- highlights-en:start -->
+- In 1080p tests, experimental Quality mode used less GPU time to generate intermediate frames.
+- During camera turns, high-contrast edges drifted less and moving areas were less likely to repeat the current frame.
+- Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur.
+<!-- highlights-en:end -->
+
+In two 1080p solo bridge comparisons, median GPU time to generate an intermediate frame fell by about 0.09 ms in experimental Quality mode. P95 rose in the second pair. Brief original-only bursts occurred. With generation off, 303 positive passthrough receipts included 6 repeated timestamps and 7 gaps in frame numbering. The continuity check failed. No improvement in original FPS, 1% low, input latency, memory use or stability has been established.
+
+### v1.6.1-beta.14
+
+<!-- highlights-en:start -->
+- In 1080p tests, MetalFX used less GPU time per generated frame in both Performance and experimental Quality modes.
+- Experimental Quality mode reduces drift along stationary edges during camera turns. Some artifacts may remain around moving characters.
+- The launcher now starts the selected FX executable directly. It checks the disk identity first and stops if it cannot confirm the target.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.13
+
+<!-- highlights-en:start -->
+- MetalFX uses less GPU time to generate frames in experimental Quality mode.
+- At 1080p, this mode skips one intermediate texture, saving about 8 MiB of texture memory in testing.
+- Performance mode, in-game switching and automatic fallback to original frames are unchanged.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.12
+
+<!-- highlights-en:start -->
+- The launcher reuses process data during gameplay and skips redundant checks while a task is running.
+- Network monitoring continues when the window is hidden. The dashboard shows the latest sample when you return.
+- Logs update only the rows that change. Cancelling or retrying a download clears progress from the previous attempt.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.11
+
+<!-- highlights-en:start -->
+- Turn on MetalFX to select Proton-FX and DX11/DXMT automatically. Changes that need a restart wait for the next launch.
+- The launcher checks the game’s existing Proton prefix and repairs missing WineMetal dependencies from the bundled package.
+- Cold starts show setup progress and failures. The running indicator requires a presented generated frame. Quality mode remains experimental.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.10
+
+<!-- highlights-en:start -->
+- On FX 1.12.1, MetalFX improves frame pacing, recovery after late frames and the return to original frames when switched off.
+- Choose Performance or experimental Quality in Game Performance. Fast turns and nearby objects can still show block artifacts.
+- The launcher checks compatibility and prepares matching components for Proton-FX and DX11/DXMT. It reports worker status and defers unsafe changes to the next launch.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.8
+
+<!-- highlights-en:start -->
+- Bundles experimental MetalFX frame generation for 1080p on compatible FX 1.10.1, with FXFG v0.1.0-beta.1 and Compatible v0.3.3-beta.1. The switch defaults to off; no separate component download is needed.
+- One 1080p ship-bridge test measured 60.50 displayed FPS over 120 seconds with MetalFX on, versus 48.54 in a shorter off sample. Original rendering slowed with MetalFX on. Stable 2× was not verified.
+- Unsupported configurations fall back to original frames. This pre-release does not change the Stable update channel.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.7
+
+<!-- highlights-en:start -->
+- MetalFX 2× is now available as an experimental preference in Game Performance, off by default and saved only in Beta.
+- Frame generation remains unavailable while compatible components await stability, image quality and safe fallback acceptance. Enabling the preference shows Waiting for compatible component.
+- Unverified FPS values stay blank. Official FX records are still read after game exit; no in-game overlay or background service is added.
+- The official FX runtime and Stable v1.6.1 remain unchanged.
+<!-- highlights-en:end -->
+
+### v1.6.1-beta.6
+
+<!-- highlights-en:start -->
+- Game Performance shows the last session’s average FPS at a glance, with a larger gauge and detailed metrics when expanded.
+- Adjust border glow and Vortex particles in the Interface Theme card. Changes preview live, are saved automatically, and can be reset.
+- FPS is still read from official FX records after the game exits. No in-game sampling was added.
+<!-- highlights-en:end -->
+
+Wings of Annihilation, captured in the approved Mac review build with fixture statistics: [Game Performance](docs/images/reviews/v1.6.1-beta.6/wings-game-performance.jpg) · [Theme controls](docs/images/reviews/v1.6.1-beta.6/wings-theme-controls.jpg). No new gameplay or FPS comparison was run.
+
 ### v1.6.1-beta.5
 
 <!-- highlights-en:start -->
@@ -139,6 +216,19 @@ The two border effects now move local compositing layers rather than redrawing e
 - First separately installed Beta build, with FX instance recall and distinct update targets.
 
 ## Releases
+
+### v1.6.2 — 2026-12-29
+
+<!-- highlights-en:start -->
+- The launcher now checks the selected disk before starting FX or restarting it for a graphics change. It stops if it cannot verify the disk.
+- Logs refresh only changed lines. Long diagnostic reports keep the final event and still hide sensitive data.
+- After you cancel or retry an update, progress from the previous download no longer appears.
+- Frame generation stays off in Stable. Experimental MetalFX frame generation is available only in Beta.
+<!-- highlights-en:end -->
+
+- The launcher reuses FX process information within each check and defers redraws while its window is covered. Network sampling continues on the existing schedule.
+- Your settings, disk selection, game saves and existing Proton tools stay in place. Stable keeps its own signed updates. It does not include the experimental FXFG package.
+- Bridge transitions can still pause. Earlier sessions sometimes stopped responding. This release makes no claims about game FPS, input latency or memory use.
 
 ### v1.6.1 — 2026-12-11
 

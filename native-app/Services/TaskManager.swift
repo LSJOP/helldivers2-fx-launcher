@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 @MainActor
@@ -10,6 +11,13 @@ final class TaskManager: ObservableObject {
         busy = true
         task = Task { await operation(); busy = false; task = nil }
         return true
+    }
+    /// A cancelled observer leaves immediately without cancelling its foreground owner.
+    func waitUntilIdle() async {
+        guard busy, !Task.isCancelled else { return }
+        for await occupied in $busy.values {
+            if !occupied || Task.isCancelled { return }
+        }
     }
     func cancel() { task?.cancel() }
 }

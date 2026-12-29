@@ -151,7 +151,8 @@ enum GraphicsModeService {
         fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
     }
 
-    static func capability(_ fx: URL, context: CoreContext? = nil) throws {
+    @discardableResult
+    static func capability(_ fx: URL, context: CoreContext? = nil) throws -> [String: JSONValue] {
         let integrity = FXDiscoveryService.integrity(app: fx, context: context)
         guard integrity["state"]?.text == "verified" else { throw CoreError("FX_INTEGRITY_UNVERIFIED") }
         let layer = layer(fx)
@@ -164,6 +165,22 @@ enum GraphicsModeService {
               isARM64Dylib(library) else {
             throw CoreError("GRAPHICS_FX_UNSUPPORTED")
         }
+        return integrity
+    }
+
+    // A publisher-verified FX update can replace the executable on a saved JE
+    // route. Use the fresh digest only for this launch. Persist the new binding
+    // after the normal disk and authenticated Guest checks in run().
+    static func dx11BootDigest(_ record: Transaction, diskID: String, compatible: Bool,
+                               integrity: [String: JSONValue]) throws -> String {
+        guard record.diskIdentity == diskID, integrity["fx_path"]?.text == record.fxPath else {
+            throw CoreError("TARGET_CHANGED")
+        }
+        guard integrity["state"]?.text == "verified", integrity["publisher_signature"]?.boolean == true,
+              let digest = integrity["actual_sha256"]?.text else { throw CoreError("FX_INTEGRITY_UNVERIFIED") }
+        guard digest == record.executable || (!compatible && record.stage == .armed && record.shutdownIdentity == nil)
+        else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+        return digest
     }
 
     static func isARM64Dylib(_ url: URL) -> Bool {
@@ -222,21 +239,17 @@ enum GraphicsModeService {
         let holder: LaunchService.ProcessRow
     }
 
-    private static func observedDiskHolder(_ fx: URL, rows table: [Int: LaunchService.ProcessRow],
+    private static func observedDiskHolder(_ fx: URL, group: LaunchService.FXProcessGroup,
                                            context: CoreContext, requireSignedLayer: Bool) throws -> OpenedDisk {
-        let executable = LaunchService.normalizedExecutable(fx)
-        let pid = try LaunchService.fxSupervisorPID(rows: table, executable: executable)
-        let eligible = table.values.filter {
-            LaunchService.normalizedCommand($0.command) == executable
-                && LaunchService.descendant($0.pid, of: pid, rows: table)
-        }
+        let pid = group.supervisor.pid
+        let eligible = group.members
         let pids = eligible.map(\.pid).sorted().map(String.init).joined(separator: ",")
         let result = try CoreProcess.run("/usr/sbin/lsof", ["-nP", "-p", pids, "-Fpfant"], timeout: 10, context: context)
         guard result.status == 0, !result.timedOut else {
             throw CoreError("GRAPHICS_DISK_UNVERIFIED", ["reason": .string("disk_descriptor_scan_failed")])
         }
         var process: Int?, access = "", type = ""
-        let layerPath = layer(fx).resolvingSymlinksInPath().path
+        let layerPath = requireSignedLayer ? layer(fx).resolvingSymlinksInPath().path : nil
         let bundlePath = fx.resolvingSymlinksInPath().path
         var layers = Set<Int>()
         var disks: [Int: Set<String>] = [:]
@@ -247,7 +260,7 @@ enum GraphicsModeService {
             case "a": access = String(line.dropFirst())
             case "t": type = String(line.dropFirst())
             case "n":
-                guard let process, type == "REG", access == "r" || access == "u" else { continue }
+                guard let process, type == "REG", access == "u" || (requireSignedLayer && access == "r") else { continue }
                 let path = String(line.dropFirst())
                 guard path.hasPrefix("/") else { continue }
                 let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
@@ -271,7 +284,7 @@ enum GraphicsModeService {
         let holders = pairs.map { $0.0 }
         let leaves = holders.filter { holder in
             !holders.contains {
-                $0.pid != holder.pid && LaunchService.descendant($0.pid, of: holder.pid, rows: table)
+                $0.pid != holder.pid && LaunchService.descendant($0.pid, of: holder.pid, rows: group.rows)
             }
         }
         guard leaves.count == 1, let holder = leaves.first else {
@@ -285,7 +298,13 @@ enum GraphicsModeService {
 
     static func observedDisk(_ fx: URL, rows table: [Int: LaunchService.ProcessRow], context: CoreContext,
                              requireSignedLayer: Bool = false) throws -> String {
-        try observedDiskHolder(fx, rows: table, context: context, requireSignedLayer: requireSignedLayer).path
+        let group = try LaunchService.fxProcessGroup(rows: table, executable: LaunchService.normalizedExecutable(fx))
+        return try observedDisk(fx, group: group, context: context, requireSignedLayer: requireSignedLayer)
+    }
+
+    static func observedDisk(_ fx: URL, group: LaunchService.FXProcessGroup, context: CoreContext,
+                             requireSignedLayer: Bool = false) throws -> String {
+        try observedDiskHolder(fx, group: group, context: context, requireSignedLayer: requireSignedLayer).path
     }
 
     private static func observedDisk(_ fx: URL, context: CoreContext) throws -> String {
@@ -420,7 +439,10 @@ enum GraphicsModeService {
 
     static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL,
                       transport: SSHTransport, compatibleEnvironment: [String]? = nil) throws {
-        guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
+        let diskID = try id(ofDisk: record.disk)
+        guard record.fxPath == fx.path, diskID == record.diskIdentity else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED")
+        }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard !rows.values.contains(where: { LaunchService.normalizedCommand($0.command) == LaunchService.normalizedExecutable(fx) }) else {
             throw CoreError("FX_ALREADY_RUNNING")
@@ -429,36 +451,39 @@ enum GraphicsModeService {
         guard let wrapper = LaunchResources.wrapper else { throw CoreError("GVPROXY_UNAVAILABLE") }
         var arguments = ["--gvproxy", wrapper.path, "--ssh-port", String(transport.settings.port)]
         arguments += resourceNeutralOverrides(record.launchOverrides ?? [])
+        var executableDigest = record.executable
         if mode == .dx11 {
             // The Guest transaction applies the explicit game mapping and
             // graphics settings. Do not replace the host FX preferences domain.
-            try capability(fx, context: request.context)
+            let integrity = try capability(fx, context: request.context)
+            executableDigest = try dx11BootDigest(record, diskID: diskID, compatible: compatibleEnvironment != nil,
+                                                  integrity: integrity)
             if compatibleEnvironment == nil { arguments.removeAll { $0 == "--no-sound" } }
             for flag in ["--no-share", "--no-share-library"] where !arguments.contains(flag) { arguments.append(flag) }
             arguments += ["--wmtr-lib", wmtr(fx).path]
         } else {
             arguments.append("--no-wmtr")
         }
-        arguments += ["--disk", record.disk, "--disk", layer(fx).path + ":ro"]
         var environment: [String] = []
         if let domain = nativeFXPreferenceDomain(record.originalPreferenceDomain) {
-            environment += ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
+            environment += ["STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
         }
-        if mode == .dx11 { environment += ["--env", "WMTR_DRAWABLES=3"] }
-        for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
-        let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
-                                         timeout: 20, context: request.context)
-        guard opened.status == 0 else { throw CoreError("FX_START_FAILED") }
+        if mode == .dx11 { environment += ["WMTR_DRAWABLES=3"] }
+        environment += compatibleEnvironment ?? []
+        let launched = try LaunchService.launchBoundFX(fx, disk: record.disk, identity: record.diskIdentity,
+            executableDigest: executableDigest, arguments: arguments, environment: environment, context: request.context)
         try SetupVMReboot.wait(context: request.context, seconds: 75) {
-            (try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
-                                                 transport: transport, context: request.context)) != nil
+            let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
+                                                              transport: transport, context: request.context)
+            return endpoint?.hasPrefix("\(launched)|") == true
         }
     }
 
     private static func stop(_ record: inout Transaction, fx: URL, request: LaunchRequest, persist: Bool = true) throws {
         let executable = LaunchService.normalizedExecutable(fx)
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
-        let disk = try observedDiskHolder(fx, rows: rows, context: request.context, requireSignedLayer: true)
+        let group = try LaunchService.fxProcessGroup(rows: rows, executable: executable)
+        let disk = try observedDiskHolder(fx, group: group, context: request.context, requireSignedLayer: true)
         guard disk.path == record.disk, try id(ofDisk: record.disk) == record.diskIdentity else {
             throw CoreError("TARGET_CHANGED")
         }

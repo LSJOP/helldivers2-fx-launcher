@@ -42,9 +42,12 @@ enum LocalThemeArtwork {
         let names = ["hero_battle.png", "sidebar_battle.png", "footer_battle.png", "hud_grid.svg",
                      "super_earth.png", "annihilation.png"]
         var decoded: [String: NSImage] = [:]
+        // Preserve the all-or-nothing fallback without pinning every theme's
+        // image representations when only the sidebar badge is visible.
         for name in names {
-            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
-            decoded[name] = image
+            let file = directory.appendingPathComponent(name)
+            guard autoreleasepool(invoking: { NSImage(contentsOf: file)?.isValid == true }) else { return [:] }
+            decoded[name] = NSImage(byReferencing: file)
         }
         #if DEBUG
         for name in ["super_earth_emblem.png", "fx_badge.png"] {

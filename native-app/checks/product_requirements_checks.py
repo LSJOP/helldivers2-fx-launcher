@@ -121,7 +121,18 @@ class ProductRequirements(unittest.TestCase):
 
     def test_passive_disk_observation_suppresses_unchanged_ui_events_not_identity_reads(self):
         store = source("Stores/AppState.swift")
-        observation = block(store, "private func updateFXConnection(", 'let running = binding["fx_running"]')
+        observation = block(store, "private func applyConnectionObservation(", 'let running = binding["fx_running"]')
+        self.assertIn("if observedEnvironmentImage != nil { observedEnvironmentImage = nil }", store)
+        apply = block(store, "private func applyConnectionObservation(", "private func updateFXConnection(")
+        stop = block(store, "private func stopFXConnectionObservation(", "private func observeFXConnection(")
+        self.assertIn("if !endingSession { updates.setGameplayActive(false) }", stop)
+        end = block(store, "func endSession()", "func value(")
+        self.assertLess(end.index("endingSession = true"), end.index("updates.stop()"))
+        load = block(store, "private func load(initial:", "private func validate(")
+        self.assertLess(load.index("guard !endingSession, !Task.isCancelled"), load.index("updates.setGameplayActive(false)"))
+        self.assertNotIn("credentialInput(", apply)
+        self.assertNotIn("core.request(", apply)
+        self.assertLess(store.index("let running = applyConnectionObservation("), store.index("guard explicit else { return }", store.index("private func updateFXConnection(")))
         lines = [line.strip() for line in observation.splitlines()]
         assignment = lines.index('let observedDisk = binding["disk"]?.text')
         self.assertEqual(lines[assignment + 1:assignment + 3], [
@@ -187,8 +198,14 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("guard canPrepareEnvironment", store)
         self.assertIn("!gameMaintenancePaused", store)
         launch = source("Core/LaunchService.swift")
-        self.assertLess(launch.index("try enforceFXBootDisk(selected: disk, explicitSelection: (preferences"),
-                        launch.index('CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path'))
+        graphics = source("Core/GraphicsModeService.swift")
+        for implementation in (launch, graphics):
+            self.assertNotIn('"/usr/bin/open"', implementation)
+            self.assertIn('try launchBoundFX(' if implementation == launch else 'try LaunchService.launchBoundFX(', implementation)
+        bound = launch.split('static func launchBoundFX(', 1)[1].split('@discardableResult', 1)[0]
+        for check in ('try checkPrivateBoot(', 'try enforceFXActionInstance(', 'try enforceFXActionDisk(',
+                      'try enforceFXBootDisk(', 'try bootInvocation('):
+            self.assertLess(bound.index(check), bound.index('try process.run()'))
 
 
 if __name__ == "__main__":

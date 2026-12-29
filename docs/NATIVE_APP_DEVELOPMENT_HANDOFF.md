@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
+## v1.6.2 Stable · dev/core
+
+以[当前状态](DEVELOPMENT_STATUS.md)和[台账](DEVELOPMENT_TASKS.md)为准。任何可启动 FX 的验证都遵守 [DEV 磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)，不访问正式游玩磁盘。保留 v1.6.1 回滚及独立签名通道。Beta 的实验插帧不进入正式包。
+
 ## v1.6.1 · dev/core
 
 继续使用现有 dev/core 工作目录。将 [Beta.5 精确标签](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) 从 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) 接入。按[当前开发状态](DEVELOPMENT_STATUS.md)核对云端候选与正式版门槛。先复用历史 DX12 和 Thin JE 最相关证据，以现有物理盘和原 FX 配置验证受影响路径，维持 Proton-FX 独立保护。

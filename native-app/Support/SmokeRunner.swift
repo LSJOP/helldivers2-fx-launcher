@@ -82,7 +82,7 @@ import ApplicationServices
             evidence["launcher_version"] = state.value("get_launcher_version", "version")
             evidence["fx_candidates"] = state.rows("list_fx_versions", "candidates").map { $0["version"]?.text ?? "unknown" }
             let snapshotTime = state.observedAt
-            let sessionLogCount = state.sessionLogs.count
+            let sessionLogCount = state.logs.session.count
             window.setContentSize(NSSize(width: 1180, height: 900))
             var captures: [[String: Any]] = []
             var menuActions = 0
@@ -113,7 +113,7 @@ import ApplicationServices
                     }
                 }
             }
-            evidence["language_theme_preserve_snapshot"] = state.observedAt == snapshotTime && state.sessionLogs.count == sessionLogCount ? "PASS" : "FAIL"
+            evidence["language_theme_preserve_snapshot"] = state.observedAt == snapshotTime && state.logs.session.count == sessionLogCount ? "PASS" : "FAIL"
             let original = window.frame
             state.selection = .dashboard
             for zh in [true, false] {

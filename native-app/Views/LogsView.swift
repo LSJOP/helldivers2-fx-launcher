@@ -79,7 +79,12 @@ private struct SessionLogLine: Equatable {
 }
 
 struct LogsView: View {
-    @ObservedObject var state: AppState
+    // Only log rows, their redaction scope and the controls below drive this page.
+    private let state: AppState
+    private let bridgeEntries: JSONValue?
+    private let language: String
+    private let refreshing: Bool
+    @ObservedObject private var credentials: SessionCredentialManager
     @ObservedObject private var tasks: TaskManager
     @State private var search = ""
     @State private var level: SessionLogSeverity?
@@ -96,12 +101,18 @@ struct LogsView: View {
 
     init(state: AppState) {
         self.state = state
+        bridgeEntries = state.results["get_logs"]?["entries"]
+        language = state.languageCode
+        refreshing = state.refreshing
+        _credentials = ObservedObject(wrappedValue: state.credentials)
         _tasks = ObservedObject(wrappedValue: state.tasks)
     }
 
+    private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
+
     private var chronologicalLines: [SessionLogLine] {
-        let redactor = state.credentials.redactor
-        let swift = state.sessionLogs.map { row in
+        let redactor = credentials.redactor
+        let swift = state.logs.session.map { row in
             SessionLogLine(time: row.at, source: row.source, message: redactor.text(row.message), level: row.severity)
         }
         func line(_ row: [String: JSONValue], runtime: Bool) -> SessionLogLine {
@@ -113,17 +124,17 @@ struct LogsView: View {
                                   message: redactor.text(status.isEmpty ? message : message + " " + status),
                                   level: severity)
         }
-        let bridge = state.rows("get_logs", "entries").map { line($0, runtime: false) }
-        let runtime = state.runtimeLogs.map { line($0, runtime: true) }
+        let bridge = (bridgeEntries?.array ?? []).map { line($0.object, runtime: false) }
+        let runtime = state.logs.runtime.map { line($0, runtime: true) }
         return SessionLogLine.chronological(swift + bridge + runtime)
     }
 
     var body: some View {
         let all = chronologicalLines
-        let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, state.t($0.titleKey)) })
+        let titles = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { ($0, t($0.titleKey)) })
         let filtered = SessionLogLine.filtered(all, level: level, search: search, titles: titles)
         VStack(alignment: .leading, spacing: 8) {
-            TacticalPageHeader(title: state.t("ui.306"))
+            TacticalPageHeader(title: t("ui.306"))
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { refreshButton; diagnosticButton; copyButton(filtered); exportButton(all) }
                 VStack(alignment: .leading, spacing: 6) {
@@ -131,14 +142,14 @@ struct LogsView: View {
                     HStack(spacing: 8) { copyButton(filtered); exportButton(all) }
                 }
             }
-            if exportFailed { TacticalWarningBanner(text: state.t("ui.logs.exportFailed"), isError: true) }
+            if exportFailed { TacticalWarningBanner(text: t("ui.logs.exportFailed"), isError: true) }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { filters; searchField; followToggle }
                 VStack(alignment: .leading, spacing: 6) { searchField; HStack { filters; followToggle } }
             }
             SessionLogTextView(rows: filtered, followLatest: followLatest, scheme: scheme,
-                               target: textTarget, filterKey: (level?.rawValue ?? "ALL") + "\0" + search, emptyText: state.t("ui.200"),
-                               titles: titles, copyTitle: state.t("ui.081"), selectAllTitle: state.t("ui.logs.selectAll"),
+                               target: textTarget, filterKey: (level?.rawValue ?? "ALL") + "\0" + search, emptyText: t("ui.200"),
+                               titles: titles, copyTitle: t("ui.081"), selectAllTitle: t("ui.logs.selectAll"),
                                onCopy: { value in copy(value, kind: .logs) })
                 .frame(minHeight: 96, maxHeight: .infinity)
                 .layoutPriority(1)
@@ -146,46 +157,46 @@ struct LogsView: View {
                 .accessibilityIdentifier("logs.content")
         }
         .fileExporter(isPresented: $showExporter, document: LogExportDocument(text: exportText), contentType: .plainText,
-                      defaultFilename: state.t("ui.brand.name") + "-" + state.t("ui.187")) { result in
+                      defaultFilename: t("ui.brand.name") + "-" + t("ui.187")) { result in
             if case .failure = result { exportFailed = true }
         }
         .onDisappear { feedbackTask?.cancel(); copied = nil }
     }
 
     private var followToggle: some View {
-        Toggle(state.t("ui.logs.autoScroll"), isOn: $followLatest).toggleStyle(.checkbox)
+        Toggle(t("ui.logs.autoScroll"), isOn: $followLatest).toggleStyle(.checkbox)
     }
     private var refreshButton: some View {
-        TacticalButton(title: state.t("ui.262"), symbol: "arrow.clockwise", loading: state.refreshing,
-                       disabledReason: tasks.busy ? state.t("ui.016") : nil) { state.refresh() }
-            .help(state.t("ui.263"))
+        TacticalButton(title: t("ui.262"), symbol: "arrow.clockwise", loading: refreshing,
+                       disabledReason: tasks.busy ? t("ui.016") : nil) { state.refresh() }
+            .help(t("ui.263"))
             .accessibilityIdentifier("refresh")
     }
     private var diagnosticButton: some View {
-        TacticalButton(title: state.t(copied == .diagnostic ? "ui.setup.diagnosticCopied" : "ui.setup.copyDiagnostic"),
+        TacticalButton(title: t(copied == .diagnostic ? "ui.setup.diagnosticCopied" : "ui.setup.copyDiagnostic"),
                        symbol: "list.clipboard") {
             copy(state.firstRunDiagnosticReport(), kind: .diagnostic)
         }
     }
     private func copyButton(_ rows: [SessionLogLine]) -> some View {
-        TacticalButton(title: state.t(copied == .logs ? "ui.logs.copied" : "ui.081"), symbol: "doc.on.doc",
-                       disabledReason: rows.isEmpty ? state.t("ui.197") : nil) {
+        TacticalButton(title: t(copied == .logs ? "ui.logs.copied" : "ui.081"), symbol: "doc.on.doc",
+                       disabledReason: rows.isEmpty ? t("ui.197") : nil) {
             copy(textTarget.view?.selectedPlainText ?? rawText(rows), kind: .logs)
         }
     }
     private func exportButton(_ rows: [SessionLogLine]) -> some View {
-        TacticalButton(title: state.t("ui.logs.export"), symbol: "square.and.arrow.up",
-                       disabledReason: rows.isEmpty ? state.t("ui.197") : nil) {
-            exportText = state.t("ui.logs.exportHeader") + "\n" + rawText(rows)
+        TacticalButton(title: t("ui.logs.export"), symbol: "square.and.arrow.up",
+                       disabledReason: rows.isEmpty ? t("ui.197") : nil) {
+            exportText = t("ui.logs.exportHeader") + "\n" + rawText(rows)
             exportFailed = false
             showExporter = true
         }
     }
     private var filters: some View {
-        Picker(state.t("ui.182"), selection: $level) {
-            Text(state.t("ui.010")).tag(SessionLogSeverity?.none)
+        Picker(t("ui.182"), selection: $level) {
+            Text(t("ui.010")).tag(SessionLogSeverity?.none)
             ForEach(SessionLogSeverity.allCases, id: \.self) { severity in
-                Text(state.t(severity.titleKey)).tag(Optional(severity))
+                Text(t(severity.titleKey)).tag(Optional(severity))
             }
         }
         .buttonStyle(.borderless) // The shared gray surface supplies the only border.
@@ -193,15 +204,15 @@ struct LogsView: View {
         .frame(maxWidth: 175)
     }
     private var searchField: some View {
-        TextField(state.t("ui.298"), text: $search).textFieldStyle(.roundedBorder)
-            .accessibilityLabel(state.t("ui.297"))
+        TextField(t("ui.298"), text: $search).textFieldStyle(.roundedBorder)
+            .accessibilityLabel(t("ui.297"))
     }
     private func rawText(_ rows: [SessionLogLine]) -> String {
-        state.credentials.redactor.text(rows.map(\.plainText).joined(separator: "\n"))
+        credentials.redactor.text(rows.map(\.plainText).joined(separator: "\n"))
     }
     private func copy(_ text: String, kind: CopyKind) {
         NSPasteboard.general.clearContents()
-        guard NSPasteboard.general.setString(state.credentials.redactor.text(text), forType: .string) else { return }
+        guard NSPasteboard.general.setString(credentials.redactor.text(text), forType: .string) else { return }
         feedbackTask?.cancel()
         copied = kind
         feedbackTask = Task { @MainActor in
@@ -604,14 +615,26 @@ private struct SessionLogTextView: NSViewRepresentable {
             var added = 0
             storage.beginEditing()
             if canPatch, let firstRetained {
-                let kept = previous.prefix(retainedCount).reduce(0) {
-                    $0 + ($1.displayedText(titles: view.titles) as NSString).length
+                // TextKit already knows the UTF-16 length of the retained text.
+                // For a rolling buffer measure only the shorter side of the trim.
+                let suffix = view.rows.dropFirst(firstRetained + retainedCount)
+                if retainedCount < previous.count || !suffix.isEmpty {
+                    func length(_ lines: ArraySlice<SessionLogLine>) -> Int {
+                        lines.reduce(0) { $0 + ($1.displayedText(titles: view.titles) as NSString).length }
+                    }
+                    let removed = previous.dropFirst(retainedCount)
+                    let kept = removed.count < retainedCount
+                        ? storage.length - length(removed) : length(previous.prefix(retainedCount))
+                    let range = NSRange(location: kept, length: storage.length - kept)
+                    storage.replaceCharacters(in: range, with: attributed(suffix, colors: colors,
+                        scheme: view.scheme, titles: view.titles, width: width))
                 }
-                let suffix = attributed(view.rows.suffix(from: firstRetained + retainedCount), colors: colors, scheme: view.scheme, titles: view.titles, width: width)
-                let prefix = attributed(view.rows.prefix(firstRetained), colors: colors, scheme: view.scheme, titles: view.titles, width: width)
-                storage.replaceCharacters(in: NSRange(location: kept, length: storage.length - kept), with: suffix)
-                storage.insert(prefix, at: 0)
-                added = prefix.length
+                if firstRetained > 0 {
+                    let prefix = attributed(view.rows.prefix(firstRetained), colors: colors,
+                                            scheme: view.scheme, titles: view.titles, width: width)
+                    storage.insert(prefix, at: 0)
+                    added = prefix.length
+                }
             } else if view.rows.isEmpty {
                 storage.setAttributedString(NSAttributedString(string: view.emptyText, attributes: [.foregroundColor: NSColor(colors.muted)]))
             } else {
@@ -635,6 +658,7 @@ private struct SessionLogTextView: NSViewRepresentable {
         private func attributed(_ rows: ArraySlice<SessionLogLine>, colors: TacticalColors, scheme: ColorScheme,
                                 titles: [SessionLogSeverity: String], width: CGFloat) -> NSAttributedString {
             let result = NSMutableAttributedString(string: "")
+            guard !rows.isEmpty else { return result }
             let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
             let badgeFont = NSFont.systemFont(ofSize: 12, weight: .semibold)
             let labelMetrics = Dictionary(uniqueKeysWithValues: SessionLogSeverity.allCases.map { level in

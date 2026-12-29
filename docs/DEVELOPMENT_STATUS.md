@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.2 Stable · 2026122905
+
+从已发布的 v1.6.1（`f68107e`）选择性移植 Beta 的磁盘校验、进程观察、日志、主题加载和更新取消修复。启动 FX 前核对实际文件与已验证的可执行文件。保留独立的 Stable 配置、更新信任根和既有 Proton 工具，插帧关闭，不含实验性 FXFG。筛选范围和回归见[台账](DEVELOPMENT_TASKS.md)。
+
 ## v1.6.1 · dev/core 集成与候选验收
 
 - Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离的原签名 v1.5.2 App 在 GitHub 公共索引配额恢复后，从「软件更新」发现并下载 v1.6.1 Core 包（42,242,669 字节），通过完整性验证、重启确认及设置和加密凭据保留。发布前也通过了签名完整包移植验证。
