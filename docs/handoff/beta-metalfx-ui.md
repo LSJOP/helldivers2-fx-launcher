@@ -10,7 +10,7 @@ The same private M4 Pro bridge session used FX 1.12.1, DX11/DXMT and a 1080p lay
 
 Across four separate 15-second Quality windows, 448 paired outputs shared the same input, with one side presented. Stable high-contrast edge drift above four codes fell from 0.317% to 0.261%. Among changing pixels, exact matches to either endpoint fell from 7.11% to 4.93%. These are proxies. Close occlusions, cloth and menus can still show artifacts. One candidate pan had two drawable timeouts, one zero original receipt and two original receipts at the same display time. One positive intermediate receipt lacked both verified neighbors and was excluded. Leave the original presentation deadlines and fallback in place. Do not ship measurement switches, research inputs or the experimental load controller.
 
-### Candidate acceptance
+### Retired candidate and scoped evidence
 
 [Native CI #320](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52375772658) at [d2a21b4](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d2a21b44a9a10472b552b72748083a084fa82145) produced internal artifact `18086380762` and signed update `18087631451`. The signature, file hashes, 303 application entries and 34 payload files were verified. The full update ZIP SHA-256 is `33c36877600220994f29f962d7ee759f24f964d6ce6b4a9859ed7ca77145570a`. Keep the remote source pinned until the authorized release completes.
 
@@ -20,11 +20,19 @@ Hidden launcher footprint medians at 60–80 seconds were 154.56, 153.38, 154.14
 
 <a id="cold-isolation"></a>
 
-### One-click acceptance blocked · 2026-12-29
+### Disk selection incident and corrected one-click acceptance · 2026-12-29
 
 A preflight helper in the temporary launcher profile could read the copy and could not read the original. That check did not cover the Launch Services handoff. FX opened the original disk and its modification time changed. The launcher reported an SSH error. FX exited on request. The launcher, worker, listener and disk handles were released. No lease or new game process was observed. The pre-launch copy is read-only. Six local save files, two Steam cache files, game settings, the title manifest, cloud index and three host preference files matched it or their recorded hashes. Steam evaluated local state with Cloud disabled. No transfer was observed. The entire disk was not compared.
 
-A harmless argument receiver got both disk options through ordinary `open` and no arguments under the temporary restricted profile. Retire that profile. Resume only where FX cannot access the original disk even if all launch options disappear. Use a fresh writable historical copy for the one-click bridge, real display, OFF and exit check. Archive #320 as evidence only. The replacement build 2026122903 retains the original component binding and existing release authorization. Keep Beta.13 live until isolated acceptance. Private evidence is in the FXFG worktree under `.local/evidence/beta14/live/incident.md`.
+A harmless argument receiver got both disk options through ordinary `open` and no arguments under the temporary restricted profile. Retire that profile. Resume only where FX cannot access the original disk even if all launch options disappear. Use a fresh writable historical copy for the one-click bridge, real display, OFF and exit check. Archive #320 as evidence only. The replacement build 2026122903 retains the original component binding and existing release authorization. Private evidence is in the FXFG worktree under `.local/evidence/beta14/live/incident.md`.
+
+### Published candidate
+
+[Beta.14](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14) ships [4db62d3](https://github.com/LSJOP/helldivers2-fx-launcher/commit/4db62d36641ab7f587b97f53d2806e7b4efe1feb), build 2026122903. The hosted arm64 pool ran out of capacity. The alternate queue was cancelled before a runner started. The Mac mini produced the final arm64 Release using Xcode 27.3 (27C47) and the locked component artifact. The installer and full update carried the same 303 application entries. The public manifest binds the exact commit. Verification covered the 12 GitHub digests, both checksum lists, public download requests, Beta Ed25519 and discovery by the previous client.
+
+The first DEV policy also prevented Foundation from replacing the heartbeat and then the localized launcher switches. Those attempts proved no generated display. A separate connection timeout occurred before game launch. Only the user-specific staging names for `status.json`, `enabled` and `quality` were allowed on the destination volume. The three bundle names used across ten localizations were tested without a disk. Default images and aliases remained inaccessible after complete argument loss. The test declined a missing default keychain prompt for this copy without changing the login keychain.
+
+The accepted run started with FX off and an independently bound historical CoW, including the normal launcher restart into the bundled host. The actual worker held only the writable test image and the read-only system layer. Build 27243501 loaded the four pinned DX11/DXMT and WineMetal files. A foreground 1920×1080 solo-bridge interval gained 180 positive generated presentations in 3.035 s. After dashboard OFF settled, native positive receipts advanced by 294 in 3.055 s and the generated counter stayed fixed. These are smoke checks. Do not use those windows for rate comparisons. Guest exit, worker and proxy shutdown, closed disk handles, Steam Cloud protection and the unchanged preference digests were checked. Private evidence remains under `.local/evidence/beta14/containment` in the FXFG tree. The original play image was never used during the corrected checks. Whole-disk equivalence after the original incident remains unknown.
 
 ## Beta.13 · VT motion texture
 

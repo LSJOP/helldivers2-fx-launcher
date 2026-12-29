@@ -2,9 +2,9 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
-## v1.6.1-beta.14 · 2026122903 · 隔离修复候选
+## v1.6.1-beta.14 · 2026122903 · 已发布
 
-[交付状态](DEVELOPMENT_STATUS.md)与[实机指标边界](handoff/beta-metalfx-ui.md#beta14)。沿用已验证的两种模式和整包回滚。未纳入提前呈现、自适应降载和未经证实的转译改动。已核对 [同件构建和签名](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52375772658)（`d2a21b4`），应用冷启动及独立 DEV 的两种模式冒烟完成。[选盘事故](handoff/beta-metalfx-ui.md#cold-isolation)后停用 #320。已获发布授权。使用直接启动修复候选补验历史副本冷启动、舰桥实显、关闭恢复和退出。
+[Beta.14](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14) 对应 [4db62d3](https://github.com/LSJOP/helldivers2-fx-launcher/commit/4db62d36641ab7f587b97f53d2806e7b4efe1feb)。本机 arm64 产物通过[一键冷启动及实际显示验证](handoff/beta-metalfx-ui.md#cold-isolation)，同件发布并验签。[交付状态](DEVELOPMENT_STATUS.md)保留数据、回滚及下一版范围。#320 仅供事故取证。
 
 ## v1.6.1-beta.13 · 2026122901 · 已发布
 
