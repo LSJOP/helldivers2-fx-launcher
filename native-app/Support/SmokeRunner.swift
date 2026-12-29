@@ -570,7 +570,6 @@ import ApplicationServices
                       "production_app_preferences":"unchanged", "capture_bundle_identifier":Bundle.main.bundleIdentifier ?? "unknown", "interactive_clicks":"NOT_TESTED",
                       "scroll_audit": scrollAudit,
                       "theme_footprint_every_four_switches_bytes": themeMemory,
-                      "runtime_version_fixture":args.contains("--runtime-version-fixture"),
                       "beta_ui_record_fixture": args.contains("--beta-ui-review"),
                       "metalfx_review_has_metrics": args.contains("--metalfx-ui-review") && state.lastFrameRateRecord != nil,
                       "beta_ui_tuning_initial": interactiveBeta ? initialTuning : [:],

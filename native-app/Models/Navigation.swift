@@ -84,7 +84,7 @@ struct NativeOperation: Identifiable {
         return false
         #endif
     }
-    /// Render the Beta-only control in a throwaway no-credential DEBUG capture.
+    /// Render the official MetalFX control in a throwaway no-credential DEBUG capture.
     static var isolatedMetalFXReview: Bool {
         #if DEBUG
         return isolatedUXSmoke

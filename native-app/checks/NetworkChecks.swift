@@ -173,8 +173,18 @@ import Foundation
   }, fixtureEndpoint: ("localhost", 3478))
   check(fail["items"]!.array[1].object["status"]?.text == "FAIL" && fail["items"]!.array[2].object["status"]?.text == "FAIL" && fail["items"]!.array[3].object["status"]?.text == "TIMEOUT", "TLS/PlayFab fail and UDP timeout remain separate")
   let source = try String(contentsOfFile: "Core/NativeCoreService.swift")
-  let launch = source.components(separatedBy: "static func launchGame")[1]
-  check(!launch.contains("ensureIPv4") && !launch.contains("GuestPrivilegedExecutor") && !launch.contains("GuestScripts.ipv6"), "production launch chain contains no IPv6 writer or sudo")
+  let graphics = try String(contentsOfFile: "Core/GraphicsModeService.swift")
+  let guestSource = try String(contentsOfFile: "Core/GuestService.swift")
+  guard let entry = source.range(of: #"case "graphics_apply", "launch_game":"#),
+        let end = source[entry.upperBound...].range(of: "\n        case ") else { fatalError("missing graphics dispatch") }
+  let launch = [String(source[entry.upperBound..<end.lowerBound]), graphics, guestSource].joined(separator: "\n")
+  check(source[entry.upperBound..<end.lowerBound].contains("GraphicsModeService.run(") &&
+        graphics.contains("GuestService.launchGame("), "inspect the active graphics and game dispatch")
+  // Guest inventory reads disable_ipv6. Only a write belongs to the privileged settings transaction.
+  let writeIPv6 = launch.range(of: #"(?:>|\btee\b)[^\n]*disable_ipv6|disable_ipv6\s*="#, options: .regularExpression)
+  let forbidden = ["ensureIPv4", "GuestPrivilegedExecutor", "GuestScripts.ipv6", "sudo ", "sysctl -w"]
+  check(writeIPv6 == nil && !forbidden.contains(where: launch.contains),
+        "production launch chain contains no IPv6 writer or sudo")
   let compatible = ["vulkan":JSONValue.bool(true), "tool":.string(LaunchService.verifiedTool), "fex":.string(LaunchService.verifiedFEX), "ntdll":.string(LaunchService.verifiedNTDLL), "wine_core":.object(LaunchService.verifiedWine.mapValues(JSONValue.string))]
   for value in [JSONValue.object(initial.mapValues(JSONValue.string)), .object(mixed.mapValues(JSONValue.string)), .object(initial.mapValues { _ in .string("1") }), .null, .object([:])] {
    var state = compatible; state["ipv6"] = value; try LaunchService.compatibility(state); check(true,"compatibility permits enabled/disabled/mixed/unknown/unreadable IPv6")

@@ -24,16 +24,14 @@ dashboard_review.add_argument('--dashboard-network',action='store_true',help='Ca
 dashboard_review.add_argument('--interface-theme-shot',choices=['superEarth','annihilation'],help='Capture only Dashboard before and after scrolling to the theme controls')
 parser.add_argument('--beta-ui-interactive',action='store_true',help='Wait for candidate-only native input and preserve its isolated tuning across launches')
 parser.add_argument('--connection-settings-only',action='store_true',help='Capture the connection settings and product name')
-dashboard_review.add_argument('--metalfx-ui-review',action='store_true',help='Capture the isolated Beta MetalFX control with no FPS data')
+dashboard_review.add_argument('--metalfx-ui-review',action='store_true',help='Capture the isolated official MetalFX control with no FPS data')
 dashboard_review.add_argument('--beta-ui-review',action='store_true',help='Capture Game Performance and effect settings using an isolated display fixture')
 parser.add_argument('--credentials-only',action='store_true',help='Capture only Settings, with no credential-store access')
 parser.add_argument('--manual-credentials',action='store_true',help='Capture manual password controls in the isolated review profile')
 parser.add_argument('--scroll-audit',action='store_true',help='Audit natural scroll extents and scroller visibility on all four pages')
-parser.add_argument('--runtime-version-fixture', action='store_true', help='Show controlled installed and latest runtime version values')
 parser.add_argument('--theme-cycle-footprint',action='store_true',help='Measure real window footprint across 24 isolated theme switches')
 parser.add_argument('--visual-lifecycle-review',action='store_true',help='Run a read-only visual demo and hardware sampling window')
 parser.add_argument('--capture-theme',choices=['superEarth','annihilation'],help='Apply this theme to all four review pages')
-parser.add_argument('--metalfx-quality-review',action='store_true',help='Select experimental quality in the isolated MetalFX control')
 parser.add_argument('--appearance',choices=['dark','light'],default='dark')
 parser.add_argument('--width',type=int,default=1180)
 parser.add_argument('--height',type=int,default=850)
@@ -55,10 +53,7 @@ if args.visual_lifecycle_review: launch_args.append('--visual-lifecycle-review')
 if args.capture_theme: launch_args.extend(['--capture-theme',args.capture_theme])
 if args.fx_only: launch_args.append('--fx-only')
 if args.beta_ui_review: launch_args.append('--beta-ui-review')
-if args.metalfx_quality_review and not args.metalfx_ui_review:
-    parser.error('--metalfx-quality-review requires --metalfx-ui-review')
 if args.metalfx_ui_review:
-    if args.metalfx_quality_review: launch_args.append('--metalfx-quality-review')
     if not info.get('CFBundleIdentifier','').startswith('com.lsjop.helldivers2fx.native.readme.metalfx-') or info.get('HD2UpdateServiceEnabled') != 'NO':
         parser.error('--metalfx-ui-review requires a disposable capture ID and disabled updates')
     launch_args.append('--metalfx-ui-review')
@@ -75,10 +70,6 @@ if args.scroll_audit: launch_args.append('--scroll-audit')
 if args.manual_credentials: launch_args.append('--capture-manual-credentials')
 if args.connection_settings_only: launch_args.append('--connection-settings-only')
 if args.credentials_only: launch_args.append('--credentials-only')
-if args.runtime_version_fixture:
-    if not (args.dashboard_graphics or args.connection_settings_only):
-        parser.error('--runtime-version-fixture requires a graphics or settings capture')
-    launch_args.append('--runtime-version-fixture')
 subprocess.run(['/usr/bin/open','-n',str(bundle),'--args',*launch_args],check=True)
 seen=set();started=time.monotonic();deadline=started+240;reopened=False
 while time.monotonic()<deadline:
