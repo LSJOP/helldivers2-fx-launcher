@@ -23,7 +23,7 @@ if [[ "${2:-internal}" == stable-candidate ]]; then
         exit 1
     fi
     app="$work/build/Products/$product.app"
-    component_args=(--resources "$app/Contents/Resources" --manifest-dir "$work/previous" --tag "$prior_tag")
+    component_args=(--embed-metalfx --resources "$app/Contents/Resources" --manifest-dir "$work/previous" --tag "$prior_tag")
     if [[ -n "${HD2_RELEASE_COMPONENT_CACHE:-}" ]]; then component_args+=(--cache "$HD2_RELEASE_COMPONENT_CACHE"); fi
     python3 -I -B native-app/script/shared_release_components.py "${component_args[@]}"
     codesign --force --deep --sign - "$app"

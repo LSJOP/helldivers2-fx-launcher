@@ -13,6 +13,135 @@ enum FXGamePerformance {
     enum Renderer: String, Codable, Sendable { case dxmt, vulkan }
     enum ReadError: Error { case unreadable, unexpectedFile, discontinuity, oversize }
 
+    /// The request never grants runtime authority. Component
+    /// admission requires a separately accepted, game-bound Host provider.
+    enum FrameGeneration {
+        static let compatibleVersion = "0.3.3-beta.2"
+        static let bundledVersion = FXFGComponent.bundledVersion
+
+        // Reuse the game observer. An inactive launcher only needs this check
+        // when its status card is visible beside the game.
+        static func shouldRefreshStatus(visible: Bool, active: Bool, dashboard: Bool, detail: String?) -> Bool {
+            visible && (active || (dashboard && detail == "frameRate"))
+        }
+
+        // Remember only the worker for the current game. This routes intent when
+        // the launcher takes focus. It never qualifies a window or presentation.
+        struct ControlSession {
+            private var worker: String?
+
+            mutating func observe(_ current: String?, established: Bool) {
+                if worker != current { worker = nil }
+                if established { worker = current }
+            }
+
+            func canRequest(_ current: String?, playing: Bool) -> Bool {
+                playing && worker != nil && current == worker
+            }
+        }
+
+        enum Route { case live, verifyOnLaunch, switchOnLaunch }
+
+        // A selected tool, an existing game process or an idle lease alone cannot
+        // authorize a live switch. Core revalidates the worker on every command.
+        static func route(protonFX: Bool, dxmt: Bool, compatible: Bool, admitted: Bool) -> Route {
+            guard protonFX, dxmt, compatible else { return .switchOnLaunch }
+            return admitted ? .live : .verifyOnLaunch
+        }
+
+        enum State: String {
+            case off, unconfirmed, configuring, nextLaunch, enabled, waitingForComponent, waitingForGame, running, fallback, unsupported
+            case checking, deploying, switching, initializing, incompatibleOff
+            case hostFailed, prefixFailed, componentFailed, sessionFailed
+
+            var failed: Bool {
+                switch self {
+                case .hostFailed, .prefixFailed, .componentFailed, .sessionFailed: true
+                default: false
+                }
+            }
+            var localizationKey: String {
+                switch self {
+                case .checking: "ui.fxfg.state.checking"
+                case .deploying: "ui.fxfg.state.deploying"
+                case .switching: "ui.fxfg.state.switching"
+                case .initializing: "ui.fxfg.state.initializing"
+                case .incompatibleOff: "ui.fxfg.state.incompatibleOff"
+                case .hostFailed: "ui.fxfg.state.hostFailed"
+                case .prefixFailed: "ui.fxfg.state.prefixFailed"
+                case .componentFailed: "ui.fxfg.state.componentFailed"
+                case .sessionFailed: "ui.fxfg.state.sessionFailed"
+                case .configuring: "ui.fxfg.state.configuring"
+                case .nextLaunch: "ui.fxfg.state.nextLaunch"
+                case .enabled: "ui.fxfg.state.enabled"
+                case .off: "ui.fxfg.state.off"
+                case .unconfirmed: "ui.fxfg.state.unconfirmed"
+                case .waitingForComponent: "ui.fxfg.state.waitingForComponent"
+                case .waitingForGame: "ui.fxfg.state.waitingForGame"
+                case .running: "ui.fxfg.state.running"
+                case .fallback: "ui.fxfg.state.fallback"
+                case .unsupported: "ui.fxfg.state.unsupported"
+                }
+            }
+        }
+
+        // Only phases validated by the Core enum reach this projection. A
+        // completed dispatch still needs a current, game-bound status reply.
+        static func activation(_ phase: String) -> State {
+            switch phase {
+            case "preparing_components": .deploying
+            case "initializing_host", "ticket_ready", "guest_armed": .initializing
+            case "monitor_started": .waitingForGame
+            case "host_status", "host_lease", "host_observation", "host_topology", "current_worker": .hostFailed
+            case "guest_pair", "bundled_dispatcher", "host_library", "host_compatibility", "host_pair": .componentFailed
+            case "prefix_dependency": .prefixFailed
+            default: .sessionFailed
+            }
+        }
+
+        // Never promote a command acknowledgement or an old cumulative counter
+        // to a presentation. All these facts must come from one fresh reply.
+        static func generation(active: Bool, requested: Bool, supported: Bool, admitted: Bool,
+                               presented: Bool, qualityMatches: Bool, version: String?) -> State {
+            guard version == bundledVersion else { return .componentFailed }
+            guard supported else { return .unsupported }
+            guard admitted, requested, active, presented, qualityMatches else { return .waitingForGame }
+            return .running
+        }
+
+        static func launchState(stage: String?, activation: State?) -> State {
+            switch stage {
+            case "PreparingEnvironment", "InstallingComponents", "DownloadingProtonFX": .deploying
+            case "SwitchingEnvironment", "PreparingDXMT", "UpdatingDX11Configuration", "RestartingFX": .switching
+            case "LaunchingGame" where activation == .deploying: .initializing
+            default: activation ?? (stage == "LaunchingGame" ? .initializing : .checking)
+            }
+        }
+
+        /// An issued ticket may still be waiting for presentation in the current
+        /// session. Only consult the selected tool when there is no live answer.
+        static func requestedState(runtime: State?, verifiedVersion: String?, activation: State?,
+                                   pending: Bool, needsLaunch: @autoclosure () -> Bool) -> State {
+            if runtime == .running {
+                return state(requested: true, acceptedRuntime: runtime, verifiedVersion: verifiedVersion)
+            }
+            if let runtime, runtime.failed || runtime == .fallback || runtime == .unsupported { return runtime }
+            if pending { return .nextLaunch }
+            if let activation { return activation }
+            if runtime == .off || runtime == .nextLaunch || needsLaunch() { return .nextLaunch }
+            return state(requested: true, acceptedRuntime: runtime, verifiedVersion: verifiedVersion)
+        }
+
+        /// Keep even a verified prior runtime state separate from the current request.
+        static func state(requested: Bool, acceptedRuntime: State?, verifiedVersion: String? = nil) -> State {
+            guard requested else { return .off }
+            guard verifiedVersion == bundledVersion,
+                  let acceptedRuntime, acceptedRuntime != .off else { return .waitingForComponent }
+            return acceptedRuntime
+        }
+
+    }
+
     struct FPS: Codable {
         let average, median, low1, hitchesPerMinute: Double?
         private enum CodingKeys: String, CodingKey {

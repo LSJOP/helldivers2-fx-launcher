@@ -1,5 +1,9 @@
 # UI design guidelines
 
+## Stable MetalFX control
+
+Keep the MetalFX 2× Performance switch and status together in Dashboard → Frame rate record. On narrow panels put the status below the switch. Preserve the last official FX record. Display running only for a current, admitted, supported worker with a matching presentation. An OFF request awaiting confirmation must remain distinguishable from confirmed passthrough. The Quality selector belongs to Beta.
+
 Read this document before UI development. Reuse the implementation in `native-app/App/DesignSystem/TacticalComponents.swift` and its `TacticalColors` and `TacticalTypography` definitions as the source of truth for colors, typography, spacing and sizing. Avoid copying token values into documentation or new views.
 
 ## Visual language and layout

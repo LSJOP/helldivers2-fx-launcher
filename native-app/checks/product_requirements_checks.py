@@ -144,7 +144,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
 
     def test_armed_graphics_launch_binds_credentials_after_fx_boot(self):
-        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered {")
+        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered, !(remembered.tool")
         self.assertIn('bootInput["resume_armed_graphics"] = .bool(true)', workflow)
         self.assertLess(workflow.index('core.request("start_fx"'), workflow.index("self.credentialInput(credentialQuery)"))
         self.assertIn('if resumeGraphics && !startArmedFX', workflow)

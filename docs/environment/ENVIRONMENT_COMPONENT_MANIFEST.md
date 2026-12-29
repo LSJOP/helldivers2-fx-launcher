@@ -1,5 +1,9 @@
 # Environment component manifest
 
+## Stable v1.6.3 · optional MetalFX 2×
+
+The Stable Core and full update carry the same FXFG 0.1.0-beta.5 and Compatible 0.3.3-beta.2 pair as [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15). The 34-file [Proton-FX source](https://github.com/LSJOP/Proton-FX/tree/3ef9ba9bc930290d1ce937b6a92b52853ba43987) inventory has SHA-256 `56c43bcdb00154857e9017dca99362d3b284eabd4186b7ad3b070dcb8bcc028c`. It includes the macOS 26 input library (`ef67e5d9…`) and the original Guest contract. Use the [Stable Core procedure](../NATIVE_UPDATES.md#metalfx-in-stable-core).
+
 现代工具版本、实际支持条件及运行证据参见[兼容档案](../COMPATIBILITY.md)。本页保存组件来源/摘要及历史实施阶段，不把历史清单当作现行兼容放行；JE 独立版本沿用项目内既有清单与回滚事务。
 
 ## Thin JE v1.0.0 · Beta.5 本机核对

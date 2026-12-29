@@ -48,7 +48,7 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn('stamp: connection.binding["disk_stamp"]?.text', APP)
         self.assertIn('verifiedChoiceScope == capturedScope', APP)
         self.assertIn('rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue', APP)
-        self.assertIn('if applyingPendingTool { self.setPendingTool(nil, scope: scope) }', APP)
+        self.assertIn('if applyingPendingTool && automaticSelectionScope == nil { self.setPendingTool(nil, scope: scope) }', APP)
 
     def test_aliased_disk_launch_uses_bound_physical_intent_and_history(self):
         workflow = APP.split("func startEnvironmentWorkflow(", 1)[1].split(
@@ -72,11 +72,50 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertLess(after_connect.index("guard verifiedChoiceScope == capturedScope"),
                         after_connect.index("self.launchToolAnchor[scope] = requestedTool"))
 
-    def test_fx_launch_uses_verify_without_install_or_backend_restart(self):
+    def test_fx_launch_verifies_bound_tool_and_limits_cold_transition_to_fxfg(self):
         self.assertIn('applyCompatible("fx_verify", launch: true', APP)
         self.assertIn('!launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX]', GRAPHICS)
-        self.assertIn('guard runningMode == .dx11 else', GRAPHICS)
+        self.assertIn('guard wasProtonFX else', GRAPHICS)
+        self.assertIn('guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else', GRAPHICS)
         self.assertNotIn('applyCompatible("fx_auto", launch: true', APP)
+
+    def test_reopened_metalfx_only_rearms_a_confirmed_idle_worker_before_dispatch(self):
+        boundary = GRAPHICS[GRAPHICS.index("let existingIdlePair ="):GRAPHICS.index("let ticket = FXFGRuntime.ticket")]
+        self.assertIn('live?["supported"]?.boolean == true', boundary)
+        self.assertIn('live?["state"]?.text == "disabled"', boundary)
+        self.assertIn('live?["active"]?.boolean == false && live?["requested"]?.boolean == false', boundary)
+        ordered = ['compatibleWorker("idle")', "try verifyCompatibleMapping()", "FXFGRuntime.stage(",
+                   "!FXFGRuntime.ownsPreparedWorker(prepared)", "try restartCompatibleHost(", "try waitForSteam(session)"]
+        positions = [boundary.index(token) for token in ordered]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_stable_only_exposes_performance_and_keeps_plain_compatible(self):
+        dashboard = (ROOT / "Views/DashboardView.swift").read_text()
+        runtime = (ROOT / "Core/FXFGRuntime.swift").read_text()
+        self.assertIn('dashboard.metalfx-request', dashboard)
+        self.assertNotIn('ui.fxfg.quality', dashboard)
+        self.assertNotIn("selectMetalFXQuality", APP)
+        self.assertNotIn('params["fxfg_quality"]', CORE)
+        self.assertIn("bundleIdentifier == LauncherDistribution.stableID", runtime)
+        self.assertIn('channel: "stable"', runtime)
+        self.assertIn("return available && unifiedTitle", GRAPHICS)
+        self.assertIn("automaticSelectionScope = capturedScope", APP)
+        self.assertIn('if automaticSelectionScope == scope', APP)
+
+    def test_stop_during_dispatch_and_verified_component_rollback(self):
+        stop = CORE.split('static func stopMetalFX(', 1)[1].split('nonisolated func observeDashboardGuest', 1)[0]
+        self.assertIn('CoreWorkerStatus.enter()', stop)
+        self.assertIn('defer { CoreWorkerStatus.leave() }', stop)
+        self.assertIn('params["fxfg_enabled"] = .bool(false)', stop)
+        self.assertIn('perform("fxfg_control"', stop)
+        self.assertNotIn('inFlight', stop)
+        self.assertIn('NativeCoreService.stopMetalFX(params)', APP)
+        self.assertIn('gameRuntime.locked)) || launching', APP)
+        receipt = APP.split('private func applyCompatible(', 1)[1].split('func startEnvironmentWorkflow(', 1)[0]
+        self.assertLess(receipt.index('guard reply.result["state"]?.text == "configured"'),
+                        receipt.index('if action == "fx_rollback"'))
+        self.assertIn('restored != FXGamePerformance.FrameGeneration.compatibleVersion', receipt)
+        self.assertIn('leaveMetalFXForManualSelection()', receipt)
 
     def test_live_process_probe_distinguishes_zombie_and_unknown(self):
         probe = re.search(r'liveGameProcessFunction = #"""\n(.*?)\n"""#', GUEST, re.S)

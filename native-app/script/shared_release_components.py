@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -158,6 +159,77 @@ def approve_source(app_resources):
     return je
 
 
+# Pin the Core archive from the signed Beta.15 manifest. Only its immutable
+# FXFG directory is included in Stable Core. No Beta executable, updater,
+# identity, preferences or installation paths are imported.
+FXFG_TAG = "v1.6.1-beta.15"
+FXFG_CORE = f"HELLDIVERS2-FX-Launcher-{FXFG_TAG}-core-arm64.zip"
+FXFG_BYTES = 48_339_944
+FXFG_SHA = "9a61ee95c6bbc8440446917e80a9589e7300819791847ca13a5c3bd750a9588a"
+FXFG_MANIFEST = "56c43bcdb00154857e9017dca99362d3b284eabd4186b7ad3b070dcb8bcc028c"
+
+
+def embed_metalfx(resources, downloads, work, offline):
+    target = resources / "FXFG"
+    status = resources / "metalfx-component-status-v1.json"
+    info = plistlib.loads((resources.parent / "Info.plist").read_bytes())
+    if (info["CFBundleIdentifier"] != BUNDLE_ID or info["HD2UpdateChannel"] != "stable"
+            or os.path.lexists(target) or os.path.lexists(status)):
+        raise ValueError("Expected a clean Stable application")
+    source = downloads / FXFG_CORE
+    if not offline:
+        donor = json.loads(subprocess.check_output(
+            ["gh", "api", f"repos/{REPO}/releases/tags/{FXFG_TAG}"], timeout=40))
+        if donor["draft"] or not donor["prerelease"] or donor["tag_name"] != FXFG_TAG:
+            raise ValueError("Invalid MetalFX donor")
+        expect_public_asset(donor, FXFG_CORE, FXFG_BYTES, FXFG_SHA)
+        if not os.path.lexists(source):
+            dl(FXFG_TAG, FXFG_CORE, work)
+            source = work / FXFG_CORE
+    checked_file(source, FXFG_BYTES, FXFG_SHA)
+    prefix = "HELLDIVERS 2 FX Launcher Beta.app/Contents/Resources/"
+    tree = work / "FXFG"
+    tree.mkdir()
+    with zipfile.ZipFile(source) as archive:
+        declaration = json.loads(archive.read(prefix + status.name))
+        if (declaration["manifestSHA256"] != FXFG_MANIFEST or declaration["openGates"]
+                or declaration["approvedComponent"] != "0.1.0-beta.5"
+                or declaration["availability"] != "ready" or len(declaration["payloads"]) != 34
+                or declaration["launcherBinding"] != dict(version=FXFG_TAG[1:], build="2026122904",
+                                                          payloadVersion=FXFG_TAG[1:], payloadBuild="2026122904")):
+            raise ValueError("Unexpected MetalFX input binding")
+        files = ["manifest.json", *("payload/" + p for p in declaration["payloads"])]
+        members = [z for z in archive.infolist() if z.filename.startswith(prefix + "FXFG/") and not z.is_dir()]
+        if sorted(z.filename for z in members) != sorted(prefix + "FXFG/" + p for p in files):
+            raise ValueError("Unexpected MetalFX contents")
+        for z in members:
+            name = z.filename[len(prefix + "FXFG/"):]
+            if (not re.fullmatch(r"[A-Za-z0-9_./+-]+", name) or name.startswith("/")
+                    or any(item in {"", ".", ".."} for item in name.split("/"))
+                    or not stat.S_ISREG(z.external_attr >> 16) or not 0 < z.file_size <= 32 * 1024 * 1024):
+                raise ValueError("Invalid embedded component file")
+            out = tree / name
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with archive.open(z) as src, out.open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+            out.chmod((z.external_attr >> 16) & 0o755)
+    version, build = info["CFBundleShortVersionString"], info["CFBundleVersion"]
+    declaration["launcherBinding"].update(version=version, build=build)
+    encoded = (json.dumps(declaration, indent=2) + "\n").encode()
+    # Validate the release lock, Guest deployment and all 34 payloads with
+    # the same Swift code used by the installed launcher, before signing.
+    check = work / "verify-embedded"
+    subprocess.run(["xcrun", "swiftc", "-swift-version", "6", str(NATIVE / "Core/FXFGComponent.swift"),
+                    str(NATIVE / "checks/FXFGBundledReleaseCheck.swift"), "-o", str(check)], check=True)
+    proof = json.loads(subprocess.check_output([str(check), str(tree), version, build], input=encoded))
+    if proof["manifestSHA256"] != FXFG_MANIFEST or proof["payloads"] != sorted(declaration["payloads"]):
+        raise ValueError("Embedded component does not match the pinned release")
+    tree.rename(target)
+    with status.open("xb") as output:
+        output.write(encoded)
+    print("Verified", proof["version"], "and Compatible 0.3.3-beta.2 in Stable Core", proof["manifestSHA256"])
+
+
 def assemble(args):
     if args.offline and (not args.tag or not args.cache):
         raise ValueError("Offline mode requires an exact Stable tag and existing cache")
@@ -251,6 +323,8 @@ def assemble(args):
             shutil.copyfile(archive, source_output)
             checked_file(source_output, length, sha)
             evidence["protonJECorrespondingSource"] = {"url": url, "bytes": length, "sha256": sha, "input": input_type}
+        if getattr(args, "embed_metalfx", False):
+            embed_metalfx(resources, downloads, work, args.offline)
         (stage / "Deployment").rename(resources / "Deployment")
         if args.provenance:
             args.provenance.write_text(json.dumps(evidence, indent=2) + "\n")
@@ -263,6 +337,7 @@ def main():
     parser.add_argument("--tag")
     parser.add_argument("--manifest-dir", type=Path)
     parser.add_argument("--cache", type=Path)
+    parser.add_argument("--embed-metalfx", action="store_true")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--source-output", type=Path)
     parser.add_argument("--provenance", type=Path)

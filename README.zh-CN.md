@@ -20,12 +20,16 @@
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.6.2 新功能
+### v1.6.3 新功能
 
-- 启动 FX 或因切换图形模式重启时，启动器会核对所选磁盘。无法确认磁盘身份时停止启动。
-- 日志只刷新变化的行。长篇诊断报告会保留末尾事件，并继续隐藏敏感信息。
-- 取消或重试更新后，旧下载任务的进度不再干扰显示。
-- 正式版保持关闭插帧。实验性 MetalFX 插帧仅在 Beta 版提供。
+- 正式版新增 MetalFX 2× 性能优先插帧，默认关闭。
+- 在「总览 → 帧率记录」中手动开启，启动器会记住你的选择。
+- 在支持插帧的游戏会话中，可随时关闭插帧，恢复原帧直通，也可再次开启。
+- 快速转镜时仍可能出现伪影或模糊。画质优先（实验）仅在 Beta 版提供。
+
+已验证的组合为 FX 1.12.1、支持 MetalFX 帧插值且运行 macOS 26 或以上版本的 Mac、DX11/DXMT 和 1920 × 1080 游戏画面。建议在启动游戏前开启，以便准备配套 Compatible 工具，期间可能重启 FX。若提示「下次启动生效」，请在合适时重新启动游戏。
+
+正式版复用 [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 的 FXFG 0.1.0-beta.5 和 Proton-FX Compatible 0.3.3-beta.2，由正式版更新签名和统一文件校验覆盖。开启可能切换至 Compatible。关闭插帧后保留当前兼容工具。
 
 ### 日常使用
 
@@ -37,7 +41,7 @@
 
 ### 启动器总览
 
-以下截图来自 v1.6.1，本版沿用原有布局。
+以下截图来自 v1.6.1，早于本版在「帧率记录」中新增的 MetalFX 开关。
 
 ![图形运行模式与内存管理](docs/images/zh-CN/v1.6.1/dashboard.jpg)
 
@@ -59,9 +63,13 @@
 
 ### 兼容性与已知问题
 
+运行中可能短暂回退到原帧。此前关闭插帧后，直通显示回执出现重复时间戳和帧号缺口，仅凭这些回执无法确认实际丢帧。Beta.16 将继续排查。尚未证实原始 FPS、操作延迟或内存表现有改善。
+
+如需回滚，请关闭插帧、退出游戏，按需切回此前使用的兼容工具，再退出启动器。用 [v1.6.2 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 覆盖正式版应用，保留应用数据及游戏文件。
+
 v1.6.1 使用 FX 1.10.1 与 Thin JE／DX11，已在同一原有镜像完成冷、热启动、舰桥移动、菜单操作和正常退出。舰桥转场仍可能停顿，历史版本曾偶发长时间无响应。支持相应能力的环境仍可使用基础 Proton-JE／DX12 和独立签名的 Proton-FX Compatible。 [兼容性说明](docs/COMPATIBILITY.md) · [已知问题](docs/acceptance/KNOWN_ISSUES.md)
 
-使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用 [v1.6.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 更新。
+使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用[最新正式版 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) 更新。
 
 ### 更新日志
 
@@ -73,7 +81,7 @@ v1.6.1 使用 FX 1.10.1 与 Thin JE／DX11，已在同一原有镜像完成冷�
 
 ### Beta 通道与项目链接
 
-Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 提供实验性 MetalFX 插帧，关闭插帧后的直通回执连续性检查未通过。
+Beta 与 Stable 可同时安装，设置、凭据和更新相互独立。[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 另提供实验性的画质优先模式。
 
 项目由 LSJOP 维护。启动器美术由 **MOTR7** 提供并授权使用。游戏名称与标志归权利人所有。 [第三方许可](THIRD_PARTY_NOTICES.md) · [文档](docs/README.md) · [问题反馈](https://github.com/LSJOP/helldivers2-fx-launcher/issues/new/choose)
 

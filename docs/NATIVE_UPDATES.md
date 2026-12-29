@@ -1,5 +1,11 @@
 # Launcher updates / 启动器更新
 
+## MetalFX in Stable Core
+
+For v1.6.3 the existing Stable packaging job imports only the reviewed component tree from the pinned 48,339,944-byte Beta.15 Core ZIP. It binds the new launcher version and build to the unchanged upstream release lock, verifies every payload with the runtime verifier and signs the resulting App and update metadata through the existing process. The original inventory identifies its upstream channel. It grants no access to the Beta feed, settings or credentials.
+
+The Stable resolver still sees Core, RF-FEX and Proton-JE. The full ZIP is the fallback. To revert, disable generation, exit the game, switch back to the previous tool if necessary, quit the launcher and install [v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) from its verified DMG. Preserve the existing data directories.
+
 From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` and contains `HELLDIVERS 2 FX Launcher.app`. Signed update ZIPs retain their established archive root and executable names so the v1.3.1 installer can update the installed bundle in place. The existing bundle identifier, trust root and data domains apply to both paths.
 
 For the v1.4.1 candidate, production packaging derives the compatibility ZIP from the canonical signed App. The update copy uses the historical executable and opts in to an atomic bundle-directory rename after the old updater confirms startup and releases its journal. If the branded name already exists, the installed copy stays at its current path. If the renamed App fails to launch, the helper restores its previous path. The branded DMG uses the canonical executable.

@@ -217,6 +217,20 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.6.3 — 2026-12-29
+
+<!-- highlights-en:start -->
+- Stable now includes MetalFX 2× frame generation in Performance mode. It is off by default.
+- Open Dashboard → Frame rate record to turn it on. The launcher remembers your choice.
+- During a supported game session, you can turn generation off to show only original frames, then turn it back on.
+- Fast camera movement can still cause artifacts or blur. Experimental Quality mode remains in Beta.
+<!-- highlights-en:end -->
+
+- The verified setup uses FX 1.12.1, a Mac with MetalFX frame interpolation support on macOS 26 or later, DX11/DXMT and a 1920 × 1080 game surface. Switch on before launching to prepare the matching Compatible tool. The launcher may restart FX. If you see “On next launch”, relaunch the game when ready.
+- Stable bundles FXFG 0.1.0-beta.5 and Proton-FX Compatible 0.3.3-beta.2 from [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15). The Stable update signature and file checks cover the pair. Enabling it can switch the selected tool to Compatible. Turning it off stops generation and keeps the selected tool.
+- Some frames may pass through unchanged. After disabling generation, earlier tests recorded repeated presentation timestamps and gaps in frame IDs. These receipts alone cannot establish dropped frames. Investigation continues in Beta.16. No improvement in original FPS, input latency or memory use has been established.
+- To roll back, disable generation, exit the game, restore your previous tool if needed and quit the launcher. Install the [v1.6.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) over the Stable app. Keep your application data and game files.
+
 ### v1.6.2 — 2026-12-29
 
 <!-- highlights-en:start -->

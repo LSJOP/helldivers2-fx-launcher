@@ -96,7 +96,93 @@ import Foundation
         catch FXGamePerformance.ReadError.discontinuity {}
     }
 
+    static func frameGenerationChecks() {
+        typealias FG = FXGamePerformance.FrameGeneration
+        let suite = "FXGamePerformanceChecks." + UUID().uuidString
+        let first = UserDefaults(suiteName: suite)!
+        defer { first.removePersistentDomain(forName: suite) }
+        first.set(true, forKey: "NativeBetaMetalFXFrameGenerationRequested")
+        first.set(true, forKey: "NativeBetaMetalFXQuality")
+        precondition(!FXFGComponent.requested(defaults: first))
+        FXFGComponent.setRequested(true, defaults: first)
+        let reopened = UserDefaults(suiteName: suite)!
+        precondition(FXFGComponent.requested(defaults: reopened))
+        FXFGComponent.setRequested(false, defaults: reopened)
+        precondition(!FXFGComponent.requested(defaults: first))
+        precondition(first.bool(forKey: "NativeBetaMetalFXQuality"))
+        precondition(FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: false, active: false, dashboard: true, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: false, detail: "frameRate"))
+        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "graphics"))
+        precondition(FG.shouldRefreshStatus(visible: true, active: true, dashboard: true, detail: nil))
+        // JE+DX11, JE+DX12 and FX+Vulkan all queue the checked handoff.
+        for (fx, dxmt) in [(false, true), (false, false), (true, false)] {
+            precondition(FG.route(protonFX: fx, dxmt: dxmt, compatible: true, admitted: false) == .switchOnLaunch)
+        }
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: false, admitted: true) == .switchOnLaunch)
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: false) == .verifyOnLaunch)
+        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: true) == .live)
+        precondition(FG.launchState(stage: "DownloadingProtonFX", activation: nil) == .deploying)
+        precondition(FG.launchState(stage: "PreparingDXMT", activation: .deploying) == .switching)
+        precondition(FG.launchState(stage: "LaunchingGame", activation: .deploying) == .initializing)
+        precondition(FG.launchState(stage: "LaunchingGame", activation: .waitingForGame) == .waitingForGame)
+        func displayed(_ current: FG.State?, _ activation: FG.State? = nil,
+                       pending: Bool = false, version: String? = FG.bundledVersion) -> FG.State {
+            FG.requestedState(runtime: current, verifiedVersion: version, activation: activation,
+                              pending: pending, needsLaunch: true)
+        }
+        precondition(displayed(.running, version: nil) == .waitingForComponent)
+        precondition(displayed(.running, pending: true) == .running)
+        precondition(displayed(.fallback, pending: true) == .fallback)
+        precondition(displayed(.unsupported, pending: true) == .unsupported)
+        precondition(displayed(.prefixFailed) == .prefixFailed)
+        precondition(displayed(.off) == .nextLaunch)
+        precondition(displayed(nil, .waitingForGame) == .waitingForGame)
+        precondition(displayed(nil, .waitingForGame, pending: true) == .nextLaunch)
+        var session = FG.ControlSession()
+        session.observe("first", established: false)
+        precondition(!session.canRequest("first", playing: true))
+        session.observe("first", established: true)
+        session.observe("first", established: false)
+        precondition(session.canRequest("first", playing: true))
+        precondition(!session.canRequest("first", playing: false))
+        precondition(!session.canRequest(nil, playing: true))
+        session.observe("replacement", established: false)
+        precondition(!session.canRequest("first", playing: true))
+        precondition(!session.canRequest("replacement", playing: true))
+        session.observe("replacement", established: true)
+        session.observe(nil, established: false)
+        precondition(!session.canRequest("replacement", playing: true))
+        for mask in 0..<64 {
+            let status = FG.generation(active: mask & 1 != 0, requested: mask & 2 != 0,
+                                       supported: mask & 4 != 0, admitted: mask & 8 != 0,
+                                       presented: mask & 16 != 0, qualityMatches: mask & 32 != 0,
+                                       version: FG.bundledVersion)
+            precondition((status == .running) == (mask == 63), "Only a complete, current presentation qualifies")
+        }
+        precondition(FG.generation(active: true, requested: true, supported: true, admitted: true,
+                                   presented: true, qualityMatches: true, version: "0.0.0") == .componentFailed)
+        precondition(FG.activation("preparing_components") == .deploying)
+        precondition(FG.activation("initializing_host") == .initializing)
+        precondition(FG.activation("host_status") == .hostFailed)
+        precondition(FG.activation("prefix_dependency") == .prefixFailed)
+        precondition(FG.activation("guest_pair") == .componentFailed)
+        precondition(FG.activation("guest_not_armed") == .sessionFailed)
+        precondition(FG.activation("monitor_rejected") == .sessionFailed)
+        precondition(FG.activation("monitor_started") == .waitingForGame)
+        precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
+        precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
+        for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {
+            precondition(FG.state(requested: true, acceptedRuntime: runtime) == .waitingForComponent,
+                         "Uncertified runtime must never be presented as active")
+        }
+        precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: "0.0.0") == .waitingForComponent)
+        precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: FG.bundledVersion) == .running)
+        print("Stable MetalFX defaults, persistence, live control, current display and fallback checked")
+    }
+
     static func main() throws {
+        frameGenerationChecks()
         let iso = ISO8601DateFormatter()
         let end = iso.date(from:stamp)!
         let range = end.addingTimeInterval(-5)...end.addingTimeInterval(5)

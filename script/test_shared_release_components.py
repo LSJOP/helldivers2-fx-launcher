@@ -2,6 +2,7 @@ import hashlib
 import importlib.util
 from pathlib import Path
 import stat
+import plistlib
 import tempfile
 from unittest import TestCase
 import zipfile
@@ -14,6 +15,24 @@ SPEC.loader.exec_module(shared)
 
 
 class SharedReleaseComponentsTests(TestCase):
+    def test_metalfx_rejects_wrong_channel_existing_tree_and_bad_archive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            contents = root / "Contents"
+            resources = contents / "Resources"
+            resources.mkdir(parents=True)
+            (root / shared.FXFG_CORE).write_bytes(b"untrusted")
+            for channel, occupied in (("beta", False), ("stable", True), ("stable", False)):
+                (contents / "Info.plist").write_bytes(plistlib.dumps(
+                    dict(CFBundleIdentifier=shared.BUNDLE_ID, HD2UpdateChannel=channel)))
+                if occupied:
+                    (resources / "FXFG").mkdir()
+                with self.assertRaisesRegex(ValueError, "clean Stable" if occupied or channel == "beta" else "altered"):
+                    shared.embed_metalfx(resources, root, root, True)
+                if occupied:
+                    (resources / "FXFG").rmdir()
+                self.assertEqual(list(resources.iterdir()), [])
+
     def test_preflight_rejects_outside_paths_symlinks_aliases_and_expansion(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.zip"

@@ -1,5 +1,11 @@
 # Persistent development ledger / 开发任务台账
 
+## v1.6.3 Stable · 2026122906
+
+Start from v1.6.2 (`39d6cb7`) and the production tree at `ebfa287`. Reuse the bound Host, Guest and control path from [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde). Keep Quality exclusive to Beta. Preserve ordinary JE selection, Stable settings and the v1.6.2 update protocol. Only a verified Compatible rollback away from the bundled version or an explicit incompatible tool selection cancels a saved Performance request.
+
+The pinned archive and all 34 files match the accepted Beta.15 payload. Swift fixtures cover an absent Stable preference, persistence, receipt eligibility, inactive windows, stale workers, OFF at dispatch, and reusing an idle worker after a prior OFF. The [component notes](NATIVE_UPDATES.md#metalfx-in-stable-core) describe the update and rollback paths. The [known issues](acceptance/KNOWN_ISSUES.md) retain the unresolved receipt continuity question for Beta.16.
+
 ## v1.6.2 Stable · 2026122905
 
 [v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) shipped from [39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374) with the v1.6.1 architecture and selected changes from `47ee3c9`, `3b6a0fd`, `38a34ec` and `45ee32a`. [Native CI #326](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52504804811) built the release archives and ran the UI checks. The Mac verified the complete Actions artifact and signed the update manifests with the existing Stable key. The Mac also ran targeted regression tests for disk binding and process I/O (30), same-GPT file isolation and task observation (22), FX identity (43), session credentials (77), the update manager (45), network observation and AppKit log edits. The diskless Swift fixtures redirected temporary paths without modifying production sources. No game performance or stability gain was measured.

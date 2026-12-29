@@ -1,6 +1,7 @@
 """Fixed SSH worker for the signed FX graphics layer."""
 import base64
 import ctypes
+from contextlib import ExitStack
 from dataclasses import replace
 import fcntl
 import hashlib
@@ -519,11 +520,45 @@ def historical_layer_state(record, *, machine, library, path, key, options, mapp
     return "legacy_layer_retiring"
 
 
+def compatible_variant(tool):
+    # The Steam broker copies the tool into a receipt-specific private directory.
+    # This is renderer observation only. Window admission still checks mapped inodes.
+    receipt = tool.parent / ".proton-fx-compatible.json"
+    try:
+        if receipt.resolve() != receipt or not 0 < receipt.stat().st_size <= 8192:
+            return None
+        raw = receipt.read_bytes()
+        info = json.loads(raw)
+        if not isinstance(info, dict) or info.get("version") not in ("0.3.3-beta.1", "0.3.3-beta.2"):
+            return None
+        pins = json.dumps(info.get("sha256"), sort_keys=True, separators=(",", ":")).encode()
+        if hashlib.sha256(pins).hexdigest() not in VERIFIED_FX_LAYER_CONTRACTS[info["version"]]["inventories"]:
+            return None
+        guest = VERIFIED_FX_LAYER_CONTRACTS[info["version"]]["guest"]
+        variant = Path.home() / ".local/share/proton-fx/fxfg" / (hashlib.sha256(raw).hexdigest() + "-" + guest)
+        return variant / "tool/files/lib/wine" if variant.resolve() == variant else None
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def compatible_dxmt_modules(tool, active, paths):
+    # Only the actual game maps count. Accept the selected Wine tree or the
+    # title's managed Prefix, never a stale/unrelated copy of the same DLL.
+    system = tool.parents[2] / "steamapps/compatdata/553850-proton-fx-reclaim/pfx/drive_c/windows/system32"
+    pe = active / "x86_64-windows"
+    dxvk = active / "dxvk/x86_64-windows"
+    for name, source in (("d3d11.dll", dxvk), ("dxgi.dll", dxvk), ("winemetal.dll", pe)):
+        mapped = {x for x in paths if x.removesuffix(" (deleted)").lower().endswith("/" + name)}
+        if len(mapped) != 1 or not mapped <= {str(system / name), str(source / name)}:
+            return False
+    return all(str(active / "x86_64-unix" / name) in paths for name in ("ntdll.so", "winemetal.so"))
+
+
 def observe_dxmt(boot, machine, tool, duration, compatible=False, thin=False):
     wine = tool / "files/lib/wine"
     metal = wine / "x86_64-unix/winemetal.so"
     core = wine / "x86_64-unix/ntdll.so"
-    builtin = wine / "dxvk/x86_64-windows/d3d11.dll"
+    variant = compatible_variant(tool) if compatible else None
     deadline = time.monotonic() + duration
     result = {"state": "configured", "boot": boot, "machine": machine}
     while time.monotonic() < deadline:
@@ -535,9 +570,14 @@ def observe_dxmt(boot, machine, tool, duration, compatible=False, thin=False):
                 with (process / "maps").open() as maps:
                     paths = {line.split(maxsplit=5)[-1].strip() for line in maps}
                 if compatible:
+                    active = variant if variant and str(variant / "x86_64-unix/ntdll.so") in paths else wine
+                    builtin = active / "dxvk/x86_64-windows/d3d11.dll"
+                    metal = active / "x86_64-unix/winemetal.so"
                     prefix_dll = str(builtin) in paths or any("-proton-fx-reclaim/pfx/" in path and path.endswith("/d3d11.dll")
                                                               for path in paths)
-                    expected_wine = str(core) in paths
+                    expected_wine = str(active / "x86_64-unix/ntdll.so") in paths
+                    if variant is not None:
+                        expected_wine = compatible_dxmt_modules(tool, active, paths)
                 else:
                     prefix_dll = any(path.endswith("/steamapps/compatdata/553850/pfx/drive_c/windows/system32/d3d11.dll")
                                      for path in paths)
@@ -923,6 +963,19 @@ def verify_compatible_fx_layer(manifest, payload):
 # sealed component bytes, not the FX app's display version. The installed tool
 # receipt describes installed bytes and is not a substitute for this contract.
 VERIFIED_FX_LAYER_CONTRACTS = {
+    # Separate Beta renderer contract. SHA-256 of the canonical inventory binds
+    # all 61 installed entries, including the Steam broker and the base RF set.
+    "0.3.3-beta.2": {"guest": "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5",
+                     "inventories": {"c71b71be199674a306ecc1a97b8bacd436a7166eab8a95033bdbcbc4acb3fc79"}},
+    "0.3.3-beta.1": {"guest": "97dc4a2f9bd665e806a42b3ce3ca3c3f1bbdb7c8f9a5e09e67196a68005d066a", "inventories": {
+        "a09423f09e21e545a2a647f05ffa118d2412b3496938e331945678b13ac4f1da",
+    }, "fx": {"dxmt_source_sha256": {
+        "x86_64-windows/d3d11.dll": "a16879942130a406d840b4e2e1cc9f61ff4c1d7238878f2e460d217510e4b5b2",
+        "x86_64-windows/dxgi.dll": "870781f7631ba0390cd0590d658f451796bd66e670ea951aca1ef71ee6809ac4",
+        "x86_64-windows/d3d10core.dll": "4f05dec79ace00d7fc99623e617c79f3ce13c71a4bd5e2622a3f9b6a08b72bd7",
+        "x86_64-windows/winemetal.dll": "8ee1d518f69cc7430e23d3ff231b43914a50fbc45d1def8eee84b1fea17dad22",
+        "x86_64-unix/winemetal.so": "4e89e2573e4dcdf2670019073bd2ada0866dc79e62a70a4383187f0b090f275e",
+    }}},
     "0.3.2": {"fx": {"dxmt_source_sha256": {
         "x86_64-windows/d3d11.dll": "c6e454aede679ec074fa8732f15876f0b160a10661cd0ac7e94d8a40c688cbe8",
         "x86_64-windows/dxgi.dll": "3f203e56806e4fceb7228fb145727efac280d093bed0134a707899e965ccd7c5",
@@ -932,12 +985,29 @@ VERIFIED_FX_LAYER_CONTRACTS = {
     }}},
 }
 
+VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.2"]["fx"] = VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.1"]["fx"]
 
-def verify_installed_proton_fx_layer(version, payload):
+def verify_installed_proton_fx_layer(version, payload, installed=None, receipt=None):
     contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
     if contract is None:
         return False
-    verify_compatible_fx_layer(contract, payload)
+    try:
+        verify_compatible_fx_layer(contract, payload)
+    except Refused as error:
+        # FX 1.11 ships the complete 0.3.2 source layer again. Allow it
+        # only with the already installed, independently pinned Beta tree.
+        # Never accept mixed files, substitute installed pins or install here.
+        if (version not in ("0.3.3-beta.1", "0.3.3-beta.2") or "inventories" not in contract
+                or str(error) != "proton_fx_layer_mismatch"):
+            raise
+        verify_compatible_fx_layer(VERIFIED_FX_LAYER_CONTRACTS["0.3.2"], payload)
+    if "inventories" in contract:
+        require(installed and receipt and receipt.get("version") == version, "proton_fx_integrity")
+        pins = receipt.get("sha256")
+        digest = hashlib.sha256(json.dumps(pins, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        require(digest in contract["inventories"], "proton_fx_integrity")
+        verify_compatible_payload(installed, pins, {})
+        require(os.access(installed / "run-proton-fx", os.X_OK), "proton_fx_integrity")
     return True
 
 
@@ -1171,7 +1241,7 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
     if selected == COMPATIBLE:
         receipt = installed_proton_fx_receipt(root)
         if action in {"fx_verify", "fx_select"}:
-            verify_installed_proton_fx_layer(receipt["version"], FX / "dxmt")
+            verify_installed_proton_fx_layer(receipt["version"], FX / "dxmt", root, receipt)
         core = "tool/files/lib/wine/x86_64-unix/ntdll.so"
         checksums = receipt.get("sha256", {})
         required = {core, "run-proton-fx", "toolmanifest.vdf", "compatibilitytool.vdf", "tool/proton",
@@ -1233,6 +1303,11 @@ def compatible_action(action, steam, conf, compat, boot, machine, prior=None):
 
 
 def main(action, expected_boot, revision, scope, restore_tool="0", verification="e30="):
+    with ExitStack() as resources:
+        return run_action(resources, action, expected_boot, revision, scope, restore_tool, verification)
+
+
+def run_action(resources, action, expected_boot, revision, scope, restore_tool, verification):
     restore_tool = restore_tool == "1"
     revision = int(revision)
     require(revision > 0 and re.fullmatch(r"[a-f0-9]{64}", scope), "graphics_target_changed")
@@ -1292,7 +1367,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
                 "steam_compatibility_changed")
         installed = mutable_path(steam / "compatibilitytools.d" / COMPATIBLE, home)
         receipt = installed_proton_fx_receipt(installed)
-        verified = verify_installed_proton_fx_layer(receipt["version"], payload)
+        verified = verify_installed_proton_fx_layer(receipt["version"], payload, installed, receipt)
         return {"state": "fx_launch_layer_checked", "boot": boot, "machine": machine,
                 "contract_verified": verified}
     if action in {"fx_select", "je_select", "je_preflight", "fx_verify", "fx_auto", "fx_update", "fx_rollback"}:
@@ -1605,7 +1680,7 @@ def main(action, expected_boot, revision, scope, restore_tool="0", verification=
             require(isinstance(legacy, dict), "dxmt_legacy_evidence_unverified")
             return recover_legacy_layer(legacy)
 
-    lock = lock_path.open("a")
+    lock = resources.enter_context(lock_path.open("a"))
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     record = json.loads(receipt.read_text()) if receipt.exists() else None
     parked = mutable_path(parked_slot(data, record, thin_dxmt), home)

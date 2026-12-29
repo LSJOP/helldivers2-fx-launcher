@@ -266,7 +266,11 @@ enum ProtonJERelease {
         pending="$inbox/.je-\(stage)"
         """ + "\n"
         let prepare = try transport.run(head + """
-        if [ -f "$cached" ] && [ ! -L "$cached" ]; then exit 0; fi
+        [ ! -L "$cached" ] || exit 4
+        if [ -e "$cached" ]; then
+            [ -f "$cached" ] && [ "$(stat -c %u "$cached")" = "$(id -u)" ] || exit 4
+            if [ "$(sha256sum "$cached" | cut -d' ' -f1)" = "\(digest)" ]; then exit 0; fi
+        fi
         umask 077
         mkdir -p "$inbox"
         [ "$(stat -c %a "$inbox")" = 700 ] || exit 4
@@ -283,7 +287,16 @@ enum ProtonJERelease {
         let complete = try transport.run(head + """
         [ ! -L "$pending" ] && [ -f "$pending/payload" ] && [ ! -L "$pending/payload" ] || exit 4
         [ "$(sha256sum "$pending/payload" | cut -d' ' -f1)" = "\(digest)" ] || exit 4
-        if [ ! -e "$cached" ]; then ln -- "$pending/payload" "$cached"; fi
+        [ ! -L "$cached" ] || exit 4
+        if [ -e "$cached" ]; then
+            [ -f "$cached" ] && [ "$(stat -c %u "$cached")" = "$(id -u)" ] || exit 4
+            if [ "$(sha256sum "$cached" | cut -d' ' -f1)" != "\(digest)" ]; then
+                ln -- "$cached" "$inbox/.damaged-\(stage)"
+                mv -T -- "$pending/payload" "$cached"
+            fi
+        else
+            ln -- "$pending/payload" "$cached"
+        fi
         """, timeout: 30, context: context)
         guard complete.status == 0 else { throw CoreError("PROTON_FX_CACHE_FAILED") }
     }
@@ -1299,7 +1312,7 @@ extension FEXWorkflow {
         let snapshot = try backend.snapshot()
         guard !snapshot.gameRunning else { throw CoreError("GAME_RUNNING") }
         try SteamRuntime4.ensure(backend, snapshot: snapshot, progress: progress)
-        if needsRF {
+        if needsRF && snapshot.facts["fex_tree"] != packagedGuestTree {
             let (package, _) = try bundledPackage(context: backend.context)
             _ = try bundleReplay(backend: backend, package: package)
         }

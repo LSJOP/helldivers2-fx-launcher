@@ -104,6 +104,14 @@ enum LaunchService {
         URL(fileURLWithPath: command).resolvingSymlinksInPath().standardizedFileURL.path
     }
 
+    // Scope path resolution to this process snapshot. New observations must
+    // resolve the selected FX again, including after a restart or replacement.
+    static func hasFXProcess(_ fx: URL, rows: [Int: ProcessRow]) -> Bool {
+        guard !rows.isEmpty else { return false }
+        let executable = normalizedExecutable(fx)
+        return rows.values.contains { normalizedCommand($0.command) == executable }
+    }
+
     /// Require one common supervisor for every process of the exact executable.
     /// Worker count and intermediary helpers vary; disconnected roots and cycles
     /// never authorize a write. The endpoint and disk are verified independently.
@@ -602,28 +610,23 @@ enum LaunchService {
         if resumeArmedGraphics {
             guard let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
                   graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
             return true
         }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
-            guard let configuredImage else {
+            guard let configuredImage, request.configuration["verified_ssh_image"]?.text == configuredImage else {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
             }
-            let diskIdentity = try GraphicsModeService.id(ofDisk: disk)
-            guard request.context.verifiedSSHDiskFile == diskIdentity,
-                  request.configuration["verified_ssh_image"]?.text == configuredImage,
-                  let record = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk),
-                  record.stage == .armed, record.shutdownIdentity == nil,
-                  record.executable == integrity["actual_sha256"]?.text else {
-                throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
-            }
+            let record = try GraphicsModeService.configuredMetalBootRecord(
+                fx: fx, disk: disk, verifiedDiskID: request.context.verifiedSSHDiskFile,
+                executable: integrity["actual_sha256"]?.text, unified: FXFGRuntime.usesUnifiedPackage(fx: fx))
             try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
-                                          compatibleEnvironment: [])
+                                          compatibleEnvironment: [], componentTool: configuredTool)
             return true
         }
         if graphicsMode == .dx11,
            let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport)
+            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
             return true
         }
         let arguments = launchArguments(transport: transport)
