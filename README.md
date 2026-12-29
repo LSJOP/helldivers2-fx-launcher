@@ -41,13 +41,13 @@ Stable bundles FXFG 0.1.0-beta.5 and Proton-FX Compatible 0.3.3-beta.2 from [Bet
 
 ### Launcher overview
 
-These v1.6.1 screenshots predate the MetalFX switch in Frame rate record.
+The second image shows the v1.6.3 Performance switch in **Frame rate record**. The other screenshots are from v1.6.1.
 
 ![Dashboard with graphics mode and memory management](docs/images/en/v1.6.1/dashboard.jpg)
 
-![Dashboard with FX frame rate record and network details](docs/images/en/v1.6.1/dashboard-fps-network.jpg)
+![MetalFX 2× Performance turned off in the Frame rate record panel](docs/images/en/v1.6.3/dashboard-fps-network.jpg)
 
-The frame rate screenshot shows one actual FX session. It includes time spent outside the ship bridge.
+For the first run, turn **MetalFX 2× · Performance** on before launching the game. Return to the game window to let the launcher verify the active picture.
 
 | Game Performance | Logs | Settings |
 | --- | --- | --- |
@@ -110,13 +110,13 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 ### 启动器总览
 
-以下截图来自 v1.6.1，早于本版在「帧率记录」中新增的 MetalFX 开关。
+第二张图展示 v1.6.3「帧率记录」中的性能优先开关。其余截图来自 v1.6.1。
 
 ![图形运行模式与内存管理](docs/images/zh-CN/v1.6.1/dashboard.jpg)
 
-![FX 官方帧率记录与网络详情](docs/images/zh-CN/v1.6.1/dashboard-fps-network.jpg)
+![帧率记录卡片中的 MetalFX 2× 性能优先开关处于关闭状态](docs/images/zh-CN/v1.6.3/dashboard-fps-network.jpg)
 
-截图帧率来自一次真实 FX 会话，统计范围包含舰桥之外的时段。
+首次使用建议在启动游戏前打开 **MetalFX 2× · 性能优先**。切回游戏窗口，让启动器确认当前画面。
 
 | 游戏性能配置 | 日志 | 设置 |
 | --- | --- | --- |
