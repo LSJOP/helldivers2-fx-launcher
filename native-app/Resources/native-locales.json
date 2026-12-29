@@ -673,7 +673,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "The launcher now starts the selected FX executable directly. It checks the disk identity first and stops if it cannot confirm the target.",
     "ui.update.highlights.1.6.1-beta.15.1": "In 1080p tests, experimental Quality mode used less GPU time to generate intermediate frames.",
     "ui.update.highlights.1.6.1-beta.15.2": "During camera turns, high-contrast edges drifted less and moving areas were less likely to repeat the current frame.",
-    "ui.update.highlights.1.6.1-beta.15.3": "Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur."
+    "ui.update.highlights.1.6.1-beta.15.3": "Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur.",
+    "ui.fg.official": "MetalFX 2× in FX 1.14.0",
+    "ui.fg.settings": "Off by default. In FX, open Settings (⌘,) → Display → Frame generation. Game settings take precedence.",
+    "ui.fg.focus": "Switch to FX",
+    "ui.fg.snapshot": "Last session · FX snapshot",
+    "ui.fg.screen": "Screen FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.",
+    "ui.update.highlights.1.6.1-beta.16.2": "Game Performance shows the last recorded game and screen frame rates when FX reports them.",
+    "ui.update.highlights.1.6.1-beta.16.3": "Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1."
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1349,7 +1357,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "启动器直接启动所选 FX，并在启动前核对磁盘身份。无法确认目标时将停止启动。",
     "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 测试中，画质优先（实验）模式生成中间帧的 GPU 耗时有所降低。",
     "ui.update.highlights.1.6.1-beta.15.2": "转镜时，高反差边缘的漂移有所减少，运动区域也更少重复当前帧的画面。",
-    "ui.update.highlights.1.6.1-beta.15.3": "快速转镜和近距离遮挡时仍可能出现块状伪影，滚动的细小文字可能变模糊。"
+    "ui.update.highlights.1.6.1-beta.15.3": "快速转镜和近距离遮挡时仍可能出现块状伪影，滚动的细小文字可能变模糊。",
+    "ui.fg.official": "FX 1.14.0 官方 MetalFX 2×",
+    "ui.fg.settings": "默认关闭。在 FX 的“设置”（⌘,）→“显示”→“帧生成”中调整。单个游戏的设置优先。",
+    "ui.fg.focus": "切换到 FX",
+    "ui.fg.snapshot": "上次游戏 · 插帧状态快照",
+    "ui.fg.screen": "屏幕 FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，默认关闭。可在 FX 的“显示”设置中开启。",
+    "ui.update.highlights.1.6.1-beta.16.2": "游戏结束后，若 FX 有插帧状态记录，可在“游戏表现”查看当时的游戏和屏幕帧率。",
+    "ui.update.highlights.1.6.1-beta.16.3": "适配 FX 1.14.0 的 DX11 兼容工具选择。原有插帧偏好仅用于 FX 1.12.1。"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -2025,7 +2041,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "ランチャーが選択した FX を直接起動します。起動前にディスクを照合し、対象を確認できない場合は起動を中止します。",
     "ui.update.highlights.1.6.1-beta.15.1": "1080p のテストで、画質優先（試験版）モードの中間フレーム生成にかかる GPU 時間が短くなりました。",
     "ui.update.highlights.1.6.1-beta.15.2": "カメラを回したときに明暗差の大きい輪郭がずれにくくなり、動きのある領域で現在のフレームが繰り返される頻度も減りました。",
-    "ui.update.highlights.1.6.1-beta.15.3": "急な視点移動や近くの物体で視界が遮られたときには、ブロック状の乱れが残る場合があります。スクロール中の小さな文字がぼやけることがあります。"
+    "ui.update.highlights.1.6.1-beta.15.3": "急な視点移動や近くの物体で視界が遮られたときには、ブロック状の乱れが残る場合があります。スクロール中の小さな文字がぼやけることがあります。",
+    "ui.fg.official": "FX 1.14.0 の MetalFX 2×",
+    "ui.fg.settings": "初期設定はオフです。FX の「設定」（⌘,）→「ディスプレイ」→「フレーム生成」で変更できます。ゲームごとの設定が優先されます。",
+    "ui.fg.focus": "FX に切り替え",
+    "ui.fg.snapshot": "前回のプレイ · 記録時の状態",
+    "ui.fg.screen": "画面の FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 の公式 MetalFX 2× は既定でオフです。FX のディスプレイ設定から有効にできます。",
+    "ui.update.highlights.1.6.1-beta.16.2": "プレイ終了後、FX に記録があれば、最後に記録されたゲームと画面の FPS を確認できます。",
+    "ui.update.highlights.1.6.1-beta.16.3": "FX 1.14.0 の DX11 互換ツール選択に対応しました。以前のフレーム生成設定は FX 1.12.1 でのみ使用します。"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2701,7 +2725,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "런처가 선택한 FX를 직접 시작합니다. 시작 전에 디스크를 확인하며 대상 디스크를 확인할 수 없으면 시작을 중단합니다.",
     "ui.update.highlights.1.6.1-beta.15.1": "1080p 테스트에서 화질 우선(실험적) 모드로 중간 프레임을 만드는 데 필요한 GPU 시간이 줄었습니다.",
     "ui.update.highlights.1.6.1-beta.15.2": "카메라를 돌릴 때 대비가 높은 윤곽선이 덜 어긋나고, 움직이는 영역에서 현재 프레임이 반복되는 현상이 줄었습니다.",
-    "ui.update.highlights.1.6.1-beta.15.3": "시점을 빠르게 돌리거나 가까운 물체가 시야를 가릴 때 블록 형태의 왜곡이 남을 수 있습니다. 스크롤하는 작은 글자가 흐려질 수 있습니다."
+    "ui.update.highlights.1.6.1-beta.15.3": "시점을 빠르게 돌리거나 가까운 물체가 시야를 가릴 때 블록 형태의 왜곡이 남을 수 있습니다. 스크롤하는 작은 글자가 흐려질 수 있습니다.",
+    "ui.fg.official": "FX 1.14.0 공식 MetalFX 2×",
+    "ui.fg.settings": "기본값은 꺼짐입니다. FX 설정(⌘,) → 디스플레이 → 프레임 생성에서 변경하세요. 게임별 설정이 우선합니다.",
+    "ui.fg.focus": "FX로 전환",
+    "ui.fg.snapshot": "이전 게임 · 기록 시점 상태",
+    "ui.fg.screen": "화면 FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0에서 공식 MetalFX 2×를 사용합니다. 기본값은 꺼짐이며 FX 디스플레이 설정에서 켤 수 있습니다.",
+    "ui.update.highlights.1.6.1-beta.16.2": "게임 종료 후 FX에 기록이 있으면 게임 성능에서 마지막으로 기록된 게임 및 화면 FPS를 확인할 수 있습니다.",
+    "ui.update.highlights.1.6.1-beta.16.3": "FX 1.14.0의 DX11 호환 도구 선택을 지원합니다. 기존 프레임 생성 설정은 FX 1.12.1에서만 사용합니다."
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3377,7 +3409,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "Лаунчер запускает выбранную версию FX напрямую. Перед запуском он проверяет диск и отменяет запуск, если не удаётся подтвердить выбор.",
     "ui.update.highlights.1.6.1-beta.15.1": "В тестах при 1080p создание промежуточных кадров в экспериментальном режиме качества занимало меньше времени на GPU.",
     "ui.update.highlights.1.6.1-beta.15.2": "При повороте камеры контрастные края меньше смещаются, а движущиеся участки реже повторяют текущий кадр.",
-    "ui.update.highlights.1.6.1-beta.15.3": "При резких поворотах и перекрытии обзора близкими объектами возможны блочные артефакты. Мелкий текст при прокрутке может размываться."
+    "ui.update.highlights.1.6.1-beta.15.3": "При резких поворотах и перекрытии обзора близкими объектами возможны блочные артефакты. Мелкий текст при прокрутке может размываться.",
+    "ui.fg.official": "MetalFX 2× в FX 1.14.0",
+    "ui.fg.settings": "По умолчанию выключено. В FX откройте «Настройки» (⌘,) → «Экран» → «Генерация кадров». Настройки игры имеют приоритет.",
+    "ui.fg.focus": "Перейти в FX",
+    "ui.fg.snapshot": "Прошлый сеанс · запись FX",
+    "ui.fg.screen": "FPS экрана",
+    "ui.update.highlights.1.6.1-beta.16.1": "В FX 1.14.0 используется встроенная функция MetalFX 2×. По умолчанию она выключена. Включить её можно в настройках экрана FX.",
+    "ui.update.highlights.1.6.1-beta.16.2": "После игры можно увидеть последнее показание FPS игры и экрана, если FX его записал.",
+    "ui.update.highlights.1.6.1-beta.16.3": "Обновлён выбор средства совместимости DX11 для FX 1.14.0. Прежние настройки генерации кадров действуют только в FX 1.12.1."
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -4053,7 +4093,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "El lanzador inicia directamente la versión de FX seleccionada. Antes comprueba la identidad del disco y cancela el inicio si no puede confirmarla.",
     "ui.update.highlights.1.6.1-beta.15.1": "En las pruebas a 1080p, el modo experimental de calidad necesitó menos tiempo de GPU para generar fotogramas intermedios.",
     "ui.update.highlights.1.6.1-beta.15.2": "Al girar la cámara, los bordes de alto contraste se desplazan menos y las zonas en movimiento repiten con menor frecuencia el fotograma actual.",
-    "ui.update.highlights.1.6.1-beta.15.3": "Los giros rápidos y los objetos cercanos aún pueden producir bloques. El texto pequeño puede verse borroso al desplazarse."
+    "ui.update.highlights.1.6.1-beta.15.3": "Los giros rápidos y los objetos cercanos aún pueden producir bloques. El texto pequeño puede verse borroso al desplazarse.",
+    "ui.fg.official": "MetalFX 2× de FX 1.14.0",
+    "ui.fg.settings": "Desactivado por defecto. En FX, ve a Ajustes (⌘,) → Pantalla → Generación de fotogramas. Los ajustes del juego tienen prioridad.",
+    "ui.fg.focus": "Cambiar a FX",
+    "ui.fg.snapshot": "Última sesión · registro de FX",
+    "ui.fg.screen": "FPS de pantalla",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 gestiona MetalFX 2×. Está desactivado por defecto y se activa en los ajustes de pantalla de FX.",
+    "ui.update.highlights.1.6.1-beta.16.2": "Al salir del juego podrás ver los últimos FPS del juego y de la pantalla que haya registrado FX.",
+    "ui.update.highlights.1.6.1-beta.16.3": "Se adaptó la selección de la herramienta de compatibilidad DX11 a FX 1.14.0. Tu ajuste anterior de generación de fotogramas solo se aplica a FX 1.12.1."
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4729,7 +4777,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "Der Launcher startet die gewählte FX-Version direkt. Er prüft zuvor die Identität des Laufwerks und bricht den Start bei Unklarheiten ab.",
     "ui.update.highlights.1.6.1-beta.15.1": "In den Tests mit 1080p benötigte der experimentelle Qualitätsmodus weniger GPU-Zeit für die Berechnung von Zwischenbildern.",
     "ui.update.highlights.1.6.1-beta.15.2": "Bei Kameraschwenks verrutschen kontrastreiche Kanten seltener. Bewegte Bereiche wiederholen das aktuelle Bild weniger häufig.",
-    "ui.update.highlights.1.6.1-beta.15.3": "Bei schnellen Schwenks und nahen Objekten können weiterhin Blockartefakte auftreten. Kleine Schrift kann beim Scrollen unscharf werden."
+    "ui.update.highlights.1.6.1-beta.15.3": "Bei schnellen Schwenks und nahen Objekten können weiterhin Blockartefakte auftreten. Kleine Schrift kann beim Scrollen unscharf werden.",
+    "ui.fg.official": "MetalFX 2× in FX 1.14.0",
+    "ui.fg.settings": "Standardmäßig aus. In FX unter Einstellungen (⌘,) → Anzeige → Frame-Generierung ändern. Spieleinstellungen haben Vorrang.",
+    "ui.fg.focus": "Zu FX wechseln",
+    "ui.fg.snapshot": "Letztes Spiel · FX-Messwert",
+    "ui.fg.screen": "Anzeige-FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 steuert MetalFX 2×. Die Funktion ist standardmäßig aus und lässt sich in den Anzeigeeinstellungen von FX aktivieren.",
+    "ui.update.highlights.1.6.1-beta.16.2": "Nach dem Spiel sind die zuletzt von FX erfassten FPS für Spiel und Anzeige zu sehen, sofern sie protokolliert wurden.",
+    "ui.update.highlights.1.6.1-beta.16.3": "Die Auswahl des DX11-Kompatibilitätswerkzeugs wurde für FX 1.14.0 angepasst. Die bisherige Einstellung für die Frame-Generierung gilt nur für FX 1.12.1."
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5405,7 +5461,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "Le lanceur démarre directement la version de FX sélectionnée. Il vérifie d’abord le disque et annule le démarrage s’il ne peut pas l’identifier.",
     "ui.update.highlights.1.6.1-beta.15.1": "Lors des tests en 1080p, le mode Qualité expérimental a réduit le temps de calcul GPU des images intermédiaires.",
     "ui.update.highlights.1.6.1-beta.15.2": "Lors des rotations de caméra, les contours très contrastés se décalent moins et les zones en mouvement reproduisent moins souvent l’image actuelle.",
-    "ui.update.highlights.1.6.1-beta.15.3": "Les rotations rapides et les objets proches peuvent encore causer des effets de blocs. Les petits caractères peuvent devenir flous pendant le défilement."
+    "ui.update.highlights.1.6.1-beta.15.3": "Les rotations rapides et les objets proches peuvent encore causer des effets de blocs. Les petits caractères peuvent devenir flous pendant le défilement.",
+    "ui.fg.official": "MetalFX 2× de FX 1.14.0",
+    "ui.fg.settings": "Désactivé par défaut. Dans FX, ouvrez Réglages (⌘,) → Affichage → Génération d’images. Les réglages du jeu sont prioritaires.",
+    "ui.fg.focus": "Passer à FX",
+    "ui.fg.snapshot": "Dernière partie · relevé FX",
+    "ui.fg.screen": "FPS à l’écran",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 gère MetalFX 2×. Cette fonction est désactivée par défaut et peut être activée dans les réglages d’affichage de FX.",
+    "ui.update.highlights.1.6.1-beta.16.2": "Après la partie, consultez les dernières fréquences du jeu et de l’écran enregistrées par FX si elles sont disponibles.",
+    "ui.update.highlights.1.6.1-beta.16.3": "La sélection de l’outil de compatibilité DX11 prend en charge FX 1.14.0. Votre ancien réglage de génération d’images s’applique uniquement à FX 1.12.1."
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -6081,7 +6145,15 @@
     "ui.update.highlights.1.6.1-beta.14.3": "O inicializador abre diretamente a versão selecionada do FX. Antes, verifica a identidade do disco e cancela a inicialização se não puder confirmá-la.",
     "ui.update.highlights.1.6.1-beta.15.1": "Nos testes em 1080p, o modo de qualidade experimental precisou de menos tempo de GPU para gerar quadros intermediários.",
     "ui.update.highlights.1.6.1-beta.15.2": "Ao girar a câmera, as bordas de alto contraste se deslocam menos e as áreas em movimento repetem o quadro atual com menos frequência.",
-    "ui.update.highlights.1.6.1-beta.15.3": "Giros rápidos e objetos próximos ainda podem causar artefatos em blocos. Letras pequenas podem ficar desfocadas durante a rolagem."
+    "ui.update.highlights.1.6.1-beta.15.3": "Giros rápidos e objetos próximos ainda podem causar artefatos em blocos. Letras pequenas podem ficar desfocadas durante a rolagem.",
+    "ui.fg.official": "MetalFX 2× do FX 1.14.0",
+    "ui.fg.settings": "Desativado por padrão. No FX, acesse Ajustes (⌘,) → Tela → Geração de quadros. Os ajustes do jogo têm prioridade.",
+    "ui.fg.focus": "Alternar para o FX",
+    "ui.fg.snapshot": "Última sessão · registro do FX",
+    "ui.fg.screen": "FPS da tela",
+    "ui.update.highlights.1.6.1-beta.16.1": "O FX 1.14.0 controla o MetalFX 2×. O recurso vem desativado e pode ser ativado nos ajustes de tela do FX.",
+    "ui.update.highlights.1.6.1-beta.16.2": "Ao sair do jogo, confira as últimas taxas de quadros do jogo e da tela, caso o FX as tenha registrado.",
+    "ui.update.highlights.1.6.1-beta.16.3": "A seleção da ferramenta de compatibilidade com DX11 foi adaptada ao FX 1.14.0. O ajuste anterior de geração de quadros vale apenas para o FX 1.12.1."
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6757,6 +6829,14 @@
     "ui.update.highlights.1.6.1-beta.14.3": "啟動器會直接啟動所選的 FX，並在啟動前核對磁碟身分。無法確認目標時會停止啟動。",
     "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 測試中，畫質優先（實驗）模式產生中間影格所需的 GPU 時間縮短了。",
     "ui.update.highlights.1.6.1-beta.15.2": "轉動鏡頭時，高對比邊緣較少偏移，移動區域也較少重複目前影格的畫面。",
-    "ui.update.highlights.1.6.1-beta.15.3": "快速轉動鏡頭或近距離遮擋時仍可能出現方塊狀瑕疵，捲動的細小文字可能變模糊。"
+    "ui.update.highlights.1.6.1-beta.15.3": "快速轉動鏡頭或近距離遮擋時仍可能出現方塊狀瑕疵，捲動的細小文字可能變模糊。",
+    "ui.fg.official": "FX 1.14.0 官方 MetalFX 2×",
+    "ui.fg.settings": "預設關閉。請在 FX 的「設定」（⌘,）→「顯示」→「影格生成」中調整。個別遊戲的設定優先。",
+    "ui.fg.focus": "切換到 FX",
+    "ui.fg.snapshot": "上次遊戲 · 插幀狀態快照",
+    "ui.fg.screen": "螢幕 FPS",
+    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，預設關閉。可在 FX 的「顯示」設定中開啟。",
+    "ui.update.highlights.1.6.1-beta.16.2": "遊戲結束後，若 FX 有插幀狀態紀錄，可在「遊戲表現」查看當時的遊戲與螢幕影格率。",
+    "ui.update.highlights.1.6.1-beta.16.3": "支援 FX 1.14.0 的 DX11 相容工具選擇。原有插幀偏好僅用於 FX 1.12.1。"
   }
 }

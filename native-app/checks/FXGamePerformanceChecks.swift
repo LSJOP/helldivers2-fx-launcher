@@ -34,12 +34,15 @@ import Foundation
         precondition(lstat(log.path, &info) == 0)
         let session = "4DA89C80-5B06-4EE6-8A30-D170A77A298E"
         let boot = "CA2D6446-AD23-40D3-8C02-F3CD56271304"
-        let attempt = FXGamePerformance.Attempt(
-            fxPath: "/Applications/FX.app", fxVersion: "1.10.1", diskIdentity: "16777231:31",
+        func dispatch(_ version: String) -> FXGamePerformance.Attempt {
+            FXGamePerformance.Attempt(
+            fxPath: "/Applications/FX.app", fxVersion: version, diskIdentity: "16777231:31",
             supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: "dxmt", tool: "steamac-dxmt-hd2fx-je",
             started: ended.addingTimeInterval(-84).timeIntervalSince1970,
             logDevice: String(info.st_dev), logInode: String(info.st_ino), logOffset: String(info.st_size)
-        )!
+            )!
+        }
+        let attempt = dispatch("1.10.1")
         precondition(attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:32", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: nil))
@@ -64,6 +67,43 @@ import Foundation
         let valid = try record()
         precondition(valid?.average == 92.75 && valid?.low1 == 66 && valid?.renderer == .dxmt)
         frameGenerationChecks(record: valid)
+        let focus = "[steamac-vm] input: guest focus game(553850)\n"
+        let steam = "[steamac-vm] input: guest focus steam\n"
+        let on = "[steamac-vm] frame generation: on, game 60 FPS, screen 119 FPS, limit 60 FPS\n"
+        let off = "[steamac-vm] frame generation: off, the game is too fast, game 84 FPS, screen 83 FPS, limit 60 FPS\n"
+        let events = focus + start + steam + focus + on + steam
+        try Data((past + events + end + "\n").utf8).write(to: log)
+        let legacy = try record()
+        precondition(legacy != nil && legacy?.generation == nil)
+        let official = dispatch("1.14.0")
+        try store(approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")).write(to: ledger)
+        func snapshot(_ events: String) throws -> FXGamePerformance.Record? {
+            try Data((past + events + end + "\n").utf8).write(to: log)
+            return try FXGamePerformance.completedRecord(for: official, ended: range, home: home)
+        }
+        let measured = try snapshot(events)
+        precondition(measured?.generation == .init(enabled: true, game: 60, screen: 119, limit: 60))
+        precondition(FXGamePerformance.Record.restore(from: measured?.encoded()) == measured)
+        let reset = try snapshot(events + focus + off)
+        precondition(reset?.generation == .init(enabled: false, game: 84, screen: 83, limit: 60))
+        let partial = try snapshot(focus + start + on + on.replacingOccurrences(of: "119", with: "68"))
+        precondition(partial?.generation?.screen == 68)
+        let reboot = try snapshot(events + "[steamac-vm] ---- FX Steam Launcher started ----\n")
+        precondition(reboot == nil)
+        for invalid in [start + on, focus + on + start, focus + start + steam + on,
+                        start + focus.replacingOccurrences(of: "553850", with: "42") + on,
+                        focus + start + on.replacingOccurrences(of: "119", with: "0"),
+                        focus + start + on + on.replacingOccurrences(of: "119", with: "10001"),
+                        focus + start + on.replacingOccurrences(of: "screen", with: "shown"),
+                        focus + start + on.replacingOccurrences(of: "on,", with: "unknown,")] {
+            let scoped = try snapshot(invalid)
+            precondition(scoped != nil && scoped?.generation == nil)
+        }
+        var badSample = measured!
+        badSample.generation = .init(enabled: false, game: -1, screen: 83, limit: 60)
+        precondition(FXGamePerformance.Record.restore(from: badSample.encoded()) == nil)
+        try store(approvedRow).write(to: ledger)
+        try Data((body + end + "\n").utf8).write(to: log)
         precondition(valid?.runSeconds == 80 && valid?.focusedSurface == "1816x1022" && valid?.protonVersion == "11.0-100")
         precondition(valid?.longFrameCount == 1 && valid?.longFrameWindowSeconds == 30)
         precondition(valid?.hitchCountOver50ms == 2 && valid?.longestFrameMs == 183)

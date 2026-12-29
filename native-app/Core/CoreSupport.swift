@@ -70,7 +70,7 @@ enum FXFrameRateDispatch {
         guard LaunchService.foreignProcesses(rows: rows, executable: executable).isEmpty,
               let supervisor = try? LaunchService.credentialSupervisor(rows: rows, executable: executable)
         else { return event }
-        let url = CoreFS.home().appendingPathComponent("Library/Logs/es.fxgam.steamac/steamac-vm.log")
+        let url = CoreFS.fxEvidenceHome().appendingPathComponent("Library/Logs/es.fxgam.steamac/steamac-vm.log")
         var info = stat()
         guard CoreFS.noSymlink(url), lstat(url.path, &info) == 0,
               info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
@@ -279,6 +279,12 @@ enum LauncherDistribution {
 
 enum CoreFS {
     static func home() -> URL { FileManager.default.homeDirectoryForCurrentUser }
+    // Match the worker's isolated CFFIXED_USER_HOME. Never fall back to
+    // another FX's log or ledger when the private home has no records.
+    static func fxEvidenceHome() -> URL {
+        guard let root = ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] else { return home() }
+        return URL(fileURLWithPath: root, isDirectory: true).appendingPathComponent("fx-home", isDirectory: true)
+    }
     static func appSupport() -> URL {
         if Bundle.main.bundleIdentifier == "com.lsjop.helldivers2fx.native.phase1.update-test" {
             return home().appendingPathComponent("Library/Application Support/HD2FXNativeUpdateTest", isDirectory: true)

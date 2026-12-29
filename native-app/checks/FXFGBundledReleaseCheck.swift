@@ -9,7 +9,13 @@ import Foundation
         let bundle = try FXFGComponent.verifyBundle(at: URL(fileURLWithPath: args[1]))
         let binding = try JSONDecoder().decode(FXFGComponent.Binding.self,
                                                from: FileHandle.standardInput.readDataToEndOfFile())
-        guard binding.matches(bundle, version: args[2], build: args[3]) else {
+        guard binding.matches(bundle, version: args[2], build: args[3]),
+              bundle.release.fxVersion == "1.12.1",
+              let official = bundle.release.plainHost, official.fxVersion == "1.14.0",
+              let inventory = bundle.release.inventory,
+              [inventory, official.layerSHA256, official.officialWMTRSHA256].allSatisfy({
+                  $0.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil
+              }), official.officialWMTRSHA256 != bundle.release.officialWMTRSHA256 else {
             throw FXFGComponent.Failure.integrity
         }
         let m = bundle.manifest

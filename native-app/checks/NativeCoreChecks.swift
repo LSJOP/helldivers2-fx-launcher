@@ -117,6 +117,35 @@ func checkBoundFXBootDisk() {
               argv.prefix(cli.count).elementsEqual(cli) && env["WMTR_DRAWABLES"] == "3" &&
               env["PROTON_FX_FXFG_CONTROL"] == "/a b=c" && env["STEAMAC_VM_CHILD"] == nil &&
               env["HOME"] == root.path + "/data/fx-home", "direct launch preserves argument boundaries with a separate empty FX home")
+        check(env["STEAMAC_GAME_STATS_FILE"] == root.path + "/data/fx-home/Library/Application Support/es.fxgam.steamac/game-stats.json",
+              "private stats belong to the same isolated home as the worker log")
+        func presenter(_ flags: [String], _ environment: [String: String] = [:],
+                       _ backend: FXFGComponent.Backend = .official, _ reserved: String? = nil) throws {
+            try LaunchService.checkPresenter(arguments: flags, environment: environment, vendor: "/signed",
+                                             backend: backend, reserved: reserved)
+        }
+        let stock = ["--wmtr-lib", "/signed"]
+        let old = ["--wmtr-lib", "/custom"]
+        let stale = ["PROTON_FX_FXFG_CONTROL": "/session"]
+        try presenter(stock)
+        try presenter(["--no-wmtr"])
+        try presenter(old, stale, .legacy, "/custom")
+        for flags in [old, stock + stock, ["--wmtr-lib=/signed"], ["--wmtr-lib"], stock + ["--no-wmtr"]] {
+            checkThrows("GRAPHICS_PROFILE_CONFLICT", "unbound or conflicting presenter") { try presenter(flags) }
+        }
+        for environment in [stale, ["WMTR_DRAWABLES": "3"]] {
+            checkThrows("GRAPHICS_PROFILE_CONFLICT", "official FX never inherits custom options") {
+                try presenter(stock, environment)
+            }
+        }
+        for backend in [FXFGComponent.Backend.official, .unavailable] {
+            checkThrows("GRAPHICS_PROFILE_CONFLICT", "saved legacy lease cannot bind to another host") {
+                try presenter(old, stale, backend, "/custom")
+            }
+        }
+        checkThrows("GRAPHICS_PROFILE_CONFLICT", "lease without corresponding control") {
+            try presenter(old, [:], .legacy, "/custom")
+        }
         for flags in [[], ["--"], ["--disk", copy.path], ["--disk=" + copy.path], ["--disk\0bad"]] {
             checkThrows("FX_IDENTITY_UNVERIFIED", "no missing flags or competing disk in launch overrides") {
                 _ = try LaunchService.bootInvocation(arguments: flags, environment: [], disk: first.path, layer: layer, parent: [:])

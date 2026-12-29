@@ -533,7 +533,7 @@ enum LaunchService {
             child["CFFIXED_USER_HOME"] = home
             child["HOME"] = home
             child["STEAMAC_DEFAULTS_DOMAIN"] = "io.github.lsjop.hd2fx.dev"
-            child["STEAMAC_GAME_STATS_FILE"] = home + "/game-stats.json"
+            child["STEAMAC_GAME_STATS_FILE"] = home + "/Library/Application Support/es.fxgam.steamac/game-stats.json"
             child["STEAMAC_STREAM_DIR"] = home + "/stream"
             for flag in ["--no-share", "--no-share-library", "--no-lan-remote-play"] where !result.contains(flag) {
                 result.append(flag)
@@ -542,14 +542,40 @@ enum LaunchService {
         return (result + ["--disk", disk, "--disk", layer + ":ro"], child)
     }
 
+    /// Reject a stale override even if a caller supplies a historical environment.
+    /// The only non-vendor path is a reserved Beta worker on the old host.
+    static func checkPresenter(arguments: [String], environment: [String: String], vendor: String,
+                               backend: FXFGComponent.Backend, reserved: String?) throws {
+        let positions = arguments.indices.filter { arguments[$0] == "--wmtr-lib" }
+        let override = environment.keys.contains { $0.hasPrefix("PROTON_FX_") }
+        guard positions.count <= 1, !arguments.contains(where: { $0.hasPrefix("--wmtr-lib=") }),
+              (reserved == nil) == !override, reserved == nil || backend == .legacy,
+              backend != .official || environment["WMTR_DRAWABLES"] == nil else {
+            throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+        }
+        if let index = positions.first {
+            guard index + 1 < arguments.count, !arguments.contains("--no-wmtr"),
+                  arguments[index + 1] == (reserved ?? vendor) else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+        } else if reserved != nil {
+            throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+        }
+    }
+
     static func launchBoundFX(_ fx: URL, disk: String, identity: String, executableDigest: String,
-                              arguments: [String], environment: [String] = [], context: CoreContext) throws -> Int {
+                              arguments: [String], environment: [String] = [], component: FXFGRuntime.Plan? = nil,
+                              context: CoreContext) throws -> Int {
         let parent = ProcessInfo.processInfo.environment
         try checkPrivateBoot(disk, identity: identity, environment: parent)
         let executable = normalizedExecutable(fx)
         let layer = fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
         let (argv, env) = try bootInvocation(arguments: arguments, environment: environment, disk: disk,
                                              layer: layer.path, parent: parent)
+        if let component {
+            guard component.lease.fxPath == fx.path, component.lease.diskIdentity == identity,
+                  component.lease.libraryPath != nil else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+        }
+        try checkPresenter(arguments: argv, environment: env, vendor: GraphicsModeService.wmtr(fx).path,
+                           backend: FXFGRuntime.backend(fx: fx), reserved: component?.lease.libraryPath)
         let binary = URL(fileURLWithPath: executable)
         let process = Process()
         process.executableURL = binary

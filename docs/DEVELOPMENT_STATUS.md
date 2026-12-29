@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.1-beta.16 · 2026123001 · 仅候选
+
+[方案 A 与实机对照](handoff/beta-metalfx-ui.md#beta16)覆盖 FX 1.14.0、旧版回退和 Compatible 0.3.3-beta.2。自研开关、控制及 Presenter 限于 FX 1.12.1。待核对独立签名、历史环境冷启动与游戏记录。发布须另行确认。Beta.15 和 Stable 的公开通道不变。
+
 ## v1.6.1-beta.15 · 2026122904 · 已发布 Pre-release
 
 [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 使用 [c6f9c25](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde)、FXFG 0.1.0-beta.5、Compatible 0.3.3-beta.2、[组件锁 3ef9ba9](https://github.com/LSJOP/Proton-FX/commit/3ef9ba9bc930290d1ce937b6a92b52853ba43987)。[同场对照](handoff/beta-metalfx-ui.md#beta15)支持实验画质局部修正和较低的生成 GPU 中位耗时。没有确认原始 FPS、1% Low、操作延迟、稳定性或内存改善。薄字、近景遮挡和低帧率下的显示节奏仍有限制。Stable 不包含实验插帧。
@@ -7,8 +11,6 @@
 [Native CI #324](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52487705933) 的 arm64 任务连续排队超过十分钟，Mac mini 接手后取消了尚未执行的同源任务。本地 Release 经 DMG、完整 ZIP、303 项应用内容、34 项组件、Beta Ed25519 签名与 12 项交付文件核对。最终 DMG 在强制隔离副本上一键进入单人舰桥。实验画质窗口核实 193 组严格交替实显，关闭后恢复原帧直通。关闭窗口有 6 个重复时间戳和 7 个帧号缺口，不能确认逐帧连续。测试资源已释放。
 
 已核对 12 项公开附件的长度和 SHA-256、签名清单、源码标签与回滚文件。Beta.14 更新器使用 GitHub 发布索引和公开签名清单识别 2026122904。完整回滚保留 [Beta.14](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14) 的 `4db62d3` 和组件锁 `7161dc3`。详见[交付记录](handoff/beta-metalfx-ui.md#beta15-delivery)。
-
-下一阶段按 [Beta.16 台账](DEVELOPMENT_TASKS.md#beta16) 接续，保留强制 DEV 隔离。
 
 ## v1.6.1-beta.14 · 2026122903 · 已发布 Pre-release
 

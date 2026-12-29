@@ -100,9 +100,13 @@ class LaunchIntentChecks(unittest.TestCase):
         stage = GRAPHICS.split("let pairRequested = unified || shouldStageMetalFX(", 1)[1].split(
             "valueAfterSwitch = try compatibleWorker(compatibleAction)", 1
         )[0]
-        self.assertIn("requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX", stage)
+        self.assertIn("requested: legacyRequested, wasProtonFX: wasProtonFX", stage)
         self.assertIn("compatibleAction: compatibleAction, launch: launch", stage)
-        preparation = stage.split("if pairRequested {", 1)[1].split("if stagedPair == nil {", 1)
+        preparation = stage.split("if pairRequested {", 1)[1].split("if stagedPair == nil && !plainVerified {", 1)
+        self.assertIn("if official {", preparation[0])
+        self.assertIn("plainVerified = try FXFGRuntime.stagePlain(fx: fx, disk: binding.diskIdentity", preparation[0])
+        self.assertIn("let legacyRequested = FXFGRuntime.requested(fx: fx)", GRAPHICS)
+        self.assertIn("guard plainVerified || stagedPair != nil", GRAPHICS)
         self.assertIn("FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session", preparation[0])
         self.assertIn('current["tool"] == previousCompatibility["tool"]', preparation[1])
         self.assertIn('throw CoreError("COMPATIBILITY_CHECK_FAILED"', preparation[1])
@@ -149,11 +153,12 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertLess(after_connect.index("guard verifiedChoiceScope == capturedScope"),
                         after_connect.index("self.launchToolAnchor[scope] = requestedTool"))
 
-    def test_fx_launch_verifies_bound_tool_and_limits_cold_transition_to_fxfg(self):
+    def test_fx_launch_verifies_bound_tool_and_limits_cold_transition_to_pinned_routes(self):
         self.assertIn('applyCompatible("fx_verify", launch: true', APP)
         self.assertIn('!launch || compatibleAction == "fx_verify" && requestedLaunchTools == [GuestService.protonFX]', GRAPHICS)
         self.assertIn('guard wasProtonFX else', GRAPHICS)
-        self.assertIn('guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else', GRAPHICS)
+        self.assertIn('guard runningMode == .dx11 || (legacyRequested && FXFGRuntime.deviceSupported) ||', GRAPHICS)
+        self.assertIn('(official && previousCompatibility["fx_version"]?.text == "0.3.3-beta.2") else', GRAPHICS)
         self.assertNotIn('applyCompatible("fx_auto", launch: true', APP)
 
     def test_reopened_metalfx_only_rearms_a_confirmed_idle_worker_before_dispatch(self):

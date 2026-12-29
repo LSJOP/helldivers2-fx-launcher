@@ -131,7 +131,8 @@ final class AppState: ObservableObject {
             refreshGameplaySideEffects()
         }
     }
-    @Published private(set) var metalFXRequested = !NativeLocalization.isolatedUXSmoke
+    var metalFXRequested: Bool { showsMetalFXPreference && savedMetalFXRequest }
+    @Published private var savedMetalFXRequest = !NativeLocalization.isolatedUXSmoke
         && FXGamePerformance.FrameGeneration.requested(defaults: .standard, isBeta: LauncherDistribution.isBeta)
 
     @Published private(set) var metalFXQuality = FXGamePerformance.FrameGeneration.quality(
@@ -193,7 +194,27 @@ final class AppState: ObservableObject {
 
     var metalFXCompletedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates? { nil }
 
-    var showsMetalFXPreference: Bool { LauncherDistribution.isBeta || NativeLocalization.isolatedMetalFXReview }
+    private var metalFXBackend: FXFGComponent.Backend {
+        guard !runtimeRoot.isEmpty, let selected = fxSelection.selected,
+              selected["path"]?.text == runtimeRoot,
+              selected["bundle_identifier"]?.text == FXDiscoveryService.officialBundleIdentifier else { return .unavailable }
+        return .select(version: selected["version"]?.text, beta: LauncherDistribution.isBeta)
+    }
+    var showsMetalFXPreference: Bool { metalFXBackend == .legacy || NativeLocalization.isolatedMetalFXReview }
+    var showsOfficialMetalFX: Bool { metalFXBackend == .official && !NativeLocalization.isolatedMetalFXReview }
+
+    // FX owns the live and per-title setting. Focus its existing window
+    // only. A second launch could bypass our explicit disk binding.
+    func focusOfficialFX() {
+        guard showsOfficialMetalFX, selectedFXRunning == true, !NativeLocalization.isolatedUXSmoke else { return }
+        let executable = LaunchService.normalizedExecutable(URL(fileURLWithPath: runtimeRoot))
+        let matches = NSRunningApplication.runningApplications(withBundleIdentifier: FXDiscoveryService.officialBundleIdentifier)
+            .filter { !$0.isTerminated && $0.activationPolicy == .regular &&
+                $0.bundleURL?.standardizedFileURL.path == runtimeRoot &&
+                $0.executableURL?.standardizedFileURL.path == executable }
+        guard matches.count == 1, let app = matches.first else { return }
+        app.activate()
+    }
 
     func requestMetalFX(_ requested: Bool) {
         guard showsMetalFXPreference, metalFXRequested != requested else { return }
@@ -202,7 +223,7 @@ final class AppState: ObservableObject {
             metalFXControlTask != nil || metalFXTargetAdmitted
         metalFXActivation = nil
         metalFXStopUnconfirmed = false
-        guard !NativeLocalization.isolatedUXSmoke else { metalFXRequested = requested; return }
+        guard !NativeLocalization.isolatedUXSmoke else { savedMetalFXRequest = requested; return }
         if !requested {
             if let scope = metalFXPendingScope { setPendingTool(.protonFX, scope: scope) }
             metalFXPendingScope = nil
@@ -234,7 +255,7 @@ final class AppState: ObservableObject {
         }
         let captured = capturedFXAction(root: runtimeRoot)
         metalFXConfiguring = true
-        metalFXRequested = true
+        savedMetalFXRequest = true
         tasks.start { [weak self] in
             guard let self else { return }
             defer { self.metalFXConfiguring = false }
@@ -258,15 +279,15 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func supportsBundledMetalFX(_ captured: [String: JSONValue]) async throws -> Bool {
+    private func supportsBundledMetalFX(_ captured: [String: JSONValue], plain: Bool = false) async throws -> Bool {
         var params = captured
         params["configured_tool"] = .string(GuestService.protonFX)
         params["graphics_mode"] = .string("dx11")
-        return try await core.request("fxfg_host", timeout: 15, params: params).result["bundled_ready"]?.boolean == true
+        return try await core.request("fxfg_host", timeout: 15, params: params).result[plain ? "compatible_ready" : "bundled_ready"]?.boolean == true
     }
 
     private func setMetalFXPreference(_ requested: Bool) {
-        metalFXRequested = requested
+        savedMetalFXRequest = requested
         if !requested { metalFXRuntimeState = nil }
         FXGamePerformance.FrameGeneration.setRequested(requested, defaults: .standard, isBeta: LauncherDistribution.isBeta)
     }
@@ -339,6 +360,20 @@ final class AppState: ObservableObject {
     private func refreshMetalFXRuntime(enabled: Bool? = nil, force: Bool = false, changeMode: Bool = false) {
         guard !endingSession, LauncherDistribution.isBeta,
               !NativeLocalization.isolatedUXSmoke else { return }
+        guard metalFXBackend == .legacy else {
+            if metalFXObservationScope != nil || metalFXControlPending != nil {
+                metalFXObservationScope = nil
+                metalFXControlPending = nil
+                metalFXObservationPending = false
+                metalFXWorker = nil
+                metalFXVerifiedVersion = nil
+                metalFXTargetAdmitted = false
+                metalFXRuntimeState = nil
+                metalFXStopUnconfirmed = false
+                metalFXSession = .init()
+            }
+            return
+        }
         // Let the initial host scan finish before competing for the Core lane.
         if enabled == nil && !hasLoaded && selectedFXRunning == nil { return }
         let captured = capturedFXAction(root: runtimeRoot)
@@ -379,7 +414,7 @@ final class AppState: ObservableObject {
                 let command = self.metalFXControlPending; self.metalFXControlPending = nil
                 var params = command?.params ?? captured
                 let scope = command?.scope ?? capturedScope
-                guard self.metalFXObservationScope == scope else { continue }
+                guard self.metalFXBackend == .legacy, self.metalFXObservationScope == scope else { continue }
                 do {
                     if let command {
                         if command.changeMode {
@@ -532,7 +567,7 @@ final class AppState: ObservableObject {
         let confirmedEnd = Date()
         guard lastSeen <= confirmedEnd else { return }
         let endWindow = lastSeen...confirmedEnd
-        let home = CoreFS.home()
+        let home = CoreFS.fxEvidenceHome()
         frameRateRead?.cancel()
         frameRateRead = Task(priority: .utility) { [weak self] in
             for delay: Duration in [.zero, .seconds(3), .seconds(6)] {
@@ -883,9 +918,9 @@ final class AppState: ObservableObject {
         protonFXUpdateChecking = true
         protonFXCheck = Task { [weak self] in
             let latest: String?
-            if let self, LauncherDistribution.isBeta, self.fxVersion == "1.12.1", FXFGRuntime.deviceSupported {
+            if let self, self.metalFXBackend == .official || (self.metalFXBackend == .legacy && FXFGRuntime.deviceSupported) {
                 let captured = self.capturedFXAction(root: self.runtimeRoot)
-                let ready = try? await self.supportsBundledMetalFX(captured)
+                let ready = try? await self.supportsBundledMetalFX(captured, plain: self.metalFXBackend == .official)
                 latest = ready == true && captured["fx_path"]?.text == self.runtimeRoot
                     ? FXGamePerformance.FrameGeneration.compatibleVersion : nil
             } else {
@@ -958,10 +993,10 @@ final class AppState: ObservableObject {
         if gameRuntime == .running || gameRuntime == .exiting {
             if dxmtBackendMismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
             if let renderer = dashboardRenderer { return .init(tone: .success, textKey: renderer.titleKey) }
-            if let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
+            if showsMetalFXPreference, let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
             return .init(tone: .working, textKey: "ui.hostNet.status.checking")
         }
-        if let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
+        if showsMetalFXPreference, let activation = metalFXActivation, activation.failed { return .init(tone: .failed, textKey: activation.localizationKey) }
         if metalFXRequested && !gameRuntime.locked {
             if metalFXConfiguring { return .init(tone: .working, textKey: "ui.fxfg.state.checking") }
             if let scope = metalFXPendingScope, scope == visibleGraphicsChoiceScope {
@@ -2437,7 +2472,7 @@ final class AppState: ObservableObject {
                 // attest the current Prefix. Route the bundled tool through
                 // fx_verify before dispatch, including passthrough launches.
                 if let remembered, !(remembered.tool == GuestService.protonFX &&
-                                    (FXFGRuntime.requested || FXFGRuntime.usesUnifiedPackage(fx: URL(fileURLWithPath: root)))) {
+                                    (self.metalFXRequested || FXFGRuntime.usesUnifiedPackage(fx: URL(fileURLWithPath: root)))) {
                     guard let generation = remembered.mutationGeneration,
                           remembered.imageIdentity == connection.binding["ssh_image_identity"]?.text,
                           remembered.diskFileIdentity == connection.binding["disk_file_identity"]?.text else {

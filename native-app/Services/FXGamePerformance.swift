@@ -3,7 +3,7 @@ import CryptoKit
 import Darwin
 import Foundation
 
-/// Local projection of FX v1.10.1's store and WMTR log. Neither source proves
+/// Local projection of FX's store and WMTR log. Neither source proves
 /// which FX instance owns an observation; callers must independently bind the
 /// unique running target, selected image and bridge/exit interval.
 enum FXGamePerformance {
@@ -264,6 +264,43 @@ enum FXGamePerformance {
 
     /// Only display fields are persisted. The raw upstream session, host and
     /// installation identifiers never enter the launcher preference domain.
+    /// FX 1.14 reports settled state changes, not a continuous series. It
+    /// resets silently on manual disable. Preserve only the last attributed
+    /// event; never use it as a switch, a session mean, or a generated count.
+    struct OfficialSample: Codable, Equatable, Sendable {
+        let enabled: Bool
+        let game, screen, limit: Int
+
+        var valid: Bool {
+            [game, screen, limit].allSatisfy { (0...10_000).contains($0) }
+                && (!enabled || (game > 0 && screen > 0 && limit > 0))
+        }
+
+        static let prefix = "[steamac-vm] frame generation: "
+        static func parse(_ line: Substring) -> Self? {
+            guard line.utf8.count <= 180, line.hasPrefix(prefix) else { return nil }
+            let parts = String(line.dropFirst(prefix.count)).components(separatedBy: ", ")
+            guard parts.count >= 4 else { return nil }
+            let state = parts.dropLast(3).joined(separator: ", ")
+            switch state {
+            case "on", "off, the game is too fast", "off, the game is too slow",
+                 "off, picture format not supported", "off, MetalFX failed", "off in VR": break
+            default: return nil
+            }
+            func rate(_ item: String, _ name: String) -> Int? {
+                guard item.hasPrefix(name), item.hasSuffix(" FPS") else { return nil }
+                let digits = item.dropFirst(name.count).dropLast(4)
+                guard let value = Int(digits), String(value) == digits else { return nil }
+                return value
+            }
+            guard let game = rate(parts[parts.count - 3], "game "),
+                  let screen = rate(parts[parts.count - 2], "screen "),
+                  let limit = rate(parts[parts.count - 1], "limit ") else { return nil }
+            let sample = Self(enabled: state == "on", game: game, screen: screen, limit: limit)
+            return sample.valid ? sample : nil
+        }
+    }
+
     struct Record: Codable, Equatable, Sendable, Identifiable {
         let id: String
         let ended: Date
@@ -277,6 +314,7 @@ enum FXGamePerformance {
         /// Measured by the same complete WMTR windows, not the whole session.
         /// Optional to preserve records persisted before these fields were shown.
         let hitchCountOver50ms, longestFrameMs: Int?
+        var generation: OfficialSample? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
@@ -288,6 +326,7 @@ enum FXGamePerformance {
                   (0.1...100_000).contains(record.average),
                   [record.median, record.low1].compactMap({ $0 }).allSatisfy({ (0.1...100_000).contains($0) }),
                   record.runSeconds.map({ (0...31_536_000).contains($0) }) != false,
+                  record.generation?.valid != false,
                   record.focusedSurface == safeSurface(record.focusedSurface),
                   record.protonVersion == safeVersion(record.protonVersion) else { return nil }
             switch (record.longFrameCount, record.longFrameWindowSeconds) {
@@ -434,7 +473,8 @@ enum FXGamePerformance {
                       longFrameCount: boundedWindows ? windows.reduce(0) { $0 + $1.longFrames150To2000ms } : nil,
                       longFrameWindowSeconds: boundedWindows ? sampledSeconds : nil,
                       hitchCountOver50ms: validHitchStats ? windows.reduce(0) { $0 + $1.hitchesOver50ms } : nil,
-                      longestFrameMs: validHitchStats ? longest : nil)
+                      longestFrameMs: validHitchStats ? longest : nil,
+                      generation: attempt.fxVersion == "1.14.0" ? completed.generation : nil)
     }
 
     private struct CompletedLog {
@@ -442,6 +482,7 @@ enum FXGamePerformance {
         let run, play: Int
         let average, low1: Double
         let windows: [Window]
+        let generation: OfficialSample?
     }
 
     private static func completedLog(_ data: Data) -> CompletedLog? {
@@ -457,9 +498,12 @@ enum FXGamePerformance {
         lines.removeLast()
         var started = false
         var samples = Data()
+        var focused = false
+        var generation: OfficialSample?
         var match: CompletedLog?
         for line in lines {
-            if line.hasPrefix("---- ") && line.contains("FX Steam Launcher started") || line.hasPrefix("[steamac-vm] booting ") {
+            if (line.hasPrefix("---- ") || line.hasPrefix("[steamac-vm] ---- ")) && line.contains("FX Steam Launcher started")
+                || line.hasPrefix("[steamac-vm] booting ") {
                 // A new FX may boot before a delayed read. Its report belongs
                 // elsewhere, so refuse the whole ambiguous observation.
                 return nil
@@ -479,7 +523,11 @@ enum FXGamePerformance {
                       let low = Double(text.substring(with: matchResult.range(at: 5))) else { return nil }
                 match = CompletedLog(reason: text.substring(with: matchResult.range(at: 1)),
                                      run: run, play: play, average: average, low1: low,
-                                     windows: completeBridgeWindows(samples))
+                                     windows: completeBridgeWindows(samples), generation: generation)
+            } else if match == nil, line.hasPrefix("[steamac-vm] input: guest focus ") {
+                focused = line == "[steamac-vm] input: guest focus game(553850)"
+            } else if started, match == nil, focused, line.hasPrefix(OfficialSample.prefix) {
+                generation = OfficialSample.parse(line)
             } else if started, match == nil, line.hasPrefix("[steamac-vm] game frames: ") {
                 samples.append(contentsOf: line.utf8)
                 samples.append(10)

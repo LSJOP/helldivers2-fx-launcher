@@ -36,6 +36,8 @@ struct DashboardView: View {
                 } second: {
                     DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
                         fillsHeight: wideOverview,
+                        official: state.showsOfficialMetalFX, fxRunning: state.selectedFXRunning == true,
+                        focusFX: state.focusOfficialFX,
                         metalFX: state.showsMetalFXPreference
                             ? Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }) : nil,
                         quality: Binding(get: { state.metalFXQuality }, set: { state.selectMetalFXQuality($0) }),
@@ -779,6 +781,8 @@ private struct DashboardFrameRateDetail: View {
     let record: FXGamePerformance.Record?
     let language: String
     let fillsHeight: Bool
+    let official, fxRunning: Bool
+    let focusFX: () -> Void
     let metalFX: Binding<Bool>?
     let quality: Binding<Bool>
     let metalFXState: FXGamePerformance.FrameGeneration.State
@@ -792,7 +796,9 @@ private struct DashboardFrameRateDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
-            if let metalFX {
+            if official {
+                officialFrameGeneration
+            } else if let metalFX {
                 frameGenerationControl(metalFX)
                 Picker(t("ui.fxfg.mode"), selection: quality) {
                     Text(t("ui.fxfg.performance")).tag(false)
@@ -826,6 +832,27 @@ private struct DashboardFrameRateDetail: View {
         }
         .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.frame-rate-detail")
+    }
+
+    @ViewBuilder private var officialFrameGeneration: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label(t("ui.fg.official"), systemImage: "film.stack")
+                .font(TacticalTypography.body).foregroundStyle(c.text)
+            Text(t("ui.fg.settings")).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            if fxRunning {
+                TacticalButton(title: t("ui.fg.focus"), symbol: "arrow.up.forward.app") { focusFX() }
+                    .accessibilityIdentifier("dashboard.official-fx")
+            }
+            if let sample = record?.generation {
+                Divider().overlay(c.line.opacity(0.35))
+                TacticalInfoRow(title: t("ui.fg.snapshot"),
+                                value: t(sample.enabled ? "ui.fxfg.state.enabled" : "ui.fxfg.state.off"))
+                TacticalInfoRow(title: t("ui.fxfg.original"), value: fps(Double(sample.game)))
+                TacticalInfoRow(title: t("ui.fg.screen"), value: fps(Double(sample.screen)))
+            }
+        }
+        .accessibilityIdentifier("dashboard.official-metalfx")
     }
 
     private func frameGenerationControl(_ preference: Binding<Bool>) -> some View {

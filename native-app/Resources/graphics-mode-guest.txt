@@ -784,7 +784,7 @@ def thin_je_ready(builder, payload, destination):
                 and all(file.is_file() and file.resolve() == file for file in protected)
                 and receipt["variant"] == THIN_TOOL
                 and (root / "run").read_text() == variant.run_script()
-                and mesh_matches(source, root, destination, module, variant)
+                and mesh_matches(source, root, destination, module, variant, payload)
                 and (root / NTDLL).resolve() == (source / NTDLL).resolve()
                 and sha(metal) == sha(payload / "x86_64-unix/winemetal.so")
                 and sha(winemetal) == sha(payload / "x86_64-windows/winemetal.dll")
@@ -795,14 +795,17 @@ def thin_je_ready(builder, payload, destination):
         return False
 
 
-def mesh_matches(source, root, destination, module, variant):
+def mesh_matches(source, root, destination, module, variant, payload):
     expected = {
         "version": source / "version", "proton": source / "proton",
         "files/lib/wine/x86_64-unix/ntdll.so": source / "files/lib/wine/x86_64-unix/ntdll.so",
     }
     conf = (source / "toolmanifest.vdf").read_text()
     descriptor = (destination / "compatibilitytool.vdf").read_text()
-    return (module["available"](variant, source, destination)
+    # FX 1.14 also authenticates the DXMT payload against the Thin receipt.
+    available = (module["available"](variant, source, payload, destination)
+                 if callable(module.get("payload_receipt")) else module["available"](variant, source, destination))
+    return (available
             and all((root / path).resolve() == target.resolve() for path, target in expected.items())
             and (root / "toolmanifest.vdf").read_text() == conf.replace(module["COMMANDLINE"], '"/run %verb%"')
             and f'"{THIN_TOOL}"' in descriptor and '"install_path" "tool"' in descriptor
@@ -889,6 +892,52 @@ def prepare_graphics_scope(shadow, home):
     common.mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
+def mapping_helpers(compat, title):
+    """Bind the sealed Steam hooks without changing the transaction's text API."""
+    require(all(callable(compat.get(name)) for name in ("mappings", "vdf_entries")) and
+            all(callable(title.get(name)) for name in ("vdf_set", "vdf_entries")), "fx_guest_helper_unavailable")
+    if callable(compat.get("set_mapping")):
+        return compat
+    # FX 1.14 reads parsed VDF offsets and edits a batch of removed/migrated/added names.
+    parent = ("InstallConfigStore", "Software", "Valve", "Steam", "CompatToolMapping")
+    require(compat.get("MAPPING") == parent and callable(compat.get("edit_mappings")), "fx_guest_helper_unavailable")
+
+    def mappings(text):
+        found = compat["mappings"](compat["vdf_entries"](text))
+        if GAME in found:
+            fields = found[GAME]
+            require(isinstance(fields, dict) and isinstance(fields.get("name"), str)
+                    and all(isinstance(k, str) and isinstance(v, str) for k, v in fields.items()),
+                    "steam_baseline_unverified")
+        return found
+
+    def set_mapping(text, app, fields):
+        require(app == GAME and (fields is None or isinstance(fields, dict) and
+                isinstance(fields.get("name"), str) and all(isinstance(k, str) and isinstance(v, str)
+                for k, v in fields.items())), "steam_baseline_unverified")
+        expected = mappings(text)
+        previous = expected.pop(GAME, None)
+        if previous == fields:
+            return text
+        if fields is not None:
+            expected[GAME] = fields
+        if fields is None:
+            updated = compat["edit_mappings"](text, compat["vdf_entries"](text), {GAME}, {}, {})
+        elif previous and {**previous, "name": fields["name"]} == fields:
+            updated = compat["edit_mappings"](text, compat["vdf_entries"](text), set(), {GAME: fields["name"]}, {})
+        else:
+            # The batch API forces default fields for additions. Restore the
+            # exact saved settings, including nonstandard priorities and config.
+            updated = text
+            for key in sorted(set(previous or {}) | set(fields)):
+                if (previous or {}).get(key) != fields.get(key):
+                    updated = title["vdf_set"](updated, (*parent, GAME, key), fields.get(key))
+        require(mappings(updated) == expected, "steam_compatibility_changed")
+        return updated
+
+    return {**compat, "mappings": mappings, "set_mapping": set_mapping}
+
+
 def layer_helpers():
     # The host verifies the FX publisher's bundle seal and the VM's open
     # read-only layer. Read helpers directly from that mount, never the overlay.
@@ -913,9 +962,7 @@ def layer_helpers():
     sys.path.insert(0, str(FX))
     compat = runpy.run_path(str(sealed_file("steam-compat-default")))
     title = runpy.run_path(str(sealed_file("steam-title-defaults")))
-    require(all(callable(compat.get(name)) for name in ("mappings", "set_mapping", "vdf_entries")) and
-            all(callable(title.get(name)) for name in ("vdf_set", "vdf_entries")), "fx_guest_helper_unavailable")
-    return compat, title, thin_dxmt
+    return mapping_helpers(compat, title), title, thin_dxmt
 
 
 COMPATIBLE = "proton-fx-compatible-reclaim"
@@ -987,20 +1034,33 @@ VERIFIED_FX_LAYER_CONTRACTS = {
 
 VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.2"]["fx"] = VERIFIED_FX_LAYER_CONTRACTS["0.3.3-beta.1"]["fx"]
 
+# Only the complete, verified Beta.2 tool is qualified with FX 1.14.0.
+# Never feed these files to an installer built for an earlier renderer.
+FX_114_LAYER = {"fx": {"dxmt_source_sha256": {
+    "x86_64-unix/winemetal.so": "4e89e2573e4dcdf2670019073bd2ada0866dc79e62a70a4383187f0b090f275e",
+    "x86_64-windows/d3d10core.dll": "23e994ab575d45747bf903da5da5c284ca3fa20d61f5b48fdaaca5938c6ba476",
+    "x86_64-windows/d3d11.dll": "c7c3bf853a962f13c817c78e8e257d7870e035ba0f84c60411e7fc559fed1691",
+    "x86_64-windows/dxgi.dll": "0ed99b28561b5152674d44a975b1699414c63f8340e9e73538dee4cd50dbb2ec",
+    "x86_64-windows/winemetal.dll": "1f4e21db7ff766d7da849472594caa04fee64f842f41145b34fce138aafaeb30",
+}}}
+
+
 def verify_installed_proton_fx_layer(version, payload, installed=None, receipt=None):
     contract = VERIFIED_FX_LAYER_CONTRACTS.get(version)
     if contract is None:
         return False
-    try:
-        verify_compatible_fx_layer(contract, payload)
-    except Refused as error:
-        # FX 1.11 ships the complete 0.3.2 source layer again. Allow it
-        # only with the already installed, independently pinned Beta tree.
-        # Never accept mixed files, substitute installed pins or install here.
-        if (version not in ("0.3.3-beta.1", "0.3.3-beta.2") or "inventories" not in contract
-                or str(error) != "proton_fx_layer_mismatch"):
-            raise
-        verify_compatible_fx_layer(VERIFIED_FX_LAYER_CONTRACTS["0.3.2"], payload)
+    layers = [contract]
+    if "inventories" in contract and version in ("0.3.3-beta.1", "0.3.3-beta.2"):
+        layers.append(VERIFIED_FX_LAYER_CONTRACTS["0.3.2"])
+        if version == "0.3.3-beta.2":
+            layers.append(FX_114_LAYER)
+    for candidate in layers:
+        try:
+            verify_compatible_fx_layer(candidate, payload)
+            break
+        except Refused as error:
+            if str(error) != "proton_fx_layer_mismatch" or candidate is layers[-1]:
+                raise
     if "inventories" in contract:
         require(installed and receipt and receipt.get("version") == version, "proton_fx_integrity")
         pins = receipt.get("sha256")

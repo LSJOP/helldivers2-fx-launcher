@@ -1,5 +1,27 @@
 # Beta MetalFX 2× launcher handoff
 
+<a id="beta16"></a>
+
+## Beta.16 · FX 1.14.0
+
+Select A. [FX 1.14.0](https://github.com/fxgl/steamac/releases/tag/v1.14.0) owns the setting, per-game override, [generation and presentation](https://github.com/fxgl/steamac/blob/v1.14.0/host/launcher/Sources/CFrameGeneration/FrameGeneration.m). Use Display settings in the running FX. The launcher never sets the preference, starts a second FX for settings, or replays a legacy request. It reports the last focused state-change event only with a verified completed session. Manual OFF can be silent. Session averages and the last event have different windows. Missing role counts remain unknown.
+
+[Proton-FX 0ef583e](https://github.com/LSJOP/Proton-FX/commit/0ef583ec8f118216b2568d7cf7aed7240f5cf9c1) and [Compatible run 258](https://github.com/LSJOP/Proton-FX/actions/runs/52591458394) retain Beta.15's binaries. The new installation path pins the 1.14.0 host, layer and stock WMTR separately from the 61-file Compatible tool. It provisions no tagged variant or presenter. Both Steam VDF helper formats and Thin JE payload checks are covered. FX 1.12.1 alone can still run the frozen worker. Do not forward-port its WMTR wrapper.
+
+M4 Pro, 8 vCPUs, 6144 MiB, same HD2 build, Compatible 0.3.3-beta.2, DX11/DXMT, 1080p at 120 Hz, 60 FPS cap. No video capture during these 30 s bridge windows. Compare complete stacks. Legacy uses the tagged measuring worker. FX 1.14.0 uses stock WMTR. Compilation pressure samples are separate.
+
+| FX and mode | Render FPS | Positive originals + generated | Display FPS | Display 1% low | P99 / max ms |
+|---|---:|---:|---:|---:|---:|
+| 1.12.1 off | 59.97 | 1799 + 0 | 59.97 | 46.47 | 20.34 / 25.36 |
+| 1.12.1 Performance | 59.93 | 1798 + 1798 | 119.87 | 108.00 | 8.33 / 16.67 |
+| 1.12.1 Quality | 59.93 | 1798 + 1798 | 119.87 | 108.00 | 8.33 / 16.67 |
+| 1.14.0 off | 59.97 | 1799 + 0 | 59.97 | 44.57 | 20.50 / 26.90 |
+| 1.14.0 MetalFX | 59.93 | 1796 + 1798 | 119.80 | 65.98 | 13.94 / 20.46 |
+
+The old worker paced frames more evenly. Two stock original receipts had zero time. A separate, loaded Metal trace estimated 13.94 ms median from the last source GPU event to display via 598 matched samples. The warm completion callback proxy was 14.03 ms. Legacy GPU-end medians were 36.88 and 37.11 ms. Timestamps differ in precision and attribution. Input latency was not measured. Legacy generation spans were 3.50 / 3.49 ms. Stock generation was estimated at 2.73 ms in the separate trace. Quality had no consistent edge over stock in the short pan, cape, occlusion and text captures. Lighting and exact poses differ. Recording under load favored stock descriptively, with different concurrent work.
+
+Both versions released game processes after requested exit. No demonstrated improvement in exit frequency or transition stalls. DualSense rumble and nonzero microphone samples were observed locally. No multiplayer test. Independent DX12 had a loading exit, then 425 + 425 presentations in 15 s with ongoing shader work. Keep DX11 as default. Private media, trace joins and source evidence stay under the Proton-FX ignored evidence root for beta16. Do not publish them.
+
 <a id="beta15"></a>
 
 ## Beta.15 · Experimental Quality and presentation
@@ -27,7 +49,6 @@ All twelve paired five-second generation medians fell. The second candidate run 
 - The DEV meter and the actual DMG library were built from identical Metal source. A focused test found no differing vectors across 31,104,000 comparisons or differing post-pass RGB values across 24,883,200 pixels. The one-click launch used a private historical CoW under the inherited [DEV filesystem policy](../NATIVE_DEVELOPMENT.md#dev-disk-isolation). Both FX workers were bound to the same private disk, with only the read-only vendor layer alongside it. The post-deployment worker loaded the expected libraries and Guest modules. Both Steam Cloud events were disabled. All test processes, disk handles and the SSH listener were released.
 - On the solo bridge, the Quality status counter increased by 180. Thirteen consecutive receipt batches overlapping this window had 193 intermediates strictly between the corresponding originals and two more without both neighbors inside the sample. OFF increased the positive passthrough counter by 301 and generated none. Thirteen OFF batches contained 303 positive original records at 297 distinct times, seven missing IDs and no reversed time. Batch and status boundaries differ. Preserve the failed OFF continuity check. A single deadline miss occurred across the full worker lifetime. These smoke windows are excluded from performance comparisons.
 - [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) is a public pre-release. All 12 GitHub asset lengths and SHA-256 digests match the accepted files. The Beta.14 resolver verified the signed Beta.15 update with the release index and published manifests. No in-place installation was performed. DMG SHA-256 `8a587a246bacc0de7c4761f945415683f3866ca4ef77cc507a7409b04a95b9bc`. Manifest SHA-256 `d41396ac011ca21422aa2d8ed83d20b9baf2e815f26d96c5c3538848478196f1`. Retain the complete [Beta.14 app](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.14) for rollback.
-- [Beta.16](../DEVELOPMENT_TASKS.md#beta16) owns original rendering performance, Presenter latency, GPU scheduling, memory management, frame generation stability and remaining image defects. Preserve the failed continuity result as the baseline. A3, A4, DX12 and GPTK remain frozen.
 
 <a id="beta14"></a>
 

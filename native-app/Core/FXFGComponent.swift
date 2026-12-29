@@ -8,6 +8,23 @@ import Security
 enum FXFGComponent {
     static let bundledVersion = "0.1.0-beta.5"
 
+    /// FX owns its live setting and presenter on the new host. A saved Beta.15
+    /// preference is meaningful only for the old, qualified renderer.
+    enum Backend: Equatable, Sendable {
+        case unavailable, legacy, official
+
+        static func select(version: String?, beta: Bool) -> Self {
+            guard beta else { return .unavailable }
+            switch version {
+            case "1.12.1": return .legacy
+            case "1.14.0": return .official
+            default: return .unavailable
+            }
+        }
+
+        func requestsLegacy(_ saved: Bool) -> Bool { self == .legacy && saved }
+    }
+
     enum Failure: Error { case manifest, incompatible, integrity, busy }
     struct File: Codable, Sendable { let path, sha256: String; let bytes: Int64 }
     struct RenderExtent: Codable, Equatable, Sendable {
@@ -147,7 +164,20 @@ enum FXFGComponent {
         "Compatible/renderer/x86_64-windows/dxgi.dll"
     ]
 
-    struct ReleaseLock: Decodable {
+    struct PlainHost: Decodable, Sendable {
+        let fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256, layerSHA256: String
+
+        func matches(_ host: Host, layer: String) -> Bool {
+            fxVersion == "1.14.0" && fxVersion == host.fxVersion && fxBuild == host.fxBuild
+            && fxGitCommit == host.fxGitCommit && officialWMTRSHA256 == host.officialWMTRSHA256
+            && layerSHA256 == layer && host.architecture == "arm64" && host.graphicsMode == "dx11-dxmt"
+            && host.protonMode == "proton-fx-compatible-reclaim"
+        }
+    }
+
+    struct ReleaseLock: Decodable, Sendable {
+        let plainHost: PlainHost?
+        let inventory: String?
         let schema: Int
         let profile, componentVersion, compatibleVersion: String
         let appVersion, appBuild, fxVersion, fxBuild, fxGitCommit, officialWMTRSHA256: String

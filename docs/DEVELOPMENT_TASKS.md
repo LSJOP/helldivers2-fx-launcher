@@ -4,12 +4,10 @@
 
 <a id="beta16"></a>
 
-## Beta.16 · 已移交，尚未验收
+## Beta.16 · 官方 MetalFX 候选
 
-- 已同步 [麦克风权限修复 41e1653](https://github.com/LSJOP/helldivers2-fx-launcher/commit/41e1653ef3eb144664cbfa0906ca3cbf3416d7d6)。保留 Beta 独立身份、签名和授权，打包时检查默认用途说明和十种本地化。Stable 补丁的隔离实测已确认游戏语音输入，未确认远端收听。Beta.16 尚未进行独立实机验收。
-- 在同一场景和相同组件组合下分别检查原始渲染 FPS 与 1% Low、Presenter 延迟、GPU 调度和内存管理。记录原帧和生成帧各自的耗时及波动。
-- 优先复现关闭插帧后的重复时间戳和帧号缺口，核查实验画质短暂退回仅原帧、低帧率显示节奏、快速转镜和遮挡伪影、细小滚动文字模糊。分开记录生成、实际显示及直通回执。
-- A3、A4、DX12 和 GPTK 继续冻结。沿用[隔离和证据边界](handoff/beta-metalfx-ui.md#cold-isolation)，禁止访问正式游玩磁盘。
+- [实机证据与交接](handoff/beta-metalfx-ui.md#beta16)支持方案 A。FX 1.14.0 使用官方 MetalFX，旧偏好只在 FX 1.12.1 生效。暂停重复算法、调度和 Presenter 开发。DX11 继续默认。独立 DX12 短测只证明可运行。A3、A4 和 GPTK 保持冻结。
+- 保留 [41e1653 麦克风权限修复](https://github.com/LSJOP/helldivers2-fx-launcher/commit/41e1653ef3eb144664cbfa0906ca3cbf3416d7d6)、十种用途说明、磁盘硬隔离与 [Beta 发布规则](../BETA_DEVELOPMENT_RULES.md)。完成独立签名、历史环境冷启动和退出记录核对后等待发布确认。禁止改动正式环境及公开通道。
 
 ## v1.6.1-beta.15 · 2026122904 · 已发布
 

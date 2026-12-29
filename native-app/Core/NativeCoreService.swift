@@ -223,6 +223,10 @@ actor NativeCoreService {
             let fx = try LaunchService.selectedFX(request)
             guard FXDiscoveryService.launchAllowed(FXDiscoveryService.integrity(app: fx)),
                   params["graphics_mode"]?.text == "dx11", let tool = params["configured_tool"]?.text else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
+            if FXFGRuntime.backend(fx: fx) == .official, tool == GuestService.protonFX {
+                return ["compatible_ready": .bool(try FXFGRuntime.plainBundle(fx: fx) != nil)]
+            }
+            guard FXFGRuntime.backend(fx: fx) == .legacy else { throw CoreError("GRAPHICS_FX_UNSUPPORTED") }
             let host = try FXFGRuntime.host(fx: fx, tool: tool, supportsMetalFX: FXFGRuntime.deviceSupported)
             var result = try JSONDecoder().decode([String: JSONValue].self, from: JSONEncoder().encode(host))
             if tool == GuestService.protonFX, host.metalFXSupported, let store = try FXFGRuntime.productionStore(),
@@ -233,6 +237,7 @@ actor NativeCoreService {
         case "fxfg_status", "fxfg_control":
             let request = try launchRequest(params, context: context, emit: emit, confirmed: false)
             let fx = try LaunchService.selectedFX(request)
+            guard FXFGRuntime.backend(fx: fx) == .legacy else { throw CoreError("GRAPHICS_FX_UNSUPPORTED") }
             guard FXDiscoveryService.launchAllowed(FXDiscoveryService.integrity(app: fx)) else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
             let rows = try LaunchService.processTable(context: context)
             let disk = try GraphicsModeService.observedDisk(fx, rows: rows, context: context)
@@ -1378,7 +1383,7 @@ actor NativeCoreService {
                     }
                     if configuredTool == GuestService.protonFX {
                         // Provision only inside the idle, disk-bound graphics transaction.
-                        if FXFGRuntime.usesUnifiedPackage(fx: fx) && (FXFGRuntime.requested ||
+                        if FXFGRuntime.usesUnifiedPackage(fx: fx) && (FXFGRuntime.requested(fx: fx) ||
                             ["0.3.3-beta.1", "0.3.3-beta.2"].contains(compatibility["fx_version"]?.text ?? "")) {
                             throw CoreError("CONFIGURED_ENVIRONMENT_CHANGED", ["reason": .string("configured_tool_changed")])
                         }

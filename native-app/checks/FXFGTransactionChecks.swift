@@ -9,6 +9,29 @@ import Darwin
     static func verify(_ condition: Bool) { precondition(condition) }
     static func main() async throws {
         typealias C = FXFGComponent
+        verify(C.Backend.select(version: "1.14.0", beta: true) == .official)
+        verify(C.Backend.select(version: "1.12.1", beta: true) == .legacy)
+        verify(C.Backend.legacy.requestsLegacy(true) && !C.Backend.legacy.requestsLegacy(false))
+        for version in [nil, "1.14", "1.14.1", "1.14.0-rc", "1.12.2"] as [String?] {
+            verify(C.Backend.select(version: version, beta: true) == .unavailable)
+        }
+        for enabled in [true, false] {
+            verify(!C.Backend.official.requestsLegacy(enabled))
+            verify(!C.Backend.unavailable.requestsLegacy(enabled))
+            verify(C.Backend.select(version: "1.14.0", beta: false) == .unavailable)
+        }
+        let plain = C.PlainHost(fxVersion: "1.14.0", fxBuild: "123", fxGitCommit: "abc",
+                                officialWMTRSHA256: "vendor", layerSHA256: "layer")
+        func host(_ version: String = "1.14.0", wmtr: String = "vendor", tool: String = "proton-fx-compatible-reclaim") -> C.Host {
+            C.Host(fxVersion: version, fxBuild: "123", fxGitCommit: "abc", officialWMTRSHA256: wmtr,
+                   macOS: "26.0", architecture: "arm64", protonMode: tool,
+                   graphicsMode: "dx11-dxmt", wmtrABI: 147, metalFXSupported: false)
+        }
+        verify(plain.matches(host(), layer: "layer"))
+        verify(!plain.matches(host(), layer: "wrong"))
+        verify(!plain.matches(host("1.12.1"), layer: "layer"))
+        verify(!plain.matches(host(wmtr: "legacy"), layer: "layer"))
+        verify(!plain.matches(host(tool: "other"), layer: "layer"))
         let fm = FileManager.default
         let sandbox = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent(UUID().uuidString)
         defer { try? fm.removeItem(at: sandbox) }

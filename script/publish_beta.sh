@@ -61,7 +61,7 @@ if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-c
     cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
     screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
 fi
-if [[ "$tag" == v1.6.1-beta.15 ]]; then
+if [[ "$tag" == v1.6.1-beta.16 ]]; then
   proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import metalfx_release_gate as gate; print(gate.build_binding()["reviewedSource"]["commit"])')"
 fi
 cd "$publish"
@@ -111,7 +111,7 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
-if [[ "$tag" == v1.6.1-beta.15 ]]; then
+if [[ "$tag" == v1.6.1-beta.16 ]]; then
   # Verify the delivery, unchanged host and current Metal source revisions.
   for source in "$proton_source" 127635eec3ec4494da3af9442dc71f20f45cb4ee 6feee1f35b7f6264d1d69ad39fcc17ecc6083676; do
     gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
@@ -120,13 +120,13 @@ if [[ "$tag" == v1.6.1-beta.15 ]]; then
 
 ### MetalFX 部署和限制 / Deployment and limits
 
-启动器内置 Proton-FX Compatible 0.3.3-beta.2 和 FXFG 0.1.0-beta.5，无需单独下载。打开帧率详情中的 MetalFX 开关后，启动器会选择 Proton-FX 与 DX11/DXMT。若当前游戏需要切换环境，请退出游戏后从启动器再次启动。关闭插帧会保留 DX11/DXMT。
+FX 1.14.0 使用官方 MetalFX 2×，默认关闭。请在 FX 设置的显示页面调整，游戏单独设置优先。启动器保留 DX11 默认路线，内置 Proton-FX Compatible 0.3.3-beta.2。FXFG 0.1.0-beta.5 仅供 FX 1.12.1 回退使用。
 
-The launcher includes Proton-FX Compatible 0.3.3-beta.2 and FXFG 0.1.0-beta.5 in one package. Turn on MetalFX in frame rate details to select Proton-FX and DX11/DXMT. If the running game needs a different configuration, exit the game and launch it again through the launcher. Turning MetalFX off keeps DX11/DXMT.
+FX 1.14.0 uses its built-in MetalFX 2×, off by default. Use Display settings in FX. Per-game settings take precedence. DX11 remains the default, with Proton-FX Compatible 0.3.3-beta.2 included. FXFG 0.1.0-beta.5 is limited to FX 1.12.1 for rollback.
 
-首次访问外置磁盘时，macOS 可能会请求授权。实验性画质优先模式在快速转镜或近距离遮挡时仍可能出现块状伪影。退出游戏时仍可能出现已知的 DXMT 错误提示。
+快速转镜、近距离遮挡和滚动文字仍可能出现伪影。120 Hz 下，官方插帧的帧间隔可能不够均匀。首次访问外置磁盘时，macOS 可能请求授权。
 
-macOS may request permission the first time you access an external drive. Experimental Quality mode may show block artifacts during fast camera movement or close occlusion. The known DXMT error may still appear when you quit the game.
+Fast turns, nearby objects and scrolling text may still show artifacts. Frame pacing can vary at 120 Hz with official frame generation. macOS may request permission on first use of an external disk.
 
 [Metal 源码 / Metal source](https://github.com/LSJOP/Proton-FX/tree/6feee1f35b7f6264d1d69ad39fcc17ecc6083676) · [主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/127635eec3ec4494da3af9442dc71f20f45cb4ee) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/$proton_source) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
 FXFG_UNIFIED
@@ -151,7 +151,7 @@ First use checks FX 1.12.1 and the component inventory. The installer reuses int
 FXFG_HOST
 fi
 
-if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 || "$tag" == v1.6.1-beta.13 || "$tag" == v1.6.1-beta.14 || "$tag" == v1.6.1-beta.15 ]]; then
+if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 || "$tag" == v1.6.1-beta.13 || "$tag" == v1.6.1-beta.14 || "$tag" == v1.6.1-beta.15 || "$tag" == v1.6.1-beta.16 ]]; then
   # Keep corresponding source available at the same publication as the binaries.
   cat >> notes.md <<'FXFG_SOURCE'
 

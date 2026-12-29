@@ -12,6 +12,16 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.16
+
+<!-- highlights-en:start -->
+- FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.
+- Game Performance shows the last recorded game and screen frame rates when FX reports them.
+- Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1.
+<!-- highlights-en:end -->
+
+In short solo bridge tests on an M4 Pro at 1080p and 120 Hz, both implementations displayed close to 120 FPS. Estimated original-frame presentation latency was lower with FX 1.14.0. Frame spacing was more even on the older stack. Input latency was not measured. Fast turns, occlusion edges and small scrolling text may still show artifacts.
+
 ### v1.6.1-beta.15
 
 <!-- highlights-en:start -->

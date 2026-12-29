@@ -219,6 +219,91 @@ class GraphicsChecks(unittest.TestCase):
         self.assertTrue(old["inventories"].isdisjoint(new["inventories"]))
         self.assertNotEqual(old["guest"], new["guest"])
 
+    def test_fx114_maps_only_this_game_and_restores_custom_settings(self):
+        game = MODULE["GAME"]
+        parent = ("InstallConfigStore", "Software", "Valve", "Steam", "CompatToolMapping")
+
+        def entries(text):
+            return (json.loads(text), {}, {})
+
+        def edit(text, parsed, removed, migrated, added):
+            self.assertEqual(entries(text), parsed)
+            self.assertFalse(added)
+            data = parsed[0]
+            for key in removed:
+                del data[key]
+            for key, value in migrated.items():
+                data[key]["name"] = value
+            return json.dumps(data)
+
+        def write(text, path, value):
+            self.assertEqual(path[:-1], (*parent, game))
+            data = json.loads(text)
+            if value is None:
+                del data[game][path[-1]]
+            else:
+                data.setdefault(game, {})[path[-1]] = value
+            return json.dumps(data)
+
+        new = {"MAPPING": parent, "edit_mappings": edit,
+               "mappings": lambda parsed: parsed[0], "vdf_entries": entries}
+        title = {"vdf_set": write, "vdf_entries": entries}
+        helpers = MODULE["mapping_helpers"]
+        api = helpers(new, title)
+        old = dict(new, set_mapping=mock.Mock())
+        self.assertIs(helpers(old, title), old)
+        source = {"0": {"name": "native"}, "123": {"name": "keep"}}
+        before = {"name": MODULE["BASE"], "config": "custom", "priority": "311", "extra": "keep"}
+        put = api["set_mapping"]
+        value = put(json.dumps(source), game, before)
+        changed = put(value, game, {**before, "name": MODULE["THIN_TOOL"]})
+        chosen = put(changed, game, {"name": MODULE["COMPATIBLE"], "config": "", "priority": "250"})
+        restored = put(chosen, game, before)
+        self.assertEqual(api["mappings"](restored), {**source, game: before})
+        self.assertEqual(api["mappings"](put(restored, game, None)), source)
+        self.assertEqual(put(value, game, before), value)
+        for unsafe in (None, {"extra": []}, {"name": "user", "child": {}}):
+            with self.assertRaises(MODULE["Refused"]):
+                api["mappings"](json.dumps({game: unsafe}))
+        with self.assertRaises(MODULE["Refused"]):
+            put(chosen, "0", before)
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_compatibility_changed"):
+            helpers(dict(new, edit_mappings=lambda *unused: "{}"), title)["set_mapping"](value, game, None)
+        with self.assertRaisesRegex(MODULE["Refused"], "fx_guest_helper_unavailable"):
+            helpers(dict(new, edit_mappings=None), title)
+
+    def test_fx114_is_accepted_only_as_complete_layer_with_intact_beta2(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            tool = root / "run-proton-fx"
+            tool.write_bytes(b"tool")
+            tool.chmod(0o755)
+            version = "0.3.3-beta.2"
+            pins = {tool.name: MODULE["sha"](tool)}
+            receipt = dict(version=version, sha256=pins)
+            digest = hashlib.sha256(json.dumps(pins, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            contract = dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"][version], inventories={digest})
+            files = MODULE["FX_114_LAYER"]["fx"]["dxmt_source_sha256"]
+            self.assertEqual(len(files), 5)
+            layer = root / "layer"
+            for name in files:
+                target = layer / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(name.encode())
+            fixture = {"fx": {"dxmt_source_sha256": {k: MODULE["sha"](layer / k) for k in files}}}
+            gate = MODULE["verify_installed_proton_fx_layer"]
+            with mock.patch.dict(MODULE["VERIFIED_FX_LAYER_CONTRACTS"], {version: contract}), \
+                    mock.patch.dict(SCOPE, {"FX_114_LAYER": fixture}):
+                self.assertTrue(gate(version, layer, root, receipt))
+                for legacy in ("0.3.2", "0.3.3-beta.1"):
+                    with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                        gate(legacy, layer, root, receipt)
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_integrity"):
+                    gate(version, layer, root, dict(receipt, sha256={}))
+                target.write_bytes(b"mixed renderer")
+                with self.assertRaisesRegex(MODULE["Refused"], "proton_fx_layer_mismatch"):
+                    gate(version, layer, root, receipt)
+
     def test_beta_layer_gate_rejects_local_receipt_rewrite(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
@@ -360,12 +445,14 @@ class GraphicsChecks(unittest.TestCase):
     def test_signed_layer_contract_builds_isolated_je_tool(self):
         # Opt-in exact publisher source supplied offline; don't download in
         # normal fixture runs or vendor another copy of the helper.
-        helper_path = os.environ.get("HD2_FX101_DXMT_HELPER")
+        helper_path = os.environ.get("HD2_FX_DXMT_HELPER") or os.environ.get("HD2_FX101_DXMT_HELPER")
         if not helper_path:
-            self.skipTest("exact FX 1.10.1 helper not supplied")
+            self.skipTest("exact publisher DXMT helper not supplied")
         helper = Path(helper_path).resolve()
-        self.assertEqual(hashlib.sha256(helper.read_bytes()).hexdigest(),
-                         "bd6272d7fed03f009b191a9dde41413d65f682a1e6aecb25881275afd06553ec")
+        self.assertIn(hashlib.sha256(helper.read_bytes()).hexdigest(), {
+            "bd6272d7fed03f009b191a9dde41413d65f682a1e6aecb25881275afd06553ec",
+            "68e62ccd239bba3d6fe47500ad080f0816231a753f085dfc2e6e30f56053db64",
+        })
         with tempfile.TemporaryDirectory() as directory:
             home = Path(directory).resolve()
             steam = home / "steam"

@@ -42,10 +42,10 @@ def previous_modules(previous, public_key, verifier, version):
         raise ValueError('An independent Beta manifest verifier is required to reuse previous assets')
     subprocess.run([str(verifier), public_key, str(path), str(previous / (BETA_STEM + '.sig')),
                     '--manifest-only'], check=True)
-    if version == '1.6.1-beta.15' and (
+    if version == '1.6.1-beta.16' and (
             old['version'], old['build'], old['sourceCommit']) != (
-            '1.6.1-beta.14', 2026122903, '4db62d36641ab7f587b97f53d2806e7b4efe1feb'):
-        raise ValueError('Unexpected signed Beta.14 baseline')
+            '1.6.1-beta.15', 2026122904, 'c6f9c251724b73a4a61f72c24f94c617867cdbde'):
+        raise ValueError('Unexpected signed Beta.15 baseline')
     modules = old['components']['modules']
     if len(modules) != len(DESTINATIONS) or {item['id'] for item in modules} != set(DESTINATIONS):
         raise ValueError('Invalid previous Beta destinations')

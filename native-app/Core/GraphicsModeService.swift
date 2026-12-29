@@ -510,11 +510,12 @@ enum GraphicsModeService {
         if let domain = nativeFXPreferenceDomain(record.originalPreferenceDomain) {
             environment += ["STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
         }
-        if mode == .dx11 { environment += ["WMTR_DRAWABLES=3"] }
+        // Keep the publisher's drawable policy on the official 1.14 path.
+        if mode == .dx11 && FXFGRuntime.backend(fx: fx) != .official { environment += ["WMTR_DRAWABLES=3"] }
         environment += compatibleEnvironment ?? []
         // Guest preparation is optional. A missing, failed or mismatched result
         // keeps the existing vendor WMTR arguments and ordinary Steam route.
-        let component = mode == .dx11 && componentTool != nil && FXFGRuntime.requested ? (try? FXFGRuntime.prepare(fx: fx, diskIdentity: record.diskIdentity,
+        let component = mode == .dx11 && componentTool != nil && FXFGRuntime.requested(fx: fx) ? (try? FXFGRuntime.prepare(fx: fx, diskIdentity: record.diskIdentity,
                             tool: componentTool ?? "", supportsMetalFX: FXFGRuntime.deviceSupported, guest: preparedFXFGGuest ?? FXFGRuntime.cachedGuest(fx: fx, disk: record.diskIdentity))) : nil
         if let component {
             if let index = arguments.firstIndex(of: "--wmtr-lib"), index + 1 < arguments.count {
@@ -523,7 +524,7 @@ enum GraphicsModeService {
             environment += component.environment
         }
         let launched = try LaunchService.launchBoundFX(fx, disk: record.disk, identity: record.diskIdentity,
-            executableDigest: record.executable, arguments: arguments, environment: environment, context: request.context)
+            executableDigest: record.executable, arguments: arguments, environment: environment, component: component, context: request.context)
         try SetupVMReboot.wait(context: request.context, seconds: 75) {
             let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
                                                               transport: transport, context: request.context)
@@ -953,6 +954,8 @@ enum GraphicsModeService {
             }
             stage("CheckingComponents")
             let previousCompatibility = try GuestService.compatibilityReport(transport, context: request.context)
+            let official = FXFGRuntime.backend(fx: fx) == .official
+            let legacyRequested = FXFGRuntime.requested(fx: fx)
             let wasProtonFX = previousCompatibility["tool"]?.text == GuestService.protonFX
             if compatibleAction == "fx_auto", !wasProtonFX {
                 return ["state": .string("other_tool"), "ssh_password_verified": .bool(initialSSHPasswordVerified)]
@@ -961,9 +964,10 @@ enum GraphicsModeService {
                 guard wasProtonFX else {
                     throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("requested_launch_tool_changed")])
                 }
-                // Only the requested FXFG path may move a cold Compatible
-                // boot from the official Vulkan baseline to bound DX11 here.
-                guard runningMode == .dx11 || (FXFGRuntime.requested && FXFGRuntime.deviceSupported) else {
+                // A first cold boot may still be on the publisher's Vulkan default.
+                // Only the already-selected, bound DX11 tool may resume here.
+                guard runningMode == .dx11 || (legacyRequested && FXFGRuntime.deviceSupported) ||
+                    (official && previousCompatibility["fx_version"]?.text == "0.3.3-beta.2") else {
                     throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string("configured_graphics_changed")])
                 }
             }
@@ -999,22 +1003,21 @@ enum GraphicsModeService {
             // changing Steam's tool mapping. Stage never dispatches the game.
             let unified = installUnifiedPackage(available: FXFGRuntime.usesUnifiedPackage(fx: fx),
                                                 wasProtonFX: wasProtonFX, action: compatibleAction,
-                                                launch: launch, requested: FXFGRuntime.requested,
+                                                launch: launch, requested: legacyRequested,
                                                 installed: previousCompatibility["fx_version"]?.text)
-            let pairRequested = unified || shouldStageMetalFX(requested: FXFGRuntime.requested, wasProtonFX: wasProtonFX,
+            let pairRequested = unified || shouldStageMetalFX(requested: legacyRequested, wasProtonFX: wasProtonFX,
                                                    compatibleAction: compatibleAction, launch: launch)
             var stagedPair: FXFGComponent.GuestBootPreparation?
+            var plainVerified = false
             if pairRequested {
                 _ = try compatibleWorker("idle")
                 try markMutation()
-                if FXFGRuntime.requested {
+                if legacyRequested {
                     request.emit("INFO", "MetalFX activation", FXFGRuntime.ActivationPhase.preparingComponents.fields)
                 }
                 var prefixFailure = false
                 do {
-                    stagedPair = try FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
-                                                         transport: transport, context: request.context,
-                                                         unifiedInstall: unified) {
+                    func prepareInputs() throws {
                         try proveMutationTarget()
                         stage("PreparingEnvironment")
                         let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: request.context, revision: revision)
@@ -1026,26 +1029,33 @@ enum GraphicsModeService {
                         try proveMutationTarget()
                         _ = try compatibleWorker("idle")
                     }
+                    if official {
+                        plainVerified = try FXFGRuntime.stagePlain(fx: fx, disk: binding.diskIdentity, session: session,
+                            transport: transport, context: request.context, prepareInputs: prepareInputs)
+                    } else {
+                        stagedPair = try FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
+                            transport: transport, context: request.context, unifiedInstall: unified, prepareInputs: prepareInputs)
+                    }
                 } catch FXFGRuntime.PreparationFailure.prefix {
                     prefixFailure = true
                 } catch {
                     try request.context.check()
                 }
-                if stagedPair == nil {
+                if stagedPair == nil && !plainVerified {
                     try request.context.check()
                     try proveMutationTarget()
                     let current = try GuestService.compatibilityReport(transport, context: request.context)
                     guard current["tool"] == previousCompatibility["tool"] else { throw CoreError("TARGET_CHANGED") }
                     if !canVerifyPassthrough(action: compatibleAction, launch: launch, selected: wasProtonFX,
-                                             requested: FXFGRuntime.requested, prefixFailure: prefixFailure) {
+                                             requested: legacyRequested, prefixFailure: prefixFailure) {
                         let phase: FXFGRuntime.ActivationPhase = prefixFailure ? .prefixDependency : .guestPair
-                        if FXFGRuntime.requested { request.emit("INFO", "MetalFX activation", phase.fields) }
-                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string(prefixFailure ? "prefix_dependency" : "fxfg_guest_unavailable"),
+                        if legacyRequested { request.emit("INFO", "MetalFX activation", phase.fields) }
+                        throw CoreError("COMPATIBILITY_CHECK_FAILED", ["reason": .string(prefixFailure ? "prefix_dependency" : (official ? "proton_fx_layer_mismatch" : "fxfg_guest_unavailable")),
                                                                       "recovery": .string("unchanged")])
                     }
                 }
             }
-            if stagedPair == nil, ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
+            if stagedPair == nil, !plainVerified, ["fx_select", "fx_auto", "fx_update"].contains(compatibleAction),
                previousCompatibility["fx_installed"]?.boolean != true {
                 _ = try compatibleWorker("idle")
                 stage("PreparingEnvironment")
@@ -1097,7 +1107,7 @@ enum GraphicsModeService {
                 stage("SwitchingEnvironment")
                 do {
                     if unified && compatibleAction == "fx_update" {
-                        guard stagedPair != nil else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
+                        guard plainVerified || stagedPair != nil else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
                         valueAfterSwitch = try compatibleWorker("fx_verify")
                     } else {
                         valueAfterSwitch = try compatibleWorker(compatibleAction)
@@ -1144,7 +1154,7 @@ enum GraphicsModeService {
                         savedMetalReceipt = true
                     }
                     var prepared = stagedPair
-                    if prepared == nil, FXFGRuntime.requested, (try? verifyCompatibleMapping()) != nil {
+                    if prepared == nil, FXFGRuntime.requested(fx: fx), (try? verifyCompatibleMapping()) != nil {
                         prepared = try? FXFGRuntime.stage(fx: fx, disk: binding.diskIdentity, session: session,
                                                         transport: transport, context: request.context)
                     }
@@ -1170,7 +1180,7 @@ enum GraphicsModeService {
             // worker's launch key. Never restart an active or unknown worker
             // merely to recover the key.
             if launch && initialMode == .dx11 && runningMode == .dx11 && previousBoot == session.boot
-                && FXFGRuntime.requested {
+                && FXFGRuntime.requested(fx: fx) {
                 let live = try? FXFGRuntime.observe(fx: fx, diskIdentity: binding.diskIdentity,
                                                    enabled: nil, context: request.context)
                 let existingIdlePair = live?["component_version"]?.text != nil &&
