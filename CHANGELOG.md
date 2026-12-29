@@ -217,6 +217,18 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.6.4 — 2026-12-30
+
+<!-- highlights-en:start -->
+- Fixed a missing macOS permission prompt that could leave the microphone silent in HELLDIVERS 2.
+- To use voice chat, allow microphone access when macOS asks on behalf of the launcher.
+- We verified microphone input in the game. We have not verified whether other players can hear you.
+<!-- highlights-en:end -->
+
+- If you previously denied access, open System Settings → Privacy & Security → Microphone and enable HELLDIVERS 2 FX Launcher. The patch leaves your audio devices and mute settings unchanged.
+- With FX 1.12.1, the Steam voice test and in-game microphone input responded to a physical microphone. Game audio and microphone input worked with MetalFX 2× Performance both on and off. Frame generation remains off by default and keeps your saved choice.
+- To roll back, exit the game and quit FX and the launcher. Replace the Stable app with the [v1.6.3 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3). Keep your application data and game files. The microphone issue may return on v1.6.3.
+
 ### v1.6.3 — 2026-12-29
 
 <!-- highlights-en:start -->

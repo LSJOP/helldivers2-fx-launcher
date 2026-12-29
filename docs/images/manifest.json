@@ -101,7 +101,8 @@
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
   "v162_stable_screenshot_review": "Reviewed the bilingual log captures and compared their controls, typography and theme to the updated code. Incremental text edits and lazy theme loading retain the layout. New update highlights appear in a separate sheet. The README identifies the original v1.6.1 screenshots and performance readings. No new capture is attributed to v1.6.2.",
-  "reviewed_ui_source_sha256": "c55475fb4b61b123ab2181d0b3430c1485dd4965f0cceb145126ceb387ba621f",
+  "v164_stable_screenshot_review": "Compared v1.6.4 against v1.6.3. Only the new release highlights affect the update sheet. The microphone prompt belongs to macOS. The captured launcher controls, text and layout are unchanged. Keep the original v1.6.1 and v1.6.3 image provenance.",
+  "reviewed_ui_source_sha256": "a172563173669e30740ef1a491cbdf7469605c828de1e9ec596ce63cfe089fd9",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",

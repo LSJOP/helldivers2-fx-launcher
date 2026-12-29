@@ -1,5 +1,8 @@
 {
   "en": {
+    "ui.update.highlights.1.6.4.1": "Fixed a missing macOS permission prompt that could leave the microphone silent in HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "To use voice chat, allow microphone access when macOS asks on behalf of the launcher.",
+    "ui.update.highlights.1.6.4.3": "We verified microphone input in the game. We have not verified whether other players can hear you.",
     "ui.update.highlights.1.6.3.1": "Stable now includes MetalFX 2× frame generation in Performance mode. It is off by default.",
     "ui.update.highlights.1.6.3.2": "Open Dashboard → Frame rate record to turn it on. The launcher remembers your choice.",
     "ui.update.highlights.1.6.3.3": "During a supported game session, you can turn generation off to show only original frames, then turn it back on.",
@@ -664,6 +667,9 @@
     "ui.update.highlights.1.5.2.3": "The probe menu lists enabled regions, global fallback and custom nodes."
   },
   "zh-CN": {
+    "ui.update.highlights.1.6.4.1": "修复了 macOS 未弹出麦克风授权提示，导致《绝地潜兵 2》语音输入无声的问题。",
+    "ui.update.highlights.1.6.4.2": "如需语音聊天，请在 macOS 提示时允许启动器使用麦克风。",
+    "ui.update.highlights.1.6.4.3": "已验证游戏语音输入，尚未验证远端玩家能否听到语音。",
     "ui.update.highlights.1.6.3.1": "正式版新增 MetalFX 2× 性能优先插帧，默认关闭。",
     "ui.update.highlights.1.6.3.2": "在「总览 → 帧率记录」中手动开启，启动器会记住你的选择。",
     "ui.update.highlights.1.6.3.3": "在支持插帧的游戏会话中，可随时关闭插帧，恢复原帧直通，也可再次开启。",
@@ -1328,6 +1334,9 @@
     "ui.update.highlights.1.5.2.3": "测速菜单保留正式地区、全球备用及自定义节点。"
   },
   "ja": {
+    "ui.update.highlights.1.6.4.1": "macOS の許可ダイアログが表示されず、HELLDIVERS 2 でマイクの音声が入力されない問題を修正しました。",
+    "ui.update.highlights.1.6.4.2": "ボイスチャットを使う場合は、macOS の確認画面でランチャーによるマイクの使用を許可してください。",
+    "ui.update.highlights.1.6.4.3": "ゲーム内でマイク入力を確認しました。他のプレイヤーに音声が届くかどうかは未確認です。",
     "ui.update.highlights.1.6.3.1": "安定版で MetalFX 2× のパフォーマンス優先フレーム生成が使えるようになりました。初期設定はオフです。",
     "ui.update.highlights.1.6.3.2": "ダッシュボードのフレームレート記録から有効にできます。設定は次回も保持されます。",
     "ui.update.highlights.1.6.3.3": "対応するゲームセッションでは、いつでもオフにして元のフレームのみを表示し、再びオンにできます。",
@@ -1992,6 +2001,9 @@
     "ui.update.highlights.1.5.2.3": "測定先メニューに有効な地域、グローバル予備、カスタムノードを表示します。"
   },
   "ko": {
+    "ui.update.highlights.1.6.4.1": "macOS에서 권한 요청이 표시되지 않아 HELLDIVERS 2에 마이크 소리가 입력되지 않던 문제를 해결했습니다.",
+    "ui.update.highlights.1.6.4.2": "음성 채팅을 사용하려면 macOS에서 요청할 때 런처의 마이크 접근을 허용하세요.",
+    "ui.update.highlights.1.6.4.3": "게임 내 마이크 입력은 확인했습니다. 다른 플레이어에게 음성이 전달되는지는 확인하지 않았습니다.",
     "ui.update.highlights.1.6.3.1": "안정 버전에 MetalFX 2× 성능 우선 프레임 생성이 추가되었습니다. 기본값은 꺼짐입니다.",
     "ui.update.highlights.1.6.3.2": "대시보드의 프레임 속도 기록에서 켜면 선택한 설정이 저장됩니다.",
     "ui.update.highlights.1.6.3.3": "지원되는 게임 세션에서는 언제든지 끄고 원본 프레임만 표시하거나 다시 켤 수 있습니다.",
@@ -2656,6 +2668,9 @@
     "ui.update.highlights.1.5.2.3": "측정 메뉴에 사용 가능한 지역, 글로벌 예비, 사용자 지정 노드가 표시됩니다."
   },
   "ru": {
+    "ui.update.highlights.1.6.4.1": "Исправлена ошибка, из-за которой macOS не запрашивала разрешение и в HELLDIVERS 2 мог пропадать звук с микрофона.",
+    "ui.update.highlights.1.6.4.2": "Чтобы пользоваться голосовым чатом, разрешите лаунчеру доступ к микрофону по запросу macOS.",
+    "ui.update.highlights.1.6.4.3": "Ввод звука с микрофона в игре проверен. Слышат ли вас другие игроки, не проверялось.",
     "ui.update.highlights.1.6.3.1": "В стабильной версии доступна генерация кадров MetalFX 2× в режиме «Производительность». По умолчанию она выключена.",
     "ui.update.highlights.1.6.3.2": "Включите её в истории частоты кадров на главной панели. Выбор сохранится.",
     "ui.update.highlights.1.6.3.3": "В поддерживаемом сеансе можно отключить генерацию, чтобы видеть только исходные кадры, и включить её снова.",
@@ -3320,6 +3335,9 @@
     "ui.update.highlights.1.5.2.3": "Меню показывает доступные регионы, глобальный резерв и свои узлы."
   },
   "es": {
+    "ui.update.highlights.1.6.4.1": "Se corrigió un fallo por el que macOS no pedía permiso y el micrófono podía quedar en silencio en HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Para usar el chat de voz, permite que el lanzador acceda al micrófono cuando macOS lo solicite.",
+    "ui.update.highlights.1.6.4.3": "Se verificó la entrada del micrófono en el juego. No se comprobó si los demás jugadores te oyen.",
     "ui.update.highlights.1.6.3.1": "La versión estable incluye la generación de fotogramas MetalFX 2× en modo Rendimiento. Está desactivada de forma predeterminada.",
     "ui.update.highlights.1.6.3.2": "Actívala en el registro de FPS del panel principal. Tu elección se guardará.",
     "ui.update.highlights.1.6.3.3": "En sesiones compatibles puedes desactivarla para ver solo los fotogramas originales y volver a activarla en cualquier momento.",
@@ -3984,6 +4002,9 @@
     "ui.update.highlights.1.5.2.3": "El menú muestra regiones habilitadas, reserva global y nodos personalizados."
   },
   "de": {
+    "ui.update.highlights.1.6.4.1": "Ein fehlender Berechtigungsdialog in macOS konnte dazu führen, dass das Mikrofon in HELLDIVERS 2 stumm blieb. Dieser Fehler wurde behoben.",
+    "ui.update.highlights.1.6.4.2": "Für den Sprachchat erlauben Sie dem Launcher den Mikrofonzugriff, wenn macOS Sie dazu auffordert.",
+    "ui.update.highlights.1.6.4.3": "Die Mikrofoneingabe im Spiel wurde geprüft. Ob andere Spieler Sie hören können, wurde nicht geprüft.",
     "ui.update.highlights.1.6.3.1": "Die stabile Version bietet jetzt MetalFX 2× im Leistungsmodus. Die Framegenerierung ist standardmäßig ausgeschaltet.",
     "ui.update.highlights.1.6.3.2": "Aktiviere sie im Bildratenprotokoll der Übersicht. Deine Auswahl bleibt gespeichert.",
     "ui.update.highlights.1.6.3.3": "In unterstützten Spielsitzungen kannst du jederzeit auf Originalbilder zurückschalten und die Framegenerierung erneut aktivieren.",
@@ -4648,6 +4669,9 @@
     "ui.update.highlights.1.5.2.3": "Das Menü zeigt aktive Regionen, globale Ersatzknoten und eigene Knoten."
   },
   "fr": {
+    "ui.update.highlights.1.6.4.1": "Correction d’un problème qui empêchait macOS de demander une autorisation et pouvait rendre le micro muet dans HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Pour le chat vocal, autorisez le lanceur à utiliser le micro lorsque macOS vous le demande.",
+    "ui.update.highlights.1.6.4.3": "Nous avons vérifié la capture du micro en jeu. Nous n’avons pas vérifié si les autres joueurs vous entendent.",
     "ui.update.highlights.1.6.3.1": "La version stable intègre la génération d’images MetalFX 2× en mode Performances. Elle est désactivée par défaut.",
     "ui.update.highlights.1.6.3.2": "Activez-la dans le relevé de fréquence d’images du tableau de bord. Votre choix est mémorisé.",
     "ui.update.highlights.1.6.3.3": "Pendant une session compatible, vous pouvez la désactiver pour afficher uniquement les images d’origine, puis la réactiver.",
@@ -5312,6 +5336,9 @@
     "ui.update.highlights.1.5.2.3": "Le menu présente les régions actives, le secours mondial et les nœuds personnalisés."
   },
   "pt-BR": {
+    "ui.update.highlights.1.6.4.1": "Corrigimos uma falha que impedia o macOS de pedir permissão e podia deixar o microfone mudo em HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Para usar o bate-papo por voz, permita que o inicializador acesse o microfone quando o macOS solicitar.",
+    "ui.update.highlights.1.6.4.3": "Verificamos a entrada do microfone no jogo. Não verificamos se os outros jogadores conseguem ouvir você.",
     "ui.update.highlights.1.6.3.1": "A versão estável inclui geração de quadros MetalFX 2× no modo Desempenho. Ela vem desativada por padrão.",
     "ui.update.highlights.1.6.3.2": "Ative-a no registro de taxa de quadros do painel. Sua escolha ficará salva.",
     "ui.update.highlights.1.6.3.3": "Durante uma sessão compatível, você pode desativá-la para exibir apenas os quadros originais e reativá-la quando quiser.",
@@ -5976,6 +6003,9 @@
     "ui.update.highlights.1.5.2.3": "O menu mostra regiões ativas, reserva global e nós personalizados."
   },
   "zh-TW": {
+    "ui.update.highlights.1.6.4.1": "修正 macOS 未顯示麥克風授權提示，導致《絕地戰兵 2》語音輸入無聲的問題。",
+    "ui.update.highlights.1.6.4.2": "如需語音聊天，請在 macOS 提示時允許啟動器使用麥克風。",
+    "ui.update.highlights.1.6.4.3": "已確認遊戲可接收麥克風輸入，尚未確認其他玩家能否聽見語音。",
     "ui.update.highlights.1.6.3.1": "正式版新增 MetalFX 2× 效能優先補幀，預設關閉。",
     "ui.update.highlights.1.6.3.2": "在「總覽 → 幀率記錄」中手動開啟，啟動器會記住你的選擇。",
     "ui.update.highlights.1.6.3.3": "在支援補幀的遊戲中，隨時可關閉補幀以僅顯示原始畫格，也可再次開啟。",

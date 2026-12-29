@@ -20,12 +20,17 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### What's new in v1.6.3
+### What's new in v1.6.4
 
-- Stable now includes MetalFX 2× frame generation in Performance mode. It is off by default.
-- Open Dashboard → Frame rate record to turn it on. The launcher remembers your choice.
-- During a supported game session, you can turn generation off to show only original frames, then turn it back on.
-- Fast camera movement can still cause artifacts or blur. Experimental Quality mode remains in Beta.
+- Fixed a missing macOS permission prompt that could leave the microphone silent in HELLDIVERS 2.
+- To use voice chat, allow microphone access when macOS asks on behalf of the launcher.
+- We verified microphone input in the game. We have not verified whether other players can hear you.
+
+If you previously denied access, open System Settings → Privacy & Security → Microphone and enable HELLDIVERS 2 FX Launcher. The patch leaves your audio devices and mute settings unchanged.
+
+### MetalFX 2× Performance
+
+With FX 1.12.1, the Steam voice test and in-game microphone input responded to a physical microphone. Game audio and microphone input worked with MetalFX 2× Performance both on and off. Frame generation remains off by default and keeps your saved choice.
 
 The verified setup uses FX 1.12.1, a Mac with MetalFX frame interpolation support on macOS 26 or later, DX11/DXMT and a 1920 × 1080 game surface. Switch on before launching to prepare the matching Compatible tool. The launcher may restart FX. If you see “On next launch”, relaunch the game when ready.
 
@@ -65,7 +70,7 @@ Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signi
 
 Some frames may pass through unchanged. After disabling generation, earlier tests recorded repeated presentation timestamps and gaps in frame IDs. These receipts alone cannot establish dropped frames. Investigation continues in Beta.16. No improvement in original FPS, input latency or memory use has been established.
 
-To roll back, disable generation, exit the game, restore your previous tool if needed and quit the launcher. Install the [v1.6.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) over the Stable app. Keep your application data and game files.
+To roll back, exit the game and quit FX and the launcher. Replace the Stable app with the [v1.6.3 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3). Keep your application data and game files. The microphone issue may return on v1.6.3.
 
 In v1.6.1, FX 1.10.1 with Thin JE／DX11 completed cold and warm launches, movement on the ship bridge, menu interaction and normal exit on the same existing image. Bridge transitions can pause, and earlier sessions sometimes became unresponsive. Stock Proton-JE／DX12 and independently signed Proton-FX Compatible remain available when supported. [Compatibility](docs/COMPATIBILITY.md) · [Known issues](docs/acceptance/KNOWN_ISSUES.md)
 
@@ -89,12 +94,17 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.6.3 新功能
+### v1.6.4 新功能
 
-- 正式版新增 MetalFX 2× 性能优先插帧，默认关闭。
-- 在「总览 → 帧率记录」中手动开启，启动器会记住你的选择。
-- 在支持插帧的游戏会话中，可随时关闭插帧，恢复原帧直通，也可再次开启。
-- 快速转镜时仍可能出现伪影或模糊。画质优先（实验）仅在 Beta 版提供。
+- 修复了 macOS 未弹出麦克风授权提示，导致《绝地潜兵 2》语音输入无声的问题。
+- 如需语音聊天，请在 macOS 提示时允许启动器使用麦克风。
+- 已验证游戏语音输入，尚未验证远端玩家能否听到语音。
+
+如果此前拒绝了授权，可在「系统设置 → 隐私与安全性 → 麦克风」中允许「绝地潜兵2 FX启动器」使用麦克风。补丁保留已选的音频设备和静音设置。
+
+### MetalFX 2× 性能优先插帧
+
+在 FX 1.12.1 上，Steam 语音测试和游戏内语音均能接收实体麦克风输入。开启和关闭 MetalFX 2× 性能优先插帧时，麦克风输入和游戏声音输出均正常。插帧仍默认关闭，保留已保存的选择。
 
 已验证的组合为 FX 1.12.1、支持 MetalFX 帧插值且运行 macOS 26 或以上版本的 Mac、DX11/DXMT 和 1920 × 1080 游戏画面。建议在启动游戏前开启，以便准备配套 Compatible 工具，期间可能重启 FX。若提示「下次启动生效」，请在合适时重新启动游戏。
 
@@ -134,7 +144,7 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 运行中可能短暂回退到原帧。此前关闭插帧后，直通显示回执出现重复时间戳和帧号缺口，仅凭这些回执无法确认实际丢帧。Beta.16 将继续排查。尚未证实原始 FPS、操作延迟或内存表现有改善。
 
-如需回滚，请关闭插帧、退出游戏，按需切回此前使用的兼容工具，再退出启动器。用 [v1.6.2 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 覆盖正式版应用，保留应用数据及游戏文件。
+如需回滚，请退出游戏、FX 和启动器，使用 [v1.6.3 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) 覆盖正式版应用，保留应用数据及游戏文件。回滚后麦克风无声问题可能重现。
 
 v1.6.1 使用 FX 1.10.1 与 Thin JE／DX11，已在同一原有镜像完成冷、热启动、舰桥移动、菜单操作和正常退出。舰桥转场仍可能停顿，历史版本曾偶发长时间无响应。支持相应能力的环境仍可使用基础 Proton-JE／DX12 和独立签名的 Proton-FX Compatible。 [兼容性说明](docs/COMPATIBILITY.md) · [已知问题](docs/acceptance/KNOWN_ISSUES.md)
 
