@@ -27,7 +27,7 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
 
     def test_bundled_betas_require_exact_successful_package_dispatch(self):
         accepted = dict(self.meta, event="workflow_dispatch")
-        for release in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", "1.6.1-beta.15", "1.6.1-beta.16"):
+        for release in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", "1.6.1-beta.15", "1.6.4-beta.16"):
             verify_run(accepted, "123", self.commit, release)
             for bad in (self.meta, dict(accepted, head_sha="b"*40), dict(accepted, conclusion="failure")):
                 with self.subTest(release=release), self.assertRaises(ValueError):
@@ -48,7 +48,7 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
         self.assertIn('previous=v1.6.1-beta.15', signer)
         self.assertIn('test -s "$HD2_BETA_PREVIOUS_DIR/beta-update-manifest.sig"', signer)
         self.assertIn('Cannot verify the published Beta.15 upgrade baseline', signer)
-        self.assertIn("needs.checks.outputs.beta_version == '1.6.1-beta.16'", signer)
+        self.assertIn("needs.checks.outputs.beta_version == '1.6.4-beta.16'", signer)
         self.assertNotIn("github.event_name == 'push'", signer)
         self.assertIn("steps.tested_app.outputs.sha256", signer)
         self.assertIn('"$TESTED_ZIP_SHA256"', signer)
@@ -60,7 +60,7 @@ class BetaFinalArtifactGateTests(unittest.TestCase):
         for former in ("fxfg_run_id", "fxfg_run_sha", "fxfg_artifact_id", "fxfg_artifact_sha256"):
             self.assertNotIn(former, workflow)
         self.assertIn("inputs.beta_accepted && !inputs.package", workflow)
-        beta16_package = "needs.checks.outputs.beta_version == '1.6.1-beta.16' && github.event_name == 'workflow_dispatch' && inputs.package"
+        beta16_package = "needs.checks.outputs.beta_version == '1.6.4-beta.16' && github.event_name == 'workflow_dispatch' && inputs.package"
         self.assertIn("PACKAGE_INTERNAL: ${{ (" + beta16_package + ")", workflow)
 
     def test_malformed_run_selector_and_commit_fail_closed(self):

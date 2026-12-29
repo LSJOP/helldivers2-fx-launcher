@@ -679,9 +679,9 @@
     "ui.fg.focus": "Switch to FX",
     "ui.fg.snapshot": "Last session · FX snapshot",
     "ui.fg.screen": "Screen FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.",
-    "ui.update.highlights.1.6.1-beta.16.2": "Game Performance shows the last recorded game and screen frame rates when FX reports them.",
-    "ui.update.highlights.1.6.1-beta.16.3": "Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.",
+    "ui.update.highlights.1.6.4-beta.16.2": "Game Performance shows the last recorded game and screen frame rates when FX reports them.",
+    "ui.update.highlights.1.6.4-beta.16.3": "Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1."
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1363,9 +1363,9 @@
     "ui.fg.focus": "切换到 FX",
     "ui.fg.snapshot": "上次游戏 · 插帧状态快照",
     "ui.fg.screen": "屏幕 FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，默认关闭。可在 FX 的“显示”设置中开启。",
-    "ui.update.highlights.1.6.1-beta.16.2": "游戏结束后，若 FX 有插帧状态记录，可在“游戏表现”查看当时的游戏和屏幕帧率。",
-    "ui.update.highlights.1.6.1-beta.16.3": "适配 FX 1.14.0 的 DX11 兼容工具选择。原有插帧偏好仅用于 FX 1.12.1。"
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，默认关闭。可在 FX 的“显示”设置中开启。",
+    "ui.update.highlights.1.6.4-beta.16.2": "游戏结束后，若 FX 有插帧状态记录，可在“游戏表现”查看当时的游戏和屏幕帧率。",
+    "ui.update.highlights.1.6.4-beta.16.3": "适配 FX 1.14.0 的 DX11 兼容工具选择。原有插帧偏好仅用于 FX 1.12.1。"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -2047,9 +2047,9 @@
     "ui.fg.focus": "FX に切り替え",
     "ui.fg.snapshot": "前回のプレイ · 記録時の状態",
     "ui.fg.screen": "画面の FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 の公式 MetalFX 2× は既定でオフです。FX のディスプレイ設定から有効にできます。",
-    "ui.update.highlights.1.6.1-beta.16.2": "プレイ終了後、FX に記録があれば、最後に記録されたゲームと画面の FPS を確認できます。",
-    "ui.update.highlights.1.6.1-beta.16.3": "FX 1.14.0 の DX11 互換ツール選択に対応しました。以前のフレーム生成設定は FX 1.12.1 でのみ使用します。"
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 の公式 MetalFX 2× は既定でオフです。FX のディスプレイ設定から有効にできます。",
+    "ui.update.highlights.1.6.4-beta.16.2": "プレイ終了後、FX に記録があれば、最後に記録されたゲームと画面の FPS を確認できます。",
+    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0 の DX11 互換ツール選択に対応しました。以前のフレーム生成設定は FX 1.12.1 でのみ使用します。"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2731,9 +2731,9 @@
     "ui.fg.focus": "FX로 전환",
     "ui.fg.snapshot": "이전 게임 · 기록 시점 상태",
     "ui.fg.screen": "화면 FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0에서 공식 MetalFX 2×를 사용합니다. 기본값은 꺼짐이며 FX 디스플레이 설정에서 켤 수 있습니다.",
-    "ui.update.highlights.1.6.1-beta.16.2": "게임 종료 후 FX에 기록이 있으면 게임 성능에서 마지막으로 기록된 게임 및 화면 FPS를 확인할 수 있습니다.",
-    "ui.update.highlights.1.6.1-beta.16.3": "FX 1.14.0의 DX11 호환 도구 선택을 지원합니다. 기존 프레임 생성 설정은 FX 1.12.1에서만 사용합니다."
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0에서 공식 MetalFX 2×를 사용합니다. 기본값은 꺼짐이며 FX 디스플레이 설정에서 켤 수 있습니다.",
+    "ui.update.highlights.1.6.4-beta.16.2": "게임 종료 후 FX에 기록이 있으면 게임 성능에서 마지막으로 기록된 게임 및 화면 FPS를 확인할 수 있습니다.",
+    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0의 DX11 호환 도구 선택을 지원합니다. 기존 프레임 생성 설정은 FX 1.12.1에서만 사용합니다."
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3415,9 +3415,9 @@
     "ui.fg.focus": "Перейти в FX",
     "ui.fg.snapshot": "Прошлый сеанс · запись FX",
     "ui.fg.screen": "FPS экрана",
-    "ui.update.highlights.1.6.1-beta.16.1": "В FX 1.14.0 используется встроенная функция MetalFX 2×. По умолчанию она выключена. Включить её можно в настройках экрана FX.",
-    "ui.update.highlights.1.6.1-beta.16.2": "После игры можно увидеть последнее показание FPS игры и экрана, если FX его записал.",
-    "ui.update.highlights.1.6.1-beta.16.3": "Обновлён выбор средства совместимости DX11 для FX 1.14.0. Прежние настройки генерации кадров действуют только в FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "В FX 1.14.0 используется встроенная функция MetalFX 2×. По умолчанию она выключена. Включить её можно в настройках экрана FX.",
+    "ui.update.highlights.1.6.4-beta.16.2": "После игры можно увидеть последнее показание FPS игры и экрана, если FX его записал.",
+    "ui.update.highlights.1.6.4-beta.16.3": "Обновлён выбор средства совместимости DX11 для FX 1.14.0. Прежние настройки генерации кадров действуют только в FX 1.12.1."
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -4099,9 +4099,9 @@
     "ui.fg.focus": "Cambiar a FX",
     "ui.fg.snapshot": "Última sesión · registro de FX",
     "ui.fg.screen": "FPS de pantalla",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 gestiona MetalFX 2×. Está desactivado por defecto y se activa en los ajustes de pantalla de FX.",
-    "ui.update.highlights.1.6.1-beta.16.2": "Al salir del juego podrás ver los últimos FPS del juego y de la pantalla que haya registrado FX.",
-    "ui.update.highlights.1.6.1-beta.16.3": "Se adaptó la selección de la herramienta de compatibilidad DX11 a FX 1.14.0. Tu ajuste anterior de generación de fotogramas solo se aplica a FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 gestiona MetalFX 2×. Está desactivado por defecto y se activa en los ajustes de pantalla de FX.",
+    "ui.update.highlights.1.6.4-beta.16.2": "Al salir del juego podrás ver los últimos FPS del juego y de la pantalla que haya registrado FX.",
+    "ui.update.highlights.1.6.4-beta.16.3": "Se adaptó la selección de la herramienta de compatibilidad DX11 a FX 1.14.0. Tu ajuste anterior de generación de fotogramas solo se aplica a FX 1.12.1."
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4783,9 +4783,9 @@
     "ui.fg.focus": "Zu FX wechseln",
     "ui.fg.snapshot": "Letztes Spiel · FX-Messwert",
     "ui.fg.screen": "Anzeige-FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 steuert MetalFX 2×. Die Funktion ist standardmäßig aus und lässt sich in den Anzeigeeinstellungen von FX aktivieren.",
-    "ui.update.highlights.1.6.1-beta.16.2": "Nach dem Spiel sind die zuletzt von FX erfassten FPS für Spiel und Anzeige zu sehen, sofern sie protokolliert wurden.",
-    "ui.update.highlights.1.6.1-beta.16.3": "Die Auswahl des DX11-Kompatibilitätswerkzeugs wurde für FX 1.14.0 angepasst. Die bisherige Einstellung für die Frame-Generierung gilt nur für FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 steuert MetalFX 2×. Die Funktion ist standardmäßig aus und lässt sich in den Anzeigeeinstellungen von FX aktivieren.",
+    "ui.update.highlights.1.6.4-beta.16.2": "Nach dem Spiel sind die zuletzt von FX erfassten FPS für Spiel und Anzeige zu sehen, sofern sie protokolliert wurden.",
+    "ui.update.highlights.1.6.4-beta.16.3": "Die Auswahl des DX11-Kompatibilitätswerkzeugs wurde für FX 1.14.0 angepasst. Die bisherige Einstellung für die Frame-Generierung gilt nur für FX 1.12.1."
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5467,9 +5467,9 @@
     "ui.fg.focus": "Passer à FX",
     "ui.fg.snapshot": "Dernière partie · relevé FX",
     "ui.fg.screen": "FPS à l’écran",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 gère MetalFX 2×. Cette fonction est désactivée par défaut et peut être activée dans les réglages d’affichage de FX.",
-    "ui.update.highlights.1.6.1-beta.16.2": "Après la partie, consultez les dernières fréquences du jeu et de l’écran enregistrées par FX si elles sont disponibles.",
-    "ui.update.highlights.1.6.1-beta.16.3": "La sélection de l’outil de compatibilité DX11 prend en charge FX 1.14.0. Votre ancien réglage de génération d’images s’applique uniquement à FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 gère MetalFX 2×. Cette fonction est désactivée par défaut et peut être activée dans les réglages d’affichage de FX.",
+    "ui.update.highlights.1.6.4-beta.16.2": "Après la partie, consultez les dernières fréquences du jeu et de l’écran enregistrées par FX si elles sont disponibles.",
+    "ui.update.highlights.1.6.4-beta.16.3": "La sélection de l’outil de compatibilité DX11 prend en charge FX 1.14.0. Votre ancien réglage de génération d’images s’applique uniquement à FX 1.12.1."
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -6151,9 +6151,9 @@
     "ui.fg.focus": "Alternar para o FX",
     "ui.fg.snapshot": "Última sessão · registro do FX",
     "ui.fg.screen": "FPS da tela",
-    "ui.update.highlights.1.6.1-beta.16.1": "O FX 1.14.0 controla o MetalFX 2×. O recurso vem desativado e pode ser ativado nos ajustes de tela do FX.",
-    "ui.update.highlights.1.6.1-beta.16.2": "Ao sair do jogo, confira as últimas taxas de quadros do jogo e da tela, caso o FX as tenha registrado.",
-    "ui.update.highlights.1.6.1-beta.16.3": "A seleção da ferramenta de compatibilidade com DX11 foi adaptada ao FX 1.14.0. O ajuste anterior de geração de quadros vale apenas para o FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.1": "O FX 1.14.0 controla o MetalFX 2×. O recurso vem desativado e pode ser ativado nos ajustes de tela do FX.",
+    "ui.update.highlights.1.6.4-beta.16.2": "Ao sair do jogo, confira as últimas taxas de quadros do jogo e da tela, caso o FX as tenha registrado.",
+    "ui.update.highlights.1.6.4-beta.16.3": "A seleção da ferramenta de compatibilidade com DX11 foi adaptada ao FX 1.14.0. O ajuste anterior de geração de quadros vale apenas para o FX 1.12.1."
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6835,8 +6835,8 @@
     "ui.fg.focus": "切換到 FX",
     "ui.fg.snapshot": "上次遊戲 · 插幀狀態快照",
     "ui.fg.screen": "螢幕 FPS",
-    "ui.update.highlights.1.6.1-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，預設關閉。可在 FX 的「顯示」設定中開啟。",
-    "ui.update.highlights.1.6.1-beta.16.2": "遊戲結束後，若 FX 有插幀狀態紀錄，可在「遊戲表現」查看當時的遊戲與螢幕影格率。",
-    "ui.update.highlights.1.6.1-beta.16.3": "支援 FX 1.14.0 的 DX11 相容工具選擇。原有插幀偏好僅用於 FX 1.12.1。"
+    "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，預設關閉。可在 FX 的「顯示」設定中開啟。",
+    "ui.update.highlights.1.6.4-beta.16.2": "遊戲結束後，若 FX 有插幀狀態紀錄，可在「遊戲表現」查看當時的遊戲與螢幕影格率。",
+    "ui.update.highlights.1.6.4-beta.16.3": "支援 FX 1.14.0 的 DX11 相容工具選擇。原有插幀偏好僅用於 FX 1.12.1。"
   }
 }

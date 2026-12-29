@@ -4,8 +4,8 @@
   "availability": "held",
   "approvedComponent": null,
   "launcherBinding": {
-    "version": "1.6.1-beta.16",
-    "build": "2026123001",
+    "version": "1.6.4-beta.16",
+    "build": "2026123002",
     "payloadVersion": "1.6.1-beta.16",
     "payloadBuild": "2026123001"
   },

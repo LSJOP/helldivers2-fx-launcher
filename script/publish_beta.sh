@@ -61,7 +61,7 @@ if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-c
     cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
     screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
 fi
-if [[ "$tag" == v1.6.1-beta.16 ]]; then
+if [[ "$tag" == v1.6.4-beta.16 ]]; then
   proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import metalfx_release_gate as gate; print(gate.build_binding()["reviewedSource"]["commit"])')"
 fi
 cd "$publish"
@@ -111,7 +111,7 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
-if [[ "$tag" == v1.6.1-beta.16 ]]; then
+if [[ "$tag" == v1.6.4-beta.16 ]]; then
   # Verify the delivery, unchanged host and current Metal source revisions.
   for source in "$proton_source" 127635eec3ec4494da3af9442dc71f20f45cb4ee 6feee1f35b7f6264d1d69ad39fcc17ecc6083676; do
     gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
@@ -151,7 +151,7 @@ First use checks FX 1.12.1 and the component inventory. The installer reuses int
 FXFG_HOST
 fi
 
-if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 || "$tag" == v1.6.1-beta.13 || "$tag" == v1.6.1-beta.14 || "$tag" == v1.6.1-beta.15 || "$tag" == v1.6.1-beta.16 ]]; then
+if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 || "$tag" == v1.6.1-beta.13 || "$tag" == v1.6.1-beta.14 || "$tag" == v1.6.1-beta.15 || "$tag" == v1.6.4-beta.16 ]]; then
   # Keep corresponding source available at the same publication as the binaries.
   cat >> notes.md <<'FXFG_SOURCE'
 

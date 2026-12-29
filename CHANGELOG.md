@@ -12,7 +12,7 @@ No pending changes.
 
 ## Beta releases
 
-### v1.6.1-beta.16
+### v1.6.4-beta.16
 
 <!-- highlights-en:start -->
 - FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.

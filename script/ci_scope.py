@@ -125,7 +125,7 @@ def main():
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
             else:
                 beta = planned
-                if beta in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", "1.6.1-beta.15", "1.6.1-beta.16") and os.environ.get("EVENT") == "push":
+                if beta in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", "1.6.1-beta.15", "1.6.4-beta.16") and os.environ.get("EVENT") == "push":
                     # Bundled FXFG packages only on explicit dispatch. Source pushes
                     # validate this diff, while packaging retains the full gate.
                     internal = False

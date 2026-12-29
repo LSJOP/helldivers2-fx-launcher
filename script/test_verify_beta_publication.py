@@ -18,7 +18,7 @@ with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[1] / 'nativ
 class BetaPublicationGate(unittest.TestCase):
     def test_full_archive_reuses_only_the_exact_verified_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tag = 'v1.6.1-beta.16'
+            tag = 'v1.6.4-beta.16'
             source = Path(tmp) / f'HELLDIVERS2-FX-Launcher-{tag}-arm64.zip'
             output = source.with_name(source.stem + '-update.zip')
             with zipfile.ZipFile(source, 'w') as archive:
@@ -40,7 +40,7 @@ class BetaPublicationGate(unittest.TestCase):
                          build=2026122904, sourceCommit='c6f9c251724b73a4a61f72c24f94c617867cdbde',
                          components=dict(modules=[dict(id=k) for k in packaging.DESTINATIONS]))
             path.write_text(json.dumps(prior))
-            args = (Path(tmp), 'pinned-public-key', 'verifier', '1.6.1-beta.16')
+            args = (Path(tmp), 'pinned-public-key', 'verifier', '1.6.4-beta.16')
             self.assertEqual(set(packaging.previous_modules(*args)), set(packaging.DESTINATIONS))
             verify.assert_called_once()
             for field, wrong in [('version', '1.6.1-beta.13'), ('build', 2026122901), ('sourceCommit', 'a'*40)]:

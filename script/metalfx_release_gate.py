@@ -16,10 +16,11 @@ DECLARATION = "metalfx-component-status-v1.json"
 TRUSTED = ROOT / "native-app/Resources" / DECLARATION
 REPOSITORY = "LSJOP/Proton-FX"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
-BETA_VERSION = "1.6.1-beta.16"
-APP_BUILD = "2026123001"
-PAYLOAD_VERSION = BETA_VERSION
-PAYLOAD_BUILD = APP_BUILD
+BETA_VERSION = "1.6.4-beta.16"
+APP_BUILD = "2026123002"
+# The reviewed Compatible archive retains its original producer identity.
+PAYLOAD_VERSION = "1.6.1-beta.16"
+PAYLOAD_BUILD = "2026123001"
 COMPONENT_VERSION = "0.1.0-beta.5"
 COMPATIBLE_VERSION = "0.3.3-beta.2"
 RELEASE_LOCK_SHA256 = "5e3c1fede501dd42e42b51814600b50ab51b03536b20326285a1d35692881388"
@@ -70,7 +71,8 @@ def info_if_present(resources):
 
 def require_app(identity):
     if (identity.get("CFBundleIdentifier"), identity.get("HD2UpdateChannel"), identity.get("HD2BetaReleaseVersion"),
-            identity.get("CFBundleVersion")) != (BETA_ID, "beta", BETA_VERSION, APP_BUILD):
+            identity.get("CFBundleVersion"), identity.get("CFBundleShortVersionString")) != (
+            BETA_ID, "beta", BETA_VERSION, APP_BUILD, BETA_VERSION.split("-", 1)[0]):
         raise ValueError("Proton-FX payload is restricted to the exact Beta App and build")
 
 

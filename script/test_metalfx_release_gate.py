@@ -45,10 +45,11 @@ class MetalFXReleaseGateTests(unittest.TestCase):
             context.start()
             self.addCleanup(context.stop)
 
-    def identity(self, bundle_id=gate.BETA_ID, channel="beta", release=gate.BETA_VERSION, build=gate.APP_BUILD):
+    def identity(self, bundle_id=gate.BETA_ID, channel="beta", release=gate.BETA_VERSION, build=gate.APP_BUILD,
+                 marketing="1.6.4"):
         (self.resources.parent / "Info.plist").write_bytes(plistlib.dumps(
             {"CFBundleIdentifier": bundle_id, "HD2UpdateChannel": channel,
-             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": "1.6.1", "CFBundleVersion": build}))
+             "HD2BetaReleaseVersion": release, "CFBundleShortVersionString": marketing, "CFBundleVersion": build}))
 
     def ready(self):
         self.identity()
@@ -58,7 +59,8 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         return json.loads(self.file.read_bytes())
 
     def test_only_the_bound_app_can_stage_components(self):
-        for identity in [dict(channel="stable"), dict(bundle_id="other"), dict(release="1.6.1-beta.10"),
+        for identity in [dict(channel="stable"), dict(bundle_id="other"), dict(marketing="1.6.1"),
+                         dict(release=gate.PAYLOAD_VERSION), dict(build=gate.PAYLOAD_BUILD), dict(release="1.6.1-beta.10"),
                          dict(release="1.6.1-beta.15"), dict(build="2026122904"), dict(release="1.6.1-beta.14"), dict(build="2026122903"), dict(build="2026122902"),
                          dict(release="1.6.1-beta.8"), dict(build="2026122701")]:
             self.identity(**identity)

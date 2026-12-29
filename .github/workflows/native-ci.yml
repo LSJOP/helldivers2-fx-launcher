@@ -167,7 +167,7 @@ jobs:
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
       # Beta.16 production components enter only a separately requested package.
       # A normal dev/dot push can still compile and test without the embedded package.
-      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.16' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version == '' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
+      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.4-beta.16' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version == '' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,7 +224,7 @@ jobs:
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Verify the pinned Proton-FX Compatible artifact and embedded manifest
         id: proton_intake
-        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.16' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.4-beta.16' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ secrets.PROTON_FX_ARTIFACTS_READ_TOKEN || github.token }}
@@ -296,7 +296,7 @@ jobs:
     # Only the explicit package job for this checkout can obtain the Beta signer.
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
-      needs.checks.outputs.beta_version == '1.6.1-beta.16' && needs.macos.outputs.beta_isolation_verified == 'true' &&
+      needs.checks.outputs.beta_version == '1.6.4-beta.16' && needs.macos.outputs.beta_isolation_verified == 'true' &&
       github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
       !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true'
     runs-on: ${{ needs.checks.outputs.macos_runner || 'macos-26' }}
