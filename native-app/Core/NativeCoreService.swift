@@ -169,6 +169,8 @@ actor NativeCoreService {
             guard Set(params.keys).isSubset(of: allowedParams) else { throw CoreError("INVALID_ARGUMENT") }
             context.actionExpectedFXFile = params["expected_fx_file"]?.text
             context.actionExpectedDiskFile = params["expected_disk_file"]?.text
+            context.actionExpectedDiskPath = params["expected_disk_path"]?.text
+            context.actionExpectedDiskStamp = params["expected_disk_stamp"]?.text
             if let revision = params["credential_revision"]?.text {
                 let (_, current) = try ConfigurationService.read()
                 guard current == revision else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
@@ -962,7 +964,8 @@ actor NativeCoreService {
     }
 
     static func configuredCredentialDisk(_ fx: URL, preferences: [String: Any], context: CoreContext) -> String? {
-        if let selected = preferences["diskImage"] as? String, !selected.isEmpty {
+        if let value = preferences["diskImage"] {
+            guard let selected = value as? String, !selected.isEmpty else { return nil }
             let path = (selected as NSString).expandingTildeInPath
             return try? checkedDiskPath(path)
         }
@@ -973,12 +976,17 @@ actor NativeCoreService {
         if let build = Bundle(url: fx)?.object(forInfoDictionaryKey: "SteamacBuildOut") as? String {
             candidates.append(URL(fileURLWithPath: build).appendingPathComponent("steamos.img").path)
         }
-        return candidates.compactMap { try? checkedDiskPath($0) }.first { diskGUID($0, context: context) != nil }
+        // An unconfigured FX may have a single standard installation. Never
+        // guess which mirror the user intended when several are available.
+        let images = Set(candidates.compactMap { try? checkedDiskPath($0) })
+        guard images.count == 1, let only = images.first, diskGUID(only, context: context) != nil else { return nil }
+        return only
     }
 
     private static func checkedDiskPath(_ path: String) throws -> String {
         guard path.hasPrefix("/") else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         let canonical = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        guard path == canonical else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         _ = try GraphicsModeService.id(ofDisk: canonical)
         return canonical
     }

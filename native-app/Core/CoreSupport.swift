@@ -99,6 +99,8 @@ final class CoreContext: @unchecked Sendable {
     let deadline: TimeInterval
     var actionExpectedFXFile: String?
     var actionExpectedDiskFile: String?
+    var actionExpectedDiskPath: String?
+    var actionExpectedDiskStamp: String?
     var verifiedSSHImage: String?
     var verifiedSSHDiskFile: String?
     var verifiedSSHSettings: [String: JSONValue]?

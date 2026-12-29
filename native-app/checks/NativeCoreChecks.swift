@@ -70,21 +70,66 @@ func checkStablePreferenceMigration() {
 
 func checkBoundFXBootDisk() {
     do {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("fx-boot-disk-check-" + UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("fx boot 磁盘 " + UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: root) }
         let first = root.appendingPathComponent("selected.img"), copy = root.appendingPathComponent("copy.img")
         try Data([0]).write(to: first)
-        try FileManager.default.copyItem(at: first, to: copy)
+        try fm.copyItem(at: first, to: copy)
         let disk = try GraphicsModeService.id(ofDisk: first.path)
-        try LaunchService.enforceFXBootDisk(selected: first.path, explicitSelection: true, requiredIdentity: disk)
-        try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: false)
-        check(true, "allow the bound disk and preserve genuine unconfigured first start")
-        checkThrows("TARGET_CHANGED", "a copied image cannot substitute for the pinned local acceptance target") {
-            try LaunchService.enforceFXBootDisk(selected: copy.path, explicitSelection: true, requiredIdentity: disk)
+        try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
+        checkThrows("TARGET_CHANGED", "a copy cannot substitute for the pinned image") {
+            try LaunchService.enforceFXBootDisk(selected: copy.path, requiredIdentity: disk)
         }
-        checkThrows("FX_IDENTITY_UNVERIFIED", "a missing explicitly selected image cannot boot the default mirror") {
-            try LaunchService.enforceFXBootDisk(selected: nil, explicitSelection: true)
+        for selected in [nil, "", root.path, first.path + ":ro", first.path + "\0", first.path + ".missing"] as [String?] {
+            checkThrows("FX_IDENTITY_UNVERIFIED", "no default or invalid image at boot") {
+                try LaunchService.enforceFXBootDisk(selected: selected, requiredIdentity: nil)
+            }
+        }
+        let link = root.appendingPathComponent("alias")
+        try fm.createSymbolicLink(at: link, withDestinationURL: first)
+        checkThrows("FX_IDENTITY_UNVERIFIED", "symlink is not an independent target") {
+            try LaunchService.enforceFXBootDisk(selected: link.path, requiredIdentity: disk)
+        }
+        try fm.removeItem(at: link)
+        try fm.linkItem(at: first, to: link)
+        checkThrows("FX_IDENTITY_UNVERIFIED", "reject multiple names for the same writable file") {
+            try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
+        }
+        try fm.removeItem(at: link)
+        let childDisk = root.path + "/Library/Application Support/es.fxgam.steamac/steamos.img"
+        var testEnv = ["HOME": root.path, "CFFIXED_USER_HOME": root.path, "HD2FX_NATIVE_TEST_ROOT": root.path + "/data"]
+        checkThrows("TARGET_CHANGED", "private boot requires a physical binding") {
+            try LaunchService.checkPrivateBoot(childDisk, identity: disk, environment: testEnv)
+        }
+        testEnv["HD2FX_NATIVE_TEST_REQUIRED_DISK"] = disk
+        try LaunchService.checkPrivateBoot(childDisk, identity: disk, environment: testEnv)
+        checkThrows("TARGET_CHANGED", "private boot cannot redirect outside its isolated home") {
+            try LaunchService.checkPrivateBoot(first.path, identity: disk, environment: testEnv)
+        }
+        let cli = ["--gvproxy", root.path + "/network helper", "--ssh-port", "2222"]
+        let layer = root.path + "/signed layer.img"
+        let (argv, env) = try LaunchService.bootInvocation(arguments: cli,
+            environment: ["WMTR_DRAWABLES=3", "WMTR_DRAWABLES=3", "PROTON_FX_FXFG_CONTROL=/a b=c"],
+            disk: first.path, layer: layer, parent: testEnv.merging(["STEAMAC_VM_CHILD": "1"]) { a,_ in a })
+        check(argv.suffix(4) == ["--disk", first.path, "--disk", layer + ":ro"] &&
+              argv.prefix(cli.count).elementsEqual(cli) && env["WMTR_DRAWABLES"] == "3" &&
+              env["PROTON_FX_FXFG_CONTROL"] == "/a b=c" && env["STEAMAC_VM_CHILD"] == nil &&
+              env["HOME"] == root.path + "/data/fx-home", "direct launch preserves argument boundaries with a separate empty FX home")
+        for flags in [[], ["--"], ["--disk", copy.path], ["--disk=" + copy.path], ["--disk\0bad"]] {
+            checkThrows("FX_IDENTITY_UNVERIFIED", "no missing flags or competing disk in launch overrides") {
+                _ = try LaunchService.bootInvocation(arguments: flags, environment: [], disk: first.path, layer: layer, parent: [:])
+            }
+        }
+        checkThrows("GRAPHICS_PROFILE_CONFLICT", "ambiguous environment fails before spawn") {
+            _ = try LaunchService.bootInvocation(arguments: cli, environment: ["WMTR_DRAWABLES=2", "WMTR_DRAWABLES=3"],
+                                                 disk: first.path, layer: layer, parent: [:])
+        }
+        try fm.removeItem(at: first)
+        try fm.moveItem(at: copy, to: first)
+        checkThrows("TARGET_CHANGED", "same path replacement before spawn") {
+            try LaunchService.enforceFXBootDisk(selected: first.path, requiredIdentity: disk)
         }
     } catch {
         check(false, "isolated boot disk guard completed")

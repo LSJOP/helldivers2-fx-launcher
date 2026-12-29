@@ -66,6 +66,14 @@ Show the current filtered log in descending order with native text selection. Ap
 
 ## Fast Development Mode
 
+### DEV disk isolation
+
+Use the [shared DEV procedure](https://github.com/LSJOP/Proton-FX/blob/dev/core/docs/environment/isolation.md) for all FX-capable test runs. Keep the historical pre-test copy read-only and use a fresh independently bound writable copy. Pin the accepted app, FX publisher, executable, private home, physical file, device, canonical path and layer. Do not alter the play image, its permissions, mounted volume or FX defaults to stage a test.
+
+Start the signed test launcher by direct exec within a verified inherited filesystem policy. Permit the selected private image and the signed read-only layer only. Use a separate FX home with no bootable default. Bind the private launcher root and required device/inode before startup. These constraints can only veto the normal selection. For both ordinary and graphics starts, launch the verified FX binary with a structured argument array. Launch Services can discard [arguments](https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/arguments) and [environment](https://developer.apple.com/documentation/appkit/nsworkspace/openconfiguration/environment) for restricted callers.
+
+Use harmless markers to check direct startup, missing or repeated parameters, wrong paths and identities, aliases, replacement, unauthorized fallback and denied read and write in descendants. A check against the actual play disk is forbidden. Stop before boot if any check fails. Open-file and authenticated Guest checks remain necessary after boot. Do not accept separate app and game runs as an end-to-end cold launch.
+
 Use the [compatibility matrix](COMPATIBILITY.md), [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md), and [known regressions](acceptance/KNOWN_ISSUES.md) before changing FX, SteamOS/kernel, FEX, Proton, DXMT/WMTR, graphics drivers, audio, launch options or switching graphics modes. Use the [bridge performance protocol](GAME_PERFORMANCE.md) when the running game path is affected. Preserve the two JE tools’ internal IDs and independent semantic versions; version changes follow actual payload/contract changes, not App release bumps. When a new combination passes live testing, append versions, required settings, runtime evidence, regressions and rollback, with the source commit and evidence index. Keep the historical DX12 and DX11 entries.
 
 - 纯文档查变更内容及链接。UI、动画及其他与启动链路无关的更改验证受影响界面。网络、内存、SSH 等独立模块优先用针对性检查，必要时只实测该模块。

@@ -485,7 +485,9 @@ enum GraphicsModeService {
     static func start(_ mode: GraphicsMode, record: Transaction, request: LaunchRequest, fx: URL,
                       transport: SSHTransport, compatibleEnvironment: [String]? = nil, componentTool: String? = nil,
                       preparedFXFGGuest: FXFGComponent.GuestBootPreparation? = nil) throws {
-        guard try id(ofDisk: record.disk) == record.diskIdentity else { throw CoreError("GRAPHICS_DISK_UNVERIFIED") }
+        guard record.fxPath == fx.path, try id(ofDisk: record.disk) == record.diskIdentity else {
+            throw CoreError("GRAPHICS_DISK_UNVERIFIED")
+        }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         guard !LaunchService.hasFXProcess(fx, rows: rows) else {
             throw CoreError("FX_ALREADY_RUNNING")
@@ -504,13 +506,12 @@ enum GraphicsModeService {
         } else {
             arguments.append("--no-wmtr")
         }
-        arguments += ["--disk", record.disk, "--disk", layer(fx).path + ":ro"]
         var environment: [String] = []
         if let domain = nativeFXPreferenceDomain(record.originalPreferenceDomain) {
-            environment += ["--env", "STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
+            environment += ["STEAMAC_DEFAULTS_DOMAIN=\(domain)"]
         }
-        if mode == .dx11 { environment += ["--env", "WMTR_DRAWABLES=3"] }
-        for item in compatibleEnvironment ?? [] { environment += ["--env", item] }
+        if mode == .dx11 { environment += ["WMTR_DRAWABLES=3"] }
+        environment += compatibleEnvironment ?? []
         // Guest preparation is optional. A missing, failed or mismatched result
         // keeps the existing vendor WMTR arguments and ordinary Steam route.
         let component = mode == .dx11 && componentTool != nil && FXFGRuntime.requested ? (try? FXFGRuntime.prepare(fx: fx, diskIdentity: record.diskIdentity,
@@ -519,14 +520,14 @@ enum GraphicsModeService {
             if let index = arguments.firstIndex(of: "--wmtr-lib"), index + 1 < arguments.count {
                 arguments.replaceSubrange(index...(index + 1), with: component.arguments)
             }
-            for value in component.environment { environment += ["--env", value] }
+            environment += component.environment
         }
-        let opened = try CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path] + environment + ["--args"] + arguments,
-                                         timeout: 20, context: request.context)
-        guard opened.status == 0 else { throw CoreError("FX_START_FAILED") }
+        let launched = try LaunchService.launchBoundFX(fx, disk: record.disk, identity: record.diskIdentity,
+            executableDigest: record.executable, arguments: arguments, environment: environment, context: request.context)
         try SetupVMReboot.wait(context: request.context, seconds: 75) {
-            (try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
-                                                 transport: transport, context: request.context)) != nil
+            let endpoint = try? LaunchService.endpointIdentity(fx: fx, gvproxy: LaunchResources.gvproxyBinary!,
+                                                              transport: transport, context: request.context)
+            return endpoint?.hasPrefix("\(launched)|") == true
         }
         try? FXFGRuntime.attach(component, fx: fx, context: request.context)
     }

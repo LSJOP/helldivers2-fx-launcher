@@ -17,10 +17,10 @@ TRUSTED = ROOT / "native-app/Resources" / DECLARATION
 REPOSITORY = "LSJOP/Proton-FX"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
 BETA_VERSION = "1.6.1-beta.14"
-APP_BUILD = "2026122902"
-# This host update ships in a new, complete Compatible inventory.
+APP_BUILD = "2026122903"
+# The launch fix retains the original, already verified Compatible payload.
 PAYLOAD_VERSION = BETA_VERSION
-PAYLOAD_BUILD = APP_BUILD
+PAYLOAD_BUILD = "2026122902"
 COMPONENT_VERSION = "0.1.0-beta.4"
 COMPATIBLE_VERSION = "0.3.3-beta.2"
 RELEASE_LOCK_SHA256 = "7dec8cd14a6b52707eeb960c10e81631db64f9b364f73411072b0b551f1cc620"

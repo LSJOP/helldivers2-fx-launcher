@@ -4,6 +4,8 @@
 
 ## 开发与验收
 
+- 遵守[统一 DEV 磁盘隔离规范](docs/NATIVE_DEVELOPMENT.md#dev-disk-isolation)。冷启动前，必须在无真实磁盘的夹具中证明，即使所有选盘参数丢失，启动器、FX 及其子进程也无法读写正式盘。隔离未证实时暂停实机和发布。
+
 - [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`）是启动器统一架构的起点。后续功能、修复、性能优化均从包含它的最新启动器 `dev/dot` 接续。保留历史分支、版本、提交和回滚能力。禁止从旧 Beta 分支重新开发已重构的功能。回退到 Beta.11（`e33e00b`）不改变研发起点。
 - 复用 AppState 工作流、单一运行状态、按身份核对的连接观察、事务恢复与统一组件交付。保留各研究分支及其证据。Beta.14 沿用路线 B，冻结 A1、A3、A4、#8 真实运动辅助与 GPTK 路线。
 - 沿用现有 Beta 分支、工作区、状态和台账，保护并行成果；不因发布 Beta 自动合并 `main`、`dev/core` 或 Stable。

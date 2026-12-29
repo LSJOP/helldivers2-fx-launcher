@@ -197,8 +197,14 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("guard canPrepareEnvironment", store)
         self.assertIn("!gameMaintenancePaused", store)
         launch = source("Core/LaunchService.swift")
-        self.assertLess(launch.index("try enforceFXBootDisk(selected: disk, explicitSelection: (preferences"),
-                        launch.index('CoreProcess.run("/usr/bin/open", ["-n", "-a", fx.path'))
+        graphics = source("Core/GraphicsModeService.swift")
+        for implementation in (launch, graphics):
+            self.assertNotIn('"/usr/bin/open"', implementation)
+            self.assertIn('try launchBoundFX(' if implementation == launch else 'try LaunchService.launchBoundFX(', implementation)
+        bound = launch.split('static func launchBoundFX(', 1)[1].split('@discardableResult', 1)[0]
+        for check in ('try checkPrivateBoot(', 'try enforceFXActionInstance(', 'try enforceFXActionDisk(',
+                      'try enforceFXBootDisk(', 'try bootInvocation('):
+            self.assertLess(bound.index(check), bound.index('try process.run()'))
 
 
 if __name__ == "__main__":

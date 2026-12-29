@@ -1,5 +1,9 @@
 # 已知问题与验收缺口
 
+## Beta.14 选盘隔离
+
+受限进程通过 Launch Services 启动时可能丢失全部参数，#320 已停止发布。[事故记录](../handoff/beta-metalfx-ui.md#cold-isolation)保留取证范围。普通启动和图形切换统一直接执行已校验的 FX，测试必须执行[独立磁盘隔离](../NATIVE_DEVELOPMENT.md#dev-disk-isolation)。
+
 **当前范围。** Proton-FX v0.3.2 暂停研发与实机复跑，原 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2) 与完整性／ABI 拦截继续保留，不再作为 Beta.3 的发布阻塞，无需代用户移交。FX 厂商的 x86-64 DXMT 是另一条独立对照；测试必须记录实际工具及结果，无法运行则不是发布阻塞。官方 Proton 10.0 可能重建跨版本 Prefix，应先证明原 JE Prefix 可以保护和恢复，不能把只恢复 Steam 映射当作回滚。见[兼容档案](../COMPATIBILITY.md#fx-厂商官方-steammac-dxmt独立对照路线)。
 
 ## Beta.7 MetalFX 实验功能受限

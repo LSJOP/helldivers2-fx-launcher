@@ -59,7 +59,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
 
     def test_only_the_bound_app_can_stage_components(self):
         for identity in [dict(channel="stable"), dict(bundle_id="other"), dict(release="1.6.1-beta.10"),
-                         dict(release="1.6.1-beta.13"), dict(build="2026122901"),
+                         dict(release="1.6.1-beta.13"), dict(build="2026122901"), dict(build="2026122902"),
                          dict(release="1.6.1-beta.8"), dict(build="2026122701")]:
             self.identity(**identity)
             with self.subTest(identity=identity), self.assertRaisesRegex(ValueError, "restricted"):
