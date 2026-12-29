@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.6.3</p>
+<p align="center">Stable Release · v1.6.4</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.3/HELLDIVERS2-FX-Launcher-v1.6.3-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.4/HELLDIVERS2-FX-Launcher-v1.6.4-arm64.dmg"><img src="docs/assets/download-dmg.png" width="192" alt="Download DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">Release history</a> | <a href="CHANGELOG.md">Changelog</a></p>
@@ -79,7 +79,7 @@ If a custom `umask 077` changes permissions while macOS extracts an update, veri
 ### Changelog
 
 <!-- stable-build:start -->
-Build `2026122906` · [Release commit `3d55642`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c)
+Build `2026123001` · [Release commit `d04fafd`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c)
 <!-- stable-build:end -->
 
 [Release notes](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [Full changelog](CHANGELOG.md)
