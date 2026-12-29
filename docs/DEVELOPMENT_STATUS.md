@@ -152,9 +152,30 @@
 - 用户已通过独立 Mac 窗口 UI 验收。[湮灭之翼游戏表现](images/reviews/v1.6.1-beta.6/wings-game-performance.jpg)和[主题调节](images/reviews/v1.6.1-beta.6/wings-theme-controls.jpg)为真实候选窗口，帧率使用夹具。实际拖动亮度及粒子密度、即时预览、重开保留及五项恢复默认通过；未重复启动游戏。
 - 正式候选仍由原 Native CI 构建及签名；仅在独立 Beta 的制品验收完成后通过同一冻结提交发布。不合并 main。
 
+<a id="fx-mic"></a>
+## v1.6.4 Stable · 2026123001
+
+[正式版](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 已设为 GitHub Latest，Stable 自动更新指向 2026123001。[v1.6.3 完整包](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3)及签名均保留。
+
+源码 [d04fafd](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c) 在 v1.6.3 上集成 `41e1653`，补齐启动器的 macOS 麦克风用途说明。保留 MetalFX 2× 性能优先，默认关闭并沿用已保存的选择。[游戏语音输入已验证](DEVELOPMENT_TASKS.md#fx-mic)，远端收听未验证。Beta.16 研发基线已同步 [efeaac9](https://github.com/LSJOP/helldivers2-fx-launcher/commit/efeaac94cbf7d0c8e96ada9759cb0982f999980f)。另见[更新与回滚核验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable164)及[独立 DEV 启动问题](acceptance/KNOWN_ISSUES.md#dev-tool-choice)。
+
+## v1.6.3 Stable · 2026122906
+
+[v1.6.3](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) 已发布为 Latest，Stable 自动更新指向构建 2026122906，源码 [3d55642](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c)。[发布工作流 #48](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52529534521) 完成校验、发布和中英文 README 同步。v1.6.2 的十项资产和签名保留用于回滚。
+
+「总览 → 帧率记录」新增 MetalFX 2× 性能优先，首次升级默认关闭，之后记住选择。沿用 Beta.15 的 FXFG 0.1.0-beta.5 和 Compatible 0.3.3-beta.2。实验画质模式仍限 Beta，Beta.15 和 Beta 更新通道未变。[隔离升级及 DEV 舰桥验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable163)通过。原帧直通回执仍有重复时间戳和帧号缺口，交由 Beta.16 继续排查，详见[已知问题](acceptance/KNOWN_ISSUES.md)。
+
+## v1.6.2 Stable · 2026122905
+
+从已发布的 v1.6.1（`f68107e`）选择性移植 Beta 的磁盘校验、进程观察、日志、主题加载和更新取消修复。启动 FX 前核对实际文件与已验证的可执行文件。保留独立的 Stable 配置、更新信任根和既有 Proton 工具，插帧关闭，不含实验性 FXFG。筛选范围和回归见[台账](DEVELOPMENT_TASKS.md)。
+
+[v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 是 v1.6.3 的正式版回滚点，构建 2026122905，源提交 [39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)。[Native CI #326](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52504804811) 生成 arm64 DMG、完整更新包和 Core 增量包，Mac mini 核对制品摘要后使用已有 Stable 密钥签名。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52508502839) 验证签名、来源和全量 SHA-256，发布后同步双语 README。已核对 10 项公开附件，保留 [v1.6.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1) 全部回滚文件。v1.6.1 更新器从公开通道验签、选择 42,287,152 字节的 Core 包。隔离安装与已知权限限制见[组件验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)。
+
+[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 独立发布，源提交 `c6f9c25`，构建 2026122904。Beta.14 可发现签名更新。实验插帧关闭后直通回执连续性未通过。剩余六项研发任务移交 [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/blob/9328d0fbe043aca8026bfbf4da6ccf0233efa5db/docs/DEVELOPMENT_TASKS.md#beta16) 和 [FXFG 交接](https://github.com/LSJOP/Proton-FX/blob/82348e22591769f58e217ac78f0428fad922a865/docs/handoff/fxfg.md#beta16-handoff)，A3、A4、DX12 和 GPTK 继续冻结。正式版未复跑游戏、联机或 EAC，不沿用先前游戏实测作为新版本验收。
+
 ## v1.6.1 · dev/core 集成与候选验收
 
-- Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离副本通过 v1.5.2 安装器验证、交换、重启和设置及加密凭据保留。
+- Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离的原签名 v1.5.2 App 在 GitHub 公共索引配额恢复后，从「软件更新」发现并下载 v1.6.1 Core 包（42,242,669 字节），通过完整性验证、重启确认及设置和加密凭据保留。发布前也通过了签名完整包移植验证。
 - README 使用同构建真实湮灭之翼窗口的十张双语截图。FX 帧率来自已验收的原盘会话。工作流维护 PR #25 保留在 `dev/core`，发布源按已验收的制品元数据锁定。
 
 - 本轮在 `dev/core` 本地完成运行恢复和总览调整。实测 arm64 Release 构建为 2026121013，源码 `47972382470c4ff0956283079673697d480addc0`。按需重验同一镜像并复用现有修复事务。首次默认 Proton-JE／DX11、湮灭之翼与系统语言，兼容 FX 使用 Thin JE v1.0.0。

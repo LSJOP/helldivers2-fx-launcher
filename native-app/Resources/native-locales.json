@@ -681,7 +681,18 @@
     "ui.fg.screen": "Screen FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 handles MetalFX 2×. Turn it on in FX’s Display settings. It starts off by default.",
     "ui.update.highlights.1.6.4-beta.16.2": "Game Performance shows the last recorded game and screen frame rates when FX reports them.",
-    "ui.update.highlights.1.6.4-beta.16.3": "Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "Updated the DX11 compatibility tool selection for FX 1.14.0. Your previous MetalFX choice stays with FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Fixed a missing macOS permission prompt that could leave the microphone silent in HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "To use voice chat, allow microphone access when macOS asks on behalf of the launcher.",
+    "ui.update.highlights.1.6.4.3": "We verified microphone input in the game. We have not verified whether other players can hear you.",
+    "ui.update.highlights.1.6.3.1": "Stable now includes MetalFX 2× frame generation in Performance mode. It is off by default.",
+    "ui.update.highlights.1.6.3.2": "Open Dashboard → Frame rate record to turn it on. The launcher remembers your choice.",
+    "ui.update.highlights.1.6.3.3": "During a supported game session, you can turn generation off to show only original frames, then turn it back on.",
+    "ui.update.highlights.1.6.3.4": "Fast camera movement can still cause artifacts or blur. Experimental Quality mode remains in Beta.",
+    "ui.update.highlights.1.6.2.1": "The launcher now checks the selected disk before starting FX or restarting it for a graphics change. It stops if it cannot verify the disk.",
+    "ui.update.highlights.1.6.2.2": "Logs refresh only changed lines. Long diagnostic reports keep the final event and still hide sensitive data.",
+    "ui.update.highlights.1.6.2.3": "After you cancel or retry an update, progress from the previous download no longer appears.",
+    "ui.update.highlights.1.6.2.4": "Frame generation stays off in Stable. Experimental MetalFX frame generation is available only in Beta."
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1365,7 +1376,18 @@
     "ui.fg.screen": "屏幕 FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，默认关闭。可在 FX 的“显示”设置中开启。",
     "ui.update.highlights.1.6.4-beta.16.2": "游戏结束后，若 FX 有插帧状态记录，可在“游戏表现”查看当时的游戏和屏幕帧率。",
-    "ui.update.highlights.1.6.4-beta.16.3": "适配 FX 1.14.0 的 DX11 兼容工具选择。原有插帧偏好仅用于 FX 1.12.1。"
+    "ui.update.highlights.1.6.4-beta.16.3": "适配 FX 1.14.0 的 DX11 兼容工具选择。原有插帧偏好仅用于 FX 1.12.1。",
+    "ui.update.highlights.1.6.4.1": "修复了 macOS 未弹出麦克风授权提示，导致《绝地潜兵 2》语音输入无声的问题。",
+    "ui.update.highlights.1.6.4.2": "如需语音聊天，请在 macOS 提示时允许启动器使用麦克风。",
+    "ui.update.highlights.1.6.4.3": "已验证游戏语音输入，尚未验证远端玩家能否听到语音。",
+    "ui.update.highlights.1.6.3.1": "正式版新增 MetalFX 2× 性能优先插帧，默认关闭。",
+    "ui.update.highlights.1.6.3.2": "在「总览 → 帧率记录」中手动开启，启动器会记住你的选择。",
+    "ui.update.highlights.1.6.3.3": "在支持插帧的游戏会话中，可随时关闭插帧，恢复原帧直通，也可再次开启。",
+    "ui.update.highlights.1.6.3.4": "快速转镜时仍可能出现伪影或模糊。画质优先（实验）仅在 Beta 版提供。",
+    "ui.update.highlights.1.6.2.1": "启动 FX 或因切换图形模式重启时，启动器会核对所选磁盘。无法确认磁盘身份时停止启动。",
+    "ui.update.highlights.1.6.2.2": "日志只刷新变化的行。长篇诊断报告会保留末尾事件，并继续隐藏敏感信息。",
+    "ui.update.highlights.1.6.2.3": "取消或重试更新后，旧下载任务的进度不再干扰显示。",
+    "ui.update.highlights.1.6.2.4": "正式版保持关闭插帧。实验性 MetalFX 插帧仅在 Beta 版提供。"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -2049,7 +2071,18 @@
     "ui.fg.screen": "画面の FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 の公式 MetalFX 2× は既定でオフです。FX のディスプレイ設定から有効にできます。",
     "ui.update.highlights.1.6.4-beta.16.2": "プレイ終了後、FX に記録があれば、最後に記録されたゲームと画面の FPS を確認できます。",
-    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0 の DX11 互換ツール選択に対応しました。以前のフレーム生成設定は FX 1.12.1 でのみ使用します。"
+    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0 の DX11 互換ツール選択に対応しました。以前のフレーム生成設定は FX 1.12.1 でのみ使用します。",
+    "ui.update.highlights.1.6.4.1": "macOS の許可ダイアログが表示されず、HELLDIVERS 2 でマイクの音声が入力されない問題を修正しました。",
+    "ui.update.highlights.1.6.4.2": "ボイスチャットを使う場合は、macOS の確認画面でランチャーによるマイクの使用を許可してください。",
+    "ui.update.highlights.1.6.4.3": "ゲーム内でマイク入力を確認しました。他のプレイヤーに音声が届くかどうかは未確認です。",
+    "ui.update.highlights.1.6.3.1": "安定版で MetalFX 2× のパフォーマンス優先フレーム生成が使えるようになりました。初期設定はオフです。",
+    "ui.update.highlights.1.6.3.2": "ダッシュボードのフレームレート記録から有効にできます。設定は次回も保持されます。",
+    "ui.update.highlights.1.6.3.3": "対応するゲームセッションでは、いつでもオフにして元のフレームのみを表示し、再びオンにできます。",
+    "ui.update.highlights.1.6.3.4": "カメラを速く動かすと映像が乱れたりぼやけたりすることがあります。実験的な画質優先モードはベータ版限定です。",
+    "ui.update.highlights.1.6.2.1": "FX の起動時とグラフィックス設定の変更による再起動時に、選択したディスクを確認します。確認できない場合は起動を中止します。",
+    "ui.update.highlights.1.6.2.2": "ログは変更があった行だけを更新します。長い診断レポートでも最後のイベントを保持し、機密情報を引き続き非表示にします。",
+    "ui.update.highlights.1.6.2.3": "アップデートをキャンセルまたは再試行した後、以前のダウンロードの進捗が表示されなくなりました。",
+    "ui.update.highlights.1.6.2.4": "安定版ではフレーム生成はオフです。実験的な MetalFX フレーム生成はベータ版でのみ利用できます。"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2733,7 +2766,18 @@
     "ui.fg.screen": "화면 FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0에서 공식 MetalFX 2×를 사용합니다. 기본값은 꺼짐이며 FX 디스플레이 설정에서 켤 수 있습니다.",
     "ui.update.highlights.1.6.4-beta.16.2": "게임 종료 후 FX에 기록이 있으면 게임 성능에서 마지막으로 기록된 게임 및 화면 FPS를 확인할 수 있습니다.",
-    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0의 DX11 호환 도구 선택을 지원합니다. 기존 프레임 생성 설정은 FX 1.12.1에서만 사용합니다."
+    "ui.update.highlights.1.6.4-beta.16.3": "FX 1.14.0의 DX11 호환 도구 선택을 지원합니다. 기존 프레임 생성 설정은 FX 1.12.1에서만 사용합니다.",
+    "ui.update.highlights.1.6.4.1": "macOS에서 권한 요청이 표시되지 않아 HELLDIVERS 2에 마이크 소리가 입력되지 않던 문제를 해결했습니다.",
+    "ui.update.highlights.1.6.4.2": "음성 채팅을 사용하려면 macOS에서 요청할 때 런처의 마이크 접근을 허용하세요.",
+    "ui.update.highlights.1.6.4.3": "게임 내 마이크 입력은 확인했습니다. 다른 플레이어에게 음성이 전달되는지는 확인하지 않았습니다.",
+    "ui.update.highlights.1.6.3.1": "안정 버전에 MetalFX 2× 성능 우선 프레임 생성이 추가되었습니다. 기본값은 꺼짐입니다.",
+    "ui.update.highlights.1.6.3.2": "대시보드의 프레임 속도 기록에서 켜면 선택한 설정이 저장됩니다.",
+    "ui.update.highlights.1.6.3.3": "지원되는 게임 세션에서는 언제든지 끄고 원본 프레임만 표시하거나 다시 켤 수 있습니다.",
+    "ui.update.highlights.1.6.3.4": "카메라를 빠르게 움직이면 화면이 깨지거나 흐려질 수 있습니다. 실험적인 화질 우선 모드는 베타에서만 제공됩니다.",
+    "ui.update.highlights.1.6.2.1": "FX를 시작하거나 그래픽 모드 변경으로 재시작할 때 선택한 디스크를 확인합니다. 디스크를 확인할 수 없으면 시작을 중단합니다.",
+    "ui.update.highlights.1.6.2.2": "로그에서 바뀐 줄만 새로 고칩니다. 긴 진단 보고서에서도 마지막 이벤트를 보존하고 민감한 정보는 계속 숨깁니다.",
+    "ui.update.highlights.1.6.2.3": "업데이트를 취소하거나 다시 시도한 후 이전 다운로드 진행률이 표시되지 않습니다.",
+    "ui.update.highlights.1.6.2.4": "정식 버전에서는 프레임 생성이 꺼져 있습니다. 실험적인 MetalFX 프레임 생성은 베타 버전에서만 제공됩니다."
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3417,7 +3461,18 @@
     "ui.fg.screen": "FPS экрана",
     "ui.update.highlights.1.6.4-beta.16.1": "В FX 1.14.0 используется встроенная функция MetalFX 2×. По умолчанию она выключена. Включить её можно в настройках экрана FX.",
     "ui.update.highlights.1.6.4-beta.16.2": "После игры можно увидеть последнее показание FPS игры и экрана, если FX его записал.",
-    "ui.update.highlights.1.6.4-beta.16.3": "Обновлён выбор средства совместимости DX11 для FX 1.14.0. Прежние настройки генерации кадров действуют только в FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "Обновлён выбор средства совместимости DX11 для FX 1.14.0. Прежние настройки генерации кадров действуют только в FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Исправлена ошибка, из-за которой macOS не запрашивала разрешение и в HELLDIVERS 2 мог пропадать звук с микрофона.",
+    "ui.update.highlights.1.6.4.2": "Чтобы пользоваться голосовым чатом, разрешите лаунчеру доступ к микрофону по запросу macOS.",
+    "ui.update.highlights.1.6.4.3": "Ввод звука с микрофона в игре проверен. Слышат ли вас другие игроки, не проверялось.",
+    "ui.update.highlights.1.6.3.1": "В стабильной версии доступна генерация кадров MetalFX 2× в режиме «Производительность». По умолчанию она выключена.",
+    "ui.update.highlights.1.6.3.2": "Включите её в истории частоты кадров на главной панели. Выбор сохранится.",
+    "ui.update.highlights.1.6.3.3": "В поддерживаемом сеансе можно отключить генерацию, чтобы видеть только исходные кадры, и включить её снова.",
+    "ui.update.highlights.1.6.3.4": "При резких поворотах камеры возможны артефакты и размытие. Экспериментальный режим качества доступен только в бета-версии.",
+    "ui.update.highlights.1.6.2.1": "Перед запуском FX и перезапуском при смене графического режима проверяется выбранный диск. Если подтвердить его не удаётся, запуск отменяется.",
+    "ui.update.highlights.1.6.2.2": "В журнале обновляются только изменённые строки. Длинные отчёты сохраняют последнее событие и по-прежнему скрывают конфиденциальные данные.",
+    "ui.update.highlights.1.6.2.3": "После отмены или повторной попытки обновления ход предыдущей загрузки больше не отображается.",
+    "ui.update.highlights.1.6.2.4": "В стабильной версии генерация кадров отключена. Экспериментальная генерация кадров MetalFX доступна только в бета-версии."
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -4101,7 +4156,18 @@
     "ui.fg.screen": "FPS de pantalla",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 gestiona MetalFX 2×. Está desactivado por defecto y se activa en los ajustes de pantalla de FX.",
     "ui.update.highlights.1.6.4-beta.16.2": "Al salir del juego podrás ver los últimos FPS del juego y de la pantalla que haya registrado FX.",
-    "ui.update.highlights.1.6.4-beta.16.3": "Se adaptó la selección de la herramienta de compatibilidad DX11 a FX 1.14.0. Tu ajuste anterior de generación de fotogramas solo se aplica a FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "Se adaptó la selección de la herramienta de compatibilidad DX11 a FX 1.14.0. Tu ajuste anterior de generación de fotogramas solo se aplica a FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Se corrigió un fallo por el que macOS no pedía permiso y el micrófono podía quedar en silencio en HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Para usar el chat de voz, permite que el lanzador acceda al micrófono cuando macOS lo solicite.",
+    "ui.update.highlights.1.6.4.3": "Se verificó la entrada del micrófono en el juego. No se comprobó si los demás jugadores te oyen.",
+    "ui.update.highlights.1.6.3.1": "La versión estable incluye la generación de fotogramas MetalFX 2× en modo Rendimiento. Está desactivada de forma predeterminada.",
+    "ui.update.highlights.1.6.3.2": "Actívala en el registro de FPS del panel principal. Tu elección se guardará.",
+    "ui.update.highlights.1.6.3.3": "En sesiones compatibles puedes desactivarla para ver solo los fotogramas originales y volver a activarla en cualquier momento.",
+    "ui.update.highlights.1.6.3.4": "Los giros rápidos de la cámara pueden causar artefactos o desenfoque. El modo Calidad experimental sigue disponible solo en la beta.",
+    "ui.update.highlights.1.6.2.1": "El lanzador comprueba el disco seleccionado antes de iniciar FX o reiniciarlo al cambiar de modo gráfico. Si no puede verificarlo, detiene el inicio.",
+    "ui.update.highlights.1.6.2.2": "Solo se actualizan las líneas del registro que han cambiado. Los informes largos conservan el último evento y siguen ocultando los datos confidenciales.",
+    "ui.update.highlights.1.6.2.3": "Al cancelar o reintentar una actualización, ya no se muestra el progreso de la descarga anterior.",
+    "ui.update.highlights.1.6.2.4": "La generación de fotogramas está desactivada en la versión estable. La función experimental de MetalFX solo está disponible en la beta."
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4785,7 +4851,18 @@
     "ui.fg.screen": "Anzeige-FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 steuert MetalFX 2×. Die Funktion ist standardmäßig aus und lässt sich in den Anzeigeeinstellungen von FX aktivieren.",
     "ui.update.highlights.1.6.4-beta.16.2": "Nach dem Spiel sind die zuletzt von FX erfassten FPS für Spiel und Anzeige zu sehen, sofern sie protokolliert wurden.",
-    "ui.update.highlights.1.6.4-beta.16.3": "Die Auswahl des DX11-Kompatibilitätswerkzeugs wurde für FX 1.14.0 angepasst. Die bisherige Einstellung für die Frame-Generierung gilt nur für FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "Die Auswahl des DX11-Kompatibilitätswerkzeugs wurde für FX 1.14.0 angepasst. Die bisherige Einstellung für die Frame-Generierung gilt nur für FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Ein fehlender Berechtigungsdialog in macOS konnte dazu führen, dass das Mikrofon in HELLDIVERS 2 stumm blieb. Dieser Fehler wurde behoben.",
+    "ui.update.highlights.1.6.4.2": "Für den Sprachchat erlauben Sie dem Launcher den Mikrofonzugriff, wenn macOS Sie dazu auffordert.",
+    "ui.update.highlights.1.6.4.3": "Die Mikrofoneingabe im Spiel wurde geprüft. Ob andere Spieler Sie hören können, wurde nicht geprüft.",
+    "ui.update.highlights.1.6.3.1": "Die stabile Version bietet jetzt MetalFX 2× im Leistungsmodus. Die Framegenerierung ist standardmäßig ausgeschaltet.",
+    "ui.update.highlights.1.6.3.2": "Aktiviere sie im Bildratenprotokoll der Übersicht. Deine Auswahl bleibt gespeichert.",
+    "ui.update.highlights.1.6.3.3": "In unterstützten Spielsitzungen kannst du jederzeit auf Originalbilder zurückschalten und die Framegenerierung erneut aktivieren.",
+    "ui.update.highlights.1.6.3.4": "Schnelle Kameraschwenks können Bildfehler oder Unschärfe verursachen. Der experimentelle Qualitätsmodus bleibt der Beta vorbehalten.",
+    "ui.update.highlights.1.6.2.1": "Vor dem Start von FX und vor einem Neustart nach einem Grafikwechsel prüft der Launcher das ausgewählte Laufwerk. Bei unklarer Zuordnung bricht er den Start ab.",
+    "ui.update.highlights.1.6.2.2": "Nur geänderte Protokollzeilen werden aktualisiert. Lange Diagnoseberichte enthalten das letzte Ereignis und blenden sensible Daten weiterhin aus.",
+    "ui.update.highlights.1.6.2.3": "Nach einem Abbruch oder einem erneuten Updateversuch wird der Fortschritt des vorherigen Downloads nicht mehr angezeigt.",
+    "ui.update.highlights.1.6.2.4": "In der stabilen Version bleibt die Bildgenerierung aus. Die experimentelle MetalFX-Bildgenerierung ist nur in der Beta verfügbar."
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5469,7 +5546,18 @@
     "ui.fg.screen": "FPS à l’écran",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 gère MetalFX 2×. Cette fonction est désactivée par défaut et peut être activée dans les réglages d’affichage de FX.",
     "ui.update.highlights.1.6.4-beta.16.2": "Après la partie, consultez les dernières fréquences du jeu et de l’écran enregistrées par FX si elles sont disponibles.",
-    "ui.update.highlights.1.6.4-beta.16.3": "La sélection de l’outil de compatibilité DX11 prend en charge FX 1.14.0. Votre ancien réglage de génération d’images s’applique uniquement à FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "La sélection de l’outil de compatibilité DX11 prend en charge FX 1.14.0. Votre ancien réglage de génération d’images s’applique uniquement à FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Correction d’un problème qui empêchait macOS de demander une autorisation et pouvait rendre le micro muet dans HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Pour le chat vocal, autorisez le lanceur à utiliser le micro lorsque macOS vous le demande.",
+    "ui.update.highlights.1.6.4.3": "Nous avons vérifié la capture du micro en jeu. Nous n’avons pas vérifié si les autres joueurs vous entendent.",
+    "ui.update.highlights.1.6.3.1": "La version stable intègre la génération d’images MetalFX 2× en mode Performances. Elle est désactivée par défaut.",
+    "ui.update.highlights.1.6.3.2": "Activez-la dans le relevé de fréquence d’images du tableau de bord. Votre choix est mémorisé.",
+    "ui.update.highlights.1.6.3.3": "Pendant une session compatible, vous pouvez la désactiver pour afficher uniquement les images d’origine, puis la réactiver.",
+    "ui.update.highlights.1.6.3.4": "Les mouvements rapides de caméra peuvent provoquer des artefacts ou du flou. Le mode Qualité expérimental reste réservé à la bêta.",
+    "ui.update.highlights.1.6.2.1": "Le lanceur vérifie le disque sélectionné avant de démarrer FX ou de le redémarrer après un changement de mode graphique. Si cette vérification échoue, le démarrage est annulé.",
+    "ui.update.highlights.1.6.2.2": "Seules les lignes modifiées du journal sont actualisées. Les longs rapports conservent le dernier événement et masquent toujours les données sensibles.",
+    "ui.update.highlights.1.6.2.3": "Après une annulation ou une nouvelle tentative de mise à jour, la progression du téléchargement précédent ne s’affiche plus.",
+    "ui.update.highlights.1.6.2.4": "La génération d’images reste désactivée dans la version stable. La génération expérimentale avec MetalFX est réservée à la bêta."
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -6153,7 +6241,18 @@
     "ui.fg.screen": "FPS da tela",
     "ui.update.highlights.1.6.4-beta.16.1": "O FX 1.14.0 controla o MetalFX 2×. O recurso vem desativado e pode ser ativado nos ajustes de tela do FX.",
     "ui.update.highlights.1.6.4-beta.16.2": "Ao sair do jogo, confira as últimas taxas de quadros do jogo e da tela, caso o FX as tenha registrado.",
-    "ui.update.highlights.1.6.4-beta.16.3": "A seleção da ferramenta de compatibilidade com DX11 foi adaptada ao FX 1.14.0. O ajuste anterior de geração de quadros vale apenas para o FX 1.12.1."
+    "ui.update.highlights.1.6.4-beta.16.3": "A seleção da ferramenta de compatibilidade com DX11 foi adaptada ao FX 1.14.0. O ajuste anterior de geração de quadros vale apenas para o FX 1.12.1.",
+    "ui.update.highlights.1.6.4.1": "Corrigimos uma falha que impedia o macOS de pedir permissão e podia deixar o microfone mudo em HELLDIVERS 2.",
+    "ui.update.highlights.1.6.4.2": "Para usar o bate-papo por voz, permita que o inicializador acesse o microfone quando o macOS solicitar.",
+    "ui.update.highlights.1.6.4.3": "Verificamos a entrada do microfone no jogo. Não verificamos se os outros jogadores conseguem ouvir você.",
+    "ui.update.highlights.1.6.3.1": "A versão estável inclui geração de quadros MetalFX 2× no modo Desempenho. Ela vem desativada por padrão.",
+    "ui.update.highlights.1.6.3.2": "Ative-a no registro de taxa de quadros do painel. Sua escolha ficará salva.",
+    "ui.update.highlights.1.6.3.3": "Durante uma sessão compatível, você pode desativá-la para exibir apenas os quadros originais e reativá-la quando quiser.",
+    "ui.update.highlights.1.6.3.4": "Movimentos rápidos da câmera podem causar artefatos ou desfoque. O modo Qualidade experimental continua exclusivo da versão beta.",
+    "ui.update.highlights.1.6.2.1": "O inicializador verifica o disco selecionado antes de iniciar o FX ou reiniciá-lo ao trocar o modo gráfico. Se não puder confirmar o disco, interrompe a inicialização.",
+    "ui.update.highlights.1.6.2.2": "Apenas as linhas alteradas do registro são atualizadas. Relatórios longos mantêm o último evento e continuam ocultando dados confidenciais.",
+    "ui.update.highlights.1.6.2.3": "Ao cancelar ou repetir uma atualização, o progresso do download anterior não aparece mais.",
+    "ui.update.highlights.1.6.2.4": "A geração de quadros continua desativada na versão estável. A geração experimental de quadros com MetalFX está disponível apenas na versão beta."
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6837,6 +6936,17 @@
     "ui.fg.screen": "螢幕 FPS",
     "ui.update.highlights.1.6.4-beta.16.1": "FX 1.14.0 使用官方 MetalFX 2×，預設關閉。可在 FX 的「顯示」設定中開啟。",
     "ui.update.highlights.1.6.4-beta.16.2": "遊戲結束後，若 FX 有插幀狀態紀錄，可在「遊戲表現」查看當時的遊戲與螢幕影格率。",
-    "ui.update.highlights.1.6.4-beta.16.3": "支援 FX 1.14.0 的 DX11 相容工具選擇。原有插幀偏好僅用於 FX 1.12.1。"
+    "ui.update.highlights.1.6.4-beta.16.3": "支援 FX 1.14.0 的 DX11 相容工具選擇。原有插幀偏好僅用於 FX 1.12.1。",
+    "ui.update.highlights.1.6.4.1": "修正 macOS 未顯示麥克風授權提示，導致《絕地戰兵 2》語音輸入無聲的問題。",
+    "ui.update.highlights.1.6.4.2": "如需語音聊天，請在 macOS 提示時允許啟動器使用麥克風。",
+    "ui.update.highlights.1.6.4.3": "已確認遊戲可接收麥克風輸入，尚未確認其他玩家能否聽見語音。",
+    "ui.update.highlights.1.6.3.1": "正式版新增 MetalFX 2× 效能優先補幀，預設關閉。",
+    "ui.update.highlights.1.6.3.2": "在「總覽 → 幀率記錄」中手動開啟，啟動器會記住你的選擇。",
+    "ui.update.highlights.1.6.3.3": "在支援補幀的遊戲中，隨時可關閉補幀以僅顯示原始畫格，也可再次開啟。",
+    "ui.update.highlights.1.6.3.4": "快速轉動鏡頭時仍可能出現瑕疵或模糊。畫質優先（實驗）僅在 Beta 版提供。",
+    "ui.update.highlights.1.6.2.1": "啟動 FX 或因切換圖形模式而重新啟動時，啟動器會核對所選磁碟。無法確認磁碟身分時會停止啟動。",
+    "ui.update.highlights.1.6.2.2": "記錄只更新有變動的行。長篇診斷報告會保留最後一筆事件，並繼續隱藏敏感資訊。",
+    "ui.update.highlights.1.6.2.3": "取消或重試更新後，畫面不再顯示舊的下載進度。",
+    "ui.update.highlights.1.6.2.4": "正式版維持關閉補幀。實驗性 MetalFX 補幀僅在 Beta 版提供。"
   }
 }

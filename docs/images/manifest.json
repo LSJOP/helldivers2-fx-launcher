@@ -100,13 +100,9 @@
   },
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
-  "ui_source_sha256": "75dff3f50e4ff177548c7c274e289b2b6823b3d6541794be5820390f874766da",
-  "reviewed_ui_source_sha256": "c17c86dfb20c7918550a4dd9030c646a1bbd12f7e71c280c4419cc7e930635ad",
-  "beta16_readme_review": "2026-12-30. Reviewed the ten referenced English and Simplified Chinese Stable v1.6.1 images, including both expanded frame-rate views. They illustrate the published Stable build. The new MetalFX detail requires Beta and FX 1.14.0. Only the Beta update identifier changed to 1.6.4-beta.16 during version alignment. The ten translations and layout are unchanged. No Stable screenshot was changed or represented as a Beta capture.",
-  "beta15_readme_review": "2026-12-29. Only the Software Update release-note lookup and the localized highlights changed. No README view, layout or captured image changed.",
-  "beta14_readme_review": "2026-12-29. The three localized Beta.14 highlights appear only in Software Update. Theme images now use lazy file references after validation. The eight compared artwork renders matched in dimensions and pixel hashes. No idle page layout, artwork file, or README capture changed. For build 2026122903 only the third software update highlight changed across ten locales. No README view, image, capture or layout input changed.",
-  "beta13_readme_review": "2026-12-29. The only changes to the reviewed Beta.12 UI inputs are the three offline release-note keys and their ten translations. Both Stable README capture sets, layout, source attribution and file hashes are unchanged.",
-  "beta12_readme_review": "2026-12-28. Both READMEs identify Stable v1.6.1. Reviewed the English and Simplified Chinese dashboard, frame record and network, performance, logs and settings images. All ten files match the Stable tag. Their original capture build, commit and hashes stay with each image. The Stable source fingerprint above is from f68107e. Beta-only controls and the update panel are outside these captures. Compared with 2141db7, only the offline update summary and ten catalogs changed among the 98 fingerprint inputs. The reviewed fingerprint covers this Beta checkout.",
+  "v162_stable_screenshot_review": "Reviewed the bilingual log captures and compared their controls, typography and theme to the updated code. Incremental text edits and lazy theme loading retain the layout. New update highlights appear in a separate sheet. The README identifies the original v1.6.1 screenshots and performance readings. No new capture is attributed to v1.6.2.",
+  "v164_stable_screenshot_review": "Compared v1.6.4 against v1.6.3. Only the new release highlights affect the update sheet. The microphone prompt belongs to macOS. The captured launcher controls, text and layout are unchanged. Keep the original v1.6.1 and v1.6.3 image provenance.",
+  "reviewed_ui_source_sha256": "a172563173669e30740ef1a491cbdf7469605c828de1e9ec596ce63cfe089fd9",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
@@ -1796,6 +1792,40 @@
       "theme": "Wings of Annihilation",
       "sha256": "d272af0c87f6b31dd24de52ae869207f804c20ff94221c3303bea8574a655381",
       "runtime_state": "Actual Stable candidate in an isolated idle profile. Dashboard reuses a verified FX record from the same candidate."
+    },
+    {
+      "path": "docs/images/en/v1.6.3/dashboard-fps-network.jpg",
+      "language": "en",
+      "app_version": "1.6.3",
+      "app_build": "2026122906",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "3d55642adde4b0491618a1d4848044f1b5bfe15c",
+      "captured_at": "2026-12-29T21:18:28+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "a84766809a01b12583ea9dd1623cbdc9ebd5d0b0eb602356d1cd18a9cb4cbc98",
+      "runtime_state": "Unedited macOS window capture from the signed in-place update in a private idle profile. The game was closed and no FX history was loaded."
+    },
+    {
+      "path": "docs/images/zh-CN/v1.6.3/dashboard-fps-network.jpg",
+      "language": "zh-CN",
+      "app_version": "1.6.3",
+      "app_build": "2026122906",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "source_base_commit": "3d55642adde4b0491618a1d4848044f1b5bfe15c",
+      "captured_at": "2026-12-29T21:18:33+08:00",
+      "visual_review": "PASS",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "theme": "Wings of Annihilation",
+      "sha256": "88e3d857fe3128ccaf4b2e92583bdd436de2515de90804a31942f9ef34e6e344",
+      "runtime_state": "Unedited macOS window capture from the signed in-place update in a private idle profile. The game was closed and no FX history was loaded."
     }
   ],
   "proton_fx_standalone_selector_review": {
@@ -1973,5 +2003,11 @@
     }
   },
   "v150_stable_screenshot_review": "Visually reviewed both idle Dashboard Network captures from the isolated Debug copy of the tagged source. The network shows unmeasured values before a reply. The progress bar was reviewed separately with labelled fixture states. Historical images retain their original attribution.",
-  "v151_stable_screenshot_review": "Reviewed the localized Dashboard network windows from the isolated Debug copy of the candidate source. Menu interaction separately confirmed Tokyo selection across restart and custom endpoint save and removal."
+  "v151_stable_screenshot_review": "Reviewed the localized Dashboard network windows from the isolated Debug copy of the candidate source. Menu interaction separately confirmed Tokyo selection across restart and custom endpoint save and removal.",
+  "v163_stable_screenshot_review": "Reviewed the English and Simplified Chinese Stable Frame rate record panes after an isolated signed upgrade. Both show one Performance switch, Off. The other v1.6.1 captures show unchanged controls and retain their original version and source.",
+  "beta16_readme_review": "2026-12-30. Reviewed the ten referenced English and Simplified Chinese Stable v1.6.1 images, including both expanded frame-rate views. They illustrate the published Stable build. The new MetalFX detail requires Beta and FX 1.14.0. Only the Beta update identifier changed to 1.6.4-beta.16 during version alignment. The ten translations and layout are unchanged. No Stable screenshot was changed or represented as a Beta capture.",
+  "beta15_readme_review": "2026-12-29. Only the Software Update release-note lookup and the localized highlights changed. No README view, layout or captured image changed.",
+  "beta14_readme_review": "2026-12-29. The three localized Beta.14 highlights appear only in Software Update. Theme images now use lazy file references after validation. The eight compared artwork renders matched in dimensions and pixel hashes. No idle page layout, artwork file, or README capture changed. For build 2026122903 only the third software update highlight changed across ten locales. No README view, image, capture or layout input changed.",
+  "beta13_readme_review": "2026-12-29. The only changes to the reviewed Beta.12 UI inputs are the three offline release-note keys and their ten translations. Both Stable README capture sets, layout, source attribution and file hashes are unchanged.",
+  "beta12_readme_review": "2026-12-28. Both READMEs identify Stable v1.6.1. Reviewed the English and Simplified Chinese dashboard, frame record and network, performance, logs and settings images. All ten files match the Stable tag. Their original capture build, commit and hashes stay with each image. The Stable source fingerprint above is from f68107e. Beta-only controls and the update panel are outside these captures. Compared with 2141db7, only the offline update summary and ten catalogs changed among the 98 fingerprint inputs. The reviewed fingerprint covers this Beta checkout."
 }

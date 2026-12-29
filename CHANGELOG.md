@@ -227,6 +227,47 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.6.4 — 2026-12-30
+
+<!-- highlights-en:start -->
+- Fixed a missing macOS permission prompt that could leave the microphone silent in HELLDIVERS 2.
+- To use voice chat, allow microphone access when macOS asks on behalf of the launcher.
+- We verified microphone input in the game. We have not verified whether other players can hear you.
+<!-- highlights-en:end -->
+
+- If you previously denied access, open System Settings → Privacy & Security → Microphone and enable HELLDIVERS 2 FX Launcher. The patch leaves your audio devices and mute settings unchanged.
+- With FX 1.12.1, the Steam voice test and in-game microphone input responded to a physical microphone. Game audio and microphone input worked with MetalFX 2× Performance both on and off. Frame generation remains off by default and keeps your saved choice.
+- To roll back, exit the game and quit FX and the launcher. Replace the Stable app with the [v1.6.3 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3). Keep your application data and game files. The microphone issue may return on v1.6.3.
+
+### v1.6.3 — 2026-12-29
+
+<!-- highlights-en:start -->
+- Stable now includes MetalFX 2× frame generation in Performance mode. It is off by default.
+- Open Dashboard → Frame rate record to turn it on. The launcher remembers your choice.
+- During a supported game session, you can turn generation off to show only original frames, then turn it back on.
+- Fast camera movement can still cause artifacts or blur. Experimental Quality mode remains in Beta.
+<!-- highlights-en:end -->
+
+- The verified setup uses FX 1.12.1, a Mac with MetalFX frame interpolation support on macOS 26 or later, DX11/DXMT and a 1920 × 1080 game surface. Switch on before launching to prepare the matching Compatible tool. The launcher may restart FX. If you see “On next launch”, relaunch the game when ready.
+- Stable bundles FXFG 0.1.0-beta.5 and Proton-FX Compatible 0.3.3-beta.2 from [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15). The Stable update signature and file checks cover the pair. Enabling it can switch the selected tool to Compatible. Turning it off stops generation and keeps the selected tool.
+- Some frames may pass through unchanged. After disabling generation, earlier tests recorded repeated presentation timestamps and gaps in frame IDs. These receipts alone cannot establish dropped frames. Investigation continues in Beta.16. No improvement in original FPS, input latency or memory use has been established.
+- To roll back, disable generation, exit the game, restore your previous tool if needed and quit the launcher. Install the [v1.6.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) over the Stable app. Keep your application data and game files.
+
+### v1.6.2 — 2026-12-29
+
+<!-- highlights-en:start -->
+- The launcher now checks the selected disk before starting FX or restarting it for a graphics change. It stops if it cannot verify the disk.
+- Logs refresh only changed lines. Long diagnostic reports keep the final event and still hide sensitive data.
+- After you cancel or retry an update, progress from the previous download no longer appears.
+- Frame generation stays off in Stable. Experimental MetalFX frame generation is available only in Beta.
+<!-- highlights-en:end -->
+
+- The launcher reuses FX process information within each check and defers redraws while its window is covered. Network sampling continues on the existing schedule.
+- Your settings, disk selection, game saves and existing Proton tools stay in place. Stable keeps its own signed updates. It does not include the experimental FXFG package.
+- Bridge transitions can still pause. Earlier sessions sometimes stopped responding. This release makes no claims about game FPS, input latency or memory use.
+
+If the updater runs with a custom `umask 077`, macOS can extract six symbolic links with different permissions. The integrity check then stops the update before replacing the app. This also affected v1.6.1. Use the [verified DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.2/HELLDIVERS2-FX-Launcher-v1.6.2-arm64.dmg) in this case.
+
 ### v1.6.1 — 2026-12-11
 
 <!-- highlights-en:start -->

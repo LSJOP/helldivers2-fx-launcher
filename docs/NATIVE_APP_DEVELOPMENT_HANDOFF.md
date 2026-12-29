@@ -2,6 +2,16 @@
 
 启动器研发统一从含 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`）的最新 `dev/dot` 开始。按[最新状态](DEVELOPMENT_STATUS.md)和[任务台账](DEVELOPMENT_TASKS.md)接续。Beta 通用流程见 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)，统一组件交付见[专项交接](handoff/beta-metalfx-ui.md)。下文仅保留历史版本事实和当时的任务范围，不沿用旧版发布授权、分支安排或测试门槛。
 
+## v1.6.4 Stable · 2026123001
+
+见[当前状态](DEVELOPMENT_STATUS.md#fx-mic)及[更新核验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable164)。保留 v1.6.3 完整回滚包。Beta.16 从含 [efeaac9](https://github.com/LSJOP/helldivers2-fx-launcher/commit/efeaac94cbf7d0c8e96ada9759cb0982f999980f) 的 `dev/dot` 继续。对[独立 DEV 启动问题](acceptance/KNOWN_ISSUES.md#dev-tool-choice)单独核对冷启动选择和 Steam 映射，保留磁盘身份及工具校验。
+
+## v1.6.2 Stable · dev/core
+
+以[当前状态](DEVELOPMENT_STATUS.md)和[台账](DEVELOPMENT_TASKS.md)为准。任何可启动 FX 的验证都遵守 [DEV 磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)，不访问正式游玩磁盘。保留 v1.6.1 回滚及独立签名通道。Beta 的实验插帧不进入正式包。
+
+已发布 [v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2)（2026122905，[39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)）。续作从最新 main 与 dev/core 对齐后的源码开始，不把文档提交当作制品源码。更新回归及 `umask 077` 限制见[组件验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)。实验性功能和后续验证移交 [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/blob/9328d0fbe043aca8026bfbf4da6ccf0233efa5db/docs/DEVELOPMENT_TASKS.md#beta16)。
+
 ## v1.6.1 · dev/core
 
 继续使用现有 dev/core 工作目录。将 [Beta.5 精确标签](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.5) 从 [PR #24](https://github.com/LSJOP/helldivers2-fx-launcher/pull/24) 接入。按[当前开发状态](DEVELOPMENT_STATUS.md)核对云端候选与正式版门槛。先复用历史 DX12 和 Thin JE 最相关证据，以现有物理盘和原 FX 配置验证受影响路径，维持 Proton-FX 独立保护。

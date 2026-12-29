@@ -1,5 +1,11 @@
 # 功能与开发状态索引
 
+> [v1.6.4 Stable 麦克风权限修复](DEVELOPMENT_TASKS.md#fx-mic)为启动器声明 Steam 和游戏语音用途，覆盖十种系统语言。授权由 macOS 管理。
+
+> v1.6.3 Stable 在「总览 → 帧率记录」新增 MetalFX 2× 性能优先插帧。默认关闭，按用户选择保存。实验画质模式仍限 Beta。[组件与兼容条件](COMPATIBILITY.md#metalfx163) · [交付与验收](DEVELOPMENT_STATUS.md)
+
+> v1.6.2 Stable 沿用 v1.6.1 正式架构。启动与图形重启核对同一磁盘，日志增量刷新，取消更新后忽略旧进度。实验插帧限于 Beta。[交付与验收](DEVELOPMENT_STATUS.md)
+
 > v1.6.1-beta.3：专用 Proton 语义版本与兼容路线参见[兼容档案](COMPATIBILITY.md)；其实现、实机和发布状态以[当前状态](DEVELOPMENT_STATUS.md)与[台账](DEVELOPMENT_TASKS.md)为准。动画需实际连续帧检测，游戏配置需真实加载和受控退出证明。
 
 > 2026-12-10 · v1.5.2 上线侧边栏双语美术、正式节点地名本地化及地理排序。 [截图与节点准入结果](DEVELOPMENT_STATUS.md#v152-stable--2026-12-10)。
