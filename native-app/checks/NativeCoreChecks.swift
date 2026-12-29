@@ -750,6 +750,17 @@ func runChecks() {
             _ = try GraphicsModeService.recoveryBaseline([baseline], fxPath: fx, disk: disk,
                 diskID: diskID, machine: String(repeating: "c", count: 32))
         }
+        try GraphicsModeService.verifyRetirement(nil, running: .dx12, tool: GuestService.protonFX,
+                                                machine: machine, diskID: diskID)
+        for (host, tool) in [(GraphicsMode.dx11, GuestService.protonFX), (.dx12, ProtonJERelease.version)] {
+            checkThrows("GRAPHICS_RECOVERY_REQUIRED", "missing host record cannot authorize host changes or JE remapping") {
+                try GraphicsModeService.verifyRetirement(nil, running: host, tool: tool, machine: machine, diskID: diskID)
+            }
+        }
+        checkThrows("GRAPHICS_RECOVERY_REQUIRED", "a different physical disk cannot be used as retirement evidence") {
+            try GraphicsModeService.verifyRetirement(baseline, running: .dx12, tool: GuestService.protonFX,
+                                                    machine: machine, diskID: "7:12")
+        }
         var incomplete = baseline
         incomplete.launchOverrides = nil
         checkThrows("GRAPHICS_RECOVERY_REQUIRED", "unknown original FX launch flags cannot become rollback defaults") {

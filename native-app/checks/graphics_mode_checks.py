@@ -104,6 +104,46 @@ class GraphicsChecks(unittest.TestCase):
             stop.assert_called_once()
             start.assert_called_once()
 
+    def test_compatible_with_managed_je_receipt(self):
+        for fault in (None, "binding", "options", "pending", "saved", "marker", "stamp", "replacement"):
+            with self.subTest(fault=fault), self.legacy_layer_fixture() as objects:
+                retire, record, receipt, conf, local, live, saved, parked, dropins, stop, start = objects
+                mapping = {"name": MODULE["COMPATIBLE"], "config": "", "priority": "250"}
+                conf.write_text(json.dumps(mapping))
+                record.update(managed_tool=MODULE["THIN_TOOL"], parked_slot="dx11-prefix-thin",
+                              settings_dx11="complete")
+                stamp = live / ".hd2fx-layout"
+                stamp.write_text(MODULE["THIN_TOOL"] + "\n")
+                if fault == "binding":
+                    record["prefix_binding"] = "0" * 64
+                elif fault == "options":
+                    local.write_text(record["launch_dxmt"] + " --other")
+                elif fault == "pending":
+                    record["configuration_pending"] = {}
+                elif fault == "saved":
+                    saved.rename(saved.with_suffix(".moved"))
+                elif fault == "marker":
+                    (live / ".hd2fx-dx11").unlink()
+                elif fault == "stamp":
+                    stamp.write_text("other\n")
+                elif fault == "replacement":
+                    stop.side_effect = lambda: receipt.write_text("{}")
+                receipt.write_text(json.dumps(record))
+                with mock.patch.dict(SCOPE, {"verify_stock_je": mock.Mock()}):
+                    if fault:
+                        with self.assertRaises(MODULE["Refused"]):
+                            retire()
+                        if fault != "replacement":
+                            stop.assert_not_called()
+                        self.assertTrue(receipt.exists() and (live / "legacy-owned-data").exists())
+                    else:
+                        self.assertEqual(retire()["tool"], MODULE["COMPATIBLE"])
+                        self.assertEqual(local.read_text(), record["launch"])
+                        self.assertTrue((live / "original-owned-data").exists())
+                        self.assertTrue((parked.parent / "dx11-prefix-thin/legacy-owned-data").exists())
+                        self.assertFalse(receipt.exists())
+                self.assertEqual(json.loads(conf.read_text()), mapping)
+
     def test_never_retire_a_foreign_or_active_prefix(self):
         for fault in ("unknown", "machine", "missing", "dropin", "active"):
             with self.subTest(fault=fault), self.legacy_layer_fixture(

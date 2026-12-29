@@ -1900,7 +1900,10 @@ final class AppState: ObservableObject {
         observedActionDisk = (root, disk, stamp)
     }
     @Published private(set) var selectedFXRunning: Bool? {
-        didSet { refreshGameplaySideEffects() }
+        didSet {
+            if selectedFXRunning == true && oldValue != true { generationPreference.error = nil }
+            refreshGameplaySideEffects()
+        }
     }
     var gameRunningForUpdate: Bool? { gameRuntime.gameRunning }
 

@@ -63,6 +63,23 @@ enum GraphicsModeService {
         return preferred
     }
 
+    // A later Compatible selection can leave a parked JE transaction. A
+    // confirmed Vulkan host needs no rollback. Only the Guest can prove
+    // ownership of both prefixes and the exact settings being restored.
+    static func verifyRetirement(_ historical: Transaction?, running: GraphicsMode, tool: String?,
+                                 machine: String, diskID: String) throws {
+        if let historical {
+            guard historical.machine == machine, historical.diskIdentity == diskID,
+                  historical.stage != .preparing, historical.shutdownIdentity == nil else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED")
+            }
+        } else {
+            guard running == .dx12, tool == GuestService.protonFX else {
+                throw CoreError("GRAPHICS_RECOVERY_REQUIRED", ["reason": .string("graphics_host_receipt_missing")])
+            }
+        }
+    }
+
     private static func historicalRecoveryBaseline(fx: URL, disk: String, diskID: String,
                                                     machine: String) throws -> Transaction? {
         guard LauncherDistribution.isBeta, ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] == nil else { return nil }
@@ -767,11 +784,10 @@ enum GraphicsModeService {
         var observed = try confirm("inspect")
         let needsMigration = observed["migration"]?.boolean == true
         if needsMigration {
-            // Complete a single managed 1.6.4 transaction after proving the
-            // old baseline. Never synthesize an old environment from a path.
             let historical = try record ?? historicalRecoveryBaseline(fx: fx, disk: path, diskID: mutationDisk, machine: machine)
-            guard let historical, historical.machine == machine, historical.diskIdentity == mutationDisk,
-                  let previous = observed["mapping"]?.text else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
+            try verifyRetirement(historical ?? stored, running: runningMode, tool: observed["tool"]?.text,
+                                 machine: machine, diskID: mutationDisk)
+            guard let previous = observed["mapping"]?.text else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
             if runningMode != .dx12 { try reboot(.dx12) }
             try markMutation()
             observed = try confirm("retire", previous: previous)

@@ -4,10 +4,12 @@
 
 <a id="beta17"></a>
 
-## v1.6.4-beta.17 · 2026123005 · 统一官方 MetalFX
+## v1.6.4-beta.17 · 2026123006 · 统一官方 MetalFX
 
 - 基于已发布的 Beta.16 和 v1.6.4 正式版历史。最低 FX 1.14.0，停用自研插帧专用链路。仅保留[当前组件](environment/ENVIRONMENT_COMPONENT_MANIFEST.md)和必要的迁移及回滚。
 - 两种模式统一在实际启动前核对映射。DX12 切换需处理旧 DX11 参数，禁止覆盖不同账户、未知工具或并发修改。实机与发布结果见[版本状态](DEVELOPMENT_STATUS.md)。
+
+- 首个候选 `595b406`（2026123005）在隔离 DEV 的图形迁移前停止，未发布。当前映射已是 Compatible，Guest 仍留有 JE 的配对 Prefix。修订后仅允许在当前 Vulkan 主机或有对应恢复记录时移交，先核对机器、Prefix、映射和启动参数，遇到冲突保留原环境。
 
 <a id="beta16"></a>
 

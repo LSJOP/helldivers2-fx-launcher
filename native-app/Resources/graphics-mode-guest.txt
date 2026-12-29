@@ -553,7 +553,7 @@ def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
     library = matches.pop()
     live = mutable_path(library / "steamapps/compatdata" / GAME, home)
     require(live.parent.is_dir(), "steam_compatdata_root_missing")
-    saved = data / "dx12-prefix"
+    saved = mutable_path(data / "dx12-prefix", home)
     def service_scope(thin):
         folder = "fx-steam-thin" if thin else "fx-steam"
         return ('[Service]\nEnvironment="STEAMAC_STEAM_ROOT=%h/.local/state/HD2FXLauncher/graphics-mode-v1/' + folder + '"\n'
@@ -601,7 +601,7 @@ def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
         if before != "0":
             write(path, edit_taa(contents, before))
 
-    require(data.resolve() == data and data.stat().st_dev == live.parent.stat().st_dev
+    require(live.resolve() == live and data.resolve() == data and data.stat().st_dev == live.parent.stat().st_dev
             and not data.stat().st_mode & 0o077 and receipt.is_file() and receipt.stat().st_nlink == 1,
             "prefix_storage_unverified")
     record = json.loads(receipt.read_text())
@@ -614,12 +614,25 @@ def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
             (managed == THIN_TOOL and slot == "dx11-prefix-thin")), "graphics_recovery_required")
     parked = mutable_path(data / slot, home)
     require(not parked.exists() or parked_prefix_matches(parked, managed, allow_unstamped=True), "prefix_recovery_required")
-    require(not saved.is_symlink() and (not saved.exists() or saved.stat().st_uid == os.getuid()),
-            "prefix_storage_unverified")
     pending = record.get("configuration_pending")
     path, key, options, mapping = steam_values()
     require(str(path) == record["local"] and list(key) == record["key"], "steam_settings_changed")
     require((mapping or {}).get("name") in {managed, BASE, COMPATIBLE}, "steam_compatibility_changed")
+    if mapping["name"] == COMPATIBLE:
+        # The separate Compatible prefix superseded this managed JE session.
+        # Restore only the exact, idle pair. The original binding used TOOL
+        # also for the thin layout. Never infer a baseline from an old path.
+        scope = record.get("configuration_scope")
+        require(isinstance(scope, str) and re.fullmatch("[0-9a-f]{64}", scope) and
+                record.get("prefix_binding") == hashlib.sha256(f"{scope}|{machine}|{GAME}|{TOOL}".encode()).hexdigest() and
+                record["phase"] == "armed" and pending is None and record.get("settings_dx11") == "complete" and
+                record.get("original_prefix") is True and saved.is_dir() and saved.resolve() == saved and
+                not os.path.lexists(saved / ".hd2fx-dx11") and not parked.exists() and
+                parked_prefix_matches(live, managed, allow_unstamped=managed == TOOL) and
+                (record.get("mapping") or {}).get("name") == BASE and
+                options == record["launch_dxmt"] and restore_options(options) == record["launch"],
+                "prefix_recovery_required")
+        verify_stock_je(steam)
     restored_mapping = record["mapping"] if mapping == {**(record["mapping"] or {}), "name": managed} else mapping
     require((restored_mapping or {}).get("name", "") in {"", BASE, COMPATIBLE}, "steam_compatibility_changed")
     restored_options = restore_options(options, record)
@@ -628,7 +641,8 @@ def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
                 "graphics_service_dropin_conflict")
     stop_services()
     try:
-        require(steam_values() == (path, key, options, mapping), "steam_settings_changed")
+        require(steam_values() == (path, key, options, mapping) and json.loads(receipt.read_text()) == record,
+                "steam_settings_changed")
         if pending and "audio" in pending:
             recover_duplex_audio(pending["audio"])
         try:
