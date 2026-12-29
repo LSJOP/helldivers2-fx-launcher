@@ -120,6 +120,14 @@ struct FXSelectionManager {
 
     func inspectedStamp(for path: String) -> String? { diskMetadata[path] }
 
+    /// Display only. FX can use its default disk without a diskImage preference.
+    /// A saved association alone cannot identify that disk after a restart.
+    func stoppedDefaultDiskStamp(for path: String) -> String? {
+        guard selectedPath == path, preferredDisk(for: path) == nil,
+              observedImages[path] == nil, associatedImage(for: path) != nil else { return nil }
+        return imageAssociations[path]?.diskStamp
+    }
+
     private func preferredDisk(for path: String) -> String? {
         candidates.first { $0["path"]?.text == path && $0["unavailable"]?.boolean != true }?["preferred_disk_path"]?.text
     }

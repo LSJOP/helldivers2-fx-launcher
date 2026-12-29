@@ -763,7 +763,10 @@ final class AppState: ObservableObject {
 
     private var visibleGraphicsChoiceScope: String? {
         let candidate = capturedFXAction(root: runtimeRoot)
-        return graphicsChoiceScope(fx: candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text)
+        // Keep implicit disk evidence out of action parameters. Each launch binds again.
+        let stamp = candidate["expected_disk_stamp"]?.text
+            ?? (selectedFXRunning == false ? fxSelection.stoppedDefaultDiskStamp(for: runtimeRoot) : nil)
+        return graphicsChoiceScope(fx: candidate["expected_fx_file"]?.text, stamp: stamp)
     }
 
     private var pendingJEMode: String? { visibleGraphicsChoiceScope.flatMap { pendingJEModeByEnvironment[$0] } }

@@ -67,6 +67,31 @@ import Foundation
             row(path, "1.10.1").merging(["file_identity": .string(identity)]) { _, new in new }
         }
         let path = "/fixture/198.app", renamed = "/fixture/Other Name.app"
+        do {
+            var offline = FXSelectionManager(defaults: nil)
+            let app = identified(path, "fx-file-1")
+            offline.reconcile([app], incomplete: false)
+            try check(offline.stoppedDefaultDiskStamp(for: path) == nil, "no implicit disk before binding")
+            let disk = "/fixture/default.img"
+            var binding: [String: JSONValue] = ["disk": .string(disk), "disk_stamp": .string("stamp-1"),
+                "ssh_image_identity": .string("implicit"), "fx_running": .bool(false)]
+            offline.observeEnvironmentImage(for: path, binding: binding)
+            try check(offline.stoppedDefaultDiskStamp(for: path) == "stamp-1", "show the verified offline choice without a preference")
+            try check(offline.launchParameters(runtimeRoot: path)["expected_disk_stamp"] == nil, "display evidence does not bind a launch")
+            var preferred = app
+            preferred["preferred_disk_path"] = .string("/fixture/user.img")
+            offline.reconcile([preferred], incomplete: false)
+            try check(offline.stoppedDefaultDiskStamp(for: path) == nil, "an explicit preference wins")
+            offline.reconcile([app], incomplete: false)
+            offline.observeDiskMetadata([disk: .string("stamp-2")])
+            try check(offline.stoppedDefaultDiskStamp(for: path) == nil, "replacing the disk invalidates the preview")
+            binding["fx_running"] = .bool(true)
+            offline.observeEnvironmentImage(for: path, binding: binding)
+            try check(offline.stoppedDefaultDiskStamp(for: path) == nil, "a live observation cannot act as a stopped default")
+            offline.invalidateObservedEnvironmentImage(for: path)
+            offline.reconcile([identified(path, "fx-file-2")], incomplete: false)
+            try check(offline.stoppedDefaultDiskStamp(for: path) == nil, "a replaced app never inherits the old preview")
+        }
         manager.reconcile([identified(path, "fx-file-1")], incomplete: false)
         func completed(_ image: String, mode: String = "dx11", tool: String = "fixture-tool",
                        result: FXSelectionManager.EnvironmentStatus = .configured) -> FXSelectionManager.EnvironmentHistory {
