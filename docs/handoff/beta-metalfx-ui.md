@@ -24,6 +24,19 @@ The old worker paced frames more evenly. Two stock original receipts had zero ti
 
 Both versions released game processes after requested exit. No demonstrated improvement in exit frequency or transition stalls. DualSense rumble and nonzero microphone samples were observed locally. No multiplayer test. Independent DX12 had a loading exit, then 425 + 425 presentations in 15 s with ongoing shader work. Keep DX11 as default. Private media, trace joins and source evidence stay under the Proton-FX ignored evidence root for beta16. Do not publish them.
 
+### Published v1.6.4-beta.16 · 2026123004
+
+The Mac mini built [be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/commit/be1991bffa0902650bc27fa5787b74a6c9caa307) in Release mode for arm64 with Xcode 27.3 (27C47). The ARM64 job in [Native CI #340](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52606424287) waited more than ten minutes and was cancelled while still queued. The Mac used the same pinned inputs. The reviewed Compatible build retains producer 1.6.1-beta.16 / 2026123001. Its signed host and 61-file tool pins did not change when the consumer moved to 1.6.4-beta.16. The internal builds 8d77aee, 2fa9c1d and 489de60 are superseded. The stopped FX display now uses the verified default disk stamp if FX has no disk preference. Launch still binds the current disk independently. [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.16) reused the accepted files unchanged. All 12 public assets matched their SHA-256 digests after anonymous download. The public Beta index and Ed25519 signature verified. Latest remained v1.6.4.
+
+| Artifact | SHA-256 |
+|---|---|
+| DMG | `e29e51a68ae50e9bd617ca00ece4be768d0702ce376b67dded15299c0462956d` |
+| Signed Beta manifest | `97ca529d8a7744fa262ebe4018981b5edfa41cd99751178597a70f9d0bde7cc5` |
+
+Compared the installed arm64 DMG tree with the complete update ZIP and all 34 payloads. Verified the manifest using the existing Beta key. Replayed discovery with the Beta.15 updater code and a local index. No in-place Beta upgrade was performed. The application carries an ad hoc macOS signature and ten microphone usage descriptions.
+
+A cold start from the final DMG used a private, OS-confined historical image. A prior FXFG request and Quality selection were present. The bound worker used only vendor WMTR. The authenticated game mapped untagged DXMT and WineMetal through Compatible. Verified the official controls in the same live worker, the attributed snapshot after confirmed exit and release of the private disk and listener. The game layer was 1920 × 1080 at 120 Hz. The official report used the window dimensions (1816 × 1022). The last focused ON event read 60/116 FPS. The switch was subsequently turned off. The session average was 102.5 FPS. Use this run for functional acceptance only. The final DEV record remained local. The previous internal build 2026123003 sent one test session after a sharing prompt was accepted. The logs do not identify who accepted it. Both runs had Steam Cloud launch and exit sync disabled. Keep prior test receipts and the rejected focus-first case for regression testing.
+
 <a id="beta15"></a>
 
 ## Beta.15 · Experimental Quality and presentation

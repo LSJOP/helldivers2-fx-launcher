@@ -44,7 +44,7 @@
 
 ## Permanent Stable and Beta release roles
 
-- [Beta rules](BETA_DEVELOPMENT_RULES.md) govern `dev/dot`. The support and retirement decisions start with `v1.6.4-beta.17`. Preserve [Beta.16 at be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/blob/be1991bffa0902650bc27fa5787b74a6c9caa307/BETA_DEVELOPMENT_RULES.md), build `2026123004`, its acceptance and original publication procedure. A later documentation commit cannot replace its source, signed artifacts or pending release confirmation.
+- [Beta rules](BETA_DEVELOPMENT_RULES.md) govern `dev/dot`. The support and retirement decisions start with `v1.6.4-beta.17`. Preserve [Beta.16 at be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/blob/be1991bffa0902650bc27fa5787b74a6c9caa307/BETA_DEVELOPMENT_RULES.md), build `2026123004`, its acceptance and original publication procedure. Keep the published Beta.16 release available for rollback.
 - Keep [Stable policy](docs/NATIVE_UPDATES.md#current-release-policy--发布规则), independent trust roots, channel isolation, App signing, applicable notarization, update verification and recovery. Publishing a Beta never promotes it to Stable, moves Latest or merges branches. Preserve existing release authority, tags, research history and rollback assets.
 
 ## FX, components and network

@@ -2,7 +2,7 @@
 
 本规范是启动器 `dev/dot` 的 Beta 流程入口，配合 [AGENTS.md](AGENTS.md) 和[产品要求](PRODUCT_REQUIREMENTS.md)使用。下列支持范围与架构取舍从 **`v1.6.4-beta.17`** 生效。本文规定后续工作，不表示代码已完成迁移。
 
-**Beta.16 保持冻结。** `v1.6.4-beta.16` 使用[原规则和源码 be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/blob/be1991bffa0902650bc27fa5787b74a6c9caa307/BETA_DEVELOPMENT_RULES.md)、构建 `2026123004`、原组件锁、已验收的本地 ARM64 产物和原发布流程。继续等待发布确认。后续文档提交不替换候选源码，不重建、重签或补测。Stable、Latest 和公开更新通道均不变。
+**保留已发布的[Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.16)作为回滚。**  `v1.6.4-beta.16` 使用[原规则和源码 be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/blob/be1991bffa0902650bc27fa5787b74a6c9caa307/BETA_DEVELOPMENT_RULES.md)、构建 `2026123004`、原组件锁、已验收的本地 ARM64 产物和原发布流程。后续文档提交不替换已发布的源码和签名产物。
 
 ## 开发与验收
 

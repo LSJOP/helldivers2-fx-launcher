@@ -4,10 +4,10 @@
 
 <a id="beta16"></a>
 
-## Beta.16 · 官方 MetalFX 候选
+## v1.6.4-beta.16 · 2026123004 · 官方 MetalFX 已发布
 
 - [实机证据与交接](handoff/beta-metalfx-ui.md#beta16)支持方案 A。FX 1.14.0 使用官方 MetalFX，旧偏好只在 FX 1.12.1 生效。暂停重复算法、调度和 Presenter 开发。DX11 继续默认。独立 DX12 短测只证明可运行。A3、A4 和 GPTK 保持冻结。
-- 保留 [41e1653 麦克风权限修复](https://github.com/LSJOP/helldivers2-fx-launcher/commit/41e1653ef3eb144664cbfa0906ca3cbf3416d7d6)、十种用途说明、磁盘硬隔离与 [Beta 发布规则](../BETA_DEVELOPMENT_RULES.md)。完成独立签名、历史环境冷启动和退出记录核对后等待发布确认。禁止改动正式环境及公开通道。
+- 保留 [41e1653 麦克风权限修复](https://github.com/LSJOP/helldivers2-fx-launcher/commit/41e1653ef3eb144664cbfa0906ca3cbf3416d7d6)、十种用途说明、磁盘硬隔离与 [Beta 发布规则](../BETA_DEVELOPMENT_RULES.md)。[Native CI #340](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52606424287) 排队超时后，本地按 [be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/commit/be1991bffa0902650bc27fa5787b74a6c9caa307) 和相同的锁定输入编译。[Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.16) 复用原候选和冷启动验收，公开资产、签名与 Beta 更新通道已核对。
 
 ## v1.6.1-beta.15 · 2026122904 · 已发布
 
