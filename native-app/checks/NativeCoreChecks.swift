@@ -119,6 +119,18 @@ func checkBoundFXBootDisk() {
               env["HOME"] == root.path + "/data/fx-home", "direct launch preserves argument boundaries with a separate empty FX home")
         check(env["STEAMAC_GAME_STATS_FILE"] == root.path + "/data/fx-home/Library/Application Support/es.fxgam.steamac/game-stats.json",
               "private stats belong to the same isolated home as the worker log")
+        let statsService = env["STEAMAC_GAME_STATS_URL"] ?? ""
+        check(!statsService.isEmpty && URL(string: statsService) == nil, "private FX cannot upload a game session after consent")
+        check(argv[cli.count..<(cli.count + 8)].elementsEqual(["--cpus", "8", "--mem", "6144", "--display", "1920x1080", "--refresh", "120"]),
+              "private acceptance uses the measured profile without account preferences")
+        let (normal, inherited) = try LaunchService.bootInvocation(arguments: cli, environment: [],
+            disk: first.path, layer: layer, parent: ["STEAMAC_GAME_STATS_URL": "https://example.invalid"])
+        check(inherited["STEAMAC_GAME_STATS_URL"] == nil && normal == cli + ["--disk", first.path, "--disk", layer + ":ro"],
+              "ordinary launches keep the native service and player settings")
+        let (custom, _) = try LaunchService.bootInvocation(arguments: cli + ["--mem", "4096"], environment: [],
+            disk: first.path, layer: layer, parent: testEnv)
+        check(custom.filter { $0 == "--mem" }.count == 1 && !custom.contains("6144") && custom.contains("4096"),
+              "private launch preserves an explicit memory limit")
         func presenter(_ flags: [String], _ environment: [String: String] = [:],
                        _ backend: FXFGComponent.Backend = .official, _ reserved: String? = nil) throws {
             try LaunchService.checkPresenter(arguments: flags, environment: environment, vendor: "/signed",

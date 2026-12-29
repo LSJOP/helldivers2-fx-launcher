@@ -233,6 +233,9 @@ enum FXGamePerformance {
         fileprivate let device: dev_t
         fileprivate let inode: ino_t
         fileprivate let offset: off_t
+        private var observedProcess: String?
+        fileprivate private(set) var rendererConflict = false
+        fileprivate var rendererConfirmed: Bool { observedProcess != nil && !rendererConflict }
 
         init?(fxPath: String, fxVersion: String, diskIdentity: String, supervisor: String,
               guestBoot: String, renderer: String, tool: String?, started: Double,
@@ -259,6 +262,24 @@ enum FXGamePerformance {
         func matches(fxPath: String?, diskIdentity: String?, supervisor: String?, guestBoot: String?) -> Bool {
             self.fxPath == fxPath && self.diskIdentity == diskIdentity && self.supervisor == supervisor
                 && guestBoot?.lowercased() == self.guestBoot
+        }
+
+        /// The existing dashboard probe reports mapped modules for boot:pid:start.
+        /// A launch preference, a VM driver or a process name alone is insufficient.
+        mutating func observeRenderer(dxmt: String?, vkd3d: String?, live: [String]) {
+            guard fxVersion == "1.14.0", !rendererConflict else { return }
+            let metal = dxmt.flatMap { live.contains($0) ? $0 : nil }
+            let vulkan = vkd3d.flatMap { live.contains($0) ? $0 : nil }
+            guard let process = metal ?? vulkan else { return }
+            let fields = process.split(separator: ":", omittingEmptySubsequences: false)
+            guard fields.count == 3, fields[0].lowercased() == guestBoot,
+                  let pid = Int32(fields[1]), pid > 0, let start = UInt64(fields[2]), start > 0 else { return }
+            guard (metal == nil) != (vulkan == nil), renderer == (metal == nil ? .vulkan : .dxmt),
+                  observedProcess == nil || observedProcess == process else {
+                rendererConflict = true
+                return
+            }
+            observedProcess = process
         }
     }
 
@@ -351,8 +372,10 @@ enum FXGamePerformance {
         struct Game: Decodable { let appid: Int; let sessions: [Entry] }
         struct Entry: Decodable { let ended: Date; let report: Report }
         struct Report: Decodable {
+            struct VM: Decodable { let wmtr: Bool? }
             let v, appid: Int
             let gfx: String?
+            let vm: VM?
             let sid, launcher, end: String?
             let launched: Bool
             let fps: FPS?
@@ -386,7 +409,8 @@ enum FXGamePerformance {
         }
     }
 
-    private static func entry(in data: Data, ended: ClosedRange<Date>, renderer: Renderer) -> Store.Entry? {
+    private static func entry(in data: Data, ended: ClosedRange<Date>, renderer: Renderer,
+                              rendererConfirmed: Bool = false) -> Store.Entry? {
         guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= 30 else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -395,7 +419,15 @@ enum FXGamePerformance {
         guard games.count == 1, let game = games.first else { return nil }
         let entries = game.sessions.filter { ended.contains($0.ended) }
         guard entries.count == 1, let entry = entries.first, entry.report.v == 2,
-              entry.report.appid == appID, entry.report.launched, entry.report.gfx == renderer.rawValue else { return nil }
+              entry.report.appid == appID, entry.report.launched else { return nil }
+        // A focus-first FX 1.14 session can omit game-gfx entirely. Require
+        // independent, session-bound Guest evidence plus the matching host mode.
+        if let gfx = entry.report.gfx {
+            guard gfx == renderer.rawValue else { return nil }
+        } else {
+            guard rendererConfirmed, entry.report.launcher == "1.14.0",
+                  entry.report.vm?.wmtr == (renderer == .dxmt) else { return nil }
+        }
         return entry
     }
 
@@ -446,8 +478,9 @@ enum FXGamePerformance {
             guard count <= maximumWindowBytes else { throw ReadError.oversize }
             return try read(fd, from: attempt.offset - 1, count: Int(count) + 1)
         }
-        guard let completed = completedLog(log),
-              let entry = entry(in: try readStore(storeURL(in: home)), ended: ended, renderer: attempt.renderer),
+        guard !attempt.rendererConflict, let completed = completedLog(log),
+              let entry = entry(in: try readStore(storeURL(in: home)), ended: ended, renderer: attempt.renderer,
+                                rendererConfirmed: attempt.rendererConfirmed),
               entry.report.launcher == attempt.fxVersion,
               entry.report.end == completed.reason, entry.report.run_s == Double(completed.run),
               entry.report.play_s == Double(completed.play),
@@ -509,7 +542,21 @@ enum FXGamePerformance {
                 return nil
             }
             if line.hasPrefix(prefix) {
-                guard match == nil else { return nil }
+                // GameStatsStore shares this prefix with lifecycle events.
+                // Only known post-exit bookkeeping may follow the unique end.
+                if match != nil {
+                    let message = line.dropFirst(prefix.count)
+                    switch message {
+                    case "asking whether to share", "the user chose to share", "the user chose not to share",
+                         "sharing on", "sharing off": continue
+                    default:
+                        if message.count <= 64,
+                           message.range(of: #"^session [A-Fa-f0-9]{8} of 553850 sent$"#, options: .regularExpression) != nil {
+                            continue
+                        }
+                        return nil
+                    }
+                }
                 if line == opening || line == opening + " (first focus)" {
                     guard !started else { return nil }
                     started = true

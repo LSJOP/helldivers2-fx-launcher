@@ -556,6 +556,10 @@ final class AppState: ObservableObject {
         if game == true,
            evidence.attempt.matches(fxPath: runtimeRoot, diskIdentity: binding["disk_file_identity"]?.text,
                                     supervisor: binding["fx_supervisor"]?.text, guestBoot: binding["observed_game_boot"]?.text) {
+            if let processes = binding["game_renderer_processes"]?.array {
+                frameRateAttempt?.attempt.observeRenderer(dxmt: dxmtProcess, vkd3d: dashboardDX12Process,
+                                                         live: processes.compactMap { $0.text })
+            }
             frameRateAttempt?.lastSeen = Date()
         }
     }
@@ -566,7 +570,9 @@ final class AppState: ObservableObject {
               !NativeLocalization.isolatedUXSmoke else { return }
         let confirmedEnd = Date()
         guard lastSeen <= confirmedEnd else { return }
-        let endWindow = lastSeen...confirmedEnd
+        // FX writes ISO-8601 dates at whole-second precision. A process last
+        // seen at .8 s can exit before the next second starts.
+        let endWindow = Date(timeIntervalSince1970: lastSeen.timeIntervalSince1970.rounded(.down))...confirmedEnd
         let home = CoreFS.fxEvidenceHome()
         frameRateRead?.cancel()
         frameRateRead = Task(priority: .utility) { [weak self] in
@@ -3454,9 +3460,10 @@ final class AppState: ObservableObject {
             query["observe_game"] = .bool(true)
             query["observe_dxmt"] = .bool(effectiveDXMT)
             query["observe_game_boot"] = .bool(frameRateAttempt != nil)
-            query["observe_dashboard_renderer"] = .bool(inspectTool && dxmtProcess == nil && dashboardDX12Process == nil)
-            query["track_dashboard_renderer"] = .bool(inspectTool && dashboardDX12Process != nil)
-            query["observe_compatible_renderer"] = .bool(inspectTool && dxmtProcess == nil && (steamUsesProtonFX || steamTool == nil))
+            let inspectRenderer = inspectTool || frameRateAttempt?.attempt.fxVersion == "1.14.0"
+            query["observe_dashboard_renderer"] = .bool(inspectRenderer && dxmtProcess == nil && dashboardDX12Process == nil)
+            query["track_dashboard_renderer"] = .bool(inspectRenderer && dashboardDX12Process != nil)
+            query["observe_compatible_renderer"] = .bool(inspectRenderer && dxmtProcess == nil && (steamUsesProtonFX || steamTool == nil))
             let binding: [String: JSONValue]
             if !explicit, let liveGameBinding,
                let observation = try await core.observeLiveGame(query, binding: liveGameBinding) {

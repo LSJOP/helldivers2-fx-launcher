@@ -125,7 +125,12 @@ class LaunchIntentChecks(unittest.TestCase):
         self.assertIn("digest(bytes) == guest.deploymentManifestSHA256", decode)
 
     def test_pending_intent_is_bound_to_the_verified_physical_disk(self):
-        self.assertIn('candidate["expected_fx_file"]?.text, stamp: candidate["expected_disk_stamp"]?.text', APP)
+        display = APP.split("private var visibleGraphicsChoiceScope:", 1)[1].split("private var pendingJEMode:", 1)[0]
+        self.assertIn('let candidate = capturedFXAction(root: runtimeRoot)', display)
+        self.assertIn('let stamp = candidate["expected_disk_stamp"]?.text', display)
+        self.assertIn('?? (selectedFXRunning == false ? fxSelection.stoppedDefaultDiskStamp(for: runtimeRoot) : nil)', display)
+        self.assertIn('graphicsChoiceScope(fx: candidate["expected_fx_file"]?.text, stamp: stamp)', display)
+        self.assertEqual(APP.count("stoppedDefaultDiskStamp("), 1)
         self.assertIn('stamp: connection.binding["disk_stamp"]?.text', APP)
         self.assertIn('verifiedChoiceScope == capturedScope', APP)
         self.assertIn('rolledBackJEModeByEnvironment[scope] == requestedMode.rawValue', APP)

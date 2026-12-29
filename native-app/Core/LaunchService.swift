@@ -534,7 +534,18 @@ enum LaunchService {
             child["HOME"] = home
             child["STEAMAC_DEFAULTS_DOMAIN"] = "io.github.lsjop.hd2fx.dev"
             child["STEAMAC_GAME_STATS_FILE"] = home + "/Library/Application Support/es.fxgam.steamac/game-stats.json"
+            // FX 1.14 falls back to the public service for an empty override.
+            // A nonempty, unparseable override makes GameStatsStore.flush a no-op
+            // even if the consent panel is accepted during private acceptance.
+            let disabledService = "https://["
+            guard URL(string: disabledService) == nil else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+            child["STEAMAC_GAME_STATS_URL"] = disabledService
             child["STEAMAC_STREAM_DIR"] = home + "/stream"
+            // A private home cannot depend on the login account's FX defaults.
+            for (flag, value) in [("--cpus", "8"), ("--mem", "6144"), ("--display", "1920x1080"), ("--refresh", "120")]
+                where !result.contains(flag) {
+                result += [flag, value]
+            }
             for flag in ["--no-share", "--no-share-library", "--no-lan-remote-play"] where !result.contains(flag) {
                 result.append(flag)
             }

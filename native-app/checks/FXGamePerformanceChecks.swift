@@ -34,10 +34,10 @@ import Foundation
         precondition(lstat(log.path, &info) == 0)
         let session = "4DA89C80-5B06-4EE6-8A30-D170A77A298E"
         let boot = "CA2D6446-AD23-40D3-8C02-F3CD56271304"
-        func dispatch(_ version: String) -> FXGamePerformance.Attempt {
+        func dispatch(_ version: String, renderer: String = "dxmt") -> FXGamePerformance.Attempt {
             FXGamePerformance.Attempt(
             fxPath: "/Applications/FX.app", fxVersion: version, diskIdentity: "16777231:31",
-            supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: "dxmt", tool: "steamac-dxmt-hd2fx-je",
+            supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: renderer, tool: "steamac-dxmt-hd2fx-je",
             started: ended.addingTimeInterval(-84).timeIntervalSince1970,
             logDevice: String(info.st_dev), logInode: String(info.st_ino), logOffset: String(info.st_size)
             )!
@@ -90,6 +90,59 @@ import Foundation
         precondition(partial?.generation?.screen == 68)
         let reboot = try snapshot(events + "[steamac-vm] ---- FX Steam Launcher started ----\n")
         precondition(reboot == nil)
+        do {
+            let focusOnly = approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")
+                .replacingOccurrences(of: "\"gfx\":\"dxmt\"", with: "\"vm\":{\"wmtr\":true}")
+            let question = "[steamac-vm] game stats: asking whether to share\n"
+            let consent = question + "[steamac-vm] game stats: the user chose to share\n" +
+                "[steamac-vm] game stats: sharing on\n[steamac-vm] game stats: session 4DA89C80 of 553850 sent\n"
+            func replay(_ attempt: FXGamePerformance.Attempt, _ row: String, _ suffix: String) throws -> FXGamePerformance.Record? {
+                try store(row).write(to: ledger)
+                try Data((past + events + end + "\n" + suffix).utf8).write(to: log)
+                return try FXGamePerformance.completedRecord(for: attempt, ended: range, home: home)
+            }
+            let game = boot.lowercased() + ":6603:6623"
+            var bound = official
+            let missing = try replay(bound, focusOnly, question)
+            precondition(missing == nil && FXGamePerformance.session(in: store(focusOnly), ended: range, renderer: .dxmt) == nil)
+            for invalid in ["unverified", UUID().uuidString + ":6603:6623", boot.lowercased() + ":0:6623", game] {
+                bound.observeRenderer(dxmt: invalid, vkd3d: nil, live: invalid == game ? [] : [invalid])
+                let unconfirmed = try replay(bound, focusOnly, "")
+                precondition(unconfirmed == nil)
+            }
+            bound.observeRenderer(dxmt: game, vkd3d: nil, live: [game])
+            for suffix in ["", question, consent, question + "[steamac-vm] game stats: the user chose not to share\n"] {
+                let restored = try replay(bound, focusOnly, suffix)
+                precondition(restored == measured)
+            }
+            for suffix in [consent + start, question + end + "\n", question + "[steamac-vm] game stats: 42 started\n",
+                           "[steamac-vm] game stats: cannot save file\n", "[steamac-vm] game stats: unknown event\n"] {
+                let ambiguous = try replay(bound, focusOnly, suffix)
+                precondition(ambiguous == nil)
+            }
+            for different in [focusOnly.replacingOccurrences(of: "\"wmtr\":true", with: "\"wmtr\":false"),
+                              focusOnly.replacingOccurrences(of: "\"wmtr\":true", with: "\"other\":true"),
+                              focusOnly.replacingOccurrences(of: "\"vm\":", with: "\"gfx\":\"vulkan\",\"vm\":"),
+                              focusOnly.replacingOccurrences(of: "1.14.0", with: "1.12.1")] {
+                let conflict = try replay(bound, different, question)
+                precondition(conflict == nil)
+            }
+            let another = boot.lowercased() + ":6604:6680"
+            var changed = bound
+            changed.observeRenderer(dxmt: another, vkd3d: nil, live: [another])
+            let replaced = try replay(changed, focusOnly, "")
+            precondition(replaced == nil)
+            bound.observeRenderer(dxmt: nil, vkd3d: game, live: [game])
+            let contradicted = try replay(bound, focusOnly, "")
+            precondition(contradicted == nil)
+            var dx12 = dispatch("1.14.0", renderer: "vulkan")
+            dx12.observeRenderer(dxmt: nil, vkd3d: game, live: [game])
+            let dx12Record = try replay(dx12, focusOnly.replacingOccurrences(of: "\"wmtr\":true", with: "\"wmtr\":false"), question)
+            precondition(dx12Record?.renderer == .vulkan && dx12Record?.generation == measured?.generation)
+            let wrongHost = try replay(dx12, focusOnly, question)
+            precondition(wrongHost == nil)
+            try store(approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")).write(to: ledger)
+        }
         for invalid in [start + on, focus + on + start, focus + start + steam + on,
                         start + focus.replacingOccurrences(of: "553850", with: "42") + on,
                         focus + start + on.replacingOccurrences(of: "119", with: "0"),

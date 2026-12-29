@@ -17,7 +17,7 @@ TRUSTED = ROOT / "native-app/Resources" / DECLARATION
 REPOSITORY = "LSJOP/Proton-FX"
 BETA_ID = "com.lsjop.helldivers2fx.native.phase1.beta"
 BETA_VERSION = "1.6.4-beta.16"
-APP_BUILD = "2026123003"
+APP_BUILD = "2026123004"
 # The reviewed Compatible archive retains its original producer identity.
 PAYLOAD_VERSION = "1.6.1-beta.16"
 PAYLOAD_BUILD = "2026123001"
