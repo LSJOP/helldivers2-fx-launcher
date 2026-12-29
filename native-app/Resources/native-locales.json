@@ -670,7 +670,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "Performance mode, in-game switching and automatic fallback to original frames are unchanged.",
     "ui.update.highlights.1.6.1-beta.14.1": "In 1080p tests, MetalFX used less GPU time per generated frame in both Performance and experimental Quality modes.",
     "ui.update.highlights.1.6.1-beta.14.2": "Experimental Quality mode reduces drift along stationary edges during camera turns. Some artifacts may remain around moving characters.",
-    "ui.update.highlights.1.6.1-beta.14.3": "The launcher now starts the selected FX executable directly. It checks the disk identity first and stops if it cannot confirm the target."
+    "ui.update.highlights.1.6.1-beta.14.3": "The launcher now starts the selected FX executable directly. It checks the disk identity first and stops if it cannot confirm the target.",
+    "ui.update.highlights.1.6.1-beta.15.1": "In 1080p tests, experimental Quality mode used less GPU time to generate intermediate frames.",
+    "ui.update.highlights.1.6.1-beta.15.2": "During camera turns, high-contrast edges drifted less and moving areas were less likely to repeat the current frame.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur."
   },
   "zh-CN": {
     "ui.update.highlights.1.6.1-beta.6.1": "游戏表现小卡片直接显示上次游戏的平均帧率；展开后可查看更大的 FPS 仪表盘与详细指标。",
@@ -1343,7 +1346,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "性能优先模式、游戏中动态启停插帧和自动回退到原始帧的行为保持不变。",
     "ui.update.highlights.1.6.1-beta.14.1": "在 1080p 测试中，MetalFX 性能优先和画质优先（实验）两种模式生成中间帧的 GPU 耗时均有下降。",
     "ui.update.highlights.1.6.1-beta.14.2": "画质优先（实验）模式减少了转镜时固定边缘的漂移，移动人物的轮廓附近仍可能出现伪影。",
-    "ui.update.highlights.1.6.1-beta.14.3": "启动器直接启动所选 FX，并在启动前核对磁盘身份。无法确认目标时将停止启动。"
+    "ui.update.highlights.1.6.1-beta.14.3": "启动器直接启动所选 FX，并在启动前核对磁盘身份。无法确认目标时将停止启动。",
+    "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 测试中，画质优先（实验）模式生成中间帧的 GPU 耗时有所降低。",
+    "ui.update.highlights.1.6.1-beta.15.2": "转镜时，高反差边缘的漂移有所减少，运动区域也更少重复当前帧的画面。",
+    "ui.update.highlights.1.6.1-beta.15.3": "快速转镜和近距离遮挡时仍可能出现块状伪影，滚动的细小文字可能变模糊。"
   },
   "ja": {
     "ui.update.highlights.1.6.1-beta.6.1": "「ゲームパフォーマンス」で前回の平均 FPS を確認でき、詳細には大きなメーターと追加の指標を表示します。",
@@ -2016,7 +2022,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "パフォーマンス優先、ゲーム中のフレーム生成の切り替え、元のフレームへの自動復帰に変更はありません。",
     "ui.update.highlights.1.6.1-beta.14.1": "1080p のテストでは、MetalFX のパフォーマンス優先と画質優先（試験版）の両方で、中間フレームの生成にかかる GPU 時間が短くなりました。",
     "ui.update.highlights.1.6.1-beta.14.2": "画質優先（試験版）では、カメラを回したときに固定表示の輪郭がずれにくくなりました。動くキャラクターの輪郭には乱れが残る場合があります。",
-    "ui.update.highlights.1.6.1-beta.14.3": "ランチャーが選択した FX を直接起動します。起動前にディスクを照合し、対象を確認できない場合は起動を中止します。"
+    "ui.update.highlights.1.6.1-beta.14.3": "ランチャーが選択した FX を直接起動します。起動前にディスクを照合し、対象を確認できない場合は起動を中止します。",
+    "ui.update.highlights.1.6.1-beta.15.1": "1080p のテストで、画質優先（試験版）モードの中間フレーム生成にかかる GPU 時間が短くなりました。",
+    "ui.update.highlights.1.6.1-beta.15.2": "カメラを回したときに明暗差の大きい輪郭がずれにくくなり、動きのある領域で現在のフレームが繰り返される頻度も減りました。",
+    "ui.update.highlights.1.6.1-beta.15.3": "急な視点移動や近くの物体で視界が遮られたときには、ブロック状の乱れが残る場合があります。スクロール中の小さな文字がぼやけることがあります。"
   },
   "ko": {
     "ui.update.highlights.1.6.1-beta.6.1": "게임 성능 카드에서 지난 세션의 평균 FPS를 바로 확인할 수 있으며, 상세 화면은 큰 게이지와 추가 지표를 표시합니다.",
@@ -2689,7 +2698,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "성능 우선 모드, 게임 중 프레임 생성 전환 및 원본 프레임으로의 자동 복귀는 그대로 유지됩니다.",
     "ui.update.highlights.1.6.1-beta.14.1": "1080p 테스트에서 MetalFX 성능 우선 및 화질 우선(실험적) 모드 모두 중간 프레임 생성에 소요되는 GPU 시간이 줄었습니다.",
     "ui.update.highlights.1.6.1-beta.14.2": "화질 우선(실험적) 모드에서 카메라를 돌릴 때 고정된 가장자리가 흔들리는 현상이 줄었습니다. 움직이는 캐릭터의 윤곽에는 여전히 잔상이 보일 수 있습니다.",
-    "ui.update.highlights.1.6.1-beta.14.3": "런처가 선택한 FX를 직접 시작합니다. 시작 전에 디스크를 확인하며 대상 디스크를 확인할 수 없으면 시작을 중단합니다."
+    "ui.update.highlights.1.6.1-beta.14.3": "런처가 선택한 FX를 직접 시작합니다. 시작 전에 디스크를 확인하며 대상 디스크를 확인할 수 없으면 시작을 중단합니다.",
+    "ui.update.highlights.1.6.1-beta.15.1": "1080p 테스트에서 화질 우선(실험적) 모드로 중간 프레임을 만드는 데 필요한 GPU 시간이 줄었습니다.",
+    "ui.update.highlights.1.6.1-beta.15.2": "카메라를 돌릴 때 대비가 높은 윤곽선이 덜 어긋나고, 움직이는 영역에서 현재 프레임이 반복되는 현상이 줄었습니다.",
+    "ui.update.highlights.1.6.1-beta.15.3": "시점을 빠르게 돌리거나 가까운 물체가 시야를 가릴 때 블록 형태의 왜곡이 남을 수 있습니다. 스크롤하는 작은 글자가 흐려질 수 있습니다."
   },
   "ru": {
     "ui.update.highlights.1.6.1-beta.6.1": "Карточка производительности показывает средний FPS прошлой сессии; в подробностях доступны крупный индикатор и дополнительные показатели.",
@@ -3362,7 +3374,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "Режим «Производительность», переключение генерации кадров в игре и автоматический возврат к исходным кадрам работают как прежде.",
     "ui.update.highlights.1.6.1-beta.14.1": "В тестах при 1080p MetalFX тратил меньше времени графического процессора на каждый промежуточный кадр в режимах «Производительность» и «Качество» (экспериментальный).",
     "ui.update.highlights.1.6.1-beta.14.2": "В режиме «Качество» при повороте камеры неподвижные контуры смещаются меньше. Вокруг движущихся персонажей возможны артефакты.",
-    "ui.update.highlights.1.6.1-beta.14.3": "Лаунчер запускает выбранную версию FX напрямую. Перед запуском он проверяет диск и отменяет запуск, если не удаётся подтвердить выбор."
+    "ui.update.highlights.1.6.1-beta.14.3": "Лаунчер запускает выбранную версию FX напрямую. Перед запуском он проверяет диск и отменяет запуск, если не удаётся подтвердить выбор.",
+    "ui.update.highlights.1.6.1-beta.15.1": "В тестах при 1080p создание промежуточных кадров в экспериментальном режиме качества занимало меньше времени на GPU.",
+    "ui.update.highlights.1.6.1-beta.15.2": "При повороте камеры контрастные края меньше смещаются, а движущиеся участки реже повторяют текущий кадр.",
+    "ui.update.highlights.1.6.1-beta.15.3": "При резких поворотах и перекрытии обзора близкими объектами возможны блочные артефакты. Мелкий текст при прокрутке может размываться."
   },
   "es": {
     "ui.update.highlights.1.6.1-beta.6.1": "El rendimiento del juego muestra los FPS medios de la última sesión, con un indicador más grande y más métricas en los detalles.",
@@ -4035,7 +4050,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "El modo Rendimiento, la opción de activar o desactivar la generación durante la partida y el retorno automático a los fotogramas originales siguen igual.",
     "ui.update.highlights.1.6.1-beta.14.1": "En las pruebas a 1080p, MetalFX usó menos tiempo de GPU por fotograma generado en los modos Rendimiento y Calidad experimental.",
     "ui.update.highlights.1.6.1-beta.14.2": "En el modo Calidad experimental, los bordes fijos se desplazan menos al girar la cámara. Aún pueden aparecer artefactos en los contornos de personajes en movimiento.",
-    "ui.update.highlights.1.6.1-beta.14.3": "El lanzador inicia directamente la versión de FX seleccionada. Antes comprueba la identidad del disco y cancela el inicio si no puede confirmarla."
+    "ui.update.highlights.1.6.1-beta.14.3": "El lanzador inicia directamente la versión de FX seleccionada. Antes comprueba la identidad del disco y cancela el inicio si no puede confirmarla.",
+    "ui.update.highlights.1.6.1-beta.15.1": "En las pruebas a 1080p, el modo experimental de calidad necesitó menos tiempo de GPU para generar fotogramas intermedios.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Al girar la cámara, los bordes de alto contraste se desplazan menos y las zonas en movimiento repiten con menor frecuencia el fotograma actual.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Los giros rápidos y los objetos cercanos aún pueden producir bloques. El texto pequeño puede verse borroso al desplazarse."
   },
   "de": {
     "ui.update.highlights.1.6.1-beta.6.1": "Die Spielleistung zeigt die durchschnittlichen FPS der letzten Sitzung; die Detailansicht bietet eine größere Anzeige und weitere Werte.",
@@ -4708,7 +4726,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "Der Modus „Leistung“, das Umschalten im Spiel und die automatische Rückkehr zu den Originalbildern bleiben unverändert.",
     "ui.update.highlights.1.6.1-beta.14.1": "In Tests mit 1080p benötigte MetalFX im Leistungsmodus und im experimentellen Qualitätsmodus weniger GPU-Zeit pro Zwischenbild.",
     "ui.update.highlights.1.6.1-beta.14.2": "Im experimentellen Qualitätsmodus verschieben sich feststehende Kanten bei Kameraschwenks weniger. An den Umrissen bewegter Figuren können weiterhin Artefakte auftreten.",
-    "ui.update.highlights.1.6.1-beta.14.3": "Der Launcher startet die gewählte FX-Version direkt. Er prüft zuvor die Identität des Laufwerks und bricht den Start bei Unklarheiten ab."
+    "ui.update.highlights.1.6.1-beta.14.3": "Der Launcher startet die gewählte FX-Version direkt. Er prüft zuvor die Identität des Laufwerks und bricht den Start bei Unklarheiten ab.",
+    "ui.update.highlights.1.6.1-beta.15.1": "In den Tests mit 1080p benötigte der experimentelle Qualitätsmodus weniger GPU-Zeit für die Berechnung von Zwischenbildern.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Bei Kameraschwenks verrutschen kontrastreiche Kanten seltener. Bewegte Bereiche wiederholen das aktuelle Bild weniger häufig.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Bei schnellen Schwenks und nahen Objekten können weiterhin Blockartefakte auftreten. Kleine Schrift kann beim Scrollen unscharf werden."
   },
   "fr": {
     "ui.update.highlights.1.6.1-beta.6.1": "Les performances du jeu affichent les FPS moyens de la dernière session, avec une jauge agrandie et des mesures dans les détails.",
@@ -5381,7 +5402,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "Le mode Performances, la possibilité d’activer ou de désactiver la génération en jeu et le retour automatique aux images d’origine restent inchangés.",
     "ui.update.highlights.1.6.1-beta.14.1": "Lors des tests en 1080p, MetalFX a utilisé moins de temps GPU par image générée dans les modes Performance et Qualité expérimental.",
     "ui.update.highlights.1.6.1-beta.14.2": "En mode Qualité expérimental, les contours fixes se décalent moins lors des rotations de la caméra. Des artefacts peuvent subsister autour des personnages en mouvement.",
-    "ui.update.highlights.1.6.1-beta.14.3": "Le lanceur démarre directement la version de FX sélectionnée. Il vérifie d’abord le disque et annule le démarrage s’il ne peut pas l’identifier."
+    "ui.update.highlights.1.6.1-beta.14.3": "Le lanceur démarre directement la version de FX sélectionnée. Il vérifie d’abord le disque et annule le démarrage s’il ne peut pas l’identifier.",
+    "ui.update.highlights.1.6.1-beta.15.1": "Lors des tests en 1080p, le mode Qualité expérimental a réduit le temps de calcul GPU des images intermédiaires.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Lors des rotations de caméra, les contours très contrastés se décalent moins et les zones en mouvement reproduisent moins souvent l’image actuelle.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Les rotations rapides et les objets proches peuvent encore causer des effets de blocs. Les petits caractères peuvent devenir flous pendant le défilement."
   },
   "pt-BR": {
     "ui.update.highlights.1.6.1-beta.6.1": "O cartão de desempenho mostra o FPS médio da última sessão. Os detalhes incluem um medidor maior e métricas adicionais.",
@@ -6054,7 +6078,10 @@
     "ui.update.highlights.1.6.1-beta.13.3": "O modo Desempenho, a opção de ativar e desativar a geração de quadros durante o jogo e o retorno automático aos quadros originais continuam iguais.",
     "ui.update.highlights.1.6.1-beta.14.1": "Nos testes em 1080p, o MetalFX usou menos tempo de GPU por quadro gerado nos modos Desempenho e Qualidade experimental.",
     "ui.update.highlights.1.6.1-beta.14.2": "No modo Qualidade experimental, as bordas fixas se deslocam menos ao girar a câmera. Ainda podem aparecer artefatos nos contornos de personagens em movimento.",
-    "ui.update.highlights.1.6.1-beta.14.3": "O inicializador abre diretamente a versão selecionada do FX. Antes, verifica a identidade do disco e cancela a inicialização se não puder confirmá-la."
+    "ui.update.highlights.1.6.1-beta.14.3": "O inicializador abre diretamente a versão selecionada do FX. Antes, verifica a identidade do disco e cancela a inicialização se não puder confirmá-la.",
+    "ui.update.highlights.1.6.1-beta.15.1": "Nos testes em 1080p, o modo de qualidade experimental precisou de menos tempo de GPU para gerar quadros intermediários.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Ao girar a câmera, as bordas de alto contraste se deslocam menos e as áreas em movimento repetem o quadro atual com menos frequência.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Giros rápidos e objetos próximos ainda podem causar artefatos em blocos. Letras pequenas podem ficar desfocadas durante a rolagem."
   },
   "zh-TW": {
     "ui.update.highlights.1.6.1-beta.6.1": "遊戲表現小卡片直接顯示上次遊戲的平均幀率，展開後可查看較大的 FPS 儀表板和詳細指標。",
@@ -6727,6 +6754,9 @@
     "ui.update.highlights.1.6.1-beta.13.3": "效能優先模式、遊戲中切換影格生成和自動退回原始影格的運作方式維持不變。",
     "ui.update.highlights.1.6.1-beta.14.1": "在 1080p 測試中，MetalFX 的效能優先與畫質優先（實驗）模式產生中間影格所需的 GPU 時間均有減少。",
     "ui.update.highlights.1.6.1-beta.14.2": "畫質優先（實驗）模式減少了轉動鏡頭時固定邊緣的漂移，移動人物的輪廓附近仍可能出現瑕疵。",
-    "ui.update.highlights.1.6.1-beta.14.3": "啟動器會直接啟動所選的 FX，並在啟動前核對磁碟身分。無法確認目標時會停止啟動。"
+    "ui.update.highlights.1.6.1-beta.14.3": "啟動器會直接啟動所選的 FX，並在啟動前核對磁碟身分。無法確認目標時會停止啟動。",
+    "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 測試中，畫質優先（實驗）模式產生中間影格所需的 GPU 時間縮短了。",
+    "ui.update.highlights.1.6.1-beta.15.2": "轉動鏡頭時，高對比邊緣較少偏移，移動區域也較少重複目前影格的畫面。",
+    "ui.update.highlights.1.6.1-beta.15.3": "快速轉動鏡頭或近距離遮擋時仍可能出現方塊狀瑕疵，捲動的細小文字可能變模糊。"
   }
 }

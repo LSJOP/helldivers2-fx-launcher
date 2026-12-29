@@ -165,9 +165,9 @@ jobs:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
       DOT_CANDIDATE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'dev/dot' && github.event.pull_request.head.repo.full_name == github.repository }}
       PREPARE_STABLE: ${{ github.ref != 'refs/heads/dev/dot' && (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
-      # Beta.14 production components enter only a separately requested package.
+      # Beta.15 production components enter only a separately requested package.
       # A normal dev/dot push can still compile and test without the embedded package.
-      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.14' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version == '' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
+      PACKAGE_INTERNAL: ${{ (needs.checks.outputs.beta_version == '1.6.1-beta.15' && github.event_name == 'workflow_dispatch' && inputs.package) || (needs.checks.outputs.beta_version == '' && (inputs.package || needs.checks.outputs.internal == 'true')) }}
       HD2_PACKAGE_CACHE: ${{ github.workspace }}/native-app/build/DerivedData/SourcePackages
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,7 +224,7 @@ jobs:
         run: bash native-app/script/build_local_release.sh "$RUNNER_TEMP/hd2-release"
       - name: Verify the pinned Proton-FX Compatible artifact and embedded manifest
         id: proton_intake
-        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.14' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
+        if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && inputs.package && !inputs.stable_candidate && needs.checks.outputs.beta_version == '1.6.1-beta.15' && github.event_name == 'workflow_dispatch' && github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot'
         timeout-minutes: 6
         env:
           GH_TOKEN: ${{ secrets.PROTON_FX_ARTIFACTS_READ_TOKEN || github.token }}
@@ -296,7 +296,7 @@ jobs:
     # Only the explicit package job for this checkout can obtain the Beta signer.
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' && github.ref == 'refs/heads/dev/dot' &&
-      needs.checks.outputs.beta_version == '1.6.1-beta.14' && needs.macos.outputs.beta_isolation_verified == 'true' &&
+      needs.checks.outputs.beta_version == '1.6.1-beta.15' && needs.macos.outputs.beta_isolation_verified == 'true' &&
       github.event_name == 'workflow_dispatch' && inputs.package && inputs.beta_run_id == '' &&
       !inputs.stun_maintenance && !inputs.stable_candidate && needs.macos.outputs.proton_input_verified == 'true'
     runs-on: ${{ needs.checks.outputs.macos_runner || 'macos-26' }}
@@ -359,10 +359,10 @@ jobs:
               out.write(data)
           PYKEY
           unset BETA_SIGNING_KEY_BASE64
-          previous=v1.6.1-beta.13
+          previous=v1.6.1-beta.14
           if ! gh release view "$previous" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets \
               --jq 'select(.isDraft==false and .isPrerelease==true)|[.assets[].name]|index("beta-update-manifest.sig")' | grep -qx '[0-9][0-9]*'; then
-            echo "Cannot verify the published Beta.13 upgrade baseline" >&2
+            echo "Cannot verify the published Beta.14 upgrade baseline" >&2
             exit 1
           fi
           export HD2_BETA_PREVIOUS_DIR="$RUNNER_TEMP/hd2-beta-previous"

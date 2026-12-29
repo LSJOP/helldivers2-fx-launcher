@@ -12,6 +12,14 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.1-beta.15
+
+<!-- highlights-en:start -->
+- In 1080p tests, experimental Quality mode used less GPU time to generate intermediate frames.
+- During camera turns, high-contrast edges drifted less and moving areas were less likely to repeat the current frame.
+- Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur.
+<!-- highlights-en:end -->
+
 ### v1.6.1-beta.14
 
 <!-- highlights-en:start -->

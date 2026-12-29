@@ -20,12 +20,12 @@ class MetalFXReleaseGateTests(unittest.TestCase):
         self.source = self.root / "compatible"
         self.lock = self.source / "payload/Compatible/release.json"
         self.lock.parent.mkdir(parents=True)
-        self.lock_data = dict(appVersion="1.6.1-beta.14", appBuild="2026122902", componentVersion="0.1.0-beta.4",
+        self.lock_data = dict(appVersion="1.6.1-beta.15", appBuild="2026122904", componentVersion="0.1.0-beta.5",
                               compatibleVersion="0.3.3-beta.2", profile="tail1121")
         self.lock.write_text(json.dumps(self.lock_data))
         names = ["Compatible/release.json", "FXFGInputs.metallib", "libwmtr_host.dylib"]
         self.paths = sorted(names + [f"Guest/test{i}" for i in range(31)])
-        self.component = dict(sourceCommit="a" * 40, version="0.1.0-beta.4", channel="beta",
+        self.component = dict(sourceCommit="a" * 40, version="0.1.0-beta.5", channel="beta",
                               guestRuntime={}, files=[dict(path=name) for name in self.paths])
         self.manifest = self.source / "manifest.json"
         self.manifest.write_text(json.dumps(self.component))
@@ -59,7 +59,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
 
     def test_only_the_bound_app_can_stage_components(self):
         for identity in [dict(channel="stable"), dict(bundle_id="other"), dict(release="1.6.1-beta.10"),
-                         dict(release="1.6.1-beta.13"), dict(build="2026122901"), dict(build="2026122902"),
+                         dict(release="1.6.1-beta.14"), dict(build="2026122903"), dict(build="2026122902"),
                          dict(release="1.6.1-beta.8"), dict(build="2026122701")]:
             self.identity(**identity)
             with self.subTest(identity=identity), self.assertRaisesRegex(ValueError, "restricted"):
@@ -120,7 +120,7 @@ class MetalFXReleaseGateTests(unittest.TestCase):
     def test_held_marker_cannot_make_a_ui_only_beta(self):
         self.identity(release="1.6.1-beta.7")
         self.assertEqual(gate.verify(self.resources)["availability"], "held")
-        for version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", gate.BETA_VERSION):
+        for version in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", gate.BETA_VERSION):
             self.identity(release=version)
             with self.subTest(version=version), self.assertRaisesRegex(ValueError, "requires the unified"):
                 gate.verify(self.resources)
