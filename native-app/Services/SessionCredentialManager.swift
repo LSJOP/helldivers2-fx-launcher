@@ -80,7 +80,7 @@ struct CredentialPreDispatchRecovery {
             reboundEndpoint = true
             return reason == CredentialEndpointRebind.preDispatchBootReason ? .rebindBoot : .rebindEndpoint
         }
-        if !refreshedPassword, ["launch_game", "graphics_apply", "compatible_apply", "first_run_detect"].contains(method),
+        if !refreshedPassword, ["launch_game", "graphics_apply", "first_run_detect"].contains(method),
            failure.code == "SSH_AUTH_FAILED", failure.details["password_challenged"]?.boolean == true,
            reason == "password_rejected_before_operation" {
             refreshedPassword = true

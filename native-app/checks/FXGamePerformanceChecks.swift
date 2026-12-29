@@ -1,3 +1,6 @@
+#if HD2_SHARED_CORE
+@testable import LauncherFixtureCore
+#endif
 import Foundation
 
 @main struct FXGamePerformanceChecks {
@@ -37,12 +40,12 @@ import Foundation
         func dispatch(_ version: String, renderer: String = "dxmt") -> FXGamePerformance.Attempt {
             FXGamePerformance.Attempt(
             fxPath: "/Applications/FX.app", fxVersion: version, diskIdentity: "16777231:31",
-            supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: renderer, tool: "steamac-dxmt-hd2fx-je",
+            supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: renderer, tool: renderer == "dxmt" ? GuestService.protonFX : ProtonJERelease.version,
             started: ended.addingTimeInterval(-84).timeIntervalSince1970,
             logDevice: String(info.st_dev), logInode: String(info.st_ino), logOffset: String(info.st_size)
             )!
         }
-        let attempt = dispatch("1.10.1")
+        let attempt = dispatch("1.14.1")
         precondition(attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:32", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: nil))
@@ -52,7 +55,7 @@ import Foundation
         let end = "[steamac-vm] game stats: 553850 ended (exit): ran 80 s, played 66 s, window yes, 92.8 FPS avg, 1% low 66.0, host peak 19230 MiB"
         let body = past + start + line + "\n" + line + "\n"
         let approvedRow = row().replacingOccurrences(of: "\"sid\":\"must-not-escape\"",
-            with: "\"sid\":\"\(session)\",\"launcher\":\"1.10.1\"")
+            with: "\"sid\":\"\(session)\",\"launcher\":\"1.14.1\"")
         try store(approvedRow).write(to: ledger, options: .atomic)
         func record() throws -> FXGamePerformance.Record? {
             try FXGamePerformance.completedRecord(for: attempt, ended: range, home: home)
@@ -66,17 +69,13 @@ import Foundation
         try Data((body + end + "\n").utf8).write(to: log)
         let valid = try record()
         precondition(valid?.average == 92.75 && valid?.low1 == 66 && valid?.renderer == .dxmt)
-        frameGenerationChecks(record: valid)
         let focus = "[steamac-vm] input: guest focus game(553850)\n"
         let steam = "[steamac-vm] input: guest focus steam\n"
         let on = "[steamac-vm] frame generation: on, game 60 FPS, screen 119 FPS, limit 60 FPS\n"
         let off = "[steamac-vm] frame generation: off, the game is too fast, game 84 FPS, screen 83 FPS, limit 60 FPS\n"
         let events = focus + start + steam + focus + on + steam
-        try Data((past + events + end + "\n").utf8).write(to: log)
-        let legacy = try record()
-        precondition(legacy != nil && legacy?.generation == nil)
         let official = dispatch("1.14.0")
-        try store(approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")).write(to: ledger)
+        try store(approvedRow.replacingOccurrences(of: "1.14.1", with: "1.14.0")).write(to: ledger)
         func snapshot(_ events: String) throws -> FXGamePerformance.Record? {
             try Data((past + events + end + "\n").utf8).write(to: log)
             return try FXGamePerformance.completedRecord(for: official, ended: range, home: home)
@@ -91,7 +90,7 @@ import Foundation
         let reboot = try snapshot(events + "[steamac-vm] ---- FX Steam Launcher started ----\n")
         precondition(reboot == nil)
         do {
-            let focusOnly = approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")
+            let focusOnly = approvedRow.replacingOccurrences(of: "1.14.1", with: "1.14.0")
                 .replacingOccurrences(of: "\"gfx\":\"dxmt\"", with: "\"vm\":{\"wmtr\":true}")
             let question = "[steamac-vm] game stats: asking whether to share\n"
             let consent = question + "[steamac-vm] game stats: the user chose to share\n" +
@@ -141,7 +140,7 @@ import Foundation
             precondition(dx12Record?.renderer == .vulkan && dx12Record?.generation == measured?.generation)
             let wrongHost = try replay(dx12, focusOnly, question)
             precondition(wrongHost == nil)
-            try store(approvedRow.replacingOccurrences(of: "1.10.1", with: "1.14.0")).write(to: ledger)
+            try store(approvedRow.replacingOccurrences(of: "1.14.1", with: "1.14.0")).write(to: ledger)
         }
         for invalid in [start + on, focus + on + start, focus + start + steam + on,
                         start + focus.replacingOccurrences(of: "553850", with: "42") + on,
@@ -197,7 +196,7 @@ import Foundation
         try Data((body + end + "\n").utf8).write(to: log)
         try store(approvedRow + "," + approvedRow).write(to: ledger, options: .atomic)
         try checkNoRecord()
-        try store(approvedRow.replacingOccurrences(of: "\"launcher\":\"1.10.1\"", with: "\"launcher\":\"1.10.2\"")).write(to: ledger)
+        try store(approvedRow.replacingOccurrences(of: "\"launcher\":\"1.14.1\"", with: "\"launcher\":\"1.14.2\"")).write(to: ledger)
         try checkNoRecord()
         try store(approvedRow.replacingOccurrences(of: "\"avg\":92.75", with: "\"avg\":11.0")).write(to: ledger)
         try checkNoRecord()
@@ -211,124 +210,7 @@ import Foundation
         catch FXGamePerformance.ReadError.discontinuity {}
     }
 
-    static func frameGenerationChecks(record: FXGamePerformance.Record?) {
-        typealias FG = FXGamePerformance.FrameGeneration
-        let suite = "FXGamePerformanceChecks." + UUID().uuidString
-        let first = UserDefaults(suiteName: suite)!
-        defer { first.removePersistentDomain(forName: suite) }
-        precondition(!FG.requested(defaults: first, isBeta: true))
-        FG.setRequested(true, defaults: first, isBeta: false)
-        precondition(!FG.requested(defaults: first, isBeta: true))
-        FG.setRequested(true, defaults: first, isBeta: true)
-        precondition(!FG.quality(defaults: first, isBeta: true))
-        FG.setQuality(true, defaults: first, isBeta: false)
-        precondition(!FG.quality(defaults: first, isBeta: true))
-        FG.setQuality(true, defaults: first, isBeta: true)
-        let reopened = UserDefaults(suiteName: suite)!
-        precondition(FG.quality(defaults: reopened, isBeta: true))
-        precondition(!FG.quality(defaults: reopened, isBeta: false))
-        precondition(FG.requested(defaults: reopened, isBeta: true))
-        precondition(!FG.requested(defaults: reopened, isBeta: false))
-        FG.setRequested(false, defaults: reopened, isBeta: true)
-        precondition(!FG.requested(defaults: first, isBeta: true))
-
-        precondition(FG.quality(defaults: first, isBeta: true))
-        FG.setQuality(false, defaults: reopened, isBeta: true)
-        precondition(!FG.quality(defaults: first, isBeta: true))
-        precondition(FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "frameRate"))
-        precondition(!FG.shouldRefreshStatus(visible: false, active: false, dashboard: true, detail: "frameRate"))
-        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: false, detail: "frameRate"))
-        precondition(!FG.shouldRefreshStatus(visible: true, active: false, dashboard: true, detail: "graphics"))
-        precondition(FG.shouldRefreshStatus(visible: true, active: true, dashboard: true, detail: nil))
-        // JE+DX11, JE+DX12 and FX+Vulkan all queue the checked handoff.
-        for (fx, dxmt) in [(false, true), (false, false), (true, false)] {
-            precondition(FG.route(protonFX: fx, dxmt: dxmt, compatible: true, admitted: false) == .switchOnLaunch)
-        }
-        precondition(FG.route(protonFX: true, dxmt: true, compatible: false, admitted: true) == .switchOnLaunch)
-        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: false) == .verifyOnLaunch)
-        precondition(FG.route(protonFX: true, dxmt: true, compatible: true, admitted: true) == .live)
-        precondition(FG.launchState(stage: "DownloadingProtonFX", activation: nil) == .deploying)
-        precondition(FG.launchState(stage: "PreparingDXMT", activation: .deploying) == .switching)
-        precondition(FG.launchState(stage: "LaunchingGame", activation: .deploying) == .initializing)
-        precondition(FG.launchState(stage: "LaunchingGame", activation: .waitingForGame) == .waitingForGame)
-        func displayed(_ current: FG.State?, _ activation: FG.State? = nil,
-                       pending: Bool = false, version: String? = FG.bundledVersion) -> FG.State {
-            FG.requestedState(runtime: current, verifiedVersion: version, activation: activation,
-                              pending: pending, needsLaunch: true)
-        }
-        precondition(displayed(.running, version: nil) == .waitingForComponent)
-        precondition(displayed(.running, pending: true) == .running)
-        precondition(displayed(.fallback, pending: true) == .fallback)
-        precondition(displayed(.unsupported, pending: true) == .unsupported)
-        precondition(displayed(.prefixFailed) == .prefixFailed)
-        precondition(displayed(.off) == .nextLaunch)
-        precondition(displayed(nil, .waitingForGame) == .waitingForGame)
-        precondition(displayed(nil, .waitingForGame, pending: true) == .nextLaunch)
-        var session = FG.ControlSession()
-        session.observe("first", established: false)
-        precondition(!session.canRequest("first", playing: true))
-        session.observe("first", established: true)
-        session.observe("first", established: false)
-        precondition(session.canRequest("first", playing: true))
-        precondition(!session.canRequest("first", playing: false))
-        precondition(!session.canRequest(nil, playing: true))
-        session.observe("replacement", established: false)
-        precondition(!session.canRequest("first", playing: true))
-        precondition(!session.canRequest("replacement", playing: true))
-        session.observe("replacement", established: true)
-        session.observe(nil, established: false)
-        precondition(!session.canRequest("replacement", playing: true))
-        for mask in 0..<64 {
-            let status = FG.generation(active: mask & 1 != 0, requested: mask & 2 != 0,
-                                       supported: mask & 4 != 0, admitted: mask & 8 != 0,
-                                       presented: mask & 16 != 0, qualityMatches: mask & 32 != 0,
-                                       version: FG.bundledVersion)
-            precondition((status == .running) == (mask == 63), "Only a complete, current presentation qualifies")
-        }
-        precondition(FG.generation(active: true, requested: true, supported: true, admitted: true,
-                                   presented: true, qualityMatches: true, version: "0.0.0") == .componentFailed)
-        precondition(FG.activation("preparing_components") == .deploying)
-        precondition(FG.activation("initializing_host") == .initializing)
-        precondition(FG.activation("host_status") == .hostFailed)
-        precondition(FG.activation("prefix_dependency") == .prefixFailed)
-        precondition(FG.activation("guest_pair") == .componentFailed)
-        precondition(FG.activation("guest_not_armed") == .sessionFailed)
-        precondition(FG.activation("monitor_rejected") == .sessionFailed)
-        precondition(FG.activation("monitor_started") == .waitingForGame)
-        precondition(FG.state(requested: false, acceptedRuntime: .running) == .off)
-        precondition(FG.state(requested: true, acceptedRuntime: nil) == .waitingForComponent)
-        for runtime: FG.State in [.waitingForGame, .running, .fallback, .unsupported] {
-            precondition(FG.state(requested: true, acceptedRuntime: runtime) == .waitingForComponent,
-                         "Uncertified runtime must never be presented as active")
-        }
-        precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: "0.0.0") == .waitingForComponent)
-        do {
-            precondition(FG.state(requested: true, acceptedRuntime: .running, verifiedVersion: FG.bundledVersion) == .running)
-            precondition(FG.state(requested: false, acceptedRuntime: .running, verifiedVersion: FG.bundledVersion) == .off)
-        }
-        if let record {
-            let verified = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: nil,
-                maximum: nil, original: 60, generated: nil, final: nil)
-            precondition(verified.matches(record))
-            precondition(!verified.matches(nil))
-            let unrelated = FG.CompletedDisplayRates(sessionRecordID: "unrelated", minimum: nil,
-                maximum: nil, original: 60, generated: 60, final: 120)
-            precondition(!unrelated.matches(record))
-            let invalid = FG.CompletedDisplayRates(sessionRecordID: record.id, minimum: 99,
-                maximum: 20, original: nil, generated: nil, final: nil)
-            precondition(!invalid.matches(record))
-        }
-    }
-
-    static func componentChecks() throws {
-        typealias C = FXFGComponent
-        precondition(!C.safePath("../escape") && !C.safePath("/root") && !C.safePath("a//b"))
-        precondition(C.safePath("resources/FXFGInputs.metallib"))
-        precondition(C.safeVersion("1.2.3-beta.1") && !C.safeVersion("../../x"))
-    }
-
     static func main() throws {
-        try componentChecks()
         let iso = ISO8601DateFormatter()
         let end = iso.date(from:stamp)!
         let range = end.addingTimeInterval(-5)...end.addingTimeInterval(5)

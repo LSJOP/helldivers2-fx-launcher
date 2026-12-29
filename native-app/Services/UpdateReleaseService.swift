@@ -324,30 +324,16 @@ actor BetaReleaseIndexCache {
 /// Only public GitHub API/release endpoints; credentials and cookies are never used.
 final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDelegate, URLSessionDownloadDelegate {
     static let repository = "LSJOP/helldivers2-fx-launcher"
-    static let protonFXRepository = "LSJOP/Proton-FX"
     private let limit: Int64
-    private let protonFX: Bool
     private let beta: Bool
     private let progress: @Sendable (Int64, Int64) -> Void
-    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, protonFX: Bool = false, beta: Bool = false,
+    init(limit: Int64 = NativeReleaseService.maximumArchiveBytes, beta: Bool = false,
          progress: @escaping @Sendable (Int64, Int64) -> Void = { _, _ in }) {
-        self.limit = limit; self.protonFX = protonFX; self.beta = beta; self.progress = progress
+        self.limit = limit; self.beta = beta; self.progress = progress
     }
-    static func trusted(_ url: URL, redirect: Bool = false, protonFX: Bool = false) -> Bool {
+    static func trusted(_ url: URL, redirect: Bool = false) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil, url.fragment == nil else { return false }
         if redirect && url.host == "release-assets.githubusercontent.com" { return true }
-        if protonFX {
-            guard url.query == nil else { return false }
-            switch url.host {
-            case "api.github.com": return url.path == "/repos/\(protonFXRepository)/releases/latest"
-            case "github.com":
-                let releases = "/\(protonFXRepository)/releases"
-                return url.path == releases + "/latest" || url.path.hasPrefix(releases + "/download/v")
-                    || redirect && url.path.range(of: "^" + releases + #"/tag/v[0-9]+\.[0-9]+\.[0-9]+$"#,
-                                                  options: .regularExpression) != nil
-            default: return false
-            }
-        }
         if url.host == "api.github.com" {
             guard url.path == "/repos/\(repository)/releases" else { return false }
             if url.query == nil { return true }
@@ -363,27 +349,18 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         return URLSession(configuration: config, delegate: self, delegateQueue: nil)
     }
     private func request(_ url: URL) throws -> URLRequest {
-        guard Self.trusted(url, protonFX: protonFX) else { throw NativeUpdateFailure.malformed }
+        guard Self.trusted(url) else { throw NativeUpdateFailure.malformed }
         var request = URLRequest(url: url)
         request.setValue("HD2FXNative-UpdateCheck/1", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         return request
     }
     private func validate(_ response: URLResponse, limit: Int64) throws {
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200, let url = response.url, Self.trusted(url, redirect: true, protonFX: protonFX) else { throw NativeUpdateFailure.network }
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, let url = response.url, Self.trusted(url, redirect: true) else { throw NativeUpdateFailure.network }
         guard response.expectedContentLength <= limit else { throw NativeUpdateFailure.malformed }
     }
-    func protonFXLatestTagURL() async throws -> URL {
-        let url = URL(string: "https://github.com/\(Self.protonFXRepository)/releases/latest")!
-        let session = session(); defer { session.invalidateAndCancel() }
-        let (_, response) = try await session.bytes(for: request(url))
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              let final = http.url, Self.trusted(final, redirect: true, protonFX: true),
-              final.path.hasPrefix("/\(Self.protonFXRepository)/releases/tag/") else { throw NativeUpdateFailure.network }
-        return final
-    }
     func data(from url: URL, limit: Int) async throws -> Data {
-        if beta, url.host == "api.github.com", Self.trusted(url), !protonFX {
+        if beta, url.host == "api.github.com", Self.trusted(url) {
             // All valid index calls use the existing fixed service cap.
             let maximum = 2_097_152
             return try await BetaReleaseIndexCache.shared.data(from: url, limit: limit) { [self] in
@@ -426,7 +403,7 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
     }
     func download(from url: URL, limit: Int64, progress: @escaping @Sendable (Int64, Int64) -> Void) async throws -> URL {
         // Per-download delegate enforces the signed size during transfer, not just afterwards.
-        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), protonFX: protonFX, beta: beta, progress: progress)
+        let delegate = NativeUpdateHTTP(limit: min(limit,self.limit), beta: beta, progress: progress)
         let session = delegate.session(); defer { session.invalidateAndCancel() }
         let (temporary,response) = try await session.download(for: request(url))
         if beta, let http = response as? HTTPURLResponse, http.statusCode != 200 {
@@ -439,7 +416,7 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         return temporary
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, Self.trusted(url, redirect: true, protonFX: protonFX) else { completionHandler(nil); return }
+        guard let url = request.url, Self.trusted(url, redirect: true) else { completionHandler(nil); return }
         var safe = request; safe.setValue(nil, forHTTPHeaderField: "Authorization"); safe.setValue(nil, forHTTPHeaderField: "Cookie")
         completionHandler(safe)
     }
@@ -478,109 +455,6 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
         }
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {}
-}
-
-struct ProtonFXReleaseService {
-    private struct Manifest: Decodable {
-        struct Tool: Decodable { let id: String }
-        let git_tag: String
-        let version: String
-        let route: String
-        let tools: [String: Tool]
-    }
-
-    var transport: NativeUpdateTransport = NativeUpdateHTTP(protonFX: true)
-    var signers = Bundle.main.url(forResource: "proton-fx-release-signers", withExtension: nil)
-
-    func latestVersion() async throws -> String {
-        let repository = NativeUpdateHTTP.protonFXRepository
-        let api = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
-        let release: NativeRelease?
-        let tag: String
-        do {
-            let listing = try await transport.data(from: api, limit: 512 * 1024)
-            let decoded = try JSONDecoder().decode(NativeRelease.self, from: listing)
-            guard !decoded.draft, !decoded.prerelease else { throw NativeUpdateFailure.malformed }
-            release = decoded
-            tag = decoded.tag_name
-        } catch NativeUpdateFailure.network {
-            guard let http = transport as? NativeUpdateHTTP else { throw NativeUpdateFailure.network }
-            release = nil
-            tag = try await http.protonFXLatestTagURL().lastPathComponent
-        }
-        let version = String(tag.dropFirst())
-        guard tag.hasPrefix("v"), try NativeVersion(version).prerelease.isEmpty else {
-            throw NativeUpdateFailure.malformed
-        }
-        let base = "https://github.com/\(repository)/releases/download/\(tag)/"
-        func asset(_ name: String, limit: Int64 = .max) throws -> URL {
-            guard let release else { return URL(string: base + name)! }
-            let matches = release.assets.filter { $0.name == name }
-            guard matches.count == 1, matches[0].browser_download_url.absoluteString == base + name,
-                  (1...limit).contains(matches[0].size) else { throw NativeUpdateFailure.missingAsset }
-            return matches[0].browser_download_url
-        }
-        let package = "proton-fx-\(version)-compatible-installer.tar.gz"
-        let source = "wine-source-\(tag).tar.gz"
-        _ = try asset(package, limit: 8 * 1024 * 1024)
-        _ = try asset(source)
-        let sumsURL = try asset("SHA256SUMS", limit: 8192)
-        let sigURL = try asset("SHA256SUMS.sig", limit: 8192)
-        let manifestURL = try asset("build-manifest.json", limit: 128 * 1024)
-        async let sums = transport.data(from: sumsURL, limit: 8192)
-        async let signature = transport.data(from: sigURL, limit: 8192)
-        async let manifest = transport.data(from: manifestURL, limit: 128 * 1024)
-        let (signedSums, sshSignature, bytes) = try await (sums, signature, manifest)
-        guard let signers else {
-            throw NativeUpdateFailure.unconfigured
-        }
-        try Self.verifySignature(sums: signedSums, signature: sshSignature, signers: signers)
-        let checksums = try Self.checksums(signedSums)
-        let digest = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
-        guard checksums["build-manifest.json"] == digest, checksums[package] != nil, checksums[source] != nil else {
-            throw NativeUpdateFailure.integrity
-        }
-        let record = try JSONDecoder().decode(Manifest.self, from: bytes)
-        guard record.git_tag == tag, record.version == version, record.route == "compatible",
-              record.tools["compatible"]?.id == "proton-fx-compatible-reclaim" else {
-            throw NativeUpdateFailure.incompatible
-        }
-        return version
-    }
-
-    static func checksums(_ data: Data) throws -> [String: String] {
-        guard let contents = String(data: data, encoding: .ascii) else { throw NativeUpdateFailure.malformed }
-        var checksums: [String: String] = [:]
-        for line in contents.split(separator: "\n") {
-            guard line.range(of: #"^[0-9a-f]{64}  [A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else {
-                throw NativeUpdateFailure.malformed
-            }
-            let name = String(line.dropFirst(66))
-            guard checksums.updateValue(String(line.prefix(64)), forKey: name) == nil else { throw NativeUpdateFailure.malformed }
-        }
-        return checksums
-    }
-
-    private static func verifySignature(sums: Data, signature: Data, signers: URL) throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let signatureFile = folder.appendingPathComponent("signature")
-        let contents = folder.appendingPathComponent("checksums")
-        try signature.write(to: signatureFile, options: .withoutOverwriting)
-        try sums.write(to: contents, options: .withoutOverwriting)
-        let input = try FileHandle(forReadingFrom: contents)
-        defer { try? input.close() }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
-        process.arguments = ["-Y", "verify", "-f", signers.path, "-I", "proton-fx", "-n", "proton-fx-release", "-s", signatureFile.path]
-        process.standardInput = input
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw NativeUpdateFailure.signature }
-    }
 }
 
 struct NativeReleaseService {

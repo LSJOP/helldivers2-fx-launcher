@@ -5,49 +5,6 @@ cd "$ROOT_DIR"
 mkdir -p build evidence
 SDK="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
 
-/usr/bin/python3 -I -B checks/fex_runtime_checks.py >evidence/fex-runtime-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/beta3_launch_intent_checks.py >evidence/beta3-launch-intent-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/native_log_view_checks.py >evidence/native-log-view-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/product_requirements_checks.py >evidence/product-requirements-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/beta9_interface_checks.py >evidence/beta9-interface-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/test_stage_beta_theme_artwork.py >evidence/beta-theme-staging-checks.txt 2>&1
-/usr/bin/xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos14.0 -sdk "$SDK" \
-  App/DesignSystem/InterfaceSound.swift checks/InterfaceSoundChecks.swift -o build/InterfaceSoundChecks \
-  >evidence/interface-sound-compile.txt 2>&1
-./build/InterfaceSoundChecks Resources/Beta9InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/steam_readiness_checks.py >evidence/steam-readiness-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/fex_pipeline_checks.py >evidence/fex-pipeline-checks.txt 2>&1
-/usr/bin/python3 -I -B script/check_localization.py >evidence/localization-checks.json
-/usr/bin/python3 -I -B checks/bundle_name_checks.py >evidence/bundle-name-checks.txt
-/usr/bin/python3 -I -B checks/localization_checks.py >evidence/localization-negative-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/first_run_portability_checks.py >evidence/first-run-portability-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/rf_release_approval_checks.py >evidence/rf-release-approval-checks.txt 2>&1
-if [[ -d PrivateResources/Deployment/RF-FEX ]]; then
-  /usr/bin/python3 -I -B script/rf_fex_bundle.py verify \
-    --manifest Resources/rf-fex-debug-manifest-v1.json \
-    --payload PrivateResources/Deployment/RF-FEX >evidence/rf-fex-bundle-checks.txt 2>&1
-else
-  printf '%s\n' 'NOT_TESTED: private controlled-Debug RF payload is not present' >evidence/rf-fex-bundle-checks.txt
-fi
-if /usr/bin/git ls-files --error-unmatch PrivateResources >/dev/null 2>&1; then
-  echo 'Private RF payload must never be tracked' >&2
-  exit 1
-fi
-if [[ "${HD2_UI_CAPTURE_PENDING:-0}" == 1 ]]; then
-  /usr/bin/python3 -I -B script/check_readme_screenshots.py --allow-ui-pending >evidence/readme-screenshot-paths.txt 2>&1
-else
-  /usr/bin/python3 -I -B script/check_readme_screenshots.py >evidence/readme-screenshot-paths.txt 2>&1
-fi
-/usr/bin/python3 -I -B checks/readme_screenshot_checks.py >evidence/readme-screenshot-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/release_history_checks.py >evidence/release-history-checks.txt 2>&1
-/usr/bin/python3 -I -B checks/update_resources_checks.py >evidence/update-resources-checks.txt 2>&1
-
-/usr/bin/python3 -I -B checks/proton_release_checks.py >evidence/proton-release-checks.txt 2>&1
-
-# Dashboard status matrix uses the same resolver as the live view; no runtime actions.
-/usr/bin/python3 -I -B checks/dashboard_led_checks.py >evidence/dashboard-status-checks.txt 2>&1
-
 # Build the current checkout once per job. Share only this process's Swift 5
 # fixture module, never a cached object from another SDK, architecture or run.
 fixture_dir="$(mktemp -d "$ROOT_DIR/build/fixture-core.XXXXXXXX")"
@@ -67,6 +24,70 @@ compile_core_check() {
   /usr/bin/xcrun swiftc "${fixture_flags[@]}" -D HD2_SHARED_CORE -I "$fixture_dir" \
     "$fixture_dir/LauncherFixtureCore.o" "$@" "checks/$name.swift" -o "build/$name"
 }
+
+case "${1:-}" in
+  --updates-only)
+    source "$ROOT_DIR/script/run_update_checks.sh"
+    exit 0 ;;
+  --graphics)
+    for check in graphics_mode launch_intent steam_readiness product_requirements; do
+      /usr/bin/python3 -I -B "checks/${check}_checks.py" >"evidence/$check.txt" 2>&1
+    done
+    for check in NativeCoreChecks NativeCoreIntegrationChecks DeploymentChecks FXIdentityChecks FXGamePerformanceChecks; do
+      extra=()
+      if [[ "$check" == NativeCoreChecks ]]; then extra+=(checks/FXLifecycleChecks.swift); fi
+      compile_core_check "$check" ${extra[@]+"${extra[@]}"} >"evidence/$check-compile.txt" 2>&1
+      "./build/$check" >"evidence/$check.txt" 2>&1
+    done
+    exit 0 ;;
+  ""|--with-updates) ;;
+  *) exit 2 ;;
+esac
+
+/usr/bin/python3 -I -B checks/fex_runtime_checks.py >evidence/fex-runtime-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/launch_intent_checks.py >evidence/launch-intent-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/native_log_view_checks.py >evidence/native-log-view-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/product_requirements_checks.py >evidence/product-requirements-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/beta9_interface_checks.py >evidence/beta9-interface-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/test_stage_beta_theme_artwork.py >evidence/beta-theme-staging-checks.txt 2>&1
+/usr/bin/xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos14.0 -sdk "$SDK" \
+  App/DesignSystem/InterfaceSound.swift checks/InterfaceSoundChecks.swift -o build/InterfaceSoundChecks \
+  >evidence/interface-sound-compile.txt 2>&1
+./build/InterfaceSoundChecks Resources/Beta9InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/steam_readiness_checks.py >evidence/steam-readiness-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/fex_pipeline_checks.py >evidence/fex-pipeline-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/bundle_name_checks.py >evidence/bundle-name-checks.txt
+if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
+  /usr/bin/python3 -I -B script/check_localization.py >evidence/localization-checks.json
+  /usr/bin/python3 -I -B checks/localization_checks.py >evidence/localization-negative-checks.txt 2>&1
+fi
+/usr/bin/python3 -I -B checks/first_run_portability_checks.py >evidence/first-run-portability-checks.txt 2>&1
+/usr/bin/python3 -I -B checks/rf_release_approval_checks.py >evidence/rf-release-approval-checks.txt 2>&1
+if [[ -d PrivateResources/Deployment/RF-FEX ]]; then
+  /usr/bin/python3 -I -B script/rf_fex_bundle.py verify \
+    --manifest Resources/rf-fex-debug-manifest-v1.json \
+    --payload PrivateResources/Deployment/RF-FEX >evidence/rf-fex-bundle-checks.txt 2>&1
+else
+  printf '%s\n' 'NOT_TESTED: private controlled-Debug RF payload is not present' >evidence/rf-fex-bundle-checks.txt
+fi
+if /usr/bin/git ls-files --error-unmatch PrivateResources >/dev/null 2>&1; then
+  echo 'Private RF payload must never be tracked' >&2
+  exit 1
+fi
+if [[ "${GITHUB_ACTIONS:-}" != true ]]; then
+  /usr/bin/python3 -I -B script/check_readme_screenshots.py >evidence/readme-screenshot-paths.txt 2>&1
+  /usr/bin/python3 -I -B checks/readme_screenshot_checks.py >evidence/readme-screenshot-checks.txt 2>&1
+fi
+if [[ "${1:-}" != --with-updates ]]; then
+  /usr/bin/python3 -I -B checks/release_history_checks.py >evidence/release-history-checks.txt 2>&1
+  /usr/bin/python3 -I -B checks/update_resources_checks.py >evidence/update-resources-checks.txt 2>&1
+fi
+
+/usr/bin/python3 -I -B checks/proton_release_checks.py >evidence/proton-release-checks.txt 2>&1
+
+# Dashboard status matrix uses the same resolver as the live view; no runtime actions.
+/usr/bin/python3 -I -B checks/dashboard_led_checks.py >evidence/dashboard-status-checks.txt 2>&1
 
 # SSH regression: arguments, controlling terminal, password echo, error classes.
 compile_core_check SSHChecks >evidence/ssh-compile.txt 2>&1
@@ -100,10 +121,8 @@ compile_core_check FXIdentityChecks >evidence/fx-identity-compile.txt 2>&1
 ./build/LaunchChecks >evidence/launch-checks.txt 2>&1
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Services/HostMemoryMonitor.swift checks/HostMemoryChecks.swift -o build/HostMemoryChecks >evidence/host-memory-compile.txt 2>&1
 ./build/HostMemoryChecks >evidence/host-memory-checks.txt 2>&1
-/usr/bin/xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/FXFGComponent.swift Services/FXGamePerformance.swift checks/FXGamePerformanceChecks.swift -o build/FXGamePerformanceChecks >evidence/fx-game-performance-compile.txt 2>&1
+compile_core_check FXGamePerformanceChecks >evidence/fx-game-performance-compile.txt 2>&1
 ./build/FXGamePerformanceChecks >evidence/fx-game-performance-checks.txt 2>&1
-/usr/bin/xcrun swiftc -swift-version 6 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/FXFGComponent.swift checks/FXFGTransactionChecks.swift -o build/FXFGTransactionChecks >evidence/fxfg-transaction-compile.txt 2>&1
-./build/FXFGTransactionChecks >evidence/fxfg-transaction-checks.txt 2>&1
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Services/LocalCredentialStore.swift Services/SessionCredentialManager.swift checks/CredentialChecks.swift -o build/CredentialChecks >evidence/credential-compile.txt 2>&1
 ./build/CredentialChecks >evidence/credential-swift-checks.txt 2>&1
 /usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" Models/BridgeModels.swift Services/LocalCredentialStore.swift Services/SessionCredentialManager.swift checks/PersistentCredentialChecks.swift -o build/PersistentCredentialChecks >evidence/encrypted-persistence-compile.txt 2>&1

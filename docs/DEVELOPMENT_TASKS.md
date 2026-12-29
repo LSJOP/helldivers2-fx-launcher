@@ -2,6 +2,13 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
+<a id="beta17"></a>
+
+## v1.6.4-beta.17 · 2026123005 · 统一官方 MetalFX
+
+- 基于已发布的 Beta.16 和 v1.6.4 正式版历史。最低 FX 1.14.0，停用自研插帧专用链路。仅保留[当前组件](environment/ENVIRONMENT_COMPONENT_MANIFEST.md)和必要的迁移及回滚。
+- 两种模式统一在实际启动前核对映射。DX12 切换需处理旧 DX11 参数，禁止覆盖不同账户、未知工具或并发修改。实机与发布结果见[版本状态](DEVELOPMENT_STATUS.md)。
+
 <a id="beta16"></a>
 
 ## v1.6.4-beta.16 · 2026123004 · 官方 MetalFX 已发布

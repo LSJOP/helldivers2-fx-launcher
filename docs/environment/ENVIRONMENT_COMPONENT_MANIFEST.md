@@ -1,6 +1,14 @@
 # Environment component manifest
 
-现代工具版本、实际支持条件及运行证据参见[兼容档案](../COMPATIBILITY.md)。本页保存组件来源/摘要及历史实施阶段，不把历史清单当作现行兼容放行；JE 独立版本沿用项目内既有清单与回滚事务。
+## Beta.17 起的运行组件
+
+| 用途 | 来源及校验 |
+|---|---|
+| DX11 + DXMT（默认） | [Proton-FX Compatible 0.3.3](https://github.com/LSJOP/Proton-FX/tree/c0cf6bb7ad0ec3a958b8a98d5428a8b9c2108c79) 使用原 Steam ID 及独立 Prefix。[组装脚本](../../script/stage_compatible.py)验证 v0.3.2 签名源包中的 Wine 模块和固定源码。[安装器](../../native-app/Core/CompatibleInstaller.swift)核对内置 ZIP、Guest 会话和 54 个文件的清单，DXMT 与 WineMetal 取自已验证的 FX 只读层。 |
+| DX12 | 自动选择已验证的 Proton-JE 11.0-20261014-3、Vulkan 和 KosmicKrisp。保留原 Prefix 和[完整清单](../../native-app/Resources/proton-je-approved.json)。同一 JE 归档也是组装 Compatible 的输入。 |
+| 共同依赖 | RF FEX 及 JE 归档按[部署清单](../../native-app/Resources/deployment-components-v1.json)校验。Steam 管理 Runtime 4。FX 管理 WMTR、官方 MetalFX、显示与统计。应用不附带自研插帧包。 |
+
+保留旧工具和用户数据。只在有可核实记录时迁移旧事务，目标变化时停止。以下带日期的记录只用于历史查证及回滚。
 
 ## Thin JE v1.0.0 · Beta.5 本机核对
 
@@ -17,7 +25,7 @@
 | Stock Proton-JE (DX12) | [批准的完整 JSON](../../native-app/Resources/proton-je-approved.json) 固定 `11.0-20261014-3`、348,245,820 字节归档、SHA-256 `aa5430696ca39451299e2f007ef652bc030e6419242776343d48947e21827485`、完整 SHA-512，以及 5,609 文件、1,896 符号链接、778 目录；[源码锁](../../native-app/Resources/proton-je-11.0-20261014-3-source-lock.json) 固定 `a69793ad2c48dbdf0299e5ef3264b99edb96eeda` 和 62 子模块。 | 部署校验全部固定清单；显式切换必须核验真实注册和兼容工具映射，随后另验实际 D3D12/Vulkan 及舰桥。 |
 | Proton-JE DXMT v1.0.0 | `steamac-dxmt-hd2fx-je`；[Guest 路由与校验](../../native-app/Resources/graphics-mode-guest.txt) 的 `MANAGED_JE_SERIES`、`THIN_JE_INPUTS`、`thin_je_ready` 是权威定义。使用已验证的 FX 只读层工具及同一 JE 基础；锁定基础 `proton`、`toolmanifest.vdf` 和 x86-64 Unix `ntdll.so`。 | 验证安装标记、收据、启动脚本与链接布局，基础 Windows `ntdll.dll` 链接、实际 FX WineMetal DLL/SO 的哈希和 D3D11 部件身份。FX DXMT/WMTR 与 SteamOS 层依实际 FX 安装，不指定跨版本固定值。 |
 | Proton-JE DXMT Legacy v1.0.0 | `proton-je-11.0-20261014-3-dxmt-local`；同一基础 JSON 与 Guest 脚本里的 `NTDLL_HASH`。Windows x86-64 `ntdll.dll` SHA-256 `a699b73899f8a3ae464dd5ee237dd1f1f1587287a0941fbab5934698d633cbfe`。 | 核验受管标记、描述中的原 ID、可执行入口及核心哈希。作为已证实旧 FX 能力上的独立工具，不能由显示名、FX 版本号或缺失探测结果触发替代。 |
-| Proton-FX Compatible | 与 JE 独立；[上游签名公钥](../../native-app/Resources/proton-fx-release-signers)和 Guest 脚本里的 `COMPATIBLE_INSTALLER`、`VERIFIED_FX_LAYER_CONTRACTS` 固定安装器及 v0.3.2 图形层合约。 | 核验签名和安装器哈希，并比对 FX 封闭层 D3D11、DXGI、D3D10Core、Windows/Unix WineMetal 五项。安装收据不代替层合约；不匹配时拒绝，不能反推旧崩溃堆栈。 |
+| Proton-FX Compatible | 与 JE 独立；[上游签名公钥](../../script/proton-fx-release-signers)和 Guest 脚本里的 `COMPATIBLE_INSTALLER`、`VERIFIED_FX_LAYER_CONTRACTS` 固定安装器及 v0.3.2 图形层合约。 | 核验签名和安装器哈希，并比对 FX 封闭层 D3D11、DXGI、D3D10Core、Windows/Unix WineMetal 五项。安装收据不代替层合约；不匹配时拒绝，不能反推旧崩溃堆栈。 |
 | RF FEX / Steam Runtime 4 | [RF JSON](../../native-app/Resources/rf-fex-package-v1.json) 固定 41 件及树指纹 `79c051c4e5523513dcb5e030ac466f9b3941551e4f3109132e775b886596fbcd`；Runtime 4 由 Steam 管理 x86 AppID `4183110`，保留独立 ARM64 `4185400`。 | 已有包与运行时仍须各自验证。当前游戏 Build ID、Guest 核心小版本、实际加载组件/来源及帧率以对应回合的真机证据为准；没有证据填「未测」而非沿用旧盘记录。 |
 
 > 2026-11-27 · 运行时只读取完整性清单。构建负责制品来源、许可、声明和对应源码。正确的内置 RF FEX 与 Proton-JE 由同一套 Debug / Release 服务自动部署、修复和复用。Steam 安装或校验 4183110，保留 4185400 和原始 ARM64 环境。下文带日期的 Debug 与 RC 限制为历史记录。

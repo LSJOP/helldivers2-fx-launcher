@@ -1,22 +1,22 @@
 # FX、Proton 与 HELLDIVERS 2 兼容性档案
 
-<a id="metalfx163"></a>
-
-## v1.6.3 Stable · MetalFX 2×
-
-当前验证范围为支持 MetalFX 帧插值的 Apple Silicon、macOS 26 或更高、FX 1.12.1、1920 × 1080 和 DX11/DXMT。选用性能优先后，启动器在启动时核对原厂 WMTR、实际磁盘、所选兼容工具和 Guest 组件，必要时准备内置 Compatible 并重启 FX。只有已验证的前台游戏窗口才能开始生成，失去目标时回退原帧。启动时未准备插帧组件的会话需下一次启动才能使用。普通 JE 和独立 Compatible 路径保留。
-
-关闭插帧保留当前兼容工具。需要回滚启动器时，先关闭插帧并退出游戏，按需切回先前的工具，再用 [v1.6.2 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 覆盖正式版应用。不要删除应用数据、游戏存档或磁盘。
-
 本档是 Dot 与 Codex 共用的技术入口，不是支持白名单。组件完整摘要与来源见[组件清单](environment/ENVIRONMENT_COMPONENT_MANIFEST.md)；[运行时 profile](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md)描述部署策略，不能代替兼容验收。[成功环境](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)和[原始验收](README.md#历史报告)保持原样；[性能](GAME_PERFORMANCE.md)及[已知问题](acceptance/KNOWN_ISSUES.md)各自记录实测和故障。记录时钟以测试记录为准，来源日期不是验证日期。
 
 ## v1.6.4-beta.17 起的支持范围
 
 - 最低支持 FX 1.14.0。后续版本按实际接口、能力和受信组件判断。停止为旧版增加适配或回归。默认 DX11 + DXMT，保留 DX12 选择。仅由 FX 提供官方 MetalFX，默认关闭。
-- 优先使用 FX 官方能力。按[产品要求](../PRODUCT_REQUIREMENTS.md)核对支持路线、已保存配置、实际映射、Prefix 及恢复能力。覆盖确认后同步移除不必要的 Proton-JE 手动选择与历史部署逻辑。在用组件、必要迁移、用户数据和可验证的回滚仍须保留。
+- 优先使用 FX 官方能力。按[产品要求](../PRODUCT_REQUIREMENTS.md)核对支持路线、已保存配置、实际映射、Prefix 及恢复能力。DX11 自动选择 Compatible，DX12 自动选择基础 JE，保留二者使用的 JE 归档。工具选择不再单独展示。在用组件、必要迁移、用户数据和可验证的回滚仍须保留。
 - 将用户选择、待应用、已配置、真实加载和可玩状态分开记录。未知映射不自动覆盖。按[测试协议](testing/FX_BENCHMARK_PROTOCOL.md)增量核实受影响项。
 
 下列版本记录与内部 ID 用于解释历史环境及回滚。Beta.16 保留[原候选与发布流程](../BETA_DEVELOPMENT_RULES.md)，不将旧版本策略扩展到 Beta.17。
+
+<a id="metalfx163"></a>
+
+## v1.6.3 Stable · MetalFX 2×
+
+当时验证范围为支持 MetalFX 帧插值的 Apple Silicon、macOS 26 或更高、FX 1.12.1、1920 × 1080 和 DX11/DXMT。选用性能优先后，启动器在启动时核对原厂 WMTR、实际磁盘、所选兼容工具和 Guest 组件，必要时准备内置 Compatible 并重启 FX。只有已验证的前台游戏窗口才能开始生成，失去目标时回退原帧。启动时未准备插帧组件的会话需下一次启动才能使用。普通 JE 和独立 Compatible 路径保留。
+
+关闭插帧保留当前兼容工具。需要回滚启动器时，先关闭插帧并退出游戏，按需切回先前的工具，再用 [v1.6.2 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 覆盖正式版应用。不要删除应用数据、游戏存档或磁盘。
 
 ## v1.6.1 Stable 候选兼容状态
 

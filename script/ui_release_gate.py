@@ -37,9 +37,8 @@ LABELS = {
     "ui.theme.effects.borderBrightness", "ui.theme.effects.borderSpeed",
     "ui.theme.effects.particleDensity", "ui.theme.effects.particleSpeed",
     "ui.theme.effects.particleSize", "ui.theme.effects.reset",
-    "ui.graphics.title", "ui.graphics.tool", "ui.dashboard.graphics.field",
-    "ui.fxfg.mode", "ui.fxfg.performance", "ui.fxfg.quality", "ui.fxfg.state.unconfirmed",
-    "ui.fps.title", "ui.fxfg.toggle", "ui.audio.enabled", "ui.audio.volume",
+    "ui.graphics.title", "ui.dashboard.graphics.field", "ui.fx.upgrade",
+    "ui.fps.title", "ui.fg.official", "ui.fg.settings", "ui.fg.focus", "ui.audio.enabled", "ui.audio.volume",
 }
 
 

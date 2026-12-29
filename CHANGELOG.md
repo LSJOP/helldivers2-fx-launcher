@@ -12,6 +12,16 @@ No pending changes.
 
 ## Beta releases
 
+### v1.6.4-beta.17
+
+<!-- highlights-en:start -->
+- FX 1.14.0 or later is required. The launcher prompts you to upgrade older versions.
+- Choose DX11 or DX12. The launcher manages compatibility tools and defaults to DX11 with DXMT.
+- Game Performance now uses FX’s built-in MetalFX 2×. Frame generation is off by default.
+<!-- highlights-en:end -->
+
+To change frame generation during play, open Settings → Games → HELLDIVERS 2 in FX. Existing game settings take precedence. The launcher no longer ships a separate frame generator.
+
 ### v1.6.4-beta.16
 
 <!-- highlights-en:start -->

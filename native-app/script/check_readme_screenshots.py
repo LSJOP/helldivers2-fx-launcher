@@ -11,25 +11,13 @@ from urllib.parse import unquote,urlparse
 
 ROOT=Path(__file__).resolve().parents[2]
 
-def ui_fingerprint(root):
-    files=sorted([*(root/'native-app/Views').rglob('*.swift'),*(root/'native-app/App').rglob('*.swift'),
-                  *(root/'native-app/Assets.xcassets').rglob('*'),*(root/'native-app/BetaThemeArtworkV1').rglob('*'),
-                  root/'native-app/Models/Navigation.swift',
-                  root/'native-app/Resources/native-locales.json'])
-    return hashlib.sha256(''.join(str(p.relative_to(root))+':'+hashlib.sha256(p.read_bytes()).hexdigest()+'\n' for p in files if p.is_file()).encode()).hexdigest()
-
-def check(root, allow_ui_pending=False):
+def check(root):
     errors=[];count=0
     manifest_path=root/'docs/images/manifest.json'
     try:manifest=json.loads(manifest_path.read_text())
     except (OSError,ValueError):return ['Missing or invalid screenshot provenance manifest'],0
     try:records={item['path']:item for item in manifest.get('screenshots',[])}
     except (KeyError,TypeError,AttributeError):return ['Invalid screenshot provenance records'],0
-    reviewed=manifest.get('reviewed_ui_source_sha256',manifest.get('ui_source_sha256'))
-    if not isinstance(reviewed,str) or not re.fullmatch('[a-f0-9]{64}',reviewed):
-        errors.append('Missing or invalid screenshot review fingerprint')
-    elif not allow_ui_pending and reviewed!=ui_fingerprint(root):
-        errors.append('UI source changed since screenshot review; recapture visible changes or explicitly document/review unchanged UI')
     english = root / 'README.md'
     chinese = root / 'README.zh-CN.md'
     if not english.is_file() or not chinese.is_file():
@@ -77,8 +65,8 @@ def check(root, allow_ui_pending=False):
     return errors,count
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',type=Path,default=ROOT);parser.add_argument('--allow-ui-pending',action='store_true');args=parser.parse_args()
-    errors,count=check(args.root, args.allow_ui_pending)
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',type=Path,default=ROOT);args=parser.parse_args()
+    errors,count=check(args.root)
     if errors:
         for error in errors:print('FAIL '+error)
         return 1

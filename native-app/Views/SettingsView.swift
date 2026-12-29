@@ -30,9 +30,7 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings.interfaceVolume")
             }
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
-            SoftwareUpdateView(manager: state.updates, language: state.languageCode,
-                               protonFXVersion: state.protonFXVersionText, protonFXStatus: state.protonFXUpdateStatus,
-                               checkProtonFX: { state.checkProtonFXUpdate(force: true) })
+            SoftwareUpdateView(manager: state.updates, language: state.languageCode)
             ConfigurationBackupView(state: state)
             BuildIdentityView(state: state)
 
@@ -298,7 +296,6 @@ struct BuildIdentityView: View {
             }
             TacticalDivider()
             TacticalInfoRow(title: state.t("ui.integrated.047"), value: LauncherDistribution.isBeta ? "Beta" : "Stable")
-            TacticalInfoRow(title: "Proton-FX", value: state.protonFXVersionText)
             if let version = LauncherDistribution.version,
                ["1.6.0-beta.9", "1.6.0-beta.10", "1.6.1-beta.1"].contains(version),
                let summary = LauncherUpdateHighlights.installed(version, language: state.languageCode).first {

@@ -1,6 +1,6 @@
 # Environment profile matrix
 
-部署 profile 选择实现行为，不代表兼容许可或游戏实证。FX、签名层及 JE/FX 路线请先查[实际兼容档案](../COMPATIBILITY.md)。
+Beta.17 起使用 [hd2-fx-metal-steamos-aarch64](../../native-app/Resources/environment-profile-v1.json)。FX 1.14.0 是最低版本。部署前还要验证签名、运行能力、目标磁盘、会话和组件。DX11 通过 Compatible 使用官方 DXMT，DX12 由启动器自动选用基础 JE。两者共用同一套启动事务和官方 MetalFX 设置。详见[兼容档案](../COMPATIBILITY.md)和[来源清单](../environment/ENVIRONMENT_COMPONENT_MANIFEST.md)。
 
 历史 2026-11-04 初始 profile（以下仅描述当时实现）： `native-app/Resources/environment-profile-v1.json`, ID `hd2-fx198-steamos045-aarch64`, schema/profile version 1, FX 1.9.8, SteamOS 0.4.5, aarch64, HELLDIVERS 2 AppID 553850. Version mismatches produce Unsupported. This is a historical candidate, not a universal distribution baseline.
 

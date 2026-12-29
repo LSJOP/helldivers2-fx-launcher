@@ -16,8 +16,11 @@ fi
   -derivedDataPath "$OUTPUT_DIR/DerivedData" CONFIGURATION_BUILD_DIR="$OUTPUT_DIR/Products" \
   ${package_settings[@]+"${package_settings[@]}"} CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1
 APP="$OUTPUT_DIR/Products/HELLDIVERS 2 FX Launcher.app"
-# No credentials, entitlements, or hardened-runtime exceptions are invented here.
-# Formal Developer ID distribution remains a separate workflow.
+# A Stable candidate adds its published modules before signing the complete app.
+if [[ "${2:-}" == --assemble-stable ]]; then
+  shift 2
+  /usr/bin/python3 -I -B "$ROOT_DIR/script/shared_release_components.py" --resources "$APP/Contents/Resources" "$@"
+fi
 /usr/bin/codesign --force --deep --sign - "$APP" > "$OUTPUT_DIR/signing.txt" 2>&1
 "$ROOT_DIR/script/check_release_bundle.sh" "$APP" > "$OUTPUT_DIR/release-validation.txt" 2>&1
 /usr/bin/shasum -a 256 "$APP/Contents/MacOS/HELLDIVERS 2 FX Launcher" > "$OUTPUT_DIR/executable-sha256.txt"

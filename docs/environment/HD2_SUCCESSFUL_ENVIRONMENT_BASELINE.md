@@ -1,6 +1,6 @@
 # HELLDIVERS 2 成功环境基准
 
-状态：**LOCKED FROM EVIDENCE**，不是针对新版 FX 或 SteamOS 的通用兼容性声明。应用可以检测任意新版本，但只能在与本基准匹配时自动修改环境。
+本档保存 FX 1.9.4 历史实测及回滚参考。从 Beta.17 起，应用不再随包分发或加载该历史基准。现行支持范围与组件验证参见[兼容档案](../COMPATIBILITY.md)和[组件清单](ENVIRONMENT_COMPONENT_MANIFEST.md)。
 
 | 项目 | 已验证值 | 证据等级 |
 |---|---|---|
@@ -19,7 +19,7 @@
 
 IPv6 政策：只诊断、可显示橙色提示，不自动修改，不阻塞部署，不是成功基准的必要条件。
 
-机器可读版位于 `native-app/Resources/successful-environment-baseline-v1.json`。
+机器可读版位于 `docs/environment/successful-environment-baseline-v1.json`。
 
 ## DX11 + DXMT 已验证成功环境 · 2026-11-28
 

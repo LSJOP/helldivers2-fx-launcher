@@ -69,42 +69,30 @@ class ProductRequirements(unittest.TestCase):
         policy = block(source("Models/BridgeModels.swift"), "var offersCredentialSettings", "func message")
         self.assertNotIn("CREDENTIAL_SCOPE_CHANGED", policy)
 
-    def test_dashboard_directx_and_proton_use_independent_options(self):
+    def test_dashboard_exposes_two_modes_and_the_official_game_setting(self):
         dashboard = source("Views/DashboardView.swift")
-        graphics = block(dashboard, "private var compatibilitySegments", "private var hero")
+        graphics = block(dashboard, "private var directXOptions", "private var hero")
         self.assertNotIn("Toggle(", graphics)
-        self.assertNotIn("matchedGeometryEffect", graphics)
-        self.assertIn('graphics.directx.', graphics)
-        self.assertIn('graphics.tool.', graphics)
-        self.assertIn("state.canSelectGraphicsMode(mode)", graphics)
+        self.assertIn("GraphicsMode.dx11, .dx12", graphics)
         self.assertIn("state.selectGraphicsMode(mode)", graphics)
-        self.assertIn("state.selectCompatibilityTool(tool)", graphics)
-        self.assertIn("checkmark", graphics)
-        self.assertLess(graphics.index("compatibilitySegments"), graphics.index("directXOptions", graphics.index("private var graphicsDetail")))
-        self.assertLess(graphics.index("directXOptions", graphics.index("private var graphicsDetail")), graphics.index("ui.graphics.toolVersion"))
-        self.assertIn("state.graphicsConfigurationStatus", graphics)
+        self.assertEqual(dashboard.count("state.graphicsDashboardStatus"), 1)
+        self.assertIn("error: state.metalFXError", dashboard)
+        self.assertIn("ui.fx.upgrade", graphics)
+        self.assertNotIn("selectCompatibilityTool", dashboard)
+        self.assertIn('Toggle(t("ui.fg.official")', dashboard)
+        self.assertIn("state.requestMetalFX", dashboard)
+        self.assertIn("state.focusOfficialFX", dashboard)
 
-    def test_directx_action_respects_runtime_lock_and_preserves_saved_je_choice(self):
+    def test_directx_choice_respects_runtime_and_physical_disk_lock(self):
         store = source("Stores/AppState.swift")
-        choice = block(store, "func canSelectGraphicsMode", "private func saveGraphicsChoice")
-        self.assertIn("canSelectCompatibilityTool", choice)
-        self.assertIn("case .protonFX: return mode == .dx11 || metalFXRequested", choice)
-        self.assertLess(choice.index("leaveMetalFXForManualSelection()"), choice.index("compatibilitySelection: .protonJE, modeChange: .dx12"))
-        self.assertIn("guard canSelectGraphicsMode(requested), compatibilityTool == .protonJE", choice)
-        self.assertIn("saveGraphicsChoice(requested)", choice)
+        choice = block(store, "func selectGraphicsMode", "private func applyGraphics")
+        self.assertIn("!tasks.busy && !gameMaintenancePaused && !needsFXUpdate", store)
+        self.assertIn("guard canSelectGraphicsMode", choice)
+        self.assertIn("saveGraphicsChoice(requested, scope: scope)", choice)
         self.assertIn("modeChange: requested", choice)
-        je_switch = block(store, "if let selection = compatibilitySelection", "if let pendingTool = pendingTool")
-        self.assertNotIn("saveGraphicsChoice(.dx12)", je_switch)
-        self.assertIn('self.environmentWorkflow.evidence["je_configured_mode"]?.text', je_switch)
-        self.assertIn('self.savedToolIDs(.protonJE).contains(tool), confirmedVulkan', je_switch)
-        service = source("Core/GraphicsModeService.swift")
-        self.assertIn('session.plan["graphics"]?.text == "vulkan" {\n                value["je_configured_mode"]', service)
-        restoration = block(store, "private func restoreRememberedGraphicsUI", "func selectFX")
-        self.assertNotIn("graphicsChoice =", restoration)
-        self.assertNotIn("jeGraphicsPreference =", restoration)
-        self.assertIn("JEGraphicsPreference.saveExplicit", store)
-        self.assertIn("JEGraphicsPreference.read", store)
-        self.assertIn("graphicsConfigurationStatus.tone == .pending", choice)
+        self.assertIn("graphicsPreference.select", choice)
+        self.assertNotIn("requestMetalFX", choice)
+        self.assertIn("selectedFXRunning == false", choice)
 
     def test_graphics_recovery_does_not_repeat_the_primary_message(self):
         feedback = block(source("Views/DashboardView.swift"), "private var graphicsSwitchFeedback", "private var hero")
@@ -122,7 +110,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn('"password_rejected_before_operation"', policy)
         self.assertIn('failure.details["password_challenged"]?.boolean == true', policy)
         self.assertEqual(retry.count("refreshAutomaticCredential("), 1)
-        self.assertIn("(input, connection) = (probe.input, probe.connection)", store)
+        self.assertIn("previous: connection, onEvent: onEvent", apply)
 
     def test_passive_disk_observation_suppresses_unchanged_ui_events_not_identity_reads(self):
         store = source("Stores/AppState.swift")
@@ -142,16 +130,11 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn('binding["disk_stamp"]?.text', stamp)
         self.assertIn("observedActionDisk = (root, disk, stamp)", stamp)
 
-    def test_armed_graphics_launch_binds_credentials_after_fx_boot(self):
-        workflow = block(source("Stores/AppState.swift"), "func startEnvironmentWorkflow(", "if let remembered, !(remembered.tool")
-        self.assertIn('bootInput["resume_armed_graphics"] = .bool(true)', workflow)
-        self.assertLess(workflow.index('core.request("start_fx"'), workflow.index("self.credentialInput(credentialQuery)"))
-        self.assertIn('if resumeGraphics && !startArmedFX', workflow)
-        core = block(source("Core/LaunchService.swift"), "static func startFX(", "// MARK: - Stages")
-        resume = block(core, "if resumeArmedGraphics", "if graphicsMode")
-        self.assertIn("graphics.stage == .armed", resume)
-        self.assertIn('throw CoreError("GRAPHICS_RECOVERY_REQUIRED")', resume)
-        self.assertIn("GraphicsModeService.start(.dx11", resume)
+    def test_only_verified_receipts_allow_the_dxmt_cold_boot(self):
+        core = block(source("Core/LaunchService.swift"), "static func startFX(", "static func preflight(")
+        self.assertIn('request.configuration["verified_ssh_image"]?.text == configuredImage', core)
+        self.assertLess(core.index("try enforceFXBootDisk"), core.index("GraphicsModeService.configuredMetalBootRecord"))
+        self.assertIn("GraphicsModeService.start(.dx11", core)
 
     def test_core_recovery_uses_typed_failure_redaction(self):
         core = source("Core/NativeCoreService.swift")
@@ -176,15 +159,15 @@ class ProductRequirements(unittest.TestCase):
         self.assertLess(graphics.index("CoreFileLock.acquire(LaunchService.lockURL)"),
                         graphics.index("GuestMutationCoordinator.acquire("))
 
-    def test_legacy_stable_deployments_keep_shared_guest_lock(self):
-        # v1.5.1's covered deployment scripts use a shared directory mkdir,
-        # not the newer and broader Host per-disk mutation lease.
-        for name, count in (("ComponentDeploymentAdapters", 2), ("EnvironmentAdapters", 3)):
+    def test_guest_deployments_keep_shared_lock(self):
+        for name, count in (("ComponentDeploymentAdapters", 2), ("EnvironmentAdapters", 1)):
             with self.subTest(source=name):
                 adapter = source(f"Core/{name}.swift")
                 shell_lock = (r'(?m)^\s*lock="\$HOME/\.hd2-native-deployment-lock"\n'
                               r'\s*mkdir "\$lock" \|\| exit \d+\s*$')
-                self.assertGreaterEqual(len(re.findall(shell_lock, adapter)), count)
+                declared = adapter.count('lock="$HOME/.hd2-native-deployment-lock"')
+                self.assertGreaterEqual(declared, count)
+                self.assertEqual(len(re.findall(shell_lock, adapter)), declared)
         components = source("Core/ComponentDeploymentAdapters.swift")
         self.assertRegex(components, r"(?m)^lock=pathlib\.Path\.home\(\)/'\.hd2-native-deployment-lock'\n"
                                      r"lock\.mkdir\(mode=0o700\)$")

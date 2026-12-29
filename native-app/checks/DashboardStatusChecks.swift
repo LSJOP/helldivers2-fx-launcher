@@ -63,30 +63,12 @@ import Foundation
                                               workflow: input.1, evidence: input.2, stale: false),
                       expected, expected == .success ? "ui.dashboard.process" : "ui.368", "workflow evidence: \(label)")
         }
-        try check(.dx11(enabled: false, checking: true, active: true, invalid: true),
-                  .unknown, "ui.dashboard.dx11.disabled", "DX11 selection takes precedence")
-        try check(.dx11(enabled: true, checking: true, active: false, invalid: true),
-                  .working, "ui.dashboard.dx11.checking", "DXMT repair supersedes known invalid configuration")
-        try check(.dx11(enabled: true, checking: false, active: true, invalid: true),
-                  .failed, "ui.dashboard.dx11.inactive", "Known backend mismatch supersedes renderer evidence")
-        try check(.dx11(enabled: true, checking: false, active: true, invalid: false),
-                  .success, "ui.dashboard.dx11.active", "Verified DXMT process is green")
-        try check(.dx11(enabled: true, checking: false, active: false, invalid: false),
-                  .unknown, "ui.368", "No live renderer evidence is unverified")
-        try check(.dx11(enabled: true, checking: false, active: false, invalid: false, pending: true),
-                  .pending, "ui.graphics.pending", "Waiting for application is steady yellow")
-        func graphics(_ renderer: DashboardStatus.Renderer?, wantsDXMT: Bool, checking: Bool = false,
-                      invalid: Bool = false, pending: Bool = false) -> DashboardStatus {
-            .graphics(renderer: renderer, preferredDXMT: wantsDXMT, checking: checking, invalid: invalid, pending: pending)
-        }
-        try check(graphics(nil, wantsDXMT: false), .unknown, "ui.368", "DX12 choice alone is unverified")
-        try check(graphics(nil, wantsDXMT: true), .unknown, "ui.368", "DX11 choice alone is unverified")
-        try check(graphics(.vkd3d, wantsDXMT: false), .success, "ui.dashboard.dx11.active", "Observed VKD3D is active")
-        try check(graphics(.dxmt, wantsDXMT: true), .success, "ui.dashboard.dx11.active", "Observed DXMT is active")
-        try check(graphics(.vkd3d, wantsDXMT: true), .pending, "ui.dashboard.graphics.waiting", "VKD3D remains visible while DXMT is pending")
-        try check(graphics(nil, wantsDXMT: false, pending: true), .pending, "ui.dashboard.graphics.waiting", "DX12 recovery is pending")
-        try check(graphics(.dxmt, wantsDXMT: true, invalid: true), .failed, "ui.dashboard.abnormal", "Graphics failure overrides active status")
-        try check(graphics(nil, wantsDXMT: true, checking: true), .working, "ui.dashboard.dx11.checking", "Applying has its own state")
+        try check(.activeRenderer(nil, mismatch: false), .working, "ui.hostNet.status.checking",
+                  "a preference alone never verifies a renderer")
+        try check(.activeRenderer(.vkd3d, mismatch: false), .success, "ui.graphics.session.dx12", "observed VKD3D")
+        try check(.activeRenderer(.dxmt, mismatch: false), .success, "ui.graphics.session.dx11", "observed DXMT")
+        try check(.activeRenderer(.dxmt, mismatch: true), .failed, "ui.dashboard.abnormal",
+                  "a graphics conflict overrides the observation")
         for (dxmt, vkd3d, stale, expected): (Bool, Bool, Bool, DashboardStatus.Renderer?) in [
             (true, false, false, .dxmt), (false, true, false, .vkd3d),
             (true, false, true, nil), (true, true, false, nil), (false, false, false, nil)
@@ -96,49 +78,34 @@ import Foundation
             }
             count += 1
         }
-        func configuration(_ target: Bool?, _ configured: Bool? = nil,
-                           renderer: DashboardStatus.Renderer? = nil, pending: Bool = false) -> DashboardStatus {
-            .graphicsConfiguration(targetDX11: target, configuredDX11: configured,
-                                   renderer: renderer, awaitingTarget: pending)
-        }
-        try check(configuration(true), .unknown, "ui.graphics.toolUnverified", "A DX11 preference alone is not verified")
-        try check(configuration(false), .unknown, "ui.graphics.toolUnverified", "A DX12 preference alone is not verified")
-        try check(configuration(true, pending: true), .pending, "ui.graphics.pending", "Offline DX11 preference waits to be applied")
-        try check(configuration(false, pending: true), .pending, "ui.graphics.pending", "Offline DX12 preference waits to be applied")
-        try check(configuration(true, false), .pending, "ui.graphics.pending", "Existing DX12 configuration does not overwrite the saved DX11 target")
-        try check(configuration(false, true), .pending, "ui.graphics.pending", "Existing DX11 configuration does not verify DX12")
-        try check(configuration(true, true), .unknown, "ui.graphics.configuredDX11", "Applied DX11 is configuration, not runtime")
-        try check(configuration(false, false), .unknown, "ui.graphics.configuredDX12", "Applied DX12 is configuration, not runtime")
-        try check(configuration(true, false, renderer: .vkd3d), .success, "ui.graphics.session.dx12", "A live VKD3D observation is not relabeled from preferences")
-        try check(configuration(false, renderer: .dxmt), .success, "ui.graphics.session.dx11", "A live DXMT observation remains distinct from preference")
-        try check(configuration(nil, true), .unknown, "ui.graphics.toolUnverified", "An external compatibility tool does not inherit old configuration")
         let preferenceSuite = "HD2-graphics-preference-test.\(UUID())"
         guard let defaults = UserDefaults(suiteName: preferenceSuite) else {
             throw ErrorState("ASSERTION_FAILED", method: "temporary graphics preferences suite")
         }
         defer { defaults.removePersistentDomain(forName: preferenceSuite) }
-        func preference() -> JEGraphicsPreference {
-            JEGraphicsPreference.read(defaults, domain: preferenceSuite)
+        func preference() -> GraphicsPreference {
+            GraphicsPreference.read(defaults, domain: preferenceSuite)
         }
-        func expectPreference(_ requested: Bool, _ source: JEGraphicsPreference.Source, _ name: String) throws {
-            guard preference().dxmtRequested == requested, preference().source == source else {
-                throw ErrorState("ASSERTION_FAILED", method: name)
-            }
-            count += 1; print("PASS \(name)")
+        let scope = String(repeating: "a", count: 64), other = String(repeating: "b", count: 64)
+        defaults.register(defaults: [GraphicsPreference.defaultKey: false])
+        guard preference().defaultDX11 else { throw ErrorState("ASSERTION_FAILED", method: "fresh DX11") }
+        defaults.removeObject(forKey: GraphicsPreference.key)
+        defaults.set(false, forKey: GraphicsPreference.defaultKey)
+        defaults.set([scope: "Proton-FX"], forKey: "NativeSelectedCompatibilityByEnvironment")
+        defaults.set([other: "dx12", "bad": "dx11"], forKey: "NativePendingJEModeByEnvironment")
+        var selected = preference()
+        guard !selected.defaultDX11, selected.byEnvironment == [scope: "dx11", other: "dx12"] else {
+            throw ErrorState("ASSERTION_FAILED", method: "preserve 1.6.4 user selection per disk")
         }
-        try expectPreference(true, .defaultDX11, "Fresh or reset graphics preference is DirectX 11")
-        defaults.register(defaults: [JEGraphicsPreference.legacyKey: false])
-        try expectPreference(true, .defaultDX11, "Known automatic old register-only DX12 is not a user choice")
-        defaults.set(false, forKey: JEGraphicsPreference.legacyKey)
-        try expectPreference(false, .legacyStored, "Unattributed stored old DX12 is preserved")
-        JEGraphicsPreference.saveExplicit(true, in: defaults)
-        try expectPreference(true, .userSelected, "An explicit DX11 selection is recognized on the next read")
-        JEGraphicsPreference.saveExplicit(false, in: defaults)
-        try expectPreference(false, .userSelected, "An explicit DX12 selection survives restart")
-        defaults.set(true, forKey: JEGraphicsPreference.legacyKey)
-        try expectPreference(true, .legacyStored, "A stale provenance record cannot supersede a different legacy preference")
-        JEGraphicsPreference.reset(in: defaults)
-        try expectPreference(true, .defaultDX11, "Reset ignores any inherited register-only DX12 default")
+        selected.select(dx11: false, scope: scope, defaults: defaults)
+        guard preference().byEnvironment[scope] == "dx12", !preference().defaultDX11 else {
+            throw ErrorState("ASSERTION_FAILED", method: "no replay of retired tool choices")
+        }
+        selected.select(dx11: true, scope: nil, defaults: defaults)
+        guard preference().defaultDX11 && preference().byEnvironment[other] == "dx12" else {
+            throw ErrorState("ASSERTION_FAILED", method: "independent scopes")
+        }
+        count += 4
         let languageCases: [([String], String)] = [
             (["ar", "fr-CA", "zh-TW"], "fr"), (["zh-Hans-HK"], "zh-CN"),
             (["zh-Hant-CN"], "zh-TW"), (["zh-HK"], "zh-TW"), (["zh_MO"], "zh-TW"),

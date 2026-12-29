@@ -349,27 +349,15 @@ import ApplicationServices
             let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings")]
             let capturePages: [(Page, String)]
             if args.contains("--metalfx-ui-review") {
-                guard NativeLocalization.isolatedMetalFXReview, state.lastFrameRateRecord == nil,
-                      !state.metalFXRequested, state.metalFXPresentationState == .off,
-                      state.metalFXCompletedDisplayRates == nil else {
-                    throw ErrorState("METALFX_EMPTY_REVIEW_GUARD")
-                }
+                guard NativeLocalization.isolatedMetalFXReview, state.lastFrameRateRecord == nil, !state.metalFXRequested
+                else { throw ErrorState("METALFX_EMPTY_REVIEW_GUARD") }
                 UserDefaults.standard.set(DashboardLeftDetail.frameRate.rawValue, forKey: "DashboardLeftDetail")
                 UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
-                guard !state.metalFXQuality else { throw ErrorState("METALFX_DEFAULT_MODE") }
                 state.requestMetalFX(true)
-                state.selectMetalFXQuality(true)
+                guard state.metalFXRequested else { throw ErrorState("METALFX_REQUEST_REVIEW_STATE") }
                 state.requestMetalFX(false)
-                guard state.metalFXQuality, state.metalFXPresentationState == .off else {
-                    throw ErrorState("METALFX_MODE_RETENTION")
-                }
-                let qualityReview = args.contains("--metalfx-quality-review")
-                state.selectMetalFXQuality(qualityReview)
-                state.requestMetalFX(true)
-                guard state.metalFXRequested, state.metalFXQuality == qualityReview,
-                      state.metalFXPresentationState == .waitingForComponent
-                else { throw ErrorState("METALFX_REQUEST_REVIEW_STATE") }
-                capturePages = [(.dashboard, "dashboard-metalfx-waiting")]
+                guard !state.metalFXRequested else { throw ErrorState("METALFX_DEFAULT_MODE") }
+                capturePages = [(.dashboard, "dashboard-metalfx")]
             } else if args.contains("--beta-ui-review") {
                 // Fixture drives an actual isolated App window, not a live game or saved statistic.
                 let review: [String: Any] = [
@@ -393,7 +381,7 @@ import ApplicationServices
             } else if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
             } else if args.contains("--dashboard-graphics") {
-                capturePages = [(.dashboard, "dashboard-proton-je"), (.dashboard, "dashboard-proton-fx")]
+                capturePages = [(.dashboard, "dashboard-dx11"), (.dashboard, "dashboard-dx12")]
             } else if args.contains("--dashboard-network") {
                 capturePages = [(.dashboard, "dashboard-network")]
                 UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
@@ -411,17 +399,7 @@ import ApplicationServices
                 try await visualLifecycleReview(state, window: window, directory: directory)
             }
             if args.contains("--dashboard-graphics") {
-                guard state.compatibilityTool == .protonJE, state.effectiveDXMT else {
-                    throw ErrorState("GRAPHICS_SELECTOR_STATE")
-                }
-            }
-            if args.contains("--runtime-version-fixture") {
-                state.setRuntimeVersionFixture(report: [
-                    "je_installed": .bool(true), "je_version": .string("11.0-20261014-3"),
-                    "fx_installed": .bool(true), "fx_version": .string("0.3.1")
-                ], latest: "0.3.2")
-                guard state.compatibilityVersionText == "11.0-20261014-3",
-                      state.protonFXUpdateAvailable == true else { throw ErrorState("GRAPHICS_VERSION_STATE") }
+                guard state.graphicsChoice == .dx11 else { throw ErrorState("GRAPHICS_SELECTOR_STATE") }
             }
             var scrollAudit: [String: [[String: Any]]] = [:]
             func scrollViews(_ view: NSView) -> [NSScrollView] {
@@ -434,16 +412,9 @@ import ApplicationServices
                     .compactMap { $0 }.contains { !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0.01 }
             }
             for (page, name) in capturePages {
-                if name == "dashboard-proton-fx" {
-                    state.selectCompatibilityTool(.protonFX)
-                    guard state.compatibilityTool == .protonFX, state.effectiveDXMT,
-                          state.compatibilityStatusKey == "ui.graphics.pending" else {
-                        throw ErrorState("GRAPHICS_SELECTOR_STATE")
-                    }
-                }
-                if name == "dashboard-proton-fx", args.contains("--runtime-version-fixture"),
-                   state.compatibilityVersionText != "v0.3.1" {
-                    throw ErrorState("GRAPHICS_VERSION_STATE")
+                if name == "dashboard-dx12" {
+                    state.selectGraphicsMode(.dx12)
+                    guard state.graphicsChoice == .dx12 else { throw ErrorState("GRAPHICS_SELECTOR_STATE") }
                 }
                 state.selection = page
                 window.setContentSize(NSSize(width: width, height: height))
@@ -754,7 +725,8 @@ import ApplicationServices
             try await waitForTask(state)
             guard state.hasLoaded, state.error == nil else { throw ErrorState("BRIDGE_UNAVAILABLE") }
             guard state.rows("get_legacy_catalog", "languages").count == 10,
-                  state.rows("get_legacy_catalog", "operations").count == 28 else { throw ErrorState("CATALOG_MISSING") }
+                  state.rows("get_legacy_catalog", "operations").compactMap({ $0["method"]?.text }) ==
+                      NativeCoreService.operations.map(\.method) else { throw ErrorState("CATALOG_MISSING") }
             guard let base = Bundle.main.resourceURL else { throw ErrorState("CORE_UNAVAILABLE") }
             for (code, _) in NativeLocalization.languages {
                 guard FileManager.default.fileExists(atPath: base.appendingPathComponent("locales/" + code + ".json").path) else { throw ErrorState("LOCALE_MISSING") }

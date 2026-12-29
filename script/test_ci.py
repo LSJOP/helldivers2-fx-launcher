@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
+from ci_scope import promoted_beta, ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
@@ -17,6 +17,23 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope(["native-app/Views/DashboardView.swift"]), ("ui", False))
         self.assertEqual(scope(["native-app/Views/DashboardView.swift", "native-app/Core/Model.swift"]), ("full", False))
 
+    def test_scoped_fixtures_cover_mixed_changes(self):
+        graphics = "native-app/Resources/graphics-mode-guest.txt"
+        updates = "native-app/UpdateHelper/UpdateZIPPreflight.swift"
+        self.assertEqual(scope([graphics]), ("graphics", False))
+        self.assertEqual(scope([updates]), ("updates", False))
+        self.assertEqual(scope([graphics, updates]), ("full", False))
+
+    @patch("ci_scope.subprocess.check_output")
+    def test_promotion_requires_matching_source_including_deletions(self, output):
+        tag = "v1.6.4-beta.17\n"
+        output.side_effect = ["v1.6.4\n", tag, b"README.md\0native-app/Config/Updates.xcconfig\0",
+                              tag, b"native-app/Core/LaunchService.swift\0", tag, b".github/workflows/native-ci.yml\0"]
+        self.assertFalse(promoted_beta())
+        self.assertTrue(promoted_beta())
+        self.assertFalse(promoted_beta())
+        self.assertFalse(promoted_beta())
+
     def test_beta_stage_flag_cannot_silently_allow_invalid_intent(self):
         self.assertTrue(beta_stage_only("HD2_BETA_STAGE_ONLY = YES"))
         self.assertFalse(beta_stage_only("HD2_BETA_STAGE_ONLY = NO"))
@@ -28,7 +45,7 @@ class CIScopeTests(unittest.TestCase):
 
     def test_workflow_or_build_changes_run_full_checks(self):
         self.assertEqual(scope([".github/workflows/native-ci.yml"]), ("full", True))
-        self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("full", True))
+        self.assertEqual(scope(["native-app/Config/Updates.xcconfig"]), ("updates", True))
         self.assertEqual(scope(["AGENTS.md"]), ("none", True))
 
 
@@ -36,10 +53,10 @@ class CIScopeTests(unittest.TestCase):
         policy = [".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py"]
         self.assertEqual(scope(policy, beta_ci_push=True), ("none", True))
         self.assertEqual(scope(policy), ("full", True))
-        intent = ["native-app/checks/beta3_launch_intent_checks.py"]
+        intent = ["native-app/checks/launch_intent_checks.py"]
         self.assertEqual(scope(intent, beta_ci_push=True), ("none", True))
-        self.assertEqual(scope(intent + ["native-app/Core/FXFGComponent.swift"], beta_ci_push=True), ("full", False))
-        for extra in ["native-app/Core/App.swift", "native-app/Resources/metalfx-component-status-v1.json",
+        self.assertEqual(scope(intent + ["native-app/Core/CompatibleInstaller.swift"], beta_ci_push=True), ("graphics", False))
+        for extra in ["native-app/Core/App.swift", "native-app/Resources/environment-profile-v1.json",
                       "script/ci_package.sh", "native-app/Config/Updates.xcconfig"]:
             self.assertEqual(scope(policy + [extra], beta_ci_push=True), ("full", True))
 
@@ -62,8 +79,8 @@ class CIScopeTests(unittest.TestCase):
 
     @patch("ci_scope.subprocess.check_output", return_value=b"native-app/Views/DashboardView.swift\0")
     @patch("ci_scope.subprocess.run")
-    def test_beta16_push_checks_diff_and_dispatch_retains_full_candidate_scope(self, run, output_paths):
-        config = "MARKETING_VERSION = 1.6.4\nHD2_BETA_RELEASE_VERSION = 1.6.4-beta.16\n"
+    def test_beta_push_checks_diff_and_dispatch_retains_full_candidate_scope(self, run, output_paths):
+        config = "MARKETING_VERSION = 1.6.4\nHD2_BETA_RELEASE_VERSION = 1.6.4-beta.17\n"
         for event, expected in (("push", "ui"), ("workflow_dispatch", "full")):
             with self.subTest(event=event), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "output"

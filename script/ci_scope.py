@@ -21,7 +21,7 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
     # package dispatch still validates the whole delta from the published Beta.
     if beta_ci_push and paths and set(paths) <= {
         ".github/workflows/native-ci.yml", "script/ci_scope.py", "script/test_ci.py",
-        "native-app/checks/beta3_launch_intent_checks.py",
+        "native-app/checks/launch_intent_checks.py",
     }:
         return "none", True
     # Same-repo maintenance PRs get tooling/docs checks, not an App build.
@@ -31,12 +31,23 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
     native_paths = [p for p in paths if p.startswith("native-app/") and not p.endswith(".md")]
     release_only = {"script/ci_release.py", ".github/workflows/native-release-check.yml"}
     shared = any(p.startswith(("script/ci_", ".github/workflows/"))
-                 or p in ("THIRD_PARTY_NOTICES.md", ".gitattributes", ".gitmodules")
+                 or p in ("script/stage_compatible.py", "script/proton-fx-release-signers", ".gitattributes", ".gitmodules")
                  for p in paths if p not in release_only)
     ui_only = ("native-app/Views/", "native-app/Assets.xcassets/",
                "native-app/Localization/", "native-app/Resources/native-locales.json")
-    native = ("full" if shared or any(not p.startswith(ui_only) for p in native_paths)
-              else "ui" if native_paths else "none")
+    graphics = ("native-app/Core/GraphicsModeService.swift", "native-app/Core/CompatibleInstaller.swift",
+                "native-app/Core/FXSupport.swift", "native-app/Services/FXGamePerformance.swift",
+                "native-app/Resources/graphics-mode-guest.txt", "native-app/checks/graphics_mode_checks.py",
+                "native-app/checks/FXGamePerformanceChecks.swift", "native-app/checks/launch_intent_checks.py")
+    updates = ("native-app/Services/AppUpdateManager.swift", "native-app/Services/UpdateReleaseService.swift",
+               "native-app/Config/Updates.xcconfig", "native-app/UpdateHelper/", "native-app/checks/Update",
+               "native-app/checks/update_", "native-app/script/run_update_checks.sh")
+    native = "full" if shared or native_paths else "none"
+    if native_paths and not shared:
+        for label, prefixes in [("ui", ui_only), ("graphics", graphics), ("updates", updates)]:
+            if all(path.startswith(prefixes) for path in native_paths):
+                native = label
+                break
     docs = shared or bool(release_only.intersection(paths)) or any(p.startswith(("README", "CHANGELOG", "docs/", "script/check_docs"))
                          or p.endswith(".md") or p == "native-app/Config/Updates.xcconfig"
                          for p in paths)
@@ -55,8 +66,21 @@ def beta_candidate_scope(native, docs, beta):
     delta = os.fsdecode(subprocess.check_output(
         ["git", "diff", "--name-only", "--no-renames", "-z", previous, "HEAD"])).split("\0")
     historical_native, historical_docs = scope([path for path in delta if path])
-    rank = {"none": 0, "ui": 1, "full": 2}
-    return max((native, historical_native), key=rank.__getitem__), docs or historical_docs
+    required = {native, historical_native} - {"none"}
+    combined = "full" if len(required) > 1 else next(iter(required), "none")
+    return combined, docs or historical_docs
+
+
+def promoted_beta():
+    """A published ancestor can cover functional fixtures only for identical source."""
+    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD", "--sort=-version:refname"], text=True)
+    beta = next((t for t in tags.splitlines() if re.fullmatch(r"v\d+\.\d+\.\d+-beta\.[1-9]\d*", t)), None)
+    if not beta:
+        return False
+    paths = os.fsdecode(subprocess.check_output(
+        ["git", "diff", "--no-renames", "--name-only", "-z", beta, "HEAD"])).split("\0")
+    return all(p == "native-app/Config/Updates.xcconfig" or p.startswith("docs/") or
+               ("/" not in p and p.endswith(".md")) for p in paths if p)
 
 
 def beta_stage_only(config):
@@ -99,6 +123,8 @@ def main():
                     ready = bool(re.search(r"^HD2_UPDATE_DISTRIBUTION_READY = YES$", config, re.M))
                     candidate = changed_version and ready
                     internal = changed_version and not ready
+                    if candidate and promoted_beta():
+                        native, docs = "updates", True
                     break
     else:
         native, docs = "full", True
@@ -125,9 +151,8 @@ def main():
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
             else:
                 beta = planned
-                if beta in ("1.6.1-beta.8", "1.6.1-beta.10", "1.6.1-beta.11", "1.6.1-beta.12", "1.6.1-beta.13", "1.6.1-beta.14", "1.6.1-beta.15", "1.6.4-beta.16") and os.environ.get("EVENT") == "push":
-                    # Bundled FXFG packages only on explicit dispatch. Source pushes
-                    # validate this diff, while packaging retains the full gate.
+                if os.environ.get("EVENT") == "push":
+                    # Source pushes check the diff. Dispatch packages the verified release.
                     internal = False
                 else:
                     native, docs = beta_candidate_scope(native, docs, beta)

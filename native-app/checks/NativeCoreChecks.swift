@@ -111,11 +111,11 @@ func checkBoundFXBootDisk() {
         let cli = ["--gvproxy", root.path + "/network helper", "--ssh-port", "2222"]
         let layer = root.path + "/signed layer.img"
         let (argv, env) = try LaunchService.bootInvocation(arguments: cli,
-            environment: ["WMTR_DRAWABLES=3", "WMTR_DRAWABLES=3", "PROTON_FX_FXFG_CONTROL=/a b=c"],
+            environment: ["STEAMAC_STREAM_DIR=/a b=c"],
             disk: first.path, layer: layer, parent: testEnv.merging(["STEAMAC_VM_CHILD": "1"]) { a,_ in a })
         check(argv.suffix(4) == ["--disk", first.path, "--disk", layer + ":ro"] &&
-              argv.prefix(cli.count).elementsEqual(cli) && env["WMTR_DRAWABLES"] == "3" &&
-              env["PROTON_FX_FXFG_CONTROL"] == "/a b=c" && env["STEAMAC_VM_CHILD"] == nil &&
+              argv.prefix(cli.count).elementsEqual(cli) && env["STEAMAC_STREAM_DIR"] == root.path + "/data/fx-home/stream" &&
+              env["STEAMAC_VM_CHILD"] == nil &&
               env["HOME"] == root.path + "/data/fx-home", "direct launch preserves argument boundaries with a separate empty FX home")
         check(env["STEAMAC_GAME_STATS_FILE"] == root.path + "/data/fx-home/Library/Application Support/es.fxgam.steamac/game-stats.json",
               "private stats belong to the same isolated home as the worker log")
@@ -131,32 +131,14 @@ func checkBoundFXBootDisk() {
             disk: first.path, layer: layer, parent: testEnv)
         check(custom.filter { $0 == "--mem" }.count == 1 && !custom.contains("6144") && custom.contains("4096"),
               "private launch preserves an explicit memory limit")
-        func presenter(_ flags: [String], _ environment: [String: String] = [:],
-                       _ backend: FXFGComponent.Backend = .official, _ reserved: String? = nil) throws {
-            try LaunchService.checkPresenter(arguments: flags, environment: environment, vendor: "/signed",
-                                             backend: backend, reserved: reserved)
-        }
-        let stock = ["--wmtr-lib", "/signed"]
-        let old = ["--wmtr-lib", "/custom"]
-        let stale = ["PROTON_FX_FXFG_CONTROL": "/session"]
-        try presenter(stock)
-        try presenter(["--no-wmtr"])
-        try presenter(old, stale, .legacy, "/custom")
-        for flags in [old, stock + stock, ["--wmtr-lib=/signed"], ["--wmtr-lib"], stock + ["--no-wmtr"]] {
-            checkThrows("GRAPHICS_PROFILE_CONFLICT", "unbound or conflicting presenter") { try presenter(flags) }
-        }
-        for environment in [stale, ["WMTR_DRAWABLES": "3"]] {
-            checkThrows("GRAPHICS_PROFILE_CONFLICT", "official FX never inherits custom options") {
-                try presenter(stock, environment)
+        let vendor = "/fixture/FX.app/Contents/Frameworks/libwmtr_host.dylib"
+        try LaunchService.checkVendorWMTR(arguments: ["--wmtr-lib", vendor], vendor: vendor)
+        try LaunchService.checkVendorWMTR(arguments: ["--no-wmtr"], vendor: vendor)
+        for flags in [["--wmtr-lib"], ["--wmtr-lib=/other"], ["--wmtr-lib", "/other"],
+                      ["--no-wmtr", "--wmtr-lib", vendor], ["--wmtr-lib", vendor, "--wmtr-lib", vendor]] {
+            checkThrows("GRAPHICS_PROFILE_CONFLICT", "ambiguous or external WMTR library is refused") {
+                try LaunchService.checkVendorWMTR(arguments: flags, vendor: vendor)
             }
-        }
-        for backend in [FXFGComponent.Backend.official, .unavailable] {
-            checkThrows("GRAPHICS_PROFILE_CONFLICT", "saved legacy lease cannot bind to another host") {
-                try presenter(old, stale, backend, "/custom")
-            }
-        }
-        checkThrows("GRAPHICS_PROFILE_CONFLICT", "lease without corresponding control") {
-            try presenter(old, [:], .legacy, "/custom")
         }
         for flags in [[], ["--"], ["--disk", copy.path], ["--disk=" + copy.path], ["--disk\0bad"]] {
             checkThrows("FX_IDENTITY_UNVERIFIED", "no missing flags or competing disk in launch overrides") {
@@ -195,9 +177,9 @@ func checkCompatibleMetalColdBoot(root: URL) {
         let original = GraphicsModeService.Transaction(fxPath: fx.path, disk: disk.path, diskIdentity: identity,
             machine: String(repeating: "a", count: 32), executable: digest, revision: "fixture",
             stage: .armed, launchOverrides: ["--no-share"])
-        func boot(_ unified: Bool = true, verified: String? = nil) throws -> GraphicsModeService.Transaction {
+        func boot(verified: String? = nil) throws -> GraphicsModeService.Transaction {
             try GraphicsModeService.configuredMetalBootRecord(fx: fx, disk: disk.path,
-                verifiedDiskID: verified ?? identity, executable: digest, unified: unified)
+                verifiedDiskID: verified ?? identity, executable: digest)
         }
         let bytes = try JSONEncoder().encode(original)
         try bytes.write(to: scoped)
@@ -205,9 +187,8 @@ func checkCompatibleMetalColdBoot(root: URL) {
         let rollback = try GraphicsModeService.compatibleMetalRecord(fx: fx, disk: disk.path)
         let unchanged = try Data(contentsOf: scoped)
         check(current.machine == original.machine && rollback == nil && unchanged == bytes,
-              "unified cold boot reuses an exact armed transaction without claiming standalone rollback")
+              "scoped cold boot reuses an exact armed transaction without claiming standalone rollback")
         let refusal = "FX_CONFIGURED_BOOT_UNVERIFIED"
-        checkThrows(refusal, "ordinary Compatible boot still needs its standalone receipt") { _ = try boot(false) }
         checkThrows(refusal, "scoped boot rejects a different verified image") { _ = try boot(verified: "other") }
         for field in ["disk", "fx", "executable", "restoring", "shutdown", "overrides", "machine"] {
             var invalid = original
@@ -232,253 +213,12 @@ func checkCompatibleMetalColdBoot(root: URL) {
         try JSONEncoder().encode(direct).write(to: standalone)
         checkThrows(refusal, "unarmed standalone cannot fall through to scoped") { _ = try boot() }
         try bytes.write(to: standalone)
-        let normal = try boot(false)
+        let normal = try boot()
         check(normal.diskIdentity == identity, "standalone cold boot remains usable")
     } catch { check(false, "isolated Compatible cold boot fixture: \(error)") }
 }
 
-func checkFXFGDispatch() {
-    let activationPhases = FXFGRuntime.ActivationPhase.allCases
-    check(Set(activationPhases.map(\.rawValue)).count == activationPhases.count &&
-          activationPhases.allSatisfy { $0.fields.count == 1 &&
-              $0.fields["fxfg_activation_phase"]?.text == $0.rawValue &&
-              $0.rawValue.range(of: #"^[a-z_]{1,24}$"#, options: .regularExpression) != nil },
-          "FXFG launch reports fixed phase codes without paths, credentials, or Guest output")
-    let root = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath()
-        .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: root) }
-    do {
-        let boot = UUID().uuidString.lowercased()
-        let digest = String(repeating: "a", count: 64)
-        let fx = root.appendingPathComponent("FX.app")
-        let store = try FXFGComponent.Store(root: root.appendingPathComponent("beta"))
-        let lease = FXFGComponent.Lease(token: UUID().uuidString, version: FXFGComponent.bundledVersion,
-            fxPath: fx.path, diskIdentity: "1:2", controlPath: root.path, supervisorPID: nil, created: Date())
-        let ticket = FXFGRuntime.DispatchTicket(store: store, lease: lease, boot: boot, digest: digest,
-                                               epoch: String(repeating: "b", count: 64), nonce: "fixture", entryHash: digest)
-        let settings = SSHTransport.Settings(host: "fixture.invalid", port: 0, username: "", auth: "",
-                                             identityFile: "", cdpLocalPort: 0, socketPath: "")
-        let dispatchCases: [([String: JSONValue], Int, [FXFGRuntime.ActivationPhase])] = [
-            ([:], 1, [.notArmed]),
-            (["fxfg_prefix_error": .bool(true)], 1, [.prefixDependency]),
-            (["fxfg_armed": .bool(true)], 0, [.armed]),
-            (["fxfg_armed": .bool(true)], 1, [.armed, .monitorRejected])
-        ]
-        for (result, count, expected) in dispatchCases {
-            var phases: [FXFGRuntime.ActivationPhase] = []
-            ticket.monitorAfterDispatch(result, gameCount: count, settings: settings) { phases.append($0) }
-            check(phases == expected, "FXFG monitors only an armed dispatch with a process, missing worker fails closed")
-        }
-        let normal = GuestScripts.launchGame(boot: boot)
-        check(!normal.contains("fxfg_guest_deploy") && normal.components(separatedBy: "steam -applaunch").count == 2,
-              "ordinary launch has one Steam dispatch and no FXFG installer")
-        let script = GuestScripts.launchGame(boot: boot, ticket: ticket)
-        guard let boundary = script.range(of: "set -u\nboot_now=") else { throw CheckFailure.failed("script") }
-        // Replace every external operation. Never inspect a real Guest or run Steam.
-        let fixture = String(script[boundary.lowerBound...])
-            .replacingOccurrences(of: "cat /proc/sys/kernel/random/boot_id", with: "echo \(boot)")
-            .replacingOccurrences(of: "/usr/bin/timeout", with: "installer")
-            .replacingOccurrences(of: "steam -applaunch", with: "mockSteam -applaunch")
-        for (running, succeeds, expected) in [(0, 0, ""), (1, 0, "as"), (1, 1, "ads")] {
-            let input = """
-                HOME=/fixture
-                log="\(root.path)/calls"
-                : > "$log"
-                hd2_live_game_pids() { return \(running); }
-                installer() {
-                    read -r session
-                    [ "$session" = "\(ticket.epoch)" ] && [ "$#" = 10 ] || exit 2
-                    case "$8" in
-                    arm) printf a >> "$log"; return \(succeeds) ;;
-                    disarm) printf d >> "$log" ;;
-                    esac
-                }
-                mockSteam() { printf s >> "$log"; }
-                trap 'cat "$log"; echo' EXIT
-                """ + "\n" + fixture
-            let result = try CoreProcess.run("/bin/sh", ["-s"], input: input, timeout: 2)
-            check(result.status == 0 && result.stdout.hasSuffix("\n" + expected + "\n"),
-                  "FXFG only arms after idle, dispatches once and disarms failed preparation [\(expected)]")
-        }
-        let files = FXFGComponent.requiredGuestFiles.map { FXFGComponent.File(path: $0, sha256: digest, bytes: 1) }
-        let deployment = "38f824aa5da6aa0992ab72e138117db48461ce8ee8038e74696662f27e5760d5"
-        var manifest = FXFGComponent.Manifest(schema: 1, version: lease.version, channel: "beta", sourceCommit: "",
-            fxVersion: "", fxBuild: "", fxGitCommit: "", officialWMTRSHA256: "", wmtrABI: 1, minimumMacOS: "",
-            architecture: "", protonMode: GuestService.protonFX, graphicsMode: "", controlSchema: 1,
-            files: files, guestRuntime: .init(schema: 1, windowProtocol: 1,
-                wineMetalSlots: 147, componentVersion: "0.1.0-beta.2", baseTool: GuestService.protonFX,
-                wineMetalPESHA256: "", wineMetalELFSHA256: "", deploymentManifestSHA256: deployment))
-        let hashes = Dictionary(uniqueKeysWithValues: files.map { (String($0.path.dropFirst(6)), $0.sha256) })
-        let reply = FXFGRuntime.Receipt(boot: boot, sha256: deployment, files: hashes)
-        let prepared = try reply.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)
-        let saved = try JSONDecoder().decode(FXFGComponent.GuestBootPreparation.self, from: JSONEncoder().encode(prepared))
-        check(prepared == saved && !saved.matches(manifest, fxPath: fx.path, diskIdentity: "other"),
-              "cached Guest receipt retains dispatch identity across cold boot")
-        let partial = FXFGRuntime.Receipt(boot: boot, sha256: deployment, files: [:])
-        check((try? reply.verified(boot: "other", manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil &&
-              (try? partial.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil,
-              "stale boot and incomplete Guest response cannot authorize cold launch")
-        let previous = FXFGComponent.GuestBootPreparation(fxPath: fx.path, diskIdentity: lease.diskIdentity,
-            baseTool: GuestService.protonFX, version: "0.1.0-beta.2", deploymentSHA256: deployment, deployedFiles: hashes)
-        check(!previous.matches(manifest, fxPath: fx.path, diskIdentity: lease.diskIdentity),
-              "the previous host lease cannot authorize the new host with the same Guest")
-        for (version, hash) in [(lease.version, deployment), ("0.1.0-beta.2", digest)] {
-            manifest.guestRuntime = .init(schema: 1, windowProtocol: 1, wineMetalSlots: 147,
-                componentVersion: version, baseTool: GuestService.protonFX, wineMetalPESHA256: "",
-                wineMetalELFSHA256: "", deploymentManifestSHA256: hash)
-            let wrong = FXFGRuntime.Receipt(boot: boot, sha256: hash, files: hashes)
-            check((try? wrong.verified(boot: boot, manifest: manifest, fx: fx, disk: lease.diskIdentity)) == nil,
-                  "reject a relabelled or substituted Guest even if the receipt agrees")
-        }
-    } catch { check(false, "FXFG dispatch fixture completed") }
-}
-
-func checkFXFGWatch() {
-    typealias C = FXFGComponent
-    let folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
-        .appendingPathComponent("hd2-native-checks-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: folder) }
-    do {
-        let store = try C.Store(root: folder.appendingPathComponent("beta"))
-        let control = folder.appendingPathComponent("session")
-        try C.initializeBoundControl(at: control)
-        let lease = C.Lease(token: UUID().uuidString, version: C.bundledVersion, fxPath: "fixture", diskIdentity: "disk",
-                            controlPath: control.path, supervisorPID: nil, created: Date())
-        try JSONEncoder().encode([lease]).write(to: store.root.appendingPathComponent("leases.json"))
-        try store.attach(lease.token, pid: getpid())
-        let active = try store.active(fxPath: "fixture", diskIdentity: "disk")!
-        let nonce = UUID().uuidString.lowercased()
-        func sample(_ admitted: Bool, state: String = "waiting_for_target") throws -> C.RuntimeStatus {
-            let value: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
-                "worker_nonce": nonce, "requested": false, "supported": true,
-                "active": 0, "state": state, "compare_mode": 0, "target_admitted": admitted]
-            try JSONSerialization.data(withJSONObject: value).write(to: control.appendingPathComponent("status.json"))
-            return try store.status(active)
-        }
-        func presented(_ changes: [String: Any]) throws -> Bool {
-            var raw: [String: Any] = ["schema": 1, "worker_pid": Int(getpid()), "updated_at": Date().timeIntervalSince1970,
-                "worker_nonce": nonce, "requested": true, "supported": true, "active": 1,
-                "state": "image_approximation_generation", "target_admitted": true,
-                "vendor_dispatch_abi": 1, "vendor_dispatch_slots": 147, "wmtr_ring_observed": true,
-                "image_presented_in_interval": true, "image_generated_presentations": 2]
-            raw.merge(changes) { _, next in next }
-            return try JSONDecoder().decode(C.RuntimeStatus.self, from: JSONSerialization.data(withJSONObject: raw)).generationPresented
-        }
-        let intervalFlag = "image_presented_in_interval"
-        for bit in [0, 1] {
-            let observed = try presented([intervalFlag: bit])
-            check(observed == (bit == 1), "decode the numeric interval flag from the shipping host")
-        }
-        for invalid in [-1, 2, 0.5, "1"] as [Any] {
-            do {
-                _ = try presented([intervalFlag: invalid])
-                check(false, "reject malformed presentation flags")
-            } catch is DecodingError {}
-        }
-        let real = try presented([:])
-        check(real, "only a live generated presentation may turn on the indicator")
-        let negatives: [String: Any] = ["vendor_dispatch_slots": 146, "vendor_dispatch_abi": 0,
-            "wmtr_ring_observed": false, "target_admitted": false, "active": 0, "requested": false,
-            "state": "waiting_for_target", "image_generated_presentations": 0, "image_presented_in_interval": false]
-        for (field, value) in negatives {
-            let rejected = try !presented([field: value])
-            check(rejected, "no active generation without " + field)
-        }
-        let noEpoch = try !presented(["image_presented_in_interval": NSNull()])
-        check(noEpoch, "a historical cumulative count alone cannot admit an image")
-        func bit() throws -> String { try String(contentsOf: control.appendingPathComponent("enabled"), encoding: .utf8) }
-        var retries = 0
-        try store.awaitFirstStatus(active) {
-            retries += 1
-            _ = try sample(false)
-            return retries == 1
-        }
-        check(retries == 1, "first status may arrive after Steam login")
-        try Data("{}".utf8).write(to: control.appendingPathComponent("status.json"))
-        do {
-            try store.awaitFirstStatus(active) { retries += 1; return false }
-            check(false, "invalid status must not pass")
-        } catch is DecodingError {}
-        check(retries == 1, "invalid status must not be retried")
-        let off = try sample(false)
-        _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
-        check(try bit() == "0\n", "bootstrap cannot pre-enable an unadmitted target")
-        let second = try C.Store(root: store.root)
-        _ = try second.control(active, observed: off, enabled: false)
-        _ = try store.control(active, observed: off, enabled: true, origin: .bootstrap)
-        check(try !store.wantsAdmission(active, nonce: nonce), "reopened App OFF wins over racing bootstrap")
-        let admitted = try sample(true)
-        check((try? store.control(active, observed: admitted, enabled: true, origin: .monitor)) == nil,
-              "stale monitor ON rejected even after admission")
-        let revoked = try sample(false, state: "disabled")
-        // The launcher takes focus between observation and the locked command.
-        let delayed = try FXFGRuntime.controlResponse(store: second, lease: active, observed: admitted,
-                                                       worker: "same", enabled: true, quality: true)
-        check(delayed["fxfg_worker"] == .string("same") && delayed["fxfg_deferred"] == .bool(true) &&
-              delayed["component_version"] == .string(active.version) && delayed["state"] == .string("waiting_for_target") &&
-              delayed["active"] == .bool(false) && delayed["requested"] == .bool(false) &&
-              delayed["fxfg_target_admitted"] == .bool(false), "focus loss preserves identity, not authorization")
-        let waiting = try FXFGRuntime.controlResponse(store: store, lease: active, observed: revoked,
-                                                       worker: "same", enabled: nil, quality: nil)
-        check(waiting["state"] == .string("waiting_for_target") && waiting["fxfg_presented"] == .bool(false),
-              "an outstanding intent cannot be reported as disabled or presenting")
-        _ = try second.control(active, observed: revoked, enabled: false)
-        let cancelled = try FXFGRuntime.controlResponse(store: store, lease: active, observed: revoked,
-                                                         worker: "same", enabled: nil, quality: nil)
-        check(cancelled["state"] == .string("disabled") && cancelled["active"] == .bool(false),
-              "OFF cancels the pending request")
-        _ = try sample(true)
-        let regained = try FXFGRuntime.controlResponse(store: second, lease: active, observed: revoked,
-                                                       worker: "same", enabled: true, quality: false)
-        check(try bit() == "1\n" && regained["fxfg_deferred"] == .bool(false),
-              "a restored focus under lock uses the admitted path")
-        _ = try second.control(active, observed: try sample(false), enabled: false)
-        _ = try second.control(active, observed: revoked, enabled: true, origin: .deferred)
-        check(try bit() == "0\n" && store.wantsAdmission(active, nonce: nonce), "deferred ON keeps original frames until fresh admission")
-        check((try? store.control(active, observed: revoked, enabled: true, origin: .monitor)) == nil,
-              "observer cannot switch on before foreground admission")
-        _ = try store.control(active, observed: sample(true), enabled: true, origin: .monitor)
-        check(try bit() == "1\n", "new admission fulfills pending ON")
-        check((try? store.stopWitness(active, nonce: UUID().uuidString)) == nil,
-              "different incarnation cannot stop a session")
-        try store.stopWitness(active, nonce: nonce)
-        check(try bit() == "0\n", "loss of monitor channel ends generation")
-        let boot = UUID().uuidString.lowercased(), digest = String(repeating: "a", count: 64)
-        let ticket = FXFGRuntime.DispatchTicket(store: store, lease: active, boot: boot, digest: digest,
-                    epoch: String(repeating: "b", count: 64), nonce: nonce, entryHash: digest)
-        check(!ticket.watchCommand.contains(ticket.epoch), "session key absent from command line")
-        let mock = ticket.watchCommand.replacingOccurrences(of: GuestScripts.liveGameProcessFunction,
-            with: "hd2_live_game_pids() { echo 23; }\nprobe() { read -r sample; [ \"$sample\" = expected ] && echo '{}'; }")
-            .replacingOccurrences(of: "/usr/bin/timeout 2", with: "probe")
-            .replacingOccurrences(of: "/proc/$game/stat", with: folder.appendingPathComponent("stat").path)
-        try ("23 (fixture) S " + String(repeating: "0 ", count: 18) + "1234\n")
-            .write(to: folder.appendingPathComponent("stat"), atomically: true, encoding: .utf8)
-        let probe = try CoreProcess.run("/bin/sh", ["-c", SSHTransport.quoteWitness(mock)],
-                                        input: "expected\np\nw\ninvalid\n", timeout: 3)
-        check(probe.status == 1 && probe.stdout == "alive\n{}\n", "fixed witness and heartbeat only; unknown operation closes channel")
-        let child = Process(), requests = Pipe(), replies = Pipe()
-        child.executableURL = Bundle.main.executableURL
-        child.arguments = ["--fxfg-watch-probe"]
-        child.standardInput = requests; child.standardOutput = replies
-        try child.run()
-        try requests.fileHandleForWriting.write(contentsOf: Data("probe\n".utf8))
-        try requests.fileHandleForWriting.close()
-        let echoed = try FXFGRuntime.watchReply(replies.fileHandleForReading.fileDescriptor, limit: 16, timeout: 3)
-        child.waitUntilExit()
-        check(echoed == Data("accepted".utf8) && child.terminationStatus == 0, "identical child executable with anonymous pipes accepted")
-        for (text, valid) in [("alive\n", true), ("bad\nnew\n", false), ("toolong\n", false), ("", false)] {
-            let pipe = Pipe()
-            try pipe.fileHandleForWriting.write(contentsOf: Data(text.utf8))
-            try pipe.fileHandleForWriting.close()
-            let reply = try? FXFGRuntime.watchReply(pipe.fileHandleForReading.fileDescriptor, limit: 5, timeout: 0.1)
-            check((reply != nil) == valid, "bounded watch response: \(text.utf8.count) bytes")
-        }
-    } catch { check(false, "isolated session reentry: \(error)") }
-}
-
 func runChecks() {
-    checkFXFGWatch()
-    checkFXFGDispatch()
     checkStablePreferenceMigration()
     checkBoundFXBootDisk()
     checkFXLifecycle()
@@ -669,16 +409,6 @@ func runChecks() {
     wrongFEXRecord = fexRecord; wrongFEXRecord["installation"] = .object(["verified": .bool(true)])
     check(FEXWorkflow.installedDigest(wrongFEXRecord, snapshot: fexSnapshot) == nil, "FEX executable alone is not a complete installed manifest")
 
-    let stock199 = "f9cbb7a70e804b9930fed02fd9d1349d49d7808faace703063a9b4944bc3568e"
-    check(FEXWorkflow.hasKnownLaunchIncompatibility(fxVersion: "1.9.9", architecture: "aarch64", executableSHA256: stock199),
-          "known failing stock FX 1.9.9 FEX cannot inherit probe success")
-    check(FEXWorkflow.hasKnownLaunchIncompatibility(fxVersion: "1.9.12", architecture: "aarch64", executableSHA256: stock199),
-          "reproduced FX 1.9.12 stock FEX failure cannot inherit probe success")
-    check(!FEXWorkflow.hasKnownLaunchIncompatibility(fxVersion: "1.9.13", architecture: "aarch64", executableSHA256: stock199)
-          && !FEXWorkflow.hasKnownLaunchIncompatibility(fxVersion: "1.9.12", architecture: "aarch64", executableSHA256: LaunchService.verifiedFEX)
-          && !FEXWorkflow.hasKnownLaunchIncompatibility(fxVersion: "1.9.12", architecture: "x86_64", executableSHA256: stock199),
-          "known incompatibility does not apply to other FX versions or FEX binaries")
-
     var installedFEX = fexSnapshot
     installedFEX.facts["fex_runtime"] = "ready"
     let existingPlan = DeploymentPlanBuilder.build(installedFEX, profile: try! EnvironmentProfile.load(resources.deletingLastPathComponent().appendingPathComponent("environment-profile-v1.json")))
@@ -787,11 +517,11 @@ func runChecks() {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: macos.appendingPathComponent("steamac-vm").path)
         return app
     }
-    let fx194 = try! makeApp("FX194", bundleID: "es.fxgam.steamac", version: "1.9.4")
-    let fx198 = try! makeApp("FX198", bundleID: "es.fxgam.steamac", version: "1.9.8")
+    let oldFX = try! makeApp("FX194", bundleID: "es.fxgam.steamac", version: "1.13.0")
+    let currentFX = try! makeApp("FX198", bundleID: "es.fxgam.steamac", version: "1.14.0")
     let foreign = try! makeApp("Other", bundleID: "com.example.other", version: "1.0")
-    check(FXDiscoveryService.identity(of: fx194.path)?.version == "1.9.4", "FX 1.9.4 identity")
-    check(FXDiscoveryService.identity(of: fx198.path)?.version == "1.9.8", "FX 1.9.8 identity")
+    check(FXDiscoveryService.identity(of: oldFX.path)?.version == "1.13.0", "FX 1.13.0 identity")
+    check(FXDiscoveryService.identity(of: currentFX.path)?.version == "1.14.0", "FX 1.14.0 identity")
     check(FXDiscoveryService.identity(of: foreign.path)?.valid == false, "foreign bundle rejected")
     check(FXDiscoveryService.identity(of: "/tmp/not-an-app.txt") == nil, "non-app path rejected")
     let scan = FXDiscoveryService.scan(directories: [root, root])
@@ -799,20 +529,20 @@ func runChecks() {
     check(rows.count == 2, "shallow FX directories deduplicated")
     check(scan["scope"]?.text == "shallow_application_directories_no_image_access", "scan scope excludes images")
     check(scan["known_disk_metadata"] == nil, "scan never reads image metadata")
-    check(FXDiscoveryService.isShallowApp(fx194.path, in: [root]), "direct child is within shallow scope")
+    check(FXDiscoveryService.isShallowApp(oldFX.path, in: [root]), "direct child is within shallow scope")
     check(!FXDiscoveryService.isShallowApp("/Volumes/fixture/FX.app", in: [root]), "external history is out of scope")
     let linkedScanRoot = root.appendingPathComponent("LinkedApplications")
     try! FileManager.default.createSymbolicLink(at: linkedScanRoot, withDestinationURL: root)
     check(FXDiscoveryService.scan(directories: [linkedScanRoot])["candidates"]?.array.isEmpty == true,
           "shallow scans never follow linked roots")
-    let target = FXDiscoveryService.launchTarget(fxPath: fx198.path)
-    check(target["fx_version"]?.text == "1.9.8", "launch target version")
+    let target = FXDiscoveryService.launchTarget(fxPath: currentFX.path)
+    check(target["fx_version"]?.text == "1.14.0", "launch target version")
     check(target["archive_files_match"]?.boolean == true, "launch target resources")
     check(target["launch"]?.text == "unverified", "launch target not launch proof")
     check(FXDiscoveryService.launchTarget(fxPath: "/tmp/missing.app")["fx_executable_present"]?.boolean == false, "missing target fails closed")
 
     // A renamed local test copy remains selectable and launchable without claiming publisher trust.
-    let localFX = try! makeApp("Local FX", bundleID: "es.fxgam.steamtc", version: "1.9.9")
+    let localFX = try! makeApp("Local FX", bundleID: "es.fxgam.steamtc", version: "1.14.1")
     check(FXDiscoveryService.identity(of: localFX.path)?.valid == true, "local test identity recognized")
     let localScan = FXDiscoveryService.scan(directories: [root])
     check((localScan["candidates"]?.array ?? []).contains { $0.object["path"]?.text == localFX.path && $0.object["local_test_copy"]?.boolean == true }, "local test copy visible with honest marker")
@@ -1196,20 +926,6 @@ struct NativeCoreChecksEntry {
                 print(error.code)
             } catch { exit(4) }
             return
-        }
-        if CommandLine.arguments.contains("--fxfg-watch-probe") {
-            guard FXFGRuntime.trustedWatchParent,
-                  (try? FXFGRuntime.watchReply(STDIN_FILENO, limit: 16, timeout: 2)) == Data("probe".utf8) else { exit(2) }
-            print("accepted")
-            return
-        }
-        if CommandLine.arguments.contains("--fxfg-watch-only") {
-            checkFXFGWatch()
-            exit(failed == 0 ? 0 : 1)
-        }
-        if CommandLine.arguments.contains("--fxfg-dispatch-only") {
-            checkFXFGDispatch()
-            exit(failed == 0 ? 0 : 1)
         }
         if CommandLine.arguments.contains("--boot-disk-only") {
             checkBoundFXBootDisk()

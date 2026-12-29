@@ -31,7 +31,7 @@ class Beta9Interface(unittest.TestCase):
         for lang, strings in catalogs.items():
             with self.subTest(lang=lang):
                 for key in ("ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
-                            "ui.audio.enabled", "ui.audio.volume", "ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"):
+                            "ui.audio.enabled", "ui.audio.volume", "ui.fg.official", "ui.fx.upgrade"):
                     self.assertTrue(strings.get(key))
 
     def test_final_red_brand_and_localized_super_earth_art(self):

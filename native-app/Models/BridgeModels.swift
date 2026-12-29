@@ -56,7 +56,8 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
         switch code {
         case "FEX_KNOWN_LAUNCH_INCOMPATIBILITY": return NativeStrings.text("ui.fex.knownLaunchIncompatibility", language: language)
         case "FEX_CONFIRMATION_REQUIRED": return NativeStrings.text("ui.fex.unverified", language: language)
-        case "PROTON_FX_HANDOFF_REQUIRED": return NativeStrings.text("ui.graphics.fxHandoff", language: language)
+        case "FX_UPDATE_REQUIRED": return NativeStrings.text("ui.fx.upgrade", language: language)
+        case "GRAPHICS_PROFILE_CONFLICT": return NativeStrings.text("ui.fg.conflict", language: language)
         case "GRAPHICS_FX_UNSUPPORTED": return NativeStrings.text("ui.fx.componentMissing", language: language)
         case "FEX_MISSING": return NativeStrings.text("ui.fx.componentMissing", language: language)
         case "FEX_PERMISSION_DENIED": return NativeStrings.text("ui.fx.permissionDenied", language: language)
@@ -77,7 +78,6 @@ struct ErrorState: Error, LocalizedError, Identifiable, Sendable {
                                       language: language)
         case "GRAPHICS_TRANSACTION_FAILED":
             let key = switch details["reason"]?.text {
-            case "fx_thin_dxmt_je_unavailable", "fx_thin_dxmt_requires_compatible_tool": "ui.graphics.fxThinDXMT"
             case "proton_fx_layer_mismatch": "ui.graphics.fxLayerMismatch"
             case "proton_fx_deployment_failed": "ui.graphics.session.installFailed"
             case "proton_fx_not_installed": "ui.graphics.toolMissing"

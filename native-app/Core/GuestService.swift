@@ -61,34 +61,8 @@ config="$S/config/config.vdf"
 [ -d "$S" ] || exit 3
 if [ -e "$config" ]; then
   [ -f "$config" ] && [ ! -L "$config" ] && [ "$(wc -c < "$config")" -le 262144 ] || exit 4
-  printf 'config='; base64 -w 0 "$config"; printf '\n'
+  base64 -w 0 "$config"
 fi
-for tool in steamac-dxmt-hd2fx-je proton-je-11.0-20261014-3-dxmt-local proton-je-11.0-20261014-3 proton-fx-compatible-reclaim; do
-  root="$S/compatibilitytools.d/$tool"
-  [ -d "$root" ] || continue
-  printf 'installed=%s\n' "$tool"
-  [ ! -L "$root" ] || continue
-  if [ "$tool" = proton-fx-compatible-reclaim ]; then
-    previous="$S/.proton-fx-compatible-reclaim/previous"
-    if [ -x "$previous/tool/proton" ] && [ -f "$previous/.proton-fx-compatible.json" ] && [ ! -L "$previous" ]; then
-      printf 'fx_rollback_available=1\n'
-    fi
-    receipt="$root/.proton-fx-compatible.json"
-    if [ -f "$receipt" ] && [ ! -L "$receipt" ]; then
-      if [ -x "$root/tool/proton" ]; then
-        printf 'fx_receipt='; head -c 8193 "$receipt" | base64 -w 0; printf '\n'
-      elif [ -x "$root/proton" ]; then
-        printf 'fx_legacy_receipt='; head -c 8193 "$receipt" | base64 -w 0; printf '\n'
-      fi
-    fi
-    continue
-  fi
-  [ -x "$root/proton" ] || continue
-  file="$root/compatibilitytool.vdf"
-  if [ -f "$file" ] && [ ! -L "$file" ]; then
-    printf '%s=' "$tool"; head -c 8193 "$file" | base64 -w 0; printf '\n'
-  fi
-done
 """#
 
     static let inspect = #"""
@@ -258,7 +232,7 @@ hd2_live_game_pids() {
 """#
     static let gameProcess = liveGameProcessFunction + "\nhd2_live_game_pids"
 
-    static func launchGame(boot: String, ticket: FXFGRuntime.DispatchTicket? = nil) -> String {
+    static func launchGame(boot: String) -> String {
         liveGameProcessFunction + "\n" + #"""
 set -u
 boot_now=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || printf 'unknown')
@@ -270,11 +244,8 @@ case "$?" in
     *) printf '{"ok":false,"reason":"game_process_probe_failed"}\n'; exit 0 ;;
 esac
 uid=$(id -u)
-fxfg_armed=false
-fxfg_prefix_error=false
-\#(ticket?.arm ?? "")
 DISPLAY=:0 XDG_RUNTIME_DIR="/run/user/$uid" steam -applaunch 553850 >/dev/null 2>&1 || { printf '{"ok":false,"reason":"steam_rejected_launch","steam_exit_code":%s}\n' "$?"; exit 0; }
-printf '{"ok":true,"started":true,"fxfg_armed":%s,"fxfg_prefix_error":%s}\n' "$fxfg_armed" "$fxfg_prefix_error"
+printf '{"ok":true,"started":true}\n'
 """#
     }
 
@@ -292,69 +263,10 @@ enum GuestService {
     static let protonJEThin = "steamac-dxmt-hd2fx-je"
     static let protonFX = "proton-fx-compatible-reclaim" // Proton-FX Compatible publication metadata.
 
-    static func compatibilityReport(_ transport: SSHTransport, context: CoreContext?) throws -> [String: JSONValue] {
+    static func selectedTool(_ transport: SSHTransport, context: CoreContext?) throws -> String? {
         let result = try transport.run(GuestScripts.compatibility, timeout: 5, context: context)
-        if result.status == 3 { return try parseCompatibilityReport("") }
         guard result.status == 0 else { throw CoreError("VDF_CONFLICT") }
-        return try parseCompatibilityReport(result.stdout)
-    }
-
-    static func parseCompatibilityReport(_ output: String) throws -> [String: JSONValue] {
-        var fields: [String: String] = [:]
-        var installed = Set<String>()
-        for line in output.split(separator: "\n") {
-            let pair = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard pair.count == 2 else { throw CoreError("VDF_CONFLICT") }
-            if pair[0] == "installed" { installed.insert(String(pair[1])) }
-            else { fields[String(pair[0])] = String(pair[1]) }
-        }
-        var report: [String: JSONValue] = [
-            "tool": .string(try mappedTool(fields["config"]) ?? ""),
-            "fx_installed": .bool(installed.contains(protonFX)),
-            "fx_rollback_available": .bool(fields["fx_rollback_available"] == "1"),
-            "je_installed": .bool(installed.contains(protonJE) || installed.contains(protonJEThin)),
-            "je_stock_installed": .bool(installed.contains(ProtonJERelease.version))
-        ]
-        if installed.contains(protonFX), let encoded = fields["fx_receipt"], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
-           let receipt = try? JSONDecoder().decode(ProtonFXReceipt.self, from: bytes),
-           receipt.schema == 2, receipt.tool == protonFX, (try? NativeVersion(receipt.version)) != nil {
-            report["fx_version"] = .string(receipt.version)
-        } else if installed.contains(protonFX), let encoded = fields["fx_legacy_receipt"],
-                  let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
-                  let receipt = try? JSONDecoder().decode(LegacyProtonFXReceipt.self, from: bytes),
-                  receipt.ntdll_sha256.range(of: #"^[0-9a-f]{64}$"#, options: .regularExpression) != nil,
-                  (try? NativeVersion(receipt.version)) != nil {
-            report["fx_version"] = .string(receipt.version)
-        }
-        let currentTool = report["tool"]?.text
-        let managedVersions = [(protonJE, "je_legacy_version"), (protonJEThin, "je_thin_version"),
-                               (ProtonJERelease.version, "je_stock_version")]
-        for (id, key) in managedVersions {
-            guard installed.contains(id), let encoded = fields[id], let bytes = Data(base64Encoded: encoded), bytes.count <= 8192,
-                  let source = String(data: bytes, encoding: .utf8),
-                  let label = try? SteamVDF(source).value(["compatibilitytools", "compat_tools", id, "display_name"]),
-                  label.utf8.count <= 128, !label.contains(where: \.isNewline),
-                  let range = label.range(of: #"[0-9]+\.[0-9]+(?:[.][0-9]+)?(?:-[A-Za-z0-9]+)*"#, options: .regularExpression) else { continue }
-            report[key] = .string(String(label[range]))
-            if currentTool == id && id != ProtonJERelease.version { report["je_version"] = report[key] }
-        }
-        // Historical consumers still receive installed managed JE metadata
-        // even when the default (stock) tool is selected.
-        if report["je_version"] == nil {
-            report["je_version"] = report["je_thin_version"] ?? report["je_legacy_version"]
-        }
-        return report
-    }
-
-    private struct ProtonFXReceipt: Decodable {
-        let schema: Int
-        let tool: String
-        let version: String
-    }
-
-    private struct LegacyProtonFXReceipt: Decodable {
-        let version: String
-        let ntdll_sha256: String
+        return try mappedTool(result.stdout.isEmpty ? nil : result.stdout)
     }
 
     static func mappedTool(_ encoded: String?) throws -> String? {
@@ -635,9 +547,8 @@ enum GuestService {
         guard result.status == 0 else { throw CoreError("STEAM_RUNTIME_REQUEST_FAILED") }
     }
 
-    static func launchGame(_ transport: SSHTransport, session: GuestSession, context: CoreContext?,
-                           ticket: FXFGRuntime.DispatchTicket? = nil) throws -> [String: JSONValue] {
-        let result = try transport.run(GuestScripts.launchGame(boot: session.boot, ticket: ticket), timeout: ticket == nil ? 40 : 50, context: context)
+    static func launchGame(_ transport: SSHTransport, session: GuestSession, context: CoreContext?) throws -> [String: JSONValue] {
+        let result = try transport.run(GuestScripts.launchGame(boot: session.boot), timeout: 40, context: context)
         guard result.status == 0 else {
             throw CoreError("GAME_START_FAILED", ["reason": .string("guest_launch_command_failed"),
                                                  "exit_code": .number(Double(result.status))])

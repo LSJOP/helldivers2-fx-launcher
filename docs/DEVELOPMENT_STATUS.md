@@ -1,5 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
+## v1.6.4-beta.17 · 2026123005 · 候选
+
+[Beta.17](DEVELOPMENT_TASKS.md#beta17) 统一使用官方插帧，默认关闭。选择 DX11/DXMT 或 DX12 后自动管理工具。已核对旧版偏好、签名组件、单游戏设置、映射及失败恢复。实机和发布待核验。
+
 ## v1.6.4-beta.16 · 2026123004 · 已发布 Pre-release
 
 [be1991b](https://github.com/LSJOP/helldivers2-fx-launcher/commit/be1991bffa0902650bc27fa5787b74a6c9caa307) 为本地 ARM64 候选。[Native CI #340](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52606424287) 排队超过十分钟，已在运行器接单前取消。参见[方案 A、实机证据与完整性记录](handoff/beta-metalfx-ui.md#beta16)。FX 1.14.0 仅用官方 MetalFX，默认关闭。DX11 继续默认。自研开关和 Presenter 仅供 FX 1.12.1 回退。稳定负载下自研帧间隔更均匀，官方呈现延迟估计更短。[Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.16) 复用已验收的签名产物。公开 Beta 索引、12 个资产的匿名下载、SHA-256 和更新签名均通过。发布时 Latest 为 v1.6.4。

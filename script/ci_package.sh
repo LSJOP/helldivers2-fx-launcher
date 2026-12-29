@@ -18,15 +18,13 @@ if [[ "${2:-internal}" == stable-candidate ]]; then
     gh release download "$prior_tag" --repo LSJOP/helldivers2-fx-launcher \
         --pattern 'update-manifest-v3.*' --dir "$work/previous"
 
-    if ! bash native-app/script/build_local_release.sh "$work/build"; then
+    component_args=(--manifest-dir "$work/previous" --tag "$prior_tag")
+    if [[ -n "${HD2_RELEASE_COMPONENT_CACHE:-}" ]]; then component_args+=(--cache "$HD2_RELEASE_COMPONENT_CACHE"); fi
+    if ! bash native-app/script/build_local_release.sh "$work/build" --assemble-stable "${component_args[@]}"; then
         cp "$work/build/release-build.txt" "${RUNNER_TEMP:-/tmp}/hd2-candidate-build.txt"
         exit 1
     fi
     app="$work/build/Products/$product.app"
-    component_args=(--resources "$app/Contents/Resources" --manifest-dir "$work/previous" --tag "$prior_tag")
-    if [[ -n "${HD2_RELEASE_COMPONENT_CACHE:-}" ]]; then component_args+=(--cache "$HD2_RELEASE_COMPONENT_CACHE"); fi
-    python3 -I -B native-app/script/shared_release_components.py "${component_args[@]}"
-    codesign --force --deep --sign - "$app"
     python3 native-app/script/package_component_update.py "$app" "$output" \
         --minimum-base-build 2026112501 --previous "$work/previous" --dmg --prepare-only
     cp THIRD_PARTY_NOTICES.md "$output/"

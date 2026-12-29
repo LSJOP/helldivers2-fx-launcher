@@ -29,10 +29,16 @@ enum LaunchService {
     }
 
     static func selectedFX(_ request: LaunchRequest) throws -> URL {
-        guard !request.fxPath.isEmpty else { throw CoreError("FX_UNAVAILABLE") }
-        guard let identity = FXDiscoveryService.identity(of: request.fxPath), identity.valid else { throw CoreError("FX_UNAVAILABLE") }
+        try selectedFX(path: request.fxPath, expected: request.context.actionExpectedFXFile)
+    }
+
+    static func selectedFX(path: String, expected: String?) throws -> URL {
+        guard !path.isEmpty, let identity = FXDiscoveryService.identity(of: path), identity.valid else {
+            throw CoreError("FX_UNAVAILABLE")
+        }
+        guard FXSupport.accepts(identity.version) else { throw CoreError("FX_UPDATE_REQUIRED") }
         let fx = URL(fileURLWithPath: identity.path)
-        try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
+        try enforceFXActionInstance(fx, expected: expected)
         return fx
     }
 
@@ -521,8 +527,7 @@ enum LaunchService {
             guard parts.count == 2 else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
             let name = String(parts[0])
             guard !parts[1].isEmpty, !item.contains("\0"), !item.contains(where: \.isNewline),
-                  ["STEAMAC_DEFAULTS_DOMAIN", "CFFIXED_USER_HOME", "STEAMAC_GAME_STATS_FILE", "STEAMAC_STREAM_DIR",
-                   "WMTR_DRAWABLES"].contains(name) || name.hasPrefix("PROTON_FX_"),
+                  ["STEAMAC_DEFAULTS_DOMAIN", "CFFIXED_USER_HOME", "STEAMAC_GAME_STATS_FILE", "STEAMAC_STREAM_DIR"].contains(name),
                   child[name] == nil || child[name] == String(parts[1]) else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
             child[name] = String(parts[1])
         }
@@ -553,27 +558,19 @@ enum LaunchService {
         return (result + ["--disk", disk, "--disk", layer + ":ro"], child)
     }
 
-    /// Reject a stale override even if a caller supplies a historical environment.
-    /// The only non-vendor path is a reserved Beta worker on the old host.
-    static func checkPresenter(arguments: [String], environment: [String: String], vendor: String,
-                               backend: FXFGComponent.Backend, reserved: String?) throws {
+    static func checkVendorWMTR(arguments: [String], vendor: String) throws {
         let positions = arguments.indices.filter { arguments[$0] == "--wmtr-lib" }
-        let override = environment.keys.contains { $0.hasPrefix("PROTON_FX_") }
-        guard positions.count <= 1, !arguments.contains(where: { $0.hasPrefix("--wmtr-lib=") }),
-              (reserved == nil) == !override, reserved == nil || backend == .legacy,
-              backend != .official || environment["WMTR_DRAWABLES"] == nil else {
+        guard positions.count <= 1, !arguments.contains(where: { $0.hasPrefix("--wmtr-lib=") }) else {
             throw CoreError("GRAPHICS_PROFILE_CONFLICT")
         }
         if let index = positions.first {
             guard index + 1 < arguments.count, !arguments.contains("--no-wmtr"),
-                  arguments[index + 1] == (reserved ?? vendor) else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
-        } else if reserved != nil {
-            throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+                  arguments[index + 1] == vendor else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
         }
     }
 
     static func launchBoundFX(_ fx: URL, disk: String, identity: String, executableDigest: String,
-                              arguments: [String], environment: [String] = [], component: FXFGRuntime.Plan? = nil,
+                              arguments: [String], environment: [String] = [],
                               context: CoreContext) throws -> Int {
         let parent = ProcessInfo.processInfo.environment
         try checkPrivateBoot(disk, identity: identity, environment: parent)
@@ -581,12 +578,8 @@ enum LaunchService {
         let layer = fx.appendingPathComponent("Contents/Resources/steamac-layer.img")
         let (argv, env) = try bootInvocation(arguments: arguments, environment: environment, disk: disk,
                                              layer: layer.path, parent: parent)
-        if let component {
-            guard component.lease.fxPath == fx.path, component.lease.diskIdentity == identity,
-                  component.lease.libraryPath != nil else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
-        }
-        try checkPresenter(arguments: argv, environment: env, vendor: GraphicsModeService.wmtr(fx).path,
-                           backend: FXFGRuntime.backend(fx: fx), reserved: component?.lease.libraryPath)
+        guard FXSupport.accepts(fxVersion(fx)) else { throw CoreError("FX_UPDATE_REQUIRED") }
+        try checkVendorWMTR(arguments: argv, vendor: GraphicsModeService.wmtr(fx).path)
         let binary = URL(fileURLWithPath: executable)
         let process = Process()
         process.executableURL = binary
@@ -612,8 +605,7 @@ enum LaunchService {
 
     @discardableResult
     static func startFX(request: LaunchRequest, fx: URL, graphicsMode: GraphicsMode? = nil,
-                        configuredTool: String? = nil, configuredImage: String? = nil,
-                        resumeArmedGraphics: Bool = false) throws -> Bool {
+                        configuredTool: String? = nil, configuredImage: String? = nil) throws -> Bool {
         let lock = try CoreFileLock.acquire(lockURL)
         defer { lock.release() }
         try enforceFXActionInstance(fx, expected: request.context.actionExpectedFXFile)
@@ -644,26 +636,15 @@ enum LaunchService {
         guard let disk, let digest = integrity["actual_sha256"]?.text else { throw CoreError("FX_IDENTITY_UNVERIFIED") }
         try checkPrivateBoot(disk, identity: expectedBootDisk, environment: ProcessInfo.processInfo.environment)
         try verifyDiskAvailable(disk, fx: fx, context: request.context)
-        if resumeArmedGraphics {
-            guard let graphics = try GraphicsModeService.load(fx: fx, disk: disk),
-                  graphics.stage == .armed else { throw CoreError("GRAPHICS_RECOVERY_REQUIRED") }
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
-            return true
-        }
         if graphicsMode == .dx11, configuredTool == GuestService.protonFX {
             guard let configuredImage, request.configuration["verified_ssh_image"]?.text == configuredImage else {
                 throw CoreError("FX_CONFIGURED_BOOT_UNVERIFIED")
             }
             let record = try GraphicsModeService.configuredMetalBootRecord(
                 fx: fx, disk: disk, verifiedDiskID: request.context.verifiedSSHDiskFile,
-                executable: integrity["actual_sha256"]?.text, unified: FXFGRuntime.usesUnifiedPackage(fx: fx))
+                executable: integrity["actual_sha256"]?.text)
             try GraphicsModeService.start(.dx11, record: record, request: request, fx: fx, transport: transport,
-                                          compatibleEnvironment: [], componentTool: configuredTool)
-            return true
-        }
-        if graphicsMode == .dx11,
-           let graphics = try GraphicsModeService.load(fx: fx, disk: disk), graphics.stage == .armed {
-            try GraphicsModeService.start(.dx11, record: graphics, request: request, fx: fx, transport: transport, componentTool: configuredTool)
+                                          compatibleEnvironment: [])
             return true
         }
         let arguments = launchArguments(transport: transport)
@@ -725,7 +706,7 @@ enum LaunchService {
     }
 
     static func connect(_ request: LaunchRequest, fx: URL, transport: SSHTransport,
-                        configured: Bool = false, allowDXMT: Bool = false) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
+                        allowDXMT: Bool = false) throws -> (GuestSession, [String: JSONValue], [String: JSONValue]) {
         guard let gvproxy = LaunchResources.gvproxyBinary else { throw CoreError("GVPROXY_UNAVAILABLE") }
         let endpoint = {
             try endpointIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context)
@@ -744,7 +725,7 @@ enum LaunchService {
         }) {
             try hostIdentity(fx: fx, gvproxy: gvproxy, transport: transport, context: request.context, allowPublisherNetwork: true)
         }
-        let state = try GuestService.state(transport, context: request.context, includeComponentHashes: !configured)
+        let state = try GuestService.state(transport, context: request.context, includeComponentHashes: true)
         guard state["boot"]?.text == session.boot else {
             throw CoreError("FX_ENTRY_MISMATCH", ["reason": .string("guest_boot_changed")])
         }
@@ -769,7 +750,9 @@ enum LaunchService {
 
     static func launchOptionsReady(_ launch: String?) -> Bool {
         guard let launch else { return false }
-        return requiredLaunchTokens.allSatisfy { launch.contains($0) }
+        let tokens = launch.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard let command = tokens.firstIndex(of: "%command%"), !tokens.contains("--use-d3d11") else { return false }
+        return requiredLaunchTokens.allSatisfy { tokens[..<command].contains($0) }
     }
 
     static func checkProxyPort() -> Bool {

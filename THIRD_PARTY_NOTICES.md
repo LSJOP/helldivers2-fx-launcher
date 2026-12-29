@@ -26,6 +26,15 @@ The reviewed archive is the unmodified upstream release asset from `jegglest/pro
 
 The archive retains its consolidated `LICENSE` and `LICENSE.OFL`. Proton's top level is BSD-3-Clause and the archive includes components under LGPL, MPL, zlib, MIT, BSD, SIL OFL and other recorded terms. Any public binary distribution must include the corresponding-source archive fixed by `native-app/Resources/proton-je-11.0-20261014-3-source-lock.json`; external source links alone are not counted as completion of that obligation. See [the Proton-JE audit](docs/audits/Proton_JE_Redistribution_Audit.md) for the exact release identity and remaining Stable gates.
 
+## Proton-FX Compatible
+
+The signed App contains `Contents/Resources/Compatible.zip`. It includes the
+[Proton-FX installer sources](https://github.com/LSJOP/Proton-FX), license,
+notices and the [v0.3.2 Wine module and source information](https://github.com/LSJOP/Proton-FX/releases/tag/v0.3.2).
+See `Wine-COPYING.LIB`, `wine-source.txt` and `THIRD_PARTY_NOTICES.md` inside
+the archive. The exact installer revision and input hashes are pinned in
+`script/stage_compatible.py`. DXMT and WineMetal are supplied by the installed FX.
+
 ## Super Earth city banner
 
 `SuperEarthCityCinematic.png` is the user-approved Plan A AI-generated concept artwork, supplied without the blue arc. The original supplied PNG is stored in the Xcode asset catalog. The Dashboard displays it with proportional clipping. Provenance and reference inventory are recorded in [Dashboard UI V002](docs/design/Dashboard_UI_V002/README.md). This concept artwork has no official game-art attribution.

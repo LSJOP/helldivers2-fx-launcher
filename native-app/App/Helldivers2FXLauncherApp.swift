@@ -127,15 +127,6 @@ import AppKit
 }
 
 @main
-enum LauncherEntry {
-    @MainActor static func main() {
-        if CommandLine.arguments.dropFirst().first == FXFGRuntime.watchArgument {
-            FXFGRuntime.watchSession()
-            return
-        }
-        Helldivers2FXLauncherApp.main()
-    }
-}
 struct Helldivers2FXLauncherApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var state: AppState
@@ -191,7 +182,7 @@ struct Helldivers2FXLauncherApp: App {
     private var regularContent: some View {
         ContentView(state: state, tasks: state.tasks)
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                state.refreshVisibleMetalFX()
+                state.refreshMetalFXPreference()
             }
             .onChange(of: state.selection) { _, page in state.hostMemory.showDashboard(page == nil || page == .dashboard) }
             .task {

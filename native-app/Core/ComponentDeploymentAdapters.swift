@@ -608,13 +608,6 @@ finally:
 
 /// Pinned-source build review and independent installed-runtime compatibility probes.
 enum FEXWorkflow {
-    // These exact FX releases shipped the same stock FEX binary and failed
-    // the recorded Wine launch. A synthetic probe or approval cannot override this.
-    static func hasKnownLaunchIncompatibility(fxVersion: String, architecture: String, executableSHA256: String?) -> Bool {
-        ["1.9.9", "1.9.12"].contains(fxVersion) && architecture == "aarch64" &&
-            executableSHA256 == "f9cbb7a70e804b9930fed02fd9d1349d49d7808faace703063a9b4944bc3568e"
-    }
-
     static func runtimeProbeInput(boot: String, tree: String, runtimePath: String) -> String {
         let input: JSONValue = .object(["boot": .string(boot), "tree": .string(tree), "runtime_path": .string(runtimePath)])
         return Data(CoreJSON.encode(input).utf8).base64EncodedString()
@@ -661,12 +654,6 @@ enum FEXWorkflow {
             }
         }
         guard staticResult["preflight"]?.boolean == true, let tree = staticResult["tree"]?.text else { return }
-        if hasKnownLaunchIncompatibility(fxVersion: snapshot.fxVersion, architecture: snapshot.architecture,
-                                         executableSHA256: staticResult["executable_sha256"]?.text) {
-            snapshot.facts["fex_reason"] = "FEX_KNOWN_LAUNCH_INCOMPATIBILITY"
-            snapshot.facts["fex_diagnostic_reason"] = "FEX_KNOWN_LAUNCH_INCOMPATIBILITY"
-            return
-        }
         let approval = runtimeApproval(tree: tree, snapshot: snapshot)
         snapshot.facts["fex_fingerprint"] = approval
         snapshot.facts["fex_tree"] = tree
@@ -1326,7 +1313,7 @@ extension FEXWorkflow {
         let repairable = ["FEX_MISSING", "FEX_NOT_EXECUTABLE", "FEX_ARCHITECTURE",
                           "FEX_INTEGRATION_MISSING", "FEX_CHANGED", "FEX_INTEGRITY_FAILED",
                           "FEX_RUNTIME_FAILED", "FEX_DEPENDENCY_FAILED", "FEX_LOCAL_RUNTIME_MISSING",
-                          "FEX_KNOWN_LAUNCH_INCOMPATIBILITY", "FEX_PROTON_INTEGRATED_UNVERIFIED",
+                          "FEX_PROTON_INTEGRATED_UNVERIFIED",
                     "STEAM_RUNTIME_INCOMPATIBLE"]
         guard repairable.contains(reason) else {
             throw CoreError(reason, ["diagnostic_reason": .string(before.facts["fex_diagnostic_reason"] ?? reason)])

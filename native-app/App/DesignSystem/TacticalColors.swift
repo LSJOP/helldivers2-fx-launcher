@@ -20,7 +20,7 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// The isolated FXFG acceptance App uses the same reviewed art as distribution.
+/// The isolated acceptance App uses the same reviewed art as distribution.
 /// Keep the optional unpublished overlay exclusive to Debug review copies.
 @MainActor
 enum LocalThemeArtwork {

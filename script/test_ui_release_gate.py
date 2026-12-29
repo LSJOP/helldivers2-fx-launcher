@@ -13,16 +13,16 @@ import ui_release_gate as gate
 
 class UIContract(unittest.TestCase):
     def test_approved_layout_and_controls_still_connected(self):
-        # Keep the visible controls, not a hash of Swift files that also integrate FXFG.
+        # Keep the visible controls, not a hash of Swift files.
         required = {
             "Views/DashboardView.swift": (
                 "DashboardCards(", "left: $leftDetail, right: $rightDetail",
                 "DashboardDetailPanel(showFirst: leftDetail == .graphics)",
                 "DashboardDetailPanel(showFirst: rightDetail == .network)",
                 "DashboardFrameRateDetail(", "InterfaceThemeCard(state: state)",
-                "state.selectCompatibilityTool(", "state.selectGraphicsMode(",
-                "GraphicsMode.dx11, .dx12", "graphics.proton-fx-actions",
-                "state.requestMetalFX(", "dashboard.metalfx-request", "dashboard.metalfx-status"),
+                "state.selectGraphicsMode(",
+                "GraphicsMode.dx11, .dx12", "dashboard.graphics-status",
+                "state.requestMetalFX(", "dashboard.metalfx-request", "dashboard.official-fx"),
             "Views/SidebarView.swift": (
                 'LocalThemeArtwork.image("sidebar_battle.png")',
                 'LocalThemeArtwork.image("fx_badge.png")',
@@ -113,9 +113,9 @@ class InstalledUI(unittest.TestCase):
     def test_incomplete_catalog_and_changed_audio(self):
         catalog = self.resources / "native-locales.json"
         labels = json.loads(catalog.read_bytes())
-        del labels["zh-CN"]["ui.graphics.tool"]
+        del labels["zh-CN"]["ui.fx.upgrade"]
         catalog.write_text(json.dumps(labels))
-        with self.assertRaisesRegex(ValueError, "ui.graphics.tool"):
+        with self.assertRaisesRegex(ValueError, "ui.fx.upgrade"):
             self.verify()
         (self.resources / "Beta9InterfaceSounds/ui_startup.wav").write_bytes(b"stale")
         with self.assertRaisesRegex(ValueError, "interface sound set"):

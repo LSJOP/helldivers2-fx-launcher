@@ -18,7 +18,7 @@ with patch.object(sys, 'path', [str(Path(__file__).resolve().parents[1] / 'nativ
 class BetaPublicationGate(unittest.TestCase):
     def test_full_archive_reuses_only_the_exact_verified_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tag = 'v1.6.4-beta.16'
+            tag = 'v1.6.4-beta.17'
             source = Path(tmp) / f'HELLDIVERS2-FX-Launcher-{tag}-arm64.zip'
             output = source.with_name(source.stem + '-update.zip')
             with zipfile.ZipFile(source, 'w') as archive:
@@ -29,18 +29,18 @@ class BetaPublicationGate(unittest.TestCase):
                 compress.assert_not_called()
             self.assertEqual(output.read_bytes(), source.read_bytes())
             self.assertEqual(result['sha256'], digest)
-            for selected, sha in [('v1.6.1-beta.15', digest), (tag, '0'*64), (tag, '')]:
+            for selected, sha in [('v1.6.4-beta.16', digest), (tag, '0'*64), (tag, '')]:
                 with self.subTest(tag=selected, sha=sha), self.assertRaises(ValueError):
                     packaging.full_archive(None, output, selected, [source, sha])
 
-    def test_signed_but_different_baseline_cannot_supply_beta16_modules(self):
+    def test_signed_but_different_baseline_cannot_supply_beta_modules(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(packaging.subprocess, 'run') as verify:
             path = Path(tmp) / 'beta-update-manifest.json'
-            prior = dict(schema=3, bundleID=packaging.BETA_ID, channel='beta', version='1.6.1-beta.15',
-                         build=2026122904, sourceCommit='c6f9c251724b73a4a61f72c24f94c617867cdbde',
+            prior = dict(schema=3, bundleID=packaging.BETA_ID, channel='beta', version='1.6.4-beta.16',
+                         build=2026123004, sourceCommit='be1991bffa0902650bc27fa5787b74a6c9caa307',
                          components=dict(modules=[dict(id=k) for k in packaging.DESTINATIONS]))
             path.write_text(json.dumps(prior))
-            args = (Path(tmp), 'pinned-public-key', 'verifier', '1.6.4-beta.16')
+            args = (Path(tmp), 'pinned-public-key', 'verifier', '1.6.4-beta.17')
             self.assertEqual(set(packaging.previous_modules(*args)), set(packaging.DESTINATIONS))
             verify.assert_called_once()
             for field, wrong in [('version', '1.6.1-beta.13'), ('build', 2026122901), ('sourceCommit', 'a'*40)]:

@@ -1,18 +1,12 @@
 {
   "schema": 1,
   "status": "V1_0_7_RC_RIGHTS_REVIEWED_LIVE_ACCEPTANCE_REQUIRED",
-  "compatibility": "isolated FX 1.9.9 / SteamOS 0.4.5 aarch64 only; no gameplay claim",
+  "compatibility": "FX 1.14.0 or later on arm64, subject to interface and component verification",
   "bundled": [
     {
       "name": "environment-profile-v1.json",
-      "bytes": 3303,
-      "sha256": "2196d9703c5a30f5e872ddf32d8d712b60363b56c33f0d1db69cd8a7512b3d4a",
-      "bundled": true
-    },
-    {
-      "name": "successful-environment-baseline-v1.json",
-      "bytes": 2700,
-      "sha256": "2c656c5fc207e06245a8d0425805e7a12bf86f565351a1e26a422574ff9ecc01",
+      "bytes": 2589,
+      "sha256": "85465edde20742eb0eecc0131cef57461d7bdc6b8d5af88199ab8cef19b4c3bd",
       "bundled": true
     },
     {

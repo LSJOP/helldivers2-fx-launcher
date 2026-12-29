@@ -36,13 +36,9 @@ struct DashboardView: View {
                 } second: {
                     DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
                         fillsHeight: wideOverview,
-                        official: state.showsOfficialMetalFX, fxRunning: state.selectedFXRunning == true,
-                        focusFX: state.focusOfficialFX,
-                        metalFX: state.showsMetalFXPreference
-                            ? Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }) : nil,
-                        quality: Binding(get: { state.metalFXQuality }, set: { state.selectMetalFXQuality($0) }),
-                        metalFXState: state.metalFXPresentationState,
-                        completedDisplayRates: state.metalFXCompletedDisplayRates)
+                        fxRunning: state.selectedFXRunning == true, canEdit: state.canEditMetalFX,
+                        focusFX: state.focusOfficialFX, error: state.metalFXError,
+                        metalFX: Binding(get: { state.metalFXRequested }, set: { state.requestMetalFX($0) }))
                 }
                 DashboardDetailPanel(showFirst: rightDetail == .network) {
                     DashboardNetworkDetail(monitor: state.hostNetwork, state: state, tasks: tasks,
@@ -71,25 +67,12 @@ struct DashboardView: View {
         }
     }
 
-    private var compatibilitySegments: some View {
-        HStack(spacing: 8) {
-            ForEach(CompatibilityTool.allCases, id: \.self) { tool in
-                graphicsOption(tool.rawValue, selected: state.compatibilityTool == tool,
-                               enabled: state.canSelectCompatibilityTool, identifier: "graphics.tool.\(tool.rawValue)") {
-                    state.selectCompatibilityTool(tool)
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(state.t("ui.graphics.tool"))
-    }
-
     private var directXOptions: some View {
         HStack(spacing: 8) {
             ForEach([GraphicsMode.dx11, .dx12], id: \.self) { mode in
                 graphicsOption(mode == .dx11 ? "DirectX 11" : "DirectX 12",
-                               selected: state.selectedGraphicsMode == mode,
-                               enabled: state.canSelectGraphicsMode(mode), identifier: "graphics.directx.\(mode.rawValue)") {
+                               selected: state.graphicsChoice == mode,
+                               enabled: state.canSelectGraphicsMode, identifier: "graphics.directx.\(mode.rawValue)") {
                     state.selectGraphicsMode(mode)
                 }
             }
@@ -128,17 +111,6 @@ struct DashboardView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func graphicsChoiceGroup<Options: View>(_ title: String, @ViewBuilder options: () -> Options) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(TacticalTypography.caption.weight(.semibold))
-                .foregroundStyle(c.muted)
-                // Each options row already supplies this group name to VoiceOver.
-                .accessibilityHidden(true)
-            options()
-        }
-    }
-
     @ViewBuilder private var graphicsSectionGap: some View {
         if wideOverview {
             Spacer(minLength: 14)
@@ -151,27 +123,15 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 0) {
             DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
                 .padding(.bottom, 14)
-            graphicsChoiceGroup(state.t("ui.graphics.tool")) { compatibilitySegments }
-            // Share surplus height between the options and their metadata, so
-            // the paired card can grow without leaving a single empty band.
-            graphicsSectionGap
-            graphicsChoiceGroup(state.t("ui.dashboard.graphics.field")) { directXOptions }
-            graphicsSectionGap
-            VStack(alignment: .leading, spacing: 10) {
-                DashboardDivider()
-                graphicsRuntimeVersion
-                graphicsSwitchFeedback
-                if state.showsMetalFXPreference && state.metalFXPresentationState == .incompatibleOff {
-                    Text(state.t("ui.fxfg.state.incompatibleOff"))
-                        .font(TacticalTypography.caption)
-                        .foregroundStyle(c.muted)
-                }
-                if state.graphicsPreservedTool && state.compatibilityTool != .protonFX {
-                    Text(state.t("ui.graphics.customTool")).font(TacticalTypography.caption)
-                    TacticalButton(title: state.t("ui.graphics.restoreTool"), symbol: "arrow.uturn.backward",
-                                   disabledReason: tasks.busy ? state.t("ui.224") : nil) {
-                        state.startEnvironmentWorkflow(launchGame: false, restoreTool: true)
-                    }
+            directXOptions
+            if state.needsFXUpdate || state.graphicsSwitching ||
+                (state.graphicsError != nil && (!state.environmentWorkflow.launchesGame || state.graphicsTarget != nil)) {
+                graphicsSectionGap
+                DashboardDivider().padding(.bottom, 10)
+                if state.needsFXUpdate {
+                    Text(state.t("ui.fx.upgrade")).font(TacticalTypography.body).foregroundStyle(c.warning)
+                } else {
+                    graphicsSwitchFeedback
                 }
             }
         }
@@ -179,47 +139,12 @@ struct DashboardView: View {
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 
-    @ViewBuilder private var graphicsRuntimeVersion: some View {
-        if let tool = state.compatibilityTool {
-            HStack(spacing: 8) {
-                Text(state.t("ui.graphics.toolVersion")).foregroundStyle(c.muted)
-                Spacer(minLength: 2)
-                Text(state.compatibilityVersionText)
-                    .font(TacticalTypography.caption.weight(.semibold)).monospacedDigit()
-                    .multilineTextAlignment(.trailing)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(c.secondary, in: Capsule())
-                    .textSelection(.enabled)
-                if tool == .protonFX, state.protonFXUpdateAvailable == true || state.protonFXRollbackAvailable {
-                    Menu {
-                        if state.protonFXUpdateAvailable == true {
-                            Button(state.t("ui.graphics.installFXUpdate")) { state.manageProtonFX(rollback: false) }
-                        }
-                        if state.protonFXRollbackAvailable {
-                            Button(state.t("ui.graphics.rollbackFXUpdate")) { state.manageProtonFX(rollback: true) }
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton).fixedSize()
-                    .disabled(!state.canSelectCompatibilityTool)
-                    .accessibilityLabel("Proton-FX")
-                    .accessibilityIdentifier("graphics.proton-fx-actions")
-                }
-            }
-            .frame(minHeight: 26)
-        } else if let steamTool = state.externalSteamTool {
-            TacticalInfoRow(title: state.t("ui.graphics.steamTool"), value: steamTool)
-        }
-    }
-
     private var graphicsSwitchFeedback: some View {
         ZStack(alignment: .topLeading) {
             if state.graphicsSwitching, let target = state.graphicsTarget {
                 GraphicsSwitchProgress(target: target, language: state.languageCode, progress: state.graphicsProgress,
                                        colors: c, reduceMotion: reduceMotion)
-            } else if let error = state.graphicsError, state.graphicsTarget != nil,
-                      !state.environmentWorkflow.launchesGame {
+            } else if let error = state.graphicsError, !state.environmentWorkflow.launchesGame || state.graphicsTarget != nil {
                 let message = error.message(state.languageCode)
                 let unconfirmed = state.t("ui.graphics.session.unconfirmed")
                 VStack(alignment: .leading, spacing: 2) {
@@ -241,33 +166,6 @@ struct DashboardView: View {
                     }
                 }
                 .accessibilityIdentifier("graphics.switch-error")
-            } else {
-                let status = state.graphicsConfigurationStatus
-                let title = [state.t(status.textKey), status.tone == .success ? state.t("ui.dashboard.dx11.active") : nil]
-                    .compactMap { $0 }.joined(separator: " · ")
-                // Keep the generic unverified state once if the runtime
-                // row already shows it. A real configuration, renderer, or
-                // update signal must still appear independently.
-                let unverified = status.textKey == "ui.graphics.toolUnverified"
-                let genericUnverified = state.t("ui.368")
-                let repeatsVersion = unverified && state.compatibilityTool != nil &&
-                    state.compatibilityVersionText == genericUnverified
-                let update = state.compatibilityTool == .protonFX ? state.protonFXUpdateStatus : nil
-                let repeatsConfiguration = unverified && update == genericUnverified
-                if !repeatsVersion || (update != nil && !repeatsConfiguration) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if !repeatsVersion {
-                            DashboardStatusPill(title: title, level: status.level)
-                                .accessibilityIdentifier("graphics.configuration-status")
-                        }
-                        if let update, !repeatsConfiguration {
-                            Text(update)
-                                .foregroundStyle(state.protonFXUpdateAvailable == true ? c.accent : c.muted)
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .accessibilityIdentifier("graphics.proton-fx-update-status")
-                        }
-                    }
-                }
             }
         }
         .font(TacticalTypography.caption)
@@ -415,6 +313,7 @@ struct DashboardView: View {
         let configuration = state.environmentStatus(path)
         let configured = configuration == .configured
         let configurationKey = unavailable ? "ui.dashboard.unavailable"
+            : !FXSupport.accepts(candidate["version"]?.text) ? "ui.fx.upgrade"
             : configured ? "ui.fx.environment.configured"
             : configuration == .unverified ? "ui.fx.environment.unverified"
             : configuration == .incomplete ? "ui.fx.environment.incomplete" : "ui.fx.environment.notConfigured"
@@ -477,6 +376,7 @@ struct DashboardView: View {
     private var actionDisabledReason: String? {
         if tasks.busy { return state.t("ui.224") }
         if state.fxSelection.selected == nil { return state.t("ui.fx.choose") }
+        if state.needsFXUpdate { return state.t("ui.fx.upgrade") }
         if !state.canRequestFXAction { return state.t("ui.fx.lifecycle.waiting") }
         return nil
     }
@@ -781,12 +681,10 @@ private struct DashboardFrameRateDetail: View {
     let record: FXGamePerformance.Record?
     let language: String
     let fillsHeight: Bool
-    let official, fxRunning: Bool
+    let fxRunning, canEdit: Bool
     let focusFX: () -> Void
-    let metalFX: Binding<Bool>?
-    let quality: Binding<Bool>
-    let metalFXState: FXGamePerformance.FrameGeneration.State
-    let completedDisplayRates: FXGamePerformance.FrameGeneration.CompletedDisplayRates?
+    let error: ErrorState?
+    let metalFX: Binding<Bool>
     @Environment(\.colorScheme) private var scheme
     @Environment(\.interfaceTheme) private var interfaceTheme
 
@@ -796,18 +694,7 @@ private struct DashboardFrameRateDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             DashboardCardTitle(title: t("ui.fps.title"), symbol: "speedometer")
-            if official {
-                officialFrameGeneration
-            } else if let metalFX {
-                frameGenerationControl(metalFX)
-                Picker(t("ui.fxfg.mode"), selection: quality) {
-                    Text(t("ui.fxfg.performance")).tag(false)
-                    Text(t("ui.fxfg.quality")).tag(true)
-                }
-                .pickerStyle(.menu)
-                .tint(c.accent)
-                .accessibilityIdentifier("dashboard.metalfx-mode")
-            }
+            officialFrameGeneration
             if let record {
                 readings(record)
                 Divider().overlay(c.line.opacity(0.35))
@@ -816,19 +703,6 @@ private struct DashboardFrameRateDetail: View {
             } else {
                 Text(t("ui.fps.empty")).foregroundStyle(.secondary)
             }
-            if let metalFX {
-                if record == nil {
-                    TacticalInfoRow(title: t("ui.fps.average"), value: "—")
-                }
-                let rates = completedDisplayRates?.matches(record) == true ? completedDisplayRates : nil
-                TacticalInfoRow(title: t("ui.fxfg.minimum"), value: fps(rates?.minimum))
-                TacticalInfoRow(title: t("ui.fxfg.maximum"), value: fps(rates?.maximum))
-                if metalFX.wrappedValue {
-                    TacticalInfoRow(title: t("ui.fxfg.original"), value: fps(rates?.original))
-                    TacticalInfoRow(title: t("ui.fxfg.generated"), value: fps(rates?.generated))
-                    TacticalInfoRow(title: t("ui.fxfg.final"), value: fps(rates?.final))
-                }
-            }
         }
         .modifier(DashboardSurface(fillsHeight: fillsHeight))
         .accessibilityIdentifier("dashboard.frame-rate-detail")
@@ -836,57 +710,30 @@ private struct DashboardFrameRateDetail: View {
 
     @ViewBuilder private var officialFrameGeneration: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Label(t("ui.fg.official"), systemImage: "film.stack")
-                .font(TacticalTypography.body).foregroundStyle(c.text)
-            Text(t("ui.fg.settings")).font(TacticalTypography.caption).foregroundStyle(c.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            Toggle(t("ui.fg.official"), isOn: metalFX)
+                .toggleStyle(.switch)
+                .font(TacticalTypography.body.weight(.semibold)).tint(c.accent)
+                .disabled(!canEdit)
+                .accessibilityIdentifier("dashboard.metalfx-request")
+            if let error {
+                Text(error.message(language)).font(TacticalTypography.caption).foregroundStyle(c.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if fxRunning {
+                Text(t("ui.fg.settings")).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 TacticalButton(title: t("ui.fg.focus"), symbol: "arrow.up.forward.app") { focusFX() }
                     .accessibilityIdentifier("dashboard.official-fx")
             }
             if let sample = record?.generation {
                 Divider().overlay(c.line.opacity(0.35))
                 TacticalInfoRow(title: t("ui.fg.snapshot"),
-                                value: t(sample.enabled ? "ui.fxfg.state.enabled" : "ui.fxfg.state.off"))
-                TacticalInfoRow(title: t("ui.fxfg.original"), value: fps(Double(sample.game)))
+                                value: t(sample.enabled ? "ui.fg.enabled" : "ui.fg.off"))
+                TacticalInfoRow(title: t("ui.fg.original"), value: fps(Double(sample.game)))
                 TacticalInfoRow(title: t("ui.fg.screen"), value: fps(Double(sample.screen)))
             }
         }
         .accessibilityIdentifier("dashboard.official-metalfx")
-    }
-
-    private func frameGenerationControl(_ preference: Binding<Bool>) -> some View {
-        let level: HostMemoryLevel = switch metalFXState {
-        case .off, .unsupported, .incompatibleOff: .unknown
-        case .waitingForComponent, .waitingForGame, .configuring, .nextLaunch, .enabled,
-             .checking, .deploying, .switching, .initializing: .warning
-        case .running: .normal
-        case .fallback, .unconfirmed, .hostFailed, .prefixFailed, .componentFailed, .sessionFailed: .critical
-        }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                generationToggle(preference).fixedSize()
-                Spacer(minLength: 0)
-                generationStatus(level).fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                generationToggle(preference)
-                generationStatus(level)
-            }
-        }
-    }
-
-    private func generationToggle(_ preference: Binding<Bool>) -> some View {
-        Toggle(t("ui.fxfg.toggle"), isOn: preference)
-            .toggleStyle(.switch)
-            .tint(c.accent)
-            .font(TacticalTypography.body.weight(.semibold))
-            .accessibilityIdentifier("dashboard.metalfx-request")
-    }
-
-    private func generationStatus(_ level: HostMemoryLevel) -> some View {
-        DashboardStatusPill(title: t(metalFXState.localizationKey), level: level)
-            .accessibilityIdentifier("dashboard.metalfx-status")
     }
 
     private func fps(_ value: Double?) -> String {

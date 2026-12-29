@@ -7,141 +7,13 @@ enum DeploymentState: String, Codable, CaseIterable {
     case Completed, Failed, RecoveryRequired, Unsupported
 }
 enum Requirement: String, Codable { case REQUIRED, CONDITIONAL, OPTIONAL, UNKNOWN }
-enum EvidenceLevel: String, Codable { case observed, reproduced, multiplayer, upstream, inferred, unknown }
-struct BaselineEvidence: Codable {
-    let value: String, level: EvidenceLevel, source: String
-}
-struct SuccessfulEnvironmentBaseline: Codable {
-    let id: String, schemaVersion: Int, fxVersion: BaselineEvidence, steamOSVersion: BaselineEvidence
-    let architecture: BaselineEvidence, fexVersion: BaselineEvidence, fexExecutableSHA256: BaselineEvidence
-    let protonVersion: BaselineEvidence, protonArchiveSHA256: BaselineEvidence, protonArchiveBytes: Int64
-    let protonNTDLLSHA256: BaselineEvidence, graphicsPath: BaselineEvidence, vulkanDriver: BaselineEvidence
-    let managedLaunchOptions: [String: BaselineEvidence], observedLaunchOptions: [String: BaselineEvidence]
-    let ipv6Policy: String, acceptance: [String: BaselineEvidence]
-    func validate() throws {
-        guard schemaVersion == 1, fxVersion.level != .inferred, steamOSVersion.level != .inferred,
-              architecture.value == "aarch64", ApprovedArtifact.hash(fexExecutableSHA256.value),
-              ApprovedArtifact.hash(protonArchiveSHA256.value), ApprovedArtifact.hash(protonNTDLLSHA256.value),
-              protonArchiveBytes > 0, ipv6Policy == "diagnostic_only_non_blocking" else { throw CoreError("BASELINE_INVALID") }
-    }
-    static func bundled() throws -> SuccessfulEnvironmentBaseline {
-        guard let url = Bundle.main.url(forResource: "successful-environment-baseline-v1", withExtension: "json") else { throw CoreError("BASELINE_INVALID") }
-        let data = try Data(contentsOf: url)
-        guard data.count < 1_048_576 else { throw CoreError("BASELINE_INVALID") }
-        let result = try JSONDecoder().decode(Self.self, from: data); try result.validate(); return result
-    }
-}
-/// Version selection describes policy, not runtime compatibility or eligibility.
-struct FXSemanticVersion: Comparable {
-    let core: [Int]
-    let prerelease: [String]
-
-    init?(_ text: String) {
-        let raw = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let version = raw.hasPrefix("v") ? String(raw.dropFirst()) : raw
-        let withoutBuild = version.split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false)
-        guard !withoutBuild.isEmpty,
-              withoutBuild.count == 1 || Self.validIdentifiers(withoutBuild[1], forbidLeadingZeros: false) else { return nil }
-        let parts = withoutBuild[0].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
-        guard !parts.isEmpty else { return nil }
-        let numbers = parts[0].split(separator: ".", omittingEmptySubsequences: false)
-        guard (2...3).contains(numbers.count),
-              numbers.allSatisfy({ Self.isNumeric(String($0)) && ($0.count == 1 || $0.first != "0") }) else { return nil }
-        let parsed = numbers.compactMap { Int($0) }
-        guard parsed.count == numbers.count,
-              parts.count == 1 || Self.validIdentifiers(parts[1], forbidLeadingZeros: true) else { return nil }
-        core = parsed + Array(repeating: 0, count: 3 - parsed.count)
-        prerelease = parts.count == 2 ? parts[1].split(separator: ".").map(String.init) : []
-    }
-
-    private static func isNumeric(_ text: String) -> Bool {
-        !text.isEmpty && text.utf8.allSatisfy { (48...57).contains($0) }
-    }
-
-    private static func validIdentifiers(_ text: Substring, forbidLeadingZeros: Bool) -> Bool {
-        text.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { component in
-            !component.isEmpty && component.utf8.allSatisfy {
-                (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45
-            } && (!forbidLeadingZeros || !isNumeric(String(component)) || component.count == 1 || component.first != "0")
-        } && !text.isEmpty
-    }
-
-    static func < (lhs: Self, rhs: Self) -> Bool {
-        if lhs.core != rhs.core { return lhs.core.lexicographicallyPrecedes(rhs.core) }
-        if lhs.prerelease.isEmpty != rhs.prerelease.isEmpty { return !lhs.prerelease.isEmpty }
-        for (a, b) in zip(lhs.prerelease, rhs.prerelease) where a != b {
-            let aNumeric = isNumeric(a), bNumeric = isNumeric(b)
-            if aNumeric != bNumeric { return aNumeric }
-            if aNumeric && a.count != b.count { return a.count < b.count }
-            return a < b
-        }
-        return lhs.prerelease.count < rhs.prerelease.count
-    }
-}
-
-struct FXProfileRule: Codable {
-    let exact: [String]
-    let minimum: String?
-    let maximum: String?
-
-    private var start: FXSemanticVersion? { minimum.flatMap(FXSemanticVersion.init) }
-    private var end: FXSemanticVersion? { maximum.flatMap(FXSemanticVersion.init) }
-    private var exactVersions: [FXSemanticVersion] { exact.compactMap(FXSemanticVersion.init) }
-    private var anchors: [FXSemanticVersion] { exactVersions + [start ?? end].compactMap { $0 } }
-
-    var valid: Bool {
-        if let start, let end, start > end { return false }
-        return !anchors.isEmpty && exactVersions.count == exact.count &&
-            (minimum == nil || start != nil) && (maximum == nil || end != nil)
-    }
-
-    private func covers(_ value: FXSemanticVersion) -> Bool {
-        (start != nil || end != nil) && (start.map { $0 <= value } ?? true) && (end.map { value <= $0 } ?? true)
-    }
-
-    /// Ordered rules break ties; production places explicit overlays before the shared policy.
-    static func selection(for version: String, among rules: [Self]) -> Int? {
-        let candidates = rules.enumerated().filter { $0.element.valid }
-        guard !candidates.isEmpty else { return nil }
-        var ranked: [(index: Int, version: FXSemanticVersion)] = []
-        for (index, rule) in candidates {
-            ranked.append(contentsOf: rule.anchors.map { (index, $0) })
-        }
-        ranked.sort {
-            $0.version == $1.version ? $0.index < $1.index : $0.version > $1.version
-        }
-        guard let observed = FXSemanticVersion(version) else { return ranked.first?.index }
-        if let exact = candidates.first(where: { $0.element.exactVersions.contains(observed) }) { return exact.offset }
-        let covering = candidates.filter { $0.element.covers(observed) }
-        if let coveringAnchor = ranked.first(where: { entry in
-            covering.contains(where: { $0.offset == entry.index }) && entry.version <= observed
-        }) { return coveringAnchor.index }
-        if let range = covering.first { return range.offset }
-        if let fallback = ranked.first(where: { $0.version <= observed }) { return fallback.index }
-        guard let earliest = ranked.last?.version else { return nil }
-        return ranked.first(where: { $0.version == earliest })?.index
-    }
-}
-
-struct FXProfileVariant: Codable {
-    let id: String
-    let rule: FXProfileRule
-    let dx11ConfigurationRevision: Int?
-    let fexVersion: String?
-    let protonVersion: String?
-    let vulkan: String?
-    let launchOptions: [String: String]?
-    let requirements: [String: Requirement]?
-}
-
 struct EnvironmentProfile: Codable {
-    private(set) var dx11ConfigurationRevision: Int?
-    private(set) var id: String
+    let dx11ConfigurationRevision: Int?
+    let id: String
     let version: Int, fx: [String], steamOS: [String], architecture: String, appID: String
-    private(set) var fexVersion: String, protonVersion: String, vulkan: String
-    private(set) var launchOptions: [String: String]
-    private(set) var requirements: [String: Requirement]
-    let fxVariants: [FXProfileVariant]?
+    let fexVersion: String, protonVersion: String, vulkan: String
+    let launchOptions: [String: String]
+    let requirements: [String: Requirement]
     let artifacts: [ApprovedArtifact]
     let networkCandidates: [String], sources: [String], licenses: [String], testedScope: [String]
     static func load(_ url: URL) throws -> EnvironmentProfile {
@@ -150,35 +22,16 @@ struct EnvironmentProfile: Codable {
         let p = try JSONDecoder().decode(Self.self, from: data)
         guard p.version == 1, p.appID == "553850", p.architecture == "aarch64", !p.fx.isEmpty,
               p.requirements["fex"] != nil, p.requirements["proton"] != nil else { throw CoreError("PROFILE_INVALID") }
-        let variants = p.fxVariants ?? []
-        guard FXProfileRule(exact: p.fx, minimum: nil, maximum: nil).valid,
-              Set([p.id] + variants.map(\.id)).count == variants.count + 1,
-              variants.allSatisfy({ !$0.id.isEmpty && $0.rule.valid && ($0.dx11ConfigurationRevision ?? 1) > 0 }) else {
+        guard p.fx == [FXSupport.minimum], (p.dx11ConfigurationRevision ?? 0) > 0 else {
             throw CoreError("PROFILE_INVALID")
         }
         for artifact in p.artifacts { try artifact.validate() }
         return p
     }
-    func resolving(fxVersion: String) -> Self {
-        let variants = fxVariants ?? []
-        let rules = variants.map(\.rule) + [FXProfileRule(exact: fx, minimum: nil, maximum: nil)]
-        guard let index = FXProfileRule.selection(for: fxVersion, among: rules), variants.indices.contains(index) else { return self }
-        let overlay = variants[index]
-        var effective = self
-        effective.id = overlay.id
-        effective.dx11ConfigurationRevision = overlay.dx11ConfigurationRevision ?? dx11ConfigurationRevision
-        effective.fexVersion = overlay.fexVersion ?? fexVersion
-        effective.protonVersion = overlay.protonVersion ?? protonVersion
-        effective.vulkan = overlay.vulkan ?? vulkan
-        effective.launchOptions.merge(overlay.launchOptions ?? [:]) { _, value in value }
-        effective.requirements.merge(overlay.requirements ?? [:]) { _, value in value }
-        return effective
-    }
-
     static func bundled(forFXVersion fxVersion: String? = nil) throws -> EnvironmentProfile {
         guard let url = Bundle.main.url(forResource: "environment-profile-v1", withExtension: "json") else { throw CoreError("PROFILE_INVALID") }
-        let profile = try load(url)
-        return fxVersion.map { profile.resolving(fxVersion: $0) } ?? profile
+        if let fxVersion, !FXSupport.accepts(fxVersion) { throw CoreError("FX_UPDATE_REQUIRED") }
+        return try load(url)
     }
 }
 struct ApprovedArtifact: Codable {
@@ -290,9 +143,20 @@ struct DeploymentPlan: Codable {
         }
     }
     /// Re-check the post-deployment snapshot before admitting a launch or saving a ready receipt.
-    func verificationFailure(launchGame: Bool, explicitCheck: Bool, mode: GraphicsMode) -> ErrorState? {
+    func verificationFailure(launchGame: Bool, explicitCheck: Bool, mode: GraphicsMode,
+                             enteringGraphics: Bool = false) -> ErrorState? {
         if let pending = executable.first {
             return ErrorState("VERIFY_FAILED", details: ["component": .string(pending.component)])
+        }
+        // On a mode change the pre-switch VM can still be running DXMT.
+        // The transaction verifies the actual backend, mapping and title
+        // options after the authenticated reboot, even without a live CDP API.
+        if enteringGraphics && !explicitCheck {
+            if let blocked = operations.first(where: {
+                (["fex", "proton", "steam"].contains($0.component) || (launchGame && $0.component == "game")) &&
+                    $0.blocked != nil || $0.blocked == "LAUNCH_OPTIONS_CONFLICT"
+            }) { return ErrorState(blocked.blocked ?? "VERIFY_FAILED", details: ["component": .string(blocked.component)]) }
+            return nil
         }
         if launchGame, let blocked = operations.first(where: {
             ["fex", "proton", "tool", "launch", "steam", "game"].contains($0.component) && $0.blocked != nil
@@ -324,7 +188,7 @@ enum DeploymentPlanBuilder {
         }
         // The historical baseline is evidence, not a version allowlist. These scoped
         // transactions validate architecture, exact package contents and live Steam APIs.
-        let baselineApplicable = profile.architecture == snapshot.architecture
+        let baselineApplicable = profile.architecture == snapshot.architecture && FXSupport.accepts(snapshot.fxVersion)
         for (component, version) in [("fex", profile.fexVersion), ("proton", profile.protonVersion)] {
             let verified = snapshot.facts[component + "_manifest"] == "verified" || (component == "fex" && snapshot.facts["fex_runtime"] == "ready")
             let artifact = profile.artifacts.first { $0.component == component && $0.version == version }

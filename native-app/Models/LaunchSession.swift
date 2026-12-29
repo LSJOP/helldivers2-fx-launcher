@@ -1,42 +1,47 @@
 import CoreFoundation
 import Foundation
 
-/// A channel-local Proton-JE choice. Proton-FX is fixed to DX11, so it
-/// neither reads nor writes this preference.
-struct JEGraphicsPreference {
-    enum Source { case defaultDX11, legacyStored, userSelected }
-
-    static let legacyKey = "DXMTRequested"
-    // Match the selected value as well as the marker so an old build's
-    // later write cannot get classified using a conflicting marker.
-    private static let selectionKey = "HD2ProtonJEGraphicsExplicitChoiceV1"
-    let dxmtRequested: Bool
-    let source: Source
+/// Convert 1.6.4 choices once per channel. A mode is a preference, never
+/// evidence of the current disk, Steam mapping, or an active renderer.
+struct GraphicsPreference {
+    static let key = "HD2GraphicsByEnvironment"
+    static let defaultKey = "DXMTRequested"
+    var defaultDX11 = true
+    private(set) var byEnvironment: [String: String] = [:]
 
     static func read(_ defaults: UserDefaults, domain: String?) -> Self {
         let persisted = domain.flatMap { defaults.persistentDomain(forName: $0) } ?? [:]
-        guard let number = persisted[legacyKey] as? NSNumber,
-              CFGetTypeID(number) == CFBooleanGetTypeID() else {
-            // Older builds defaulted to DX12 by reading an absent Bool.
-            // Never consult registered defaults or a Guest configuration
-            // receipt for proof of a user's choice.
-            return .init(dxmtRequested: true, source: .defaultDX11)
+        var value = Self()
+        if let number = persisted[defaultKey] as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+            value.defaultDX11 = number.boolValue
         }
-        let requested = number.boolValue
-        let marker = requested ? "dx11" : "dx12"
-        return .init(dxmtRequested: requested, source: persisted[selectionKey] as? String == marker
-            ? .userSelected : .legacyStored)
+        func valid(_ map: [String: String]) -> [String: String] {
+            map.filter { $0.key.count == 64 && $0.key.allSatisfy(\.isHexDigit) && ["dx11", "dx12"].contains($0.value) }
+        }
+        if let saved = persisted[key] as? [String: String] {
+            value.byEnvironment = valid(saved)
+            return value
+        }
+        let selected = persisted["NativeSelectedCompatibilityByEnvironment"] as? [String: String] ?? [:]
+        let pending = persisted["NativePendingCompatibilityByEnvironment"] as? [String: String] ?? [:]
+        var modes = persisted["NativePendingJEModeByEnvironment"] as? [String: String] ?? [:]
+        for (scope, tool) in selected.merging(pending, uniquingKeysWith: { _, last in last }) where tool == "Proton-FX" {
+            modes[scope] = "dx11"
+        }
+        value.byEnvironment = valid(modes)
+        // Leave the previous channel keys intact for an installer rollback.
+        if domain != nil { defaults.set(value.byEnvironment, forKey: key) }
+        return value
     }
 
-    static func saveExplicit(_ requested: Bool, in defaults: UserDefaults) {
-        // Keep compatibility with earlier local builds and Stable-to-Beta import.
-        defaults.set(requested, forKey: legacyKey)
-        defaults.set(requested ? "dx11" : "dx12", forKey: selectionKey)
-    }
-
-    static func reset(in defaults: UserDefaults) {
-        defaults.removeObject(forKey: selectionKey)
-        defaults.removeObject(forKey: legacyKey)
+    mutating func select(dx11: Bool, scope: String?, defaults: UserDefaults?) {
+        if let scope {
+            byEnvironment[scope] = dx11 ? "dx11" : "dx12"
+            defaults?.set(byEnvironment, forKey: Self.key)
+        } else {
+            defaultDX11 = dx11
+            defaults?.set(dx11, forKey: Self.defaultKey)
+        }
     }
 }
 
@@ -216,14 +221,6 @@ struct DashboardStatus: Equatable {
     enum Tone { case success, working, pending, failed, unknown }
     let tone: Tone
     let textKey: String
-    static func dx11(enabled: Bool, checking: Bool, active: Bool, invalid: Bool, pending: Bool = false) -> Self {
-        guard enabled else { return Self(tone: .unknown, textKey: "ui.dashboard.dx11.disabled") }
-        if checking { return Self(tone: .working, textKey: "ui.dashboard.dx11.checking") }
-        if invalid { return Self(tone: .failed, textKey: "ui.dashboard.dx11.inactive") }
-        if active { return Self(tone: .success, textKey: "ui.dashboard.dx11.active") }
-        if pending { return Self(tone: .pending, textKey: "ui.graphics.pending") }
-        return Self(tone: .unknown, textKey: "ui.368")
-    }
     enum Renderer: String {
         case dxmt = "DX11 · DXMT"
         case vkd3d = "DX12 · VKD3D"
@@ -241,27 +238,10 @@ struct DashboardStatus: Equatable {
         }
     }
 
-    static func graphics(renderer: Renderer?, preferredDXMT: Bool, checking: Bool, invalid: Bool, pending: Bool) -> Self {
-        if checking { return .init(tone: .working, textKey: "ui.dashboard.dx11.checking") }
-        if invalid { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
-        if pending || renderer.map({ ($0 == .dxmt) != preferredDXMT }) == true {
-            return .init(tone: .pending, textKey: "ui.dashboard.graphics.waiting")
-        }
-        if renderer != nil { return .init(tone: .success, textKey: "ui.dashboard.dx11.active") }
-        return .init(tone: .unknown, textKey: "ui.368")
-    }
-
-    // Configuration is not renderer evidence: only a current game process
-    // can turn the card's readback into an observed mode.
-    static func graphicsConfiguration(targetDX11: Bool?, configuredDX11: Bool?,
-                                      renderer: Renderer?, awaitingTarget: Bool) -> Self {
-        if let renderer { return .init(tone: .success, textKey: renderer.titleKey) }
-        guard let targetDX11 else { return .init(tone: .unknown, textKey: "ui.graphics.toolUnverified") }
-        if awaitingTarget || configuredDX11.map({ $0 != targetDX11 }) == true {
-            return .init(tone: .pending, textKey: "ui.graphics.pending")
-        }
-        guard configuredDX11 != nil else { return .init(tone: .unknown, textKey: "ui.graphics.toolUnverified") }
-        return .init(tone: .unknown, textKey: targetDX11 ? "ui.graphics.configuredDX11" : "ui.graphics.configuredDX12")
+    static func activeRenderer(_ renderer: Renderer?, mismatch: Bool) -> Self {
+        if mismatch { return .init(tone: .failed, textKey: "ui.dashboard.abnormal") }
+        guard let renderer else { return .init(tone: .working, textKey: "ui.hostNet.status.checking") }
+        return .init(tone: .success, textKey: renderer.titleKey)
     }
 
     /// Presentation-only target binding: completed workflow evidence must not

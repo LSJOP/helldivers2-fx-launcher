@@ -52,36 +52,11 @@ final class FileDeploymentBackend: DeploymentBackend {
             } catch { if code == nil { try check(true, name); return }; throw error }
             throw CoreError("EXPECTED_FAILURE", ["test": .string(name)])
         }
-        func route(_ tool: CompatibilityTool, launch: Bool = true, restore: Bool = false,
-                   change: GraphicsMode? = nil, pending: GraphicsMode? = nil, automatic: Bool = false,
-                   pendingTool: CompatibilityTool? = nil) -> CompatibilityPlan {
-            CompatibilityPlan(launchGame: launch, restoreTool: restore, requestedTool: tool, modeChange: change,
-                              scopedMode: pending, defaultMode: .dx12, automaticFX: automatic, scopedTool: pendingTool)
-        }
-        let armed = (present: true, armed: true)
-        let je = route(.protonJE, change: .dx11)
-        try check(je.canUseHistory && je.requestedMode == .dx11 && (try je.resumeGraphics(transaction: armed)),
-                  "only a matching JE DX11 launch can resume an armed transaction")
-        try check(!route(.protonJE, restore: true).canUseHistory &&
-                  !(try route(.protonJE).resumeGraphics(transaction: armed)),
-                  "restore ignores history and DX12 never replays an armed DX11 transaction")
-        let fx = route(.protonFX, pending: .dx12)
-        try check(fx.requestedMode == .dx11 && fx.pendingMode == nil && !(try fx.resumeGraphics(transaction: armed)),
-                  "Proton-FX keeps the JE choice separate and always verifies DX11")
-        let handoff = route(.protonJE, pending: .dx11, automatic: true, pendingTool: .protonJE)
-        try check(!handoff.canUseHistory && handoff.pendingTool?.selectionAction == "fx_select" &&
-                  !(try handoff.resumeGraphics(transaction: armed)),
-                  "pending FX handoff prevents the saved JE shortcut")
-        let setup = route(.protonJE, launch: false, pending: .dx11, pendingTool: .protonFX)
-        try check(setup.pendingTool == nil && setup.pendingMode == nil && !setup.canUseHistory &&
-                  (try setup.resumeGraphics(transaction: (true, false))),
-                  "setup can recover an incomplete transaction without replaying launch preferences")
-        do {
-            _ = try je.resumeGraphics(transaction: (true, false))
-            throw CoreError("EXPECTED_RECOVERY")
-        } catch let error as ErrorState {
-            try check(error.code == "GRAPHICS_RECOVERY_REQUIRED", "unfinished graphics mutation blocks dispatch")
-        }
+        try check(GraphicsMode.savedChoice(nil) == .dx11 && GraphicsMode.savedChoice(false) == .dx12,
+                  "default DX11 preserves a stored DX12 selection")
+        try check(GraphicsMode.dx11.tool == GuestService.protonFX && GraphicsMode.dx11.renderer == "dxmt" &&
+                  GraphicsMode.dx12.tool == ProtonJERelease.version && GraphicsMode.dx12.renderer == "vulkan",
+                  "each renderer has one automatic compatibility tool")
         func recover(_ state: String?, possible: Bool = true, locked: Bool = false, code: String = "CANCELLED")
             -> (requiresRecovery: Bool, error: ErrorState) {
             let failure = ErrorState(code, method: "graphics", details: state.map { ["recovery": .string($0)] } ?? [:])
@@ -94,108 +69,51 @@ final class FileDeploymentBackend: DeploymentBackend {
                   recover(nil, possible: false).error.details["recovery"]?.text == "unchanged" &&
                   recover("restored").error.method == "graphics",
                   "verified rollback and pre-mutation cancellation preserve the original error scope")
-        let priorToolStatus: [String: JSONValue] = ["tool": .string(GuestService.protonJE), "je_version": .string("JE")]
-        let install: [String: JSONValue] = ["state": .string("configured"), "tool": .string(GuestService.protonFX),
-                                             "runtime_version": .string("0.3.3-beta.2"), "rollback_available": .bool(true)]
-        let applied = try CompatibilityTool.applying(install, to: priorToolStatus) ?? [:]
-        try check(applied["fx_installed"] == .bool(true) && applied["fx_version"] == install["runtime_version"] &&
-                  applied["fx_applied"] == .bool(true) && applied["je_version"] == priorToolStatus["je_version"] &&
-                  applied["fx_rollback_available"] == .bool(true), "install receipt preserves JE and rollback availability")
-        let restored = try CompatibilityTool.applying(["state": .string("configured"), "tool": .string(GuestService.protonJE)], to: applied)
-        try check(restored?["fx_applied"] == .bool(false) && restored?["fx_version"] == applied["fx_version"],
-                  "JE handoff does not erase the Compatible installation")
-        try check(try CompatibilityTool.applying(["state": .string("other_tool")], to: applied) == nil,
-                  "an unrelated tool probe cannot publish a new selection")
-        do {
-            _ = try CompatibilityTool.applying(["state": .string("configured")], to: priorToolStatus)
-            throw CoreError("EXPECTED_RECEIPT_ERROR")
-        } catch let error as ErrorState {
-            try check(error.code == "GRAPHICS_TRANSACTION_FAILED", "missing tool fails before selection publication")
+        let profile = try EnvironmentProfile.load(URL(fileURLWithPath: "Resources/environment-profile-v1.json"))
+        try check(profile.fx == [FXSupport.minimum] && profile.dx11ConfigurationRevision == 4,
+                  "current deployment profile identifies its minimum and scope")
+        for version in ["1.14.0", "1.14.1", "v1.15.0+build.3", "2.0", "1.15.0-rc.1"] {
+            try check(FXSupport.accepts(version), "supported FX versions remain capability gated")
         }
-        let actions = ["fx_select", "fx_auto", "fx_verify", "fx_update", "fx_rollback", "je_select", "unknown"]
-        for requested in [false, true] {
-            for selected in [false, true] {
-                for launching in [false, true] {
-                    var allowed: Set<String> = []
-                    if requested {
-                        allowed.insert("fx_select")
-                        if selected {
-                            allowed.insert("fx_auto")
-                            if launching { allowed.insert("fx_verify") }
-                        }
-                    }
-                    for action in actions {
-                        for brokenPrefix in [false, true] {
-                            let plain = GraphicsModeService.canVerifyPassthrough(action: action, launch: launching,
-                                selected: selected, requested: requested, prefixFailure: brokenPrefix)
-                            try check(plain == (launching && selected && !requested && !brokenPrefix && action == "fx_verify"),
-                                      "Only ordinary play with intact dependencies can continue to normal tool verification")
-                        }
-                        let paired = GraphicsModeService.installUnifiedPackage(available: true, wasProtonFX: selected, action: action)
-                        let expected = action == "fx_select" || (selected && ["fx_auto", "fx_update"].contains(action))
-                        try check(paired == expected, "Proton-FX package routes only supported installs, selections and updates")
-                        try check(!GraphicsModeService.installUnifiedPackage(available: false, wasProtonFX: selected, action: action),
-                                  "Other tools and Stable must retain their installer")
-                    }
-                    for version in [nil, "0.3.2", "0.3.3-beta.1", "0.3.3-beta.2"] {
-                        let wanted = requested || version == "0.3.3-beta.1" || version == "0.3.3-beta.2"
-                        let validate = GraphicsModeService.installUnifiedPackage(available: true, wasProtonFX: selected,
-                            action: "fx_verify", launch: launching, requested: requested, installed: version)
-                        try check(validate == (selected && launching && wanted),
-                                  "Launch validates managed Prefix even in passthrough, never during a probe")
-                    }
-                    let staged = Set(actions.filter {
-                        GraphicsModeService.shouldStageMetalFX(requested: requested, wasProtonFX: selected,
-                                                              compatibleAction: $0, launch: launching)
-                    })
-                    try check(staged == allowed, "MetalFX staging requested=\(requested) selected=\(selected) launch=\(launching)")
-                }
+        for version in ["1.13.99", "1.14.0-rc.5", "unknown", "1.14.0foo", "1.14.0.1", "01.14.0"] {
+            try check(!FXSupport.accepts(version), "require an FX upgrade or valid identity")
+        }
+        let profileData = Data(#"{"gfx":"vulkan","driver":"kosmickrisp","env":"DXMT_TEST=1","future":[1]}"#.utf8)
+        try check(try !FXGameProfile.enabled(profile: nil, global: nil), "official frame generation defaults off")
+        try check(try FXGameProfile.enabled(profile: profileData, global: true), "existing global FX choice is respected")
+        let disabled = try FXGameProfile.editing(profileData, enabled: false)
+        try check(try !FXGameProfile.enabled(profile: disabled, global: true), "game choice overrides global setting")
+        let enabled = try FXGameProfile.editing(disabled, enabled: true)
+        let parsed = try JSONSerialization.jsonObject(with: enabled) as! [String: Any]
+        try check(parsed["gfx"] as? String == "vulkan" && parsed["driver"] as? String == "kosmickrisp" &&
+                  parsed["future"] as? [Int] == [1] && parsed["env"] as? String == "DXMT_TEST=1",
+                  "changing the official game profile preserves unrelated and unknown fields")
+        for invalid in [Data("broken".utf8), Data(#"{"frameGeneration":1}"#.utf8), Data("[]".utf8), Data(count: 65537)] {
+            try fails(nil, "invalid or oversized FX profile is never replaced") {
+                _ = try FXGameProfile.editing(invalid, enabled: true)
             }
         }
-        let profile = try EnvironmentProfile.load(URL(fileURLWithPath: "Resources/environment-profile-v1.json"))
-        for version in ["1.9.3", "1.9.15", "1.9.17", "1.10.0", "1.10.1", "1.10.2", "1.12.0", "unknown"] {
-            let selected = profile.resolving(fxVersion: version)
-            try check(selected.id == profile.id && selected.artifacts.map(\.archiveSHA256) == profile.artifacts.map(\.archiveSHA256),
-                      "shared production policy and payload for " + version)
+        let domain = "io.github.lsjop.hd2fx.profile-fixture.\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: domain) }
+        var gates = 0
+        try fails("FX_ALREADY_RUNNING", "FX appearing during a write causes rollback") {
+            try FXGameProfile.set(true, domain: domain) {
+                gates += 1
+                if gates == 3 { throw CoreError("FX_ALREADY_RUNNING") }
+            }
         }
-        let profiles = [
-            FXProfileRule(exact: ["1.9.15"], minimum: nil, maximum: nil),
-            FXProfileRule(exact: ["1.9.17"], minimum: nil, maximum: nil),
-            FXProfileRule(exact: ["1.10.1"], minimum: nil, maximum: nil),
-            FXProfileRule(exact: [], minimum: "1.9.16", maximum: "1.9.17"),
-        ]
-        for (version, expected) in [("1.9.14", 0), ("1.9.15", 0), ("1.9.16", 3), ("1.9.17", 1), ("1.10.0", 1),
-                                    ("1.10.1-rc.2", 1), ("v1.10.1+build.1", 2), ("1.10.2", 2), ("1.11.0", 2), ("1.12.0", 2), ("unknown", 2)] {
-            try check(FXProfileRule.selection(for: version, among: profiles) == expected, "semantic FX profile selection for " + version)
-        }
-        let profileURL = URL(fileURLWithPath: "Resources/environment-profile-v1.json")
-        var overlayFixture = try JSONSerialization.jsonObject(with: Data(contentsOf: profileURL)) as? [String: Any] ?? [:]
-        overlayFixture["fxVariants"] = [
-            ["id": "fixture-fx-next", "rule": ["exact": ["1.11.0"], "maximum": "1.11.1", "minimum": "1.11.0"],
-             "dx11ConfigurationRevision": 9, "launchOptions": ["FIXTURE": "true"]]
-        ]
-        let fixtureProfileURL = root.appendingPathComponent("policy.json")
-        try CoreFS.atomicWrite(JSONSerialization.data(withJSONObject: overlayFixture), to: fixtureProfileURL)
-        let fixtureProfile = try EnvironmentProfile.load(fixtureProfileURL)
-        let effective = fixtureProfile.resolving(fxVersion: "1.12.0")
-        try check(effective.id == "fixture-fx-next" && effective.dx11ConfigurationRevision == 9
-                  && effective.launchOptions["FIXTURE"] == "true" && effective.launchOptions["FEX_NEEDSSECCOMP"] == profile.launchOptions["FEX_NEEDSSECCOMP"]
-                  && effective.artifacts.map(\.archiveSHA256) == profile.artifacts.map(\.archiveSHA256),
-                  "version overlays change only explicit fields and retain shared approved payloads")
-        try check(fixtureProfile.resolving(fxVersion: "1.10.1").id == profile.id,
-                  "new policy cannot affect an older exact version")
-        let baselineData = try Data(contentsOf: URL(fileURLWithPath: "Resources/successful-environment-baseline-v1.json"))
-        let baseline = try JSONDecoder().decode(SuccessfulEnvironmentBaseline.self, from: baselineData)
-        try baseline.validate()
-        try check(baseline.fxVersion.value == "1.9.4" && baseline.protonArchiveBytes == 348_245_820, "successful baseline is machine-readable and evidence-bound")
-        try check(baseline.ipv6Policy == "diagnostic_only_non_blocking", "baseline cannot turn IPv6 into a mutation")
+        try check(try !FXGameProfile.read(domain: domain) && gates == 3, "the original isolated profile was restored")
+        try FXGameProfile.set(true, domain: domain) {}
+        try check(try FXGameProfile.read(domain: domain), "independent domain round trip")
+        try FXGameProfile.set(false, domain: domain) {}
+        try check(try !FXGameProfile.read(domain: domain), "explicit off is durable")
         try check(profile.artifacts.count == 1 && profile.artifacts[0].component == "proton", "only the reviewed Proton release is approved")
         try check(profile.requirements["ipv4"] == .OPTIONAL, "IPv4-only stays optional")
         try check(profile.launchOptions["https_proxy"] == nil, "no hardcoded proxy")
         func fixture() throws -> (FileDeploymentBackend, EnvironmentDeploymentService, DeploymentPlan) {
             let dir = root.appendingPathComponent(UUID().uuidString); try CoreFS.ensurePrivateDirectory(dir)
             let snapshot = DeploymentSnapshot(target: "fixture-target", boot: UUID().uuidString, revision: "",
-                fxVersion: "1.9.8", osVersion: "0.4.5", architecture: "aarch64", steamRunning: false, gameRunning: false,
+                fxVersion: "1.14.0", osVersion: "0.4.5", architecture: "aarch64", steamRunning: false, gameRunning: false,
                 freeBytes: 128 * 1_048_576, facts: ["steam": "present", "game": "present", "ipv4": "available", "gvproxy": "available"], values: ["launch": "%command%", "tool": ""])
             let backend = try FileDeploymentBackend(dir.appendingPathComponent("config.json"), state: snapshot)
             let service = EnvironmentDeploymentService(backend: backend, receipts: .init(directory: dir.appendingPathComponent("receipts")))
@@ -249,6 +167,11 @@ final class FileDeploymentBackend: DeploymentBackend {
         let legacy = "VKD3D_CONFIG=single_queue" + proxy
             + " FEX_NEEDSSECCOMP=1 FEX_DISKCACHE=0 WINEDEBUG=-all PROTON_USE_XALIA=0"
             + " PROTON_LOG=1 PROTON_LOG_DIR=/tmp taskset -c $(cat /sys/devices/system/cpu/online) %command%"
+        let managedOptions = LaunchService.requiredLaunchTokens.joined(separator: " ") + " %command%"
+        try check(LaunchService.launchOptionsReady(managedOptions) &&
+                  !LaunchService.launchOptionsReady(managedOptions + " --use-d3d11") &&
+                  !LaunchService.launchOptionsReady("NOT_" + managedOptions),
+                  "DX12 admission requires exact options without a forced DX11 argument")
         let suffix = #" --label "keep spaces" --use-d3d11"#
         let migrated = LaunchOptionsAdapter.migrateLegacyProxy(legacy + suffix)
         try check(migrated == legacy.replacingOccurrences(of: proxy, with: "") + suffix
@@ -270,6 +193,8 @@ final class FileDeploymentBackend: DeploymentBackend {
         try check(focused.firstUnverifiedCheckOperation(mode: .dx11) == nil &&
                   focused.firstUnverifiedCheckOperation(mode: .dx12)?.component == "vulkan",
                   "explicit DXMT verification does not require inactive Vulkan or optional network telemetry")
+        try check(focused.verificationFailure(launchGame: false, explicitCheck: false, mode: .dx12, enteringGraphics: true) == nil,
+                  "DX12 selection can start on DXMT before the bound reboot")
         let setupOnly = DeploymentPlanBuilder.build(beforeGameInstall, profile: profile)
         try check(setupOnly.detectionState == .Ready && setupOnly.firstUnverifiedSetupOperation == nil,
                   "verified runtime can be ready before the game is installed")
@@ -298,25 +223,12 @@ final class FileDeploymentBackend: DeploymentBackend {
         try check(p.executable.map(\.id) == ["launch"], "only approved available configuration is executable")
         var missingProton = p.snapshot
         missingProton.facts["proton_manifest"] = "UNKNOWN"
-        missingProton.values["component.proton"] = "missing"
         missingProton.values["proton_package"] = "missing"
         missingProton.values["tool"] = ""
         let protonPlan = DeploymentPlanBuilder.build(missingProton, profile: profile)
         try check(protonPlan.operations.first { $0.id == "proton" }?.changes["proton_package"] == ProtonJERelease.digest,
                   "missing Proton gets an exact pinned install operation")
         try check(Set(protonPlan.executable.map(\.id)) == ["proton", "launch", "tool"], "one confirmation covers available Proton and configuration steps")
-        let remoteProton = SSHEnvironmentBackend.protonInstallScript(boot: p.snapshot.boot)
-        try remoteProton.write(to: URL(fileURLWithPath: "evidence/proton-install-script.sh"), atomically: true, encoding: .utf8)
-        for marker in ["--proto '=https'", "--proto-redir '=https'", "--tlsv1.2", "--max-filesize 348245820",
-                       "sha256sum \"$archive\"", "find \"$stage\" -type l", "realpath -m", "! -type d ! -type f ! -type l",
-                       "[ ! -e \"$p\" ]", "mv \"$stage\" \"$p\""] {
-            try check(remoteProton.contains(marker), "Proton installer safety marker: " + marker)
-        }
-        try check(!remoteProton.contains("sudo") && !remoteProton.contains("rm -rf /"), "Proton install is user-scoped and cleanup-bounded")
-        let remoteRollback = SSHEnvironmentBackend.protonRollbackScript(boot: p.snapshot.boot, suffix: UUID().uuidString)
-        try remoteRollback.write(to: URL(fileURLWithPath: "evidence/proton-rollback-script.sh"), atomically: true, encoding: .utf8)
-        try check(remoteRollback.contains("hd2-recovered-") && remoteRollback.contains("mv \"$p\" \"$retained\"") && !remoteRollback.contains("rm "),
-                  "Proton rollback retains the installed tree instead of deleting it")
         try fails("CONFIRMATION_REQUIRED", "exact operation consent required") { _ = try s.execute(p, approved: [], context: CoreContext(timeout: 10)) }
         var runningSteam = p.snapshot
         runningSteam.steamRunning = true
@@ -537,7 +449,10 @@ final class FileDeploymentBackend: DeploymentBackend {
             try check(try b.snapshot() == before, "corrupt receipt never changes target")
         }
         var mismatch = p.snapshot
-        for (fx, os) in [("1.9.9", "0.4.5"), ("2.0", "0.5.0"), ("future-build", "rolling")] {
+        mismatch.fxVersion = "1.13.0"
+        try check(DeploymentPlanBuilder.build(mismatch, profile: profile).executable.isEmpty,
+                  "unsupported FX cannot trigger a deployment")
+        for (fx, os) in [("1.14.1", "0.4.5"), ("2.0", "0.5.0")] {
             mismatch.fxVersion = fx; mismatch.osVersion = os
             let updated = DeploymentPlanBuilder.build(mismatch, profile: profile)
             try check(updated.operations == p.operations, "version updates preserve capability and artifact decisions: " + fx + "/" + os)
@@ -575,12 +490,17 @@ final class FileDeploymentBackend: DeploymentBackend {
         let steam = discoveryHome.appendingPathComponent(".local/share/Steam")
         let tool = steam.appendingPathComponent("compatibilitytools.d/Proton-JE-future")
         try CoreFS.ensurePrivateDirectory(tool)
-        try CoreFS.atomicWrite(Data(), to: tool.appendingPathComponent("proton"))
+        let marker = discoveryHome.appendingPathComponent("executed")
+        let unknown = tool.appendingPathComponent("proton")
+        try CoreFS.atomicWrite(Data(("#!/bin/sh\ntouch " + SSHEnvironmentBackend.quote(marker.path)).utf8), to: unknown)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unknown.path)
         try CoreFS.atomicWrite(Data(), to: tool.appendingPathComponent("compatibilitytool.vdf"))
         let discovery = String(SSHEnvironmentBackend.probe.components(separatedBy: "# Bounded file discovery only:")[1].components(separatedBy: "for pair in")[0])
         let discoveryScript = "set -eu\nS=" + SSHEnvironmentBackend.quote(steam.path) + "\n# Bounded file discovery only:" + discovery
         let discovered = try CoreProcess.run("/bin/sh", ["-s"], input: discoveryScript.replacingOccurrences(of: "$HOME", with: discoveryHome.path), timeout: 5)
-        try check(discovered.status == 0 && discovered.stdout.contains("proton=present"), "discover newer Proton-JE directory without executing it")
+        try check(discovered.status == 0 && discovered.stdout.contains("fex=") &&
+                  !discovered.stdout.contains("proton=") && !FileManager.default.fileExists(atPath: marker.path),
+                  "unsigned tool names neither prove a verified runtime nor execute during discovery")
         let nodeCandidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node", NSHomeDirectory() + "/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"]
         if let node = nodeCandidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             let portFile = root.appendingPathComponent("cdp-port.txt")
@@ -677,41 +597,6 @@ final class FileDeploymentBackend: DeploymentBackend {
         try fails("VDF_CONFLICT", "reject a partially written Steam file") {
             _ = try GuestService.mappedTool(encodeVDF(String(mapping.dropLast())))
         }
-
-        let jeID = GuestService.protonJE
-        let jeRegistration = """
-        "compatibilitytools" { "compat_tools" { "\(jeID)" { "display_name" "Proton-JE 11.1-20261202-4" } } }
-        """
-        let fxReceipt = #"{"schema":2,"tool":"proton-fx-compatible-reclaim","version":"0.3.7"}"#
-        let runtimeObservation = """
-        config=\(encodeVDF(mapping))
-        installed=\(jeID)
-        \(jeID)=\(encodeVDF(jeRegistration))
-        installed=\(GuestService.protonFX)
-        fx_receipt=\(encodeVDF(fxReceipt))
-        """
-        let versionReport = try GuestService.parseCompatibilityReport(runtimeObservation)
-        try check(versionReport["fx_version"]?.text == "0.3.7" &&
-                  versionReport["je_version"]?.text == "11.1-20261202-4", "both runtime versions come from installed metadata")
-        let updatedReceipt = encodeVDF(fxReceipt.replacingOccurrences(of: "0.3.7", with: "0.4.1"))
-        let switchedMapping = encodeVDF(mapping.replacingOccurrences(of: GuestService.protonFX, with: jeID))
-        let updatedReport = try GuestService.parseCompatibilityReport(runtimeObservation
-            .replacingOccurrences(of: encodeVDF(fxReceipt), with: updatedReceipt)
-            .replacingOccurrences(of: encodeVDF(mapping), with: switchedMapping))
-        try check(updatedReport["tool"]?.text == jeID && updatedReport["fx_version"]?.text == "0.4.1",
-                  "Steam selection changes and Compatible upgrades are observed independently")
-        let legacyReceipt = """
-        {"version":"0.2.0","ntdll_sha256":"\(String(repeating: "0", count: 64))"}
-        """
-        let rollback = try GuestService.parseCompatibilityReport("""
-        installed=\(GuestService.protonFX)
-        fx_legacy_receipt=\(encodeVDF(legacyReceipt))
-        """)
-        try check(rollback["fx_version"]?.text == "0.2.0", "version observation follows a rollback to a legacy Compatible installation")
-        let missing = try GuestService.parseCompatibilityReport("")
-        let unverified = try GuestService.parseCompatibilityReport("installed=\(GuestService.protonFX)\nfx_receipt=invalid")
-        try check(missing["fx_installed"]?.boolean == false && unverified["fx_installed"]?.boolean == true &&
-                  unverified["fx_version"] == nil, "missing installation differs from an unreadable version")
 
         try fails("VDF_CONFLICT", "duplicate VDF paths rejected") { _ = try SteamVDF("\"apps\" {} \"apps\" {}") }
         try fails("VDF_CONFLICT", "malformed VDF rejected") { _ = try SteamVDF("\"x\" {") }

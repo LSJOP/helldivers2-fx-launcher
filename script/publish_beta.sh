@@ -61,9 +61,7 @@ if [[ -f "$shots_dir/wings-game-performance.jpg" && -f "$shots_dir/wings-theme-c
     cp "$shots_dir/wings-game-performance.jpg" "$shots_dir/wings-theme-controls.jpg" "$publish/"
     screenshots="湮灭之翼实窗 / Wings of Annihilation (Mac UI review; fixture FPS): [Game Performance](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-game-performance.jpg) · [Theme controls](https://github.com/$repo/blob/$GITHUB_SHA/$shots_dir/wings-theme-controls.jpg)"
 fi
-if [[ "$tag" == v1.6.4-beta.16 ]]; then
-  proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import metalfx_release_gate as gate; print(gate.build_binding()["reviewedSource"]["commit"])')"
-fi
+proton_source="$(python3 -I -B -c 'import sys; sys.path.insert(0, "script"); import stage_compatible; print(stage_compatible.REVISION)')"
 cd "$publish"
 python3 - <<'PYREPORT'
 from pathlib import Path
@@ -111,55 +109,11 @@ Build and signing: https://github.com/$repo/actions/runs/$BETA_CANDIDATE_RUN_ID
 Accepted artifact publication: https://github.com/$repo/actions/runs/$GITHUB_RUN_ID
 NOTES
 
-if [[ "$tag" == v1.6.4-beta.16 ]]; then
-  # Verify the delivery, unchanged host and current Metal source revisions.
-  for source in "$proton_source" 127635eec3ec4494da3af9442dc71f20f45cb4ee 6feee1f35b7f6264d1d69ad39fcc17ecc6083676; do
-    gh api "repos/LSJOP/Proton-FX/commits/$source" --jq .sha | grep -qx "$source"
-  done
-  cat >> notes.md <<FXFG_UNIFIED
+gh api "repos/LSJOP/Proton-FX/commits/$proton_source" --jq .sha | grep -qx "$proton_source"
+cat >> notes.md <<COMPATIBLE
 
-### MetalFX 部署和限制 / Deployment and limits
-
-FX 1.14.0 使用官方 MetalFX 2×，默认关闭。请在 FX 设置的显示页面调整，游戏单独设置优先。启动器保留 DX11 默认路线，内置 Proton-FX Compatible 0.3.3-beta.2。FXFG 0.1.0-beta.5 仅供 FX 1.12.1 回退使用。
-
-FX 1.14.0 uses its built-in MetalFX 2×, off by default. Use Display settings in FX. Per-game settings take precedence. DX11 remains the default, with Proton-FX Compatible 0.3.3-beta.2 included. FXFG 0.1.0-beta.5 is limited to FX 1.12.1 for rollback.
-
-快速转镜、近距离遮挡和滚动文字仍可能出现伪影。120 Hz 下，官方插帧的帧间隔可能不够均匀。首次访问外置磁盘时，macOS 可能请求授权。
-
-Fast turns, nearby objects and scrolling text may still show artifacts. Frame pacing can vary at 120 Hz with official frame generation. macOS may request permission on first use of an external disk.
-
-[Metal 源码 / Metal source](https://github.com/LSJOP/Proton-FX/tree/6feee1f35b7f6264d1d69ad39fcc17ecc6083676) · [主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/127635eec3ec4494da3af9442dc71f20f45cb4ee) · [安装器、调度器与组件清单 / Installer, dispatcher and component lock](https://github.com/LSJOP/Proton-FX/tree/$proton_source) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
-FXFG_UNIFIED
-fi
-
-if [[ "$tag" == v1.6.1-beta.10 ]]; then
-  # The unchanged Guest libraries still use the Beta.8 corresponding source.
-  gh api repos/LSJOP/Proton-FX/commits/576e13fa6d348b135d2394432a4163eeb1976be0 --jq .sha | grep -qx 576e13fa6d348b135d2394432a4163eeb1976be0
-  cat >> notes.md <<'FXFG_HOST'
-
-### MetalFX 部署和限制 / Deployment and limits
-
-安装或升级时请先退出游戏，再选择 Proton-FX。启动器内置 [Compatible 0.3.3-beta.1 统一包](https://github.com/LSJOP/Proton-FX/releases/tag/compatible-v0.3.3-beta.1)，自动迁移 0.3.2 和旧组件选择。无需另装 FXFG。原有回滚资料保留。帧率详情中的 MetalFX 默认关闭，首次开启使用性能优先。实验画质模式在快速转镜及遮挡时仍可能出现块状伪影。
-
-Close the game before selecting Proton-FX to install or upgrade. The launcher includes Compatible 0.3.3-beta.1 and migrates 0.3.2 and legacy component selections. No separate FXFG download is needed. Rollback data is retained. MetalFX starts off in the frame rate details and defaults to Performance when enabled. Experimental Quality can still show block artifacts during fast pans or occlusion.
-
-首次开启会校验 FX 1.12.1 和组件清单。安装器复用完整的 Compatible 组件，缺失或损坏时进行修复。替换后的校验若失败，会恢复原目录。关闭插帧保留 DX11/DXMT。仍可能出现瞬时零回执、目标时间预测偏差和 DXMT 退出异常。
-
-First use checks FX 1.12.1 and the component inventory. The installer reuses intact Compatible files, repairs missing or damaged components and restores the previous directory if verification fails after replacement. Switching off frame generation keeps DX11/DXMT. Occasional zero display timestamps, timing prediction errors and the known DXMT exit issue remain.
-
-[Metal 源码 / Metal source](https://github.com/LSJOP/Proton-FX/tree/6feee1f35b7f6264d1d69ad39fcc17ecc6083676) · [主机源码 / Host source](https://github.com/LSJOP/Proton-FX/tree/576e13fa6d348b135d2394432a4163eeb1976be0) · [安装器与组件清单 / Installer and component lock](https://github.com/LSJOP/Proton-FX/tree/fa2c5d4b7e10d06ff1c4a19ed46f55e9a79e829e) · [Wine 源码 / Wine source](https://github.com/LSJOP/Proton-FX/releases/download/v0.3.2/wine-source-v0.3.2.tar.gz) · [渲染组件源码 / Renderer source](https://github.com/fxgl/steamac/releases/download/v1.10.1/FX-Steam-Launcher-1.10.1-gpl-sources.tar)
-FXFG_HOST
-fi
-
-if [[ "$tag" == v1.6.1-beta.8 || "$tag" == v1.6.1-beta.10 || "$tag" == v1.6.1-beta.11 || "$tag" == v1.6.1-beta.12 || "$tag" == v1.6.1-beta.13 || "$tag" == v1.6.1-beta.14 || "$tag" == v1.6.1-beta.15 || "$tag" == v1.6.4-beta.16 ]]; then
-  # Keep corresponding source available at the same publication as the binaries.
-  cat >> notes.md <<'FXFG_SOURCE'
-
-### FXFG 对应源码与许可证 / Corresponding source and notices
-
-[Guest 对应源码 / Guest corresponding source archive](https://github.com/LSJOP/Proton-FX/archive/c358f4f3b7ac226256607bd49eefa5ca17aee169.tar.gz) · [源码与通知说明 / Source and notices](https://github.com/LSJOP/Proton-FX/tree/c358f4f3b7ac226256607bd49eefa5ca17aee169)
-FXFG_SOURCE
-fi
+[Proton-FX 源码 / Source](https://github.com/LSJOP/Proton-FX/tree/$proton_source) · [Wine 模块与对应源码 / Wine and corresponding source](https://github.com/LSJOP/Proton-FX/releases/tag/v0.3.2)
+COMPATIBLE
 
 # Check the branch again after downloads and verification to reject stale candidates.
 [[ "$(gh api "repos/$repo/git/ref/heads/dev/dot" --jq '.object.sha')" == "$GITHUB_SHA" ]]

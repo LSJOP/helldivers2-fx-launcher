@@ -4,9 +4,6 @@ import SwiftUI
 struct SoftwareUpdateView: View {
     @ObservedObject var manager: AppUpdateManager
     let language: String
-    let protonFXVersion: String
-    let protonFXStatus: String?
-    let checkProtonFX: () -> Void
     private func text(_ key: UpdateString) -> String { key.text(language) }
     private var checkDisabledReason: String? {
         guard !manager.canRequestUpdateCheck else { return nil }
@@ -34,8 +31,6 @@ struct SoftwareUpdateView: View {
                 .accessibilityIdentifier("updates.current-version")
             updateControls(installed)
             TacticalDivider()
-            TacticalInfoRow(title: "Proton-FX", value: [protonFXVersion, protonFXStatus].compactMap { $0 }.joined(separator: " · "))
-                .accessibilityIdentifier("updates.proton-fx")
         }
     }
 
@@ -103,7 +98,6 @@ struct SoftwareUpdateView: View {
                            primary: manager.reminder == nil && manager.candidate == nil && manager.betaRelease == nil,
                            disabledReason: checkDisabledReason) {
                 manager.checkForUpdates()
-                checkProtonFX()
             }.accessibilityIdentifier("updates.check")
             if manager.canCancelOperation {
                 TacticalButton(title: text(.cancel), symbol: "xmark") { manager.cancel() }
@@ -322,81 +316,13 @@ enum LauncherUpdateHighlights {
     static func installed(_ version: String, language: String) -> [String] {
         let keys: [String]
         switch version {
-        case "1.3.1":
-            keys = ["ui.update.highlights.1.3.1.1", "ui.update.highlights.1.3.1.2",
-                    "ui.update.highlights.1.3.1.3", "ui.update.highlights.1.3.1.4"]
-        case "1.4.0":
-            keys = ["ui.update.highlights.1.4.0.1", "ui.update.highlights.1.4.0.2", "ui.update.highlights.1.4.0.3"]
-        case "1.5.2":
-            keys = ["ui.update.highlights.1.5.2.1", "ui.update.highlights.1.5.2.2", "ui.update.highlights.1.5.2.3"]
+        case "1.6.5":
+            keys = ["ui.update.highlights.1.6.5.1", "ui.update.highlights.1.6.5.2", "ui.update.highlights.1.6.5.3"]
+        case "1.6.4-beta.17":
+            keys = ["ui.update.highlights.1.6.4-beta.17.1", "ui.update.highlights.1.6.4-beta.17.2",
+                    "ui.update.highlights.1.6.4-beta.17.3"]
         case "1.6.4":
             keys = ["ui.update.highlights.1.6.4.1", "ui.update.highlights.1.6.4.2", "ui.update.highlights.1.6.4.3"]
-        case "1.6.3":
-            keys = ["ui.update.highlights.1.6.3.1", "ui.update.highlights.1.6.3.2",
-                    "ui.update.highlights.1.6.3.3", "ui.update.highlights.1.6.3.4"]
-        case "1.6.2":
-            keys = ["ui.update.highlights.1.6.2.1", "ui.update.highlights.1.6.2.2",
-                    "ui.update.highlights.1.6.2.3", "ui.update.highlights.1.6.2.4"]
-        case "1.6.1":
-            keys = ["ui.update.highlights.1.6.1.1", "ui.update.highlights.1.6.1.2", "ui.update.highlights.1.6.1.3"]
-        case "1.6.4-beta.16":
-            keys = ["ui.update.highlights.1.6.4-beta.16.1", "ui.update.highlights.1.6.4-beta.16.2",
-                    "ui.update.highlights.1.6.4-beta.16.3"]
-        case "1.6.1-beta.15":
-            keys = ["ui.update.highlights.1.6.1-beta.15.1", "ui.update.highlights.1.6.1-beta.15.2",
-                    "ui.update.highlights.1.6.1-beta.15.3"]
-        case "1.6.1-beta.14":
-            keys = ["ui.update.highlights.1.6.1-beta.14.1", "ui.update.highlights.1.6.1-beta.14.2",
-                    "ui.update.highlights.1.6.1-beta.14.3"]
-        case "1.6.1-beta.13":
-            keys = ["ui.update.highlights.1.6.1-beta.13.1", "ui.update.highlights.1.6.1-beta.13.2",
-                    "ui.update.highlights.1.6.1-beta.13.3"]
-        case "1.6.1-beta.12":
-            keys = ["ui.update.highlights.1.6.1-beta.12.1", "ui.update.highlights.1.6.1-beta.12.2",
-                    "ui.update.highlights.1.6.1-beta.12.3"]
-        case "1.6.1-beta.11":
-            keys = ["ui.update.highlights.1.6.1-beta.11.1", "ui.update.highlights.1.6.1-beta.11.2",
-                    "ui.update.highlights.1.6.1-beta.11.3"]
-        case "1.6.1-beta.10":
-            keys = ["ui.update.highlights.1.6.1-beta.10.1", "ui.update.highlights.1.6.1-beta.10.2",
-                    "ui.update.highlights.1.6.1-beta.10.3"]
-        case "1.6.1-beta.8":
-            keys = ["ui.update.highlights.1.6.1-beta.8.1", "ui.update.highlights.1.6.1-beta.8.2",
-                    "ui.update.highlights.1.6.1-beta.8.3"]
-        case "1.6.1-beta.7":
-            keys = ["ui.update.highlights.1.6.1-beta.7.1", "ui.update.highlights.1.6.1-beta.7.2",
-                    "ui.update.highlights.1.6.1-beta.7.3", "ui.update.highlights.1.6.1-beta.7.4"]
-        case "1.6.1-beta.6":
-            keys = ["ui.update.highlights.1.6.1-beta.6.1", "ui.update.highlights.1.6.1-beta.6.2",
-                    "ui.update.highlights.1.6.1-beta.6.3"]
-        case "1.6.1-beta.5":
-            keys = ["ui.update.highlights.1.6.1-beta.5.1", "ui.update.highlights.1.6.1-beta.5.2",
-                    "ui.update.highlights.1.6.1-beta.5.3", "ui.update.highlights.1.6.1-beta.5.4",
-                    "ui.update.highlights.1.6.1-beta.5.5"]
-        case "1.6.1-beta.3":
-            keys = ["ui.update.highlights.1.6.1-beta.3.1", "ui.update.highlights.1.6.1-beta.3.2",
-                    "ui.update.highlights.1.6.1-beta.3.3", "ui.update.highlights.1.6.1-beta.3.4"]
-        case "1.6.1-beta.2":
-            keys = ["ui.update.highlights.1.6.1-beta.2.1", "ui.update.highlights.1.6.1-beta.2.2",
-                    "ui.update.highlights.1.6.1-beta.2.3", "ui.update.highlights.1.6.1-beta.2.4",
-                    "ui.update.highlights.1.6.1-beta.2.5"]
-        case "1.6.1-beta.1":
-            keys = ["ui.update.highlights.beta161.1", "ui.update.highlights.beta161.2"]
-        case "1.6.0-beta.10":
-            keys = ["ui.update.highlights.beta10.1", "ui.update.highlights.beta10.2"]
-        case "1.6.0-beta.9":
-            keys = ["ui.update.highlights.beta9.1", "ui.update.highlights.beta9.2"]
-        case "1.6.0-beta.8":
-            keys = ["ui.update.highlights.beta8.1", "ui.update.highlights.beta8.2",
-                    "ui.update.highlights.beta8.3"]
-        case "1.5.1":
-            keys = ["ui.update.highlights.1.5.1.1", "ui.update.highlights.1.5.1.2", "ui.update.highlights.1.5.1.3"]
-        case "1.5.0":
-            keys = ["ui.update.highlights.1.5.0.1", "ui.update.highlights.1.5.0.2", "ui.update.highlights.1.5.0.3"]
-        case "1.4.2":
-            keys = ["ui.update.highlights.1.4.2.1", "ui.update.highlights.1.4.2.2", "ui.update.highlights.1.4.2.3"]
-        case "1.4.1":
-            keys = ["ui.update.highlights.1.4.1.1", "ui.update.highlights.1.4.1.2", "ui.update.highlights.1.4.1.3"]
         default:
             return []
         }

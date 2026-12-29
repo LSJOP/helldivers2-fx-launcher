@@ -30,7 +30,7 @@ func checkSameGPTCredentialIsolation(root: URL) async throws {
     try FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
     try Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
     try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-    let info = ["CFBundleIdentifier": "es.fxgam.steamac", "CFBundleShortVersionString": "1.10.1"]
+    let info = ["CFBundleIdentifier": "es.fxgam.steamac", "CFBundleShortVersionString": "1.14.0"]
     try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
         .write(to: fixture.appendingPathComponent("Contents/Info.plist"))
     let a = root.appendingPathComponent("first.img"), b = root.appendingPathComponent("second.img")
@@ -228,14 +228,14 @@ struct NativeCoreIntegrationChecks {
 
         let observation = run("credential_target", [
             "observe_only": .bool(true), "observe_game": .bool(true),
-            "observe_compatibility": .bool(true), "observe_compatible_renderer": .bool(true),
+            "observe_compatible_renderer": .bool(true),
             "observe_dxmt": .bool(true), "observe_dashboard_renderer": .bool(true),
             "track_dashboard_renderer": .bool(false)
         ])
         ok(observation.error == "FX_UNAVAILABLE", "Dashboard renderer observation reaches FX target validation")
 
-        let compatible = run("compatible_apply", ["compatible_action": .string("fx_select")])
-        ok(compatible.error == "CONFIRMATION_REQUIRED", "the Compatible action is admitted to the confirmation gate")
+        let compatible = run("graphics_apply", ["graphics_mode": .string("dx11")])
+        ok(compatible.error == "CONFIRMATION_REQUIRED", "graphics mutations require a confirmed user operation")
         ok(GraphicsModeService.nativeFXPreferenceDomain(nil) == nil &&
            GraphicsModeService.nativeFXPreferenceDomain(PerformanceDomain.name) == nil,
            "graphics restart uses the official default FX preference domain")
@@ -301,7 +301,7 @@ struct NativeCoreIntegrationChecks {
         try! FileManager.default.createDirectory(at: executable.deletingLastPathComponent(), withIntermediateDirectories: true)
         try! Data("#!/bin/sh\nexit 99\n".utf8).write(to: executable)
         try! FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
-        let info: [String: Any] = ["CFBundleIdentifier":"es.fxgam.steamac", "CFBundleShortVersionString":"1.9.8"]
+        let info: [String: Any] = ["CFBundleIdentifier":"es.fxgam.steamac", "CFBundleShortVersionString":"1.14.0"]
         try! PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: fixture.appendingPathComponent("Contents/Info.plist"))
         let scan = run("list_fx_versions", ["selected_paths": .array([.string(fixture.path)])])
         ok(scan.result["candidates"] != nil && scan.result["scan_incomplete"]?.boolean != nil, "fx scan contract")
@@ -378,7 +378,7 @@ struct NativeCoreIntegrationChecks {
         let fxState = run("check_fx_state", ["fx_path": .string(fixture.path)])
         if let running = fxState.result["fx_host_running"]?.boolean {
             ok(true, "check_fx_state returns running flag")
-            ok(fxState.result["fx_version"]?.text == "1.9.8", "fx state version")
+            ok(fxState.result["fx_version"]?.text == "1.14.0", "fx state version")
             _ = running
         } else {
             ok(fxState.error == "FX_INSTANCE_MISMATCH", "check_fx_state honest foreign-FX detection")
@@ -389,7 +389,7 @@ struct NativeCoreIntegrationChecks {
         let target = run("inspect_launch_target", ["fx_path": .string(fixture.path)])
         ok(target.result["archive_files_match"]?.boolean == true, "inspect_launch_target resources match")
         ok(target.result["fx_executable_present"]?.boolean == true, "inspect_launch_target executable present")
-        ok(target.result["fx_version"]?.text == "1.9.8", "explicit target inspection still recognizes the selected external FX")
+        ok(target.result["fx_version"]?.text == "1.14.0", "explicit target inspection still recognizes the selected external FX")
 
         print("TOTAL \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)

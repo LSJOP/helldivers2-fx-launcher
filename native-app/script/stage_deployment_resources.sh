@@ -10,6 +10,14 @@ approval="$root/Resources/distribution-approvals-v1.json"
 deployment="$resources/Deployment"
 [[ ! -L "$deployment" && ! -e "$deployment/SteamLinuxRuntime_4" && ! -L "$deployment/SteamLinuxRuntime_4" ]]
 
+# Stage once for Xcode, local and CI builds before the bundle is signed.
+installer="$root/../script/stage_compatible.py"
+if [[ -e "$resources/Compatible.zip" || -L "$resources/Compatible.zip" ]]; then
+  /usr/bin/python3 -I -B "$installer" "$resources"
+else
+  /usr/bin/python3 -I -B "$installer" "$resources" --stage
+fi
+
 if [[ -d "$source/Deployment/RF-FEX" ]]; then
   /bin/mkdir -p "$deployment"
   scratch="$(mktemp -d "$deployment/.stage.XXXXXXXX")"

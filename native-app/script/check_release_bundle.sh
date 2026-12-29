@@ -60,10 +60,10 @@ if [[ -e "$deployment/RF-FEX" || -L "$deployment/RF-FEX" || -e "$deployment/Prot
   fi
 fi
 
-# Only the bound Beta may carry the reviewed Proton-FX payload sealed by the App.
+# Both channels seal the same minimal Compatible installer.
 if [[ "${2:-}" != --legacy-release ]]; then
-  /usr/bin/python3 -I -B "$root/../script/metalfx_release_gate.py" "$APP/Contents/Resources" \
-    && ok "METALFX COMPONENT RELEASE GATE" || bad "METALFX COMPONENT RELEASE GATE"
+  /usr/bin/python3 -I -B "$root/../script/stage_compatible.py" "$APP/Contents/Resources" \
+    && ok "COMPATIBLE INSTALLER" || bad "COMPATIBLE INSTALLER"
 fi
 
 # Info.plist identity.
