@@ -2,9 +2,9 @@
 
 ## v1.6.3 Stable · 2026122906
 
-Start from v1.6.2 (`39d6cb7`) and the production tree at `ebfa287`. Reuse the bound Host, Guest and control path from [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde). Keep Quality exclusive to Beta. Preserve ordinary JE selection, Stable settings and the v1.6.2 update protocol. Only a verified Compatible rollback away from the bundled version or an explicit incompatible tool selection cancels a saved Performance request.
+[v1.6.3 Stable](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) shipped from [3d55642](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c), based on v1.6.2 and the production tree at `ebfa287`. The Mac mini took over after the hosted arm64 queue exceeded ten minutes. [Release verification #48](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52529534521) verified the signed draft, promoted it to Latest and synchronized both README files. The 10 public assets matched the approved sizes and SHA-256 digests. The v1.6.2 rollback and Beta.15 assets are unchanged.
 
-The pinned archive and all 34 files match the accepted Beta.15 payload. Swift fixtures cover an absent Stable preference, persistence, receipt eligibility, inactive windows, stale workers, OFF at dispatch, and reusing an idle worker after a prior OFF. The [component notes](NATIVE_UPDATES.md#metalfx-in-stable-core) describe the update and rollback paths. The [known issues](acceptance/KNOWN_ISSUES.md) retain the unresolved receipt continuity question for Beta.16.
+The Performance switch defaults to Off. The paired payload, including all 34 files, matches [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c6f9c251724b73a4a61f72c24f94c617867cdbde). Quality remains exclusive to Beta. The [component notes](NATIVE_UPDATES.md#metalfx-in-stable-core) describe update and rollback. [Targeted checks](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable163) covered both upgrades, preference persistence, real generated presentations, live Off and On, and cleanup after exit. The [passthrough receipt issue](acceptance/KNOWN_ISSUES.md) remains with Beta.16. A3, A4, DX12 and GPTK stay frozen.
 
 ## v1.6.2 Stable · 2026122905
 

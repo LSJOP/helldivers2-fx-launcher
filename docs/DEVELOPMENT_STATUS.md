@@ -2,13 +2,15 @@
 
 ## v1.6.3 Stable · 2026122906
 
-候选基于 v1.6.2 的正式版架构。总览的帧率记录卡片新增 MetalFX 2× 性能优先开关，首次升级默认关闭，手动开启后记住选择。画质优先（实验）保留在独立 Beta。组件来源、验收和回滚见[开发台账](DEVELOPMENT_TASKS.md)。
+[v1.6.3](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) 已发布为 Latest，Stable 自动更新指向构建 2026122906，源码 [3d55642](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c)。[发布工作流 #48](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52529534521) 完成校验、发布和中英文 README 同步。v1.6.2 的十项资产和签名保留用于回滚。
+
+「总览 → 帧率记录」新增 MetalFX 2× 性能优先，首次升级默认关闭，之后记住选择。沿用 Beta.15 的 FXFG 0.1.0-beta.5 和 Compatible 0.3.3-beta.2。实验画质模式仍限 Beta，Beta.15 和 Beta 更新通道未变。[隔离升级及 DEV 舰桥验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable163)通过。原帧直通回执仍有重复时间戳和帧号缺口，交由 Beta.16 继续排查，详见[已知问题](acceptance/KNOWN_ISSUES.md)。
 
 ## v1.6.2 Stable · 2026122905
 
 从已发布的 v1.6.1（`f68107e`）选择性移植 Beta 的磁盘校验、进程观察、日志、主题加载和更新取消修复。启动 FX 前核对实际文件与已验证的可执行文件。保留独立的 Stable 配置、更新信任根和既有 Proton 工具，插帧关闭，不含实验性 FXFG。筛选范围和回归见[台账](DEVELOPMENT_TASKS.md)。
 
-[v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 已发布为 Latest，构建 2026122905，源提交 [39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)。[Native CI #326](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52504804811) 生成 arm64 DMG、完整更新包和 Core 增量包，Mac mini 核对制品摘要后使用已有 Stable 密钥签名。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52508502839) 验证签名、来源和全量 SHA-256，发布后同步双语 README。已核对 10 项公开附件，保留 [v1.6.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1) 全部回滚文件。v1.6.1 更新器从公开通道验签、选择 42,287,152 字节的 Core 包。隔离安装与已知权限限制见[组件验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)。
+[v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 是 v1.6.3 的正式版回滚点，构建 2026122905，源提交 [39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)。[Native CI #326](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52504804811) 生成 arm64 DMG、完整更新包和 Core 增量包，Mac mini 核对制品摘要后使用已有 Stable 密钥签名。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52508502839) 验证签名、来源和全量 SHA-256，发布后同步双语 README。已核对 10 项公开附件，保留 [v1.6.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1) 全部回滚文件。v1.6.1 更新器从公开通道验签、选择 42,287,152 字节的 Core 包。隔离安装与已知权限限制见[组件验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)。
 
 [Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 独立发布，源提交 `c6f9c25`，构建 2026122904。Beta.14 可发现签名更新。实验插帧关闭后直通回执连续性未通过。剩余六项研发任务移交 [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/blob/9328d0fbe043aca8026bfbf4da6ccf0233efa5db/docs/DEVELOPMENT_TASKS.md#beta16) 和 [FXFG 交接](https://github.com/LSJOP/Proton-FX/blob/82348e22591769f58e217ac78f0428fad922a865/docs/handoff/fxfg.md#beta16-handoff)，A3、A4、DX12 和 GPTK 继续冻结。正式版未复跑游戏、联机或 EAC，不沿用先前游戏实测作为新版本验收。
 
