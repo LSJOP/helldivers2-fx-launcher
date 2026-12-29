@@ -60,19 +60,21 @@ The final v1.4.0 review also checked the full-width launch button, matching two-
 
 ## Reproduce safely
 
-1. Build the current source once with `bash native-app/script/build_and_run.sh --build-only`.
+1. For a new capture, reuse the verified App for the affected view or build it once if necessary. Documentation changes alone never require an App build.
 2. For fully separate preference domains, copy the Debug App into ignored evidence storage with `ditto`; use a unique `com.lsjop.helldivers2fx.native.readme.*` bundle identifier and ad-hoc sign **only that copy** for capture isolation. Do not alter the original App or call this distribution signing.
 3. Use `native-app/script/capture_readme.py COPY.app NEW_OUTPUT --language zh-CN` or `--language en`. The original Chinese run used process-only preference overrides on the Debug build; the English run used the isolated copy. The driver keeps the target runtime empty and credential autoload disabled via process arguments, performs only read-only host/preference reads, selects real pages and emits their window IDs. The driver attempts one native reopen event when no capture starts; failure to create a window remains a capture failure, never a fabricated result.
 4. In this macOS session some cold launches produced no main window. The English run used `--bootstrap-chinese` on the isolated copy, then changed the real in-memory App language to English before capturing. That option is guarded to the unique capture bundle ID; it cannot change the production App's saved preferences. This is real UI localization, not post-processing. Standard menus are outside the captured window; their restart behavior is not acceptance-tested here.
 5. Size the window through the capture arguments: README windows use 1180×850 points; the overview review also uses 1180×1000 and 850×700 points in both appearances. Narrow-window FX controls are captured separately after real scrolling. These capture-only window interactions do not modify production preferences.
 6. Inspect every exported image for correct language, readable primary text and secrets. Copy only reviewed original PNGs into the corresponding directory, then update the manifest hashes and both READMEs. Do not copy acknowledgements, raw logs or App bundles into Git.
-7. Run `python3 -I -B native-app/script/check_readme_screenshots.py`. It checks local image existence, language directories, provenance/hash conventions, UI-source and asset drift, and relative language links. It **cannot identify the actual screenshot language or certify visual quality from a filename/hash**. Native checks also run positive and negative gate tests. UI-source drift also requires review: recapture visible changes; for a verified nonvisual refactor, retain the original capture hash/date and record the new reviewed source digest plus rationale.
+7. Verify the referenced files, language directories, relative links, original image hashes and provenance. From `v1.6.4-beta.17`, a new source fingerprint is not a reason to reject or recapture a representative historical screenshot. Preserve the original source and capture date. Recapture visible changes only. Existing tooling may still flag source drift. Treat that as a tooling discrepancy and retain real evidence of content or integrity failures.
 
 No FX/Guest/game start, SSH connection, configuration write, update check/download/install or real credential read is part of capture. Settings deliberately shows credential auto-reuse restricted and the actual unconfigured installation service. The performance action image has no runtime selected, so write/restore controls remain honestly gated. Screenshots do not establish game/Guest health, effective performance, live apply/restore or update installation. Those interactive states remain separate acceptance work, not missing software-page images.
 
-Future top-level pages, important settings and launch/performance/update UI changes must review ten-language translations, both READMEs, corresponding image freshness and documented status together (AGENTS.md). If real captures cannot be obtained, record missing/pending items explicitly and do not substitute another language or stale UI as current. Current required page captures: **none missing**.
+For changed pages, settings or release illustrations, review the affected localized content and README descriptions. If real captures cannot be obtained, record missing items and avoid presenting stale or substitute images as current.
 
 中文：中英文各六张当前 README 截图，以及总览深浅色、宽窄窗口审核图，均来自真实原生窗口；三实例布局图单独标明为模拟数据。仅在隔离 Debug 副本中设置语言、窗口尺寸和截图保护参数，不改用户业务偏好或真实 FX 环境。图片原始像素未修改；脚本只检查路径、语言目录和哈希，不能代替视觉检查。
+
+自 `v1.6.4-beta.17` 起，历史截图保留原始来源、时间和文件摘要。界面表现仍一致时直接复用，不要求与新源码指纹逐一相符。仅补拍受影响的真实界面并检查语言、内容和隐私。文档变更本身不触发编译或截图。
 
 ## Overview review · 2026-11-22
 

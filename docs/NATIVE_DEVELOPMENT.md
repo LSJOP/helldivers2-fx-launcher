@@ -2,7 +2,7 @@
 
 ## Cloud and Mac collaboration
 
-Dot uses the single `dev/dot` branch for research, code, feedback fixes and independent Beta builds under [Beta development rules](../BETA_DEVELOPMENT_RULES.md). Beta publication does not automatically merge into Stable; any separately authorized integration uses the existing PR process. Codex uses `dev/core` for FX, SteamOS and game acceptance on Mac, addresses only remaining evidence, then integrates and publishes Stable via the existing main workflow. No extra user approval is needed for the already authorized Stable release after necessary evidence. Sync the released source into `dev/dot` without rewriting history or discarding work. `legacy-script` stays the historical launcher archive. [Permanent roles and safety requirements](../AGENTS.md#permanent-stable-and-beta-release-roles).
+Continue launcher work from the latest `dev/dot` under the [Beta rules](../BETA_DEVELOPMENT_RULES.md). Preserve [Stable and Beta roles](../AGENTS.md#permanent-stable-and-beta-release-roles) and the existing Stable integration process. Each Codex session uses a separate assigned worktree. Check the implementation, commits, parallel work, current status and relevant research. Coordinate GPU, DEV and build resources. Read historical reports only when needed. Protect ongoing acceptance, user edits and release artifacts.
 
 Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Beta isolation evidence and acceptance scope follow [Beta development rules](../BETA_DEVELOPMENT_RULES.md); preserve the existing automated installer safeguards.
 
@@ -10,7 +10,7 @@ Update and rollback target only the initiating absolute App bundle and validated
 
 Follow the repository's [FX discovery, environment records and release size rules](../AGENTS.md#target-credentials-and-ui). Verify startup discovery separately from Guest maintenance. A restart fixture should cover restored rows, multiple installations with the same version, a returning installation, a partial scan and stable selection. For a configured launch, report actual discovery counts, Guest scans, full checks, deployments and SSH calls separately from FX boot and SteamOS readiness. Do not rerun multiplayer for changes limited to these paths.
 
-After explicit launch or Check Environment, reuse healthy receipts, restore only a verified environment change, and continue the existing task after bounded recovery. A same-image Legacy-to-Thin change goes through the existing component and mapping transaction. The saved tool and renderer remain the user's choices. Verify the current endpoint and physical disk again before reusing scoped credentials. A boot refresh discards live proof and reauthenticates to the verified scope. Keep progress tied to real work and report verified repair separately from a healthy check.
+After explicit launch or Check Environment, reuse healthy receipts, restore only a verified environment change, and continue the existing task after bounded recovery. For supported migrations use the existing component and mapping transaction. Preserve deliberate choices and recover the original mapping on failure. Verify the current endpoint and physical disk again before reusing scoped credentials. A boot refresh discards live proof and reauthenticates to the verified scope. Keep progress tied to real work and report verified repair separately from a healthy check.
 
 ## Dashboard telemetry and Stable CI
 
@@ -25,34 +25,34 @@ Native CI routes static, localization and architecture tests from the changed fi
 
 ## GitHub Actions
 
-Push the fixed development branch and check **Native CI** before integration. Its Linux job checks whitespace, tracked secret patterns and repository tooling. Changes to docs check both READMEs, both changelogs and screenshot provenance. Native changes check all ten localization catalogs. Views, artwork and localization alone run the dashboard fixture and arm64 Release build. Shared App, services, core, packaging and workflow changes run the full isolated Swift/Python fixtures and arm64 build. Pull requests check the proposed merge result. Superseded runs on the same ref are canceled.
+Use existing Native CI workflows and [shared Actions rules](development/ACTIONS_MAINTENANCE.md). Check only documentation consistency for rule and documentation changes. Compile UI changes and inspect affected views. Use targeted automation for ordinary behavior. Keep existing safety and integrity coverage. Reuse matching evidence for unchanged stages. Route by actual impact, including changes to a proposed merge result. The current workflow may still schedule broader work. Trim redundant jobs and compilation during scoped CI maintenance.
 
-Use **Native CI** manual dispatch with `package=true` for a hosted arm64 internal DMG, ZIP and SHA-256 inventory. The App has updates disabled. The runner validates the installer mount/copy, bundle signature and archive paths. Official embedded components and update signing remain part of the [Stable release handoff](NATIVE_UPDATES.md#stable-readme-synchronization). Sparkle is cached by exact package lock and Xcode version. The compiler module cache is keyed by architecture and Xcode version. Each App build uses fresh output. Failed-run logs and manually requested internal packages expire after three days. CI uses standard public Linux and arm64 macOS runners.
+Only dispatch `package=true` when a new hosted arm64 candidate is needed. Reuse the exact verified package when available. Preserve DMG mount and copy checks, bundle signature, archive paths, checksums and [channel-specific signing](NATIVE_UPDATES.md). Match the dependency lock, Xcode version, architecture and component inputs for cache reuse. Follow the shared policy for artifact retention and ARM64 fallback.
 
 When the affected behavior needs a live check, use the Mac for FX and Guest setup, gameplay, local profiling, captures or installed updater behavior. CI covers isolated cases.
 
 ### CI review · 2026-12-04
 
-Native CI executed branch jobs for the same `2c32007` commit on both `dev/core` and `main`. The workflows can also overlap on branch push and PR merge-ref events, which use different concurrency groups. The main macOS reuse gate currently requires a retained successful unsigned Stable candidate, so ordinary eligible native changes can rerun the arm64 build. Use exact-source and input matching to review where duplicate checks could reuse evidence, while preserving proposed-merge and required checks. Documentation changes currently still run the development-tool test suite and screenshot fixtures. Review path scoping for those steps while retaining documentation integrity and secret scanning. The release verifier checks the signed distributables and stays independent of the unsigned build.
+The review of `2c32007` recorded duplicate branch and PR jobs and unnecessary tooling work on documentation changes. Preserve the independent signed-release verifier and checks for genuinely different merge results.
 
 按 [AGENTS.md](../AGENTS.md) 的入口接续，当前开发状态、分支和源码用于确认本次范围。
 
 ## Source and build
 
-- 从对应的 `dev/environment`、`dev/ui` 或 `dev/core` 继续开发并复用其工作区；先同步核对 main、保护其他工作区。临时分支须用户事先授权，Stable 发布从 main 打 Tag；Beta 流程引用 [Beta 规范](../BETA_DEVELOPMENT_RULES.md)。未合并候选不等于 main 已实现。
+- 启动器 Beta 研发沿用最新 `dev/dot` 和分配给当前会话的工作树。Stable 的 `dev/environment`、`dev/ui`、`dev/core` 分工与 `main` 发布流程保持独立。临时分支须用户事先授权，保留其他会话的工作。
 - 当前为 Swift Native Core，CoreSnapshot/legacy-script 保留历史，不重新引入 Python Bridge。
 - Apple Silicon / macOS 14+、完整 Xcode、Python 3 检查工具及固定 Sparkle SPM。使用 `bash native-app/script/build_and_run.sh --build-only` 仅编译。
 - Release 命令及签名流程见[更新指南](NATIVE_UPDATES.md)。
 
 ## FX 1.10 upstream evidence
 
-Compare the known 1.9.17 baseline with [1.10.0 changes](https://github.com/fxgl/steamac/compare/v1.9.17...v1.10.0) and [1.10.1 changes](https://github.com/fxgl/steamac/compare/v1.10.0...v1.10.1), pinned to 1.10.1 / `62e3371f3a`.
+The historical investigation compared FX 1.9.17 with [1.10.0](https://github.com/fxgl/steamac/compare/v1.9.17...v1.10.0) and [1.10.1](https://github.com/fxgl/steamac/compare/v1.10.0...v1.10.1), pinned to 1.10.1 / `62e3371f3a`. These findings explain earlier installations. From `v1.6.4-beta.17`, the minimum is FX 1.14.0. Check the actual interfaces of later releases.
 
 - Host/SSH: the host VM process, the loopback forward and the guest-ready state are different boundaries. [Network.swift](https://github.com/fxgl/steamac/blob/v1.10.1/host/launcher/Sources/steamac-vm/Network.swift) starts gvproxy with a selected positive SSH port or `-1` for off. Do not infer a live forward from preferences or classify a missing bound listener as a failed FX process.
 - Steam: [steam-client](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-client) creates a sign-in marker and may restart Steam from sign-in to Frame. Verify the selected host, same guest boot and current user's Steam process and log independently. A warm SSH master, active user service or historical log alone is not enough. Environment-only work does not have to wait for Steam's network login.
 - Rendering: [steam-dxmt-tool](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-dxmt-tool) builds separate thin compatibility tools from stock Proton and layer-provided DXMT/WineMetal. Stock Proton is not automatically a DXMT tool. Preserve custom mappings and never replace a working FEX/Proton or infer ABI compatibility from the FX version. Detect the vendor-sealed thin-tool reconciliation contract before managed JE DX11 setup. Use its x86-64 builder on verified Proton-JE inputs in a separate managed tool and prefix; do not patch the JE source or force a change to Proton-FX. The isolated Mac test found that the signed FX 1.10.1 layer runs its graphics hook as Steam’s ExecStartPre, with no separate steamac-gfx-path.service. Only stop or scope a standalone unit when that unit is actually loaded; always verify Steam is stopped before changing mappings. Preserve the legacy behavior when its unit exists. [1.10.1](https://github.com/fxgl/steamac/releases/tag/v1.10.1) changes DXMT render-thread exit, not SSH authentication.
 - Resource ownership: the upstream [memory policy](https://github.com/fxgl/steamac/blob/v1.10.1/host/launcher/Sources/steamac-vm/MemoryReclaim.swift) is already pressure/idle-aware; [WMTR shader storage](https://github.com/fxgl/steamac/blob/v1.10.1/wmtr/src/wmtr_store.m) is managed by FX. Launcher reclamation drops only its own inspection plan. Do not introduce a duplicate guest cache, GPU release or shader deletion scheme. The FX 1.10.1 manual control FIFO is an opt-in debug interface that also accepts synthetic input and Guest events; do not enable or discover it in production solely for memory reclamation. Keep automatic FX pressure handling separate, and report observed memory/exit metrics without calling them Swap release.
-- Mac acceptance: confirm an already open FX 1.10.1 advances to its actual forward/login stage; run environment check and one real DX11 launch with the existing Proton mapping, including game exit. If the session is still blocked, collect the new diagnostic report and test the signed upstream thin-tool layout before changing guest component deployment.
+- Earlier Mac acceptance tracked the forward, login, environment check, DX11 launch and exit separately. Do not repeat unsupported-version tests.
 
 ## FX owns resource allocation
 
@@ -74,10 +74,10 @@ Start the signed test launcher by direct exec within a verified inherited filesy
 
 Use harmless markers to check direct startup, missing or repeated parameters, wrong paths and identities, aliases, replacement, unauthorized fallback and denied read and write in descendants. A check against the actual play disk is forbidden. Stop before boot if any check fails. Open-file and authenticated Guest checks remain necessary after boot. Do not accept separate app and game runs as an end-to-end cold launch.
 
-Use the [compatibility matrix](COMPATIBILITY.md), [successful environment baseline](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md), and [known regressions](acceptance/KNOWN_ISSUES.md) before changing FX, SteamOS/kernel, FEX, Proton, DXMT/WMTR, graphics drivers, audio, launch options or switching graphics modes. Use the [bridge performance protocol](GAME_PERFORMANCE.md) when the running game path is affected. Preserve the two JE tools’ internal IDs and independent semantic versions; version changes follow actual payload/contract changes, not App release bumps. When a new combination passes live testing, append versions, required settings, runtime evidence, regressions and rollback, with the source commit and evidence index. Keep the historical DX12 and DX11 entries.
+Consult the [compatibility policy](COMPATIBILITY.md), [successful environment](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md) and [known regressions](acceptance/KNOWN_ISSUES.md) where relevant. Preserve the internal IDs of required components. Version actual payload or contract changes independently of the App. Keep old JE records for recovery. Verify feature coverage before retiring a redundant selector and its deployment logic.
 
-- 纯文档查变更内容及链接。UI、动画及其他与启动链路无关的更改验证受影响界面。网络、内存、SSH 等独立模块优先用针对性检查，必要时只实测该模块。
-- Proton、FEX、Wine、DXMT 或游戏启动链路有实质变化时，沿受影响路线做必要的 DEV 实机验证。授权范围内的组件安装和切换可直接执行。确认工作盘和 Guest，保留原值和回退路径，使用可核验制品，一次改变一个主要变量。图形改动确认实际后端和设备初始化，按变更验证指定场景。长稳、联机、音频、退出和性能按相关风险或任务要求采集。
+- 按[验收矩阵](../BETA_DEVELOPMENT_RULES.md#开发与验收)选择受影响项。文档及规则只查一致性。UI 编译并核对受影响界面，普通功能做针对性自动化。
+- 图形运行链路变化按[实机协议](testing/FX_BENCHMARK_PROTOCOL.md)进行约 30 秒单人验证，官方 MetalFX 画质改动单独观察 15–30 秒。核对实际加载的组件与场景。复用有效结果，长稳和多人不在常规范围。
 - 复用条件匹配的现有证据。分别记录夹具、真实 FX/Guest、到达舰桥、音频和多人结果。保留凭据、数据、许可、反作弊、完整性和相关安全验证。更新链路专项见[发布指南](NATIVE_UPDATES.md#current-release-policy--发布规则)。
 
 ## Theme and interface sound work
@@ -116,9 +116,9 @@ The ten locale resources are zh-CN, en, ja, ko, ru, es, de, fr, pt-BR and zh-TW.
 
 Maintain paired English and Simplified Chinese READMEs with relative language links and equivalent release information.
 
-Capture real Dashboard Memory and Network windows for material UI releases and maintain separate English and Simplified Chinese records. Store the files in `docs/images/{en,zh-CN}/` and record the source, build, capture conditions, hashes and visual review in [image provenance](images/README.md) and `docs/images/manifest.json`.
+For materially changed public views, use real localized App windows, retain source, build, capture conditions and original image hashes in [image provenance](images/README.md) and the existing manifest. Reuse images when their content still represents the view. Do not require an old capture to match a new source fingerprint.
 
-For every new page/important setting/launch/performance/update UI change, review ten-language strings, both READMEs, corresponding images and documented capabilities together. Capture the target language in the real App, inspect text and sensitive data, then update the manifest. If real capture is unavailable, record missing/pending images explicitly; no generated UI or cross-language fallback. Run `python3 -I -B native-app/script/check_readme_screenshots.py`; Native checks include it automatically. It checks paths/language directories/hashes, not the image language itself. Visual review is mandatory.
+Review affected strings in all ten locales and the relevant README descriptions. Check changed images for language, accuracy, accessibility and sensitive data. Mark unavailable captures explicitly. Do not fabricate UI or substitute another language. Image checks can corroborate file integrity. Visual claims require inspection of the affected view.
 
 `.codex/task-queue.json` and `.codex/*progress.md` are historical task evidence, not current rules or an automatically waking queue. Use the [development status](DEVELOPMENT_STATUS.md) as the entry point for current evidence.
 

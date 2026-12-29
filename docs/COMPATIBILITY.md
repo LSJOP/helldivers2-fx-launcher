@@ -2,9 +2,17 @@
 
 本档是 Dot 与 Codex 共用的技术入口，不是支持白名单。组件完整摘要与来源见[组件清单](environment/ENVIRONMENT_COMPONENT_MANIFEST.md)；[运行时 profile](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md)描述部署策略，不能代替兼容验收。[成功环境](environment/HD2_SUCCESSFUL_ENVIRONMENT_BASELINE.md)和[原始验收](README.md#历史报告)保持原样；[性能](GAME_PERFORMANCE.md)及[已知问题](acceptance/KNOWN_ISSUES.md)各自记录实测和故障。记录时钟以测试记录为准，来源日期不是验证日期。
 
+## v1.6.4-beta.17 起的支持范围
+
+- 最低支持 FX 1.14.0。后续版本按实际接口、能力和受信组件判断。停止为旧版增加适配或回归。默认 DX11 + DXMT，保留 DX12 选择。仅由 FX 提供官方 MetalFX，默认关闭。
+- 优先使用 FX 官方能力。按[产品要求](../PRODUCT_REQUIREMENTS.md)核对支持路线、已保存配置、实际映射、Prefix 及恢复能力。覆盖确认后同步移除不必要的 Proton-JE 手动选择与历史部署逻辑。在用组件、必要迁移、用户数据和可验证的回滚仍须保留。
+- 将用户选择、待应用、已配置、真实加载和可玩状态分开记录。未知映射不自动覆盖。按[测试协议](testing/FX_BENCHMARK_PROTOCOL.md)增量核实受影响项。
+
+下列版本记录与内部 ID 用于解释历史环境及回滚。Beta.16 保留[原候选与发布流程](../BETA_DEVELOPMENT_RULES.md)，不将旧版本策略扩展到 Beta.17。
+
 ## v1.6.1 Stable 候选兼容状态
 
-FX 1.10.1 原盘、游戏 01.008.001（19724）在构建 2026121013 上通过 Thin JE v1.0.0／DX11 冷、热启动、舰桥移动、菜单及游戏内正常退出。新版优先按已验证能力选择 Thin JE，较旧 FX 继续保留 Legacy JE。基础 JE／DX12 仍可用，沿用其历史实机记录。舰桥转场仍有停顿，早期运行偶发长时间无响应。独立 Proton-FX 继续使用签名、ABI 和图形层匹配保护。见[开发状态](DEVELOPMENT_STATUS.md#v161--devcore-集成与候选验收)。
+构建 2026121013 的策略与证据如下。FX 1.10.1 原盘、游戏 01.008.001（19724）在构建 2026121013 上通过 Thin JE v1.0.0／DX11 冷、热启动、舰桥移动、菜单及游戏内正常退出。该版优先按已验证能力选择 Thin JE，较旧 FX 继续保留 Legacy JE。基础 JE／DX12 仍可用，沿用其历史实机记录。舰桥转场仍有停顿，早期运行偶发长时间无响应。独立 Proton-FX 继续使用签名、ABI 和图形层匹配保护。见[开发状态](DEVELOPMENT_STATUS.md#v161--devcore-集成与候选验收)。
 
 ## Beta.5 兼容边界
 
@@ -17,13 +25,13 @@ FX 1.10.1 原盘、游戏 01.008.001（19724）在构建 2026121013 上通过 Th
 | 显示名称 | 内部 Steam ID | 技术路线 |
 |---|---|---|
 | Proton-JE DXMT v1.0.0 | `steamac-dxmt-hd2fx-je` | Thin JE。由启动器以可信已安装基础 JE、FX 签名运行层及实际 Thin 构建能力生成；不是 FX 厂商的官方专用工具。 |
-| Proton-JE DXMT Legacy v1.0.0 | `proton-je-11.0-20261014-3-dxmt-local` | Legacy JE。历史可验证的独立 DXMT 工具与 Prefix；只对能证明旧适配能力与布局的 FX 使用。 |
+| Proton-JE DXMT Legacy v1.0.0 | `proton-je-11.0-20261014-3-dxmt-local` | Legacy JE。历史可验证的独立 DXMT 工具与 Prefix；仅记录当时已证明的旧适配能力与布局。 |
 | 原名称不变（基础 Proton-JE） | `proton-je-11.0-20261014-3` | Steam 选择基础 JE，走 Vulkan/VKD3D；保留原 DX12 Prefix。 |
 | 原名称不变（Proton-FX Compatible） | `proton-fx-compatible-reclaim` | [独立 Proton-FX](https://github.com/LSJOP/Proton-FX/releases) 制品与签名、独立 Prefix 与回滚；不等于 Thin JE 或 Legacy。 |
 
-前两个名称是 Beta.3 的**新版本管理基线**，不是历史发布或改名后验收声明。统一版本定义和显示名生成位于 [Guest worker 的 MANAGED_JE_SERIES](../native-app/Resources/graphics-mode-guest.txt)。已安装受管工具仅在证明归属标记、原名称及安装布局一致后，事务更新登记文件的显示字段；修改前后核对 Steam 映射、回读字段并可恢复原字节。未知、外部或不符合契约的工具保留，早期检查点尚未实装；后续原盘结果见下节。两个 JE 路线分别使用语义化版本；PATCH 是兼容补丁，MINOR 是 FX 图形层、基础 Proton 或组件适配更新，MAJOR 是不兼容变更或重大架构调整。仅工具实现、实际有效载荷或有效组件组合变化才递增；纯启动器 UI、FX/GAME 版本数字变化不递增，但需对照组件变更并追加实测。相同工具版本的不同 FX/Game Build ID 不覆盖既有记录；不同组件组合不得静默用相同标签。保留可恢复制品、旧名称与版本的可追溯记录、迁移条件和回读过的回滚结果。基础 Proton、FX 官方工具和 Proton-FX 的发布与命名归各自来源。
+这两条旧 JE 系列的命名和版本来自 Beta.3 的 [Guest worker](../native-app/Resources/graphics-mode-guest.txt)。当时分别跟踪实际组件组合和内部 ID。保留各版本来源、旧名称、迁移条件和回滚证据。现役组件只在实际实现或组合变更时更新版本。单纯显示名变化不得触发重装、创建 Prefix 或更换映射。
 
-启动器仍只有 JE/FX 和 DX11/DX12，不显示内部路线。DX11 先核查选中的签名 FX、物理镜像、Guest 启动周期和真实图形层/工具构建能力，再优先可信 Thin、其后有验证证据才用 Legacy；未知时保留现有配置，给出原因。DX12 目标为基础 JE。显式切到 JE/DX12 的 restore_je_stock 与故障恢复 restore 分开：前者核查已有基础 JE 并仅提交目标游戏的映射；后者在身份和原值匹配后仍恢复精确旧映射。旧历史曾在 Vulkan 下出现 Legacy 注册 ID，不能把该 ID 当作已加载 DXMT。新显式切换路径有夹具及下述原盘实机证据。对于 Proton-FX，先核验独立发布的签名清单、实际层兼容及组件。无论何种路线，选择、待应用、已配置、已观测渲染和达到舰桥都分别记录。检查环境不代表游戏通过；普通启动不重写 Steam 映射、不重放已回滚事务、不偷偷选另一套 Proton 或图形 API。
+早期启动器曾提供 JE/FX 和 DX11/DX12 选择，DX11 采用 Thin 或 Legacy，基础 JE 承担 DX12。显式切换与恢复原映射是两种事务。旧版 Vulkan 下也曾出现 Legacy 注册 ID，不能据此认定加载了 DXMT。旧工具出现于档案不代表后续版本必须继续构建或提供手动选择。
 
 部署和更新通过现有事务维护受管 Steam AppID 553850 映射、允许的启动参数和 Prefix。先核对并备份必要字段，写入互斥，确认加载实例及原始镜像身份、Guest/用户会话与 Steam 就绪，提交后读回；故障只恢复有身份和原值证明的准备阶段。保留原游戏文件、旧工具、休眠 Prefix、用户存档、无关 Steam 项目和可用资源。重命名不得导致重装组件、迁移 Prefix 或改内部 ID。
 
@@ -36,7 +44,7 @@ FX 1.10.1 原盘、游戏 01.008.001（19724）在构建 2026121013 上通过 Th
 
 [FX v1.10.0 发布说明](https://github.com/fxgl/steamac/releases/tag/v1.10.0)引入基于 Proton 10.0 的 x86-64 独立工具；[v1.10.1](https://github.com/fxgl/steamac/releases/tag/v1.10.1)记录《死亡之门》触发的 DXMT 退出挂起修复，不代表本游戏与这条路径已验收。[固定版本构建器](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-dxmt-tool#L7-L32)从现有 Valve Proton 做链接树，在独立工具目录放入 FX 提供的 DXMT/WineMetal，不在原地修改 Valve Proton。Guest 层与工具必须实际满足完整性及能力约束；仅凭版本、安装、名字或选中“DXMT”不算实际加载。[固定版本映射器](https://github.com/fxgl/steamac/blob/v1.10.1/guest/layer/usr/lib/steamac/steam-compat-default#L2-L16)会优先 ARM64EC，随后才考虑 x86-64；如需下载 Valve Proton 10.0，最初以基础工具运行的是 DXVK，不计官方 DXMT。测前读实际映射，测中回读 Proton/DXMT/WineMetal/FEX，不由工具名推断。
 
-Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不等于恢复 Prefix。让原 JE Prefix 保持原位或在明确授权的目标范围内安全隔离，只允许必要的游戏兼容数据；核对每游戏映射、LaunchOptions、原 Prefix 与用户存档，归还可用 JE+DX11。不能证明可逆则不做破坏性试验。不修改官方 Proton、图形载荷或 FEX，不新增 UI 或默认选择。原盘官方实跑：Steam 与进程实认 `steamac_dxmt_x86_64`、Proton `10.0-4b`、Wine 10.0、FEX + Runtime 3.0；EAC 下载请求 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未进游戏主进程，不能测舰桥性能。未绕过反作弊，已恢复原 JE Prefix、映射、启动参数及配置。见[本轮性能档案](GAME_PERFORMANCE.md#beta3-再测--fx-1101游戏-build-26926980)。
+Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不等于恢复 Prefix。让原 JE Prefix 保持原位或在明确授权的目标范围内安全隔离，只允许必要的游戏兼容数据；核对每游戏映射、LaunchOptions、原 Prefix 与用户存档，恢复已核实的原配置。不能证明可逆则不做破坏性试验。不修改官方 Proton、图形载荷或 FEX，不新增 UI 或默认选择。原盘官方实跑：Steam 与进程实认 `steamac_dxmt_x86_64`、Proton `10.0-4b`、Wine 10.0、FEX + Runtime 3.0；EAC 下载请求 HTTP 200，Wine 模块映射后报 210 / `Unexpected error. (#1)`，未进游戏主进程，不能测舰桥性能。未绕过反作弊，已恢复原 JE Prefix、映射、启动参数及配置。见[本轮性能档案](GAME_PERFORMANCE.md#beta3-再测--fx-1101游戏-build-26926980)。
 
 ## Beta.4 原盘性能回归（本地 2026121007）
 
@@ -77,4 +85,4 @@ Valve Proton 10.0 能重建其他版本的 Prefix，单独恢复 Steam 映射不
 - Steam 管理 x86 Runtime 4（AppID 4183110，历史基准 Build 26116036）；保留 ARM64 Runtime 4185400。Steam、FEX/RF/RootFS、Runtime、Proton、DXMT、WineMetal、DXVK/Vulkan 等记录观测版本、加载位置角色及完整 SHA-256 与制品来源。不得把历史值、缺失值或另一张盘的配置伪填为当前，私有绝对路径及原始日志不进入仓库。
 - 授权先绑定实际 FX 程序、实例、物理镜像、SSH 回环监听和 Guest/账号/启动周期，再复用同目标保存凭据；按[产品要求](../PRODUCT_REQUIREMENTS.md)独立核验 SSH/sudo，保留重认证条件和切换/回滚保护。FX 已运行、SSH 可达、SteamOS 会话就绪、Steam 登录及游戏派发、进程渲染、可玩是独立状态。游戏阶段按已确认的进程生命周期暂停维护与装饰动效，不以连断线或窗口状态假定退出。
 - IPv4/UDP 与 STUN 仅诊断网络出口和质量，不证明实际多人；仅在原用户授权、代理/TUN 状态和测试模式已记录时复用多人证据。[网络审计](audits/HOST_NETWORK_AND_MULTIPLAYER_AUDIT_20261130.zh-CN.md)区分实际联机、历史代理配置与环境指标。本轮不测多人。音频按进程绑定、真实输入/输出与实际联机语音分别记录。
-- 每个记录追加：路线及独立版本、内部 ID、基础 Proton 归档及补丁、实际 FX 签名/能力与图形组件指纹、SteamOS/Steam/FEX/Runtime、游戏 Build ID、映射/参数/Prefix 关系、硬件/日期/原盘或隔离盘、启动/呈现/移动/菜单/正常退出、[性能条件与样本](GAME_PERFORMANCE.md)、源码/构建/CI/日志证据、恢复规则与已知限制。签名版本、Build ID、文件组合或运行环境变动时增量记录，禁止覆盖别的组合或混用历史通过、当前通过、部分、未验、已知不兼容、弃用状态。Proton-FX 底层档案只引用上游，不复制维护。
+- 仅增量记录本次受影响的版本、配置、实机结果、限制和恢复证据。未变化的环境与组件沿用可追溯引用。保留历史失败及未验状态，不能将其他组合的结果标为本次通过。Proton-FX 底层档案直接引用其来源。
