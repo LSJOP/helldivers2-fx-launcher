@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+MICROPHONE = 'NSMicrophoneUsageDescription'
 NAMES = {
     'en': 'HELLDIVERS 2 FX Launcher', 'zh-Hans': '绝地潜兵2 FX启动器',
     'zh-Hant': '絕地潛兵 2 FX 啟動器',
@@ -23,8 +24,8 @@ def strings(path):
     except UnicodeDecodeError:
         source = ''  # Compiled binary strings files have already passed source checks.
     if source:
-        keys = re.findall(r'^\s*"(CFBundle(?:Name|DisplayName))"\s*=', source, re.M)
-        assert sorted(keys) == ['CFBundleDisplayName', 'CFBundleName'], (path, keys)
+        keys = re.findall(r'^\s*"(CFBundle(?:Name|DisplayName)|NSMicrophoneUsageDescription)"\s*=', source, re.M)
+        assert sorted(keys) == ['CFBundleDisplayName', 'CFBundleName', MICROPHONE], (path, keys)
     converted = subprocess.check_output(['/usr/bin/plutil', '-convert', 'xml1', '-o', '-', str(path)])
     return plistlib.loads(converted)
 
@@ -34,10 +35,16 @@ def check(info, resources, product_name, suffix=""):
     assert info['CFBundleName'] == product_name
     # Finder localizes only when the unlocalized display name matches the .app filename.
     assert info['CFBundleDisplayName'] == product_name
+    # TCC checks the responsible launcher even when signed FX opens the device.
+    purpose = info.get(MICROPHONE)
+    assert isinstance(purpose, str) and purpose.strip(), MICROPHONE
     for locale, expected in NAMES.items():
         data = strings(resources / (locale + '.lproj') / 'InfoPlist.strings')
         assert data.get('CFBundleName') == data.get('CFBundleDisplayName') == expected + suffix, locale
-    print(f'PASS: {len(NAMES)} localizations, English development fallback and nonempty names')
+        message = data.get(MICROPHONE)
+        assert isinstance(message, str) and message.strip(), (locale, MICROPHONE)
+        assert (message == purpose) == (locale == 'en'), (locale, MICROPHONE)
+    print(f'PASS: {len(NAMES)} localized names and microphone descriptions with English fallback')
 
 def check_in_app_names():
     # The independently selected App language should show the same brand as the
