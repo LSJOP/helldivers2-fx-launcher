@@ -4,6 +4,8 @@
 
 Stable 延续下述舰桥转场风险，未据此认定游戏性能或稳定性提升。若选择的磁盘被替换或无法唯一核对，启动将停止，请确认已选的原文件。Beta.15 关闭插帧时未增加生成帧，但直通回执含重复时间戳和缺口，连续性验收未通过。Stable 不含这条实验路径。
 
+使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用 [v1.6.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 更新。 [复测记录](../testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)
+
 **当前范围。** Proton-FX v0.3.2 暂停研发与实机复跑，原 [Issue #2](https://github.com/LSJOP/Proton-FX/issues/2) 与完整性／ABI 拦截继续保留，不再作为 Beta.3 的发布阻塞，无需代用户移交。FX 厂商的 x86-64 DXMT 是另一条独立对照；测试必须记录实际工具及结果，无法运行则不是发布阻塞。官方 Proton 10.0 可能重建跨版本 Prefix，应先证明原 JE Prefix 可以保护和恢复，不能把只恢复 Steam 映射当作回滚。见[兼容档案](../COMPATIBILITY.md#fx-厂商官方-steammac-dxmt独立对照路线)。
 
 ## v1.6.1 舰桥转场

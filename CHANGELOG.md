@@ -230,6 +230,8 @@ The two border effects now move local compositing layers rather than redrawing e
 - Your settings, disk selection, game saves and existing Proton tools stay in place. Stable keeps its own signed updates. It does not include the experimental FXFG package.
 - Bridge transitions can still pause. Earlier sessions sometimes stopped responding. This release makes no claims about game FPS, input latency or memory use.
 
+If the updater runs with a custom `umask 077`, macOS can extract six symbolic links with different permissions. The integrity check then stops the update before replacing the app. This also affected v1.6.1. Use the [verified DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.2/HELLDIVERS2-FX-Launcher-v1.6.2-arm64.dmg) in this case.
+
 ### v1.6.1 — 2026-12-11
 
 <!-- highlights-en:start -->

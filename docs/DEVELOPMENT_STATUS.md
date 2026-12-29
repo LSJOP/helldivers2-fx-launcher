@@ -4,6 +4,10 @@
 
 从已发布的 v1.6.1（`f68107e`）选择性移植 Beta 的磁盘校验、进程观察、日志、主题加载和更新取消修复。启动 FX 前核对实际文件与已验证的可执行文件。保留独立的 Stable 配置、更新信任根和既有 Proton 工具，插帧关闭，不含实验性 FXFG。筛选范围和回归见[台账](DEVELOPMENT_TASKS.md)。
 
+[v1.6.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.2) 已发布为 Latest，构建 2026122905，源提交 [39d6cb7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)。[Native CI #326](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52504804811) 生成 arm64 DMG、完整更新包和 Core 增量包，Mac mini 核对制品摘要后使用已有 Stable 密钥签名。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52508502839) 验证签名、来源和全量 SHA-256，发布后同步双语 README。已核对 10 项公开附件，保留 [v1.6.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1) 全部回滚文件。v1.6.1 更新器从公开通道验签、选择 42,287,152 字节的 Core 包。隔离安装与已知权限限制见[组件验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable162)。
+
+[Beta.15](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.15) 独立发布，源提交 `c6f9c25`，构建 2026122904。Beta.14 可发现签名更新。实验插帧关闭后直通回执连续性未通过。剩余六项研发任务移交 [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/blob/9328d0fbe043aca8026bfbf4da6ccf0233efa5db/docs/DEVELOPMENT_TASKS.md#beta16) 和 [FXFG 交接](https://github.com/LSJOP/Proton-FX/blob/82348e22591769f58e217ac78f0428fad922a865/docs/handoff/fxfg.md#beta16-handoff)，A3、A4、DX12 和 GPTK 继续冻结。正式版未复跑游戏、联机或 EAC，不沿用先前游戏实测作为新版本验收。
+
 ## v1.6.1 · dev/core 集成与候选验收
 
 - Stable v1.6.1／2026121013 已发布为 Latest。Tag 指向 `f68107e1f9c02d9dbe71eda5b6f7ed6f414e35c6`，保留原 Stable Bundle ID、数据目录、更新源和 Ed25519 公钥。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48618628842) 生成 arm64 DMG、完整和 Core 更新包。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/48627483846) 验证签名、SHA-256、制品等价性并同步中英文 README。隔离的原签名 v1.5.2 App 在 GitHub 公共索引配额恢复后，从「软件更新」发现并下载 v1.6.1 Core 包（42,242,669 字节），通过完整性验证、重启确认及设置和加密凭据保留。发布前也通过了签名完整包移植验证。
