@@ -9,6 +9,8 @@
 - 源码 [d04fafd](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c)。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52576618869) 云端 ARM64 完成构建和检查。原有 Stable Ed25519 信任根验证两份更新清单，核对 arm64、DMG、完整 ZIP、Core ZIP、SHA-256、构建号和提交。
 - 用 v1.6.3 的更新服务代码和签名应用副本核验待发布索引。Core 增量包为 46,691,415 字节，重建结果与完整 ZIP 的 303 项内容及权限逐项一致，包括 6 个符号链接。两者均包含默认麦克风用途说明、十种本地化和离线更新摘要。在隔离的 macOS 测试进程中分别指定十种系统语言，重建应用的 `Bundle` 均返回对应的用途说明。FXFG 清单与 34 个负载文件、RF-FEX 和 Proton-JE 模块沿用 v1.6.3。
 - 复用[麦克风实机记录](../DEVELOPMENT_TASKS.md#fx-mic)，未再次启动游戏，未验证远端收听。更新验证覆盖解析、下载准备与重建，未在用户的应用目录执行原位安装。v1.6.3 的十项回滚资产、签名与应用包已核验。
+- [云端发布检查](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52582225426)排队超过十分钟，本地按同一流程验证签名和资产后发布，同步中英文 README。[v1.6.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 为 Latest。GitHub 的十项资产大小及 SHA-256 与签名后的交付记录匹配。核对公开清单、签名和校验文件，并抽查大型资产的公开下载。
+- v1.6.3 更新服务通过公开索引发现 Stable 2026123001。从公开下载地址获取 Core 包并重建，303 项内容、权限和符号链接与发布前结果一致。核对 [v1.6.3](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3) 和 Beta.15 的标签、说明及资产未变。
 
 <a id="stable163"></a>
 

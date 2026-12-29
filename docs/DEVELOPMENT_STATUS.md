@@ -3,6 +3,8 @@
 <a id="fx-mic"></a>
 ## v1.6.4 Stable · 2026123001
 
+[正式版](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 已设为 GitHub Latest，Stable 自动更新指向 2026123001。[v1.6.3 完整包](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.3)及签名均保留。
+
 源码 [d04fafd](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c) 在 v1.6.3 上集成 `41e1653`，补齐启动器的 macOS 麦克风用途说明。保留 MetalFX 2× 性能优先，默认关闭并沿用已保存的选择。[游戏语音输入已验证](DEVELOPMENT_TASKS.md#fx-mic)，远端收听未验证。Beta.16 研发基线已同步 [efeaac9](https://github.com/LSJOP/helldivers2-fx-launcher/commit/efeaac94cbf7d0c8e96ada9759cb0982f999980f)。另见[更新与回滚核验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable164)及[独立 DEV 启动问题](acceptance/KNOWN_ISSUES.md#dev-tool-choice)。
 
 ## v1.6.3 Stable · 2026122906
