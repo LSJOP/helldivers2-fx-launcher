@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="README.md#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.6.2</p>
+<p align="center">Stable Release · v1.6.3</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.2/HELLDIVERS2-FX-Launcher-v1.6.2-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.6.3/HELLDIVERS2-FX-Launcher-v1.6.3-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">历史版本</a> | <a href="CHANGELOG.zh-CN.md">更新日志</a></p>
@@ -74,7 +74,7 @@ v1.6.1 使用 FX 1.10.1 与 Thin JE／DX11，已在同一原有镜像完成冷�
 ### 更新日志
 
 <!-- stable-build:start -->
-构建 `2026122905` · [发布提交 `39d6cb7`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39d6cb71c49f0fb3240870258e76a96971f22374)
+构建 `2026122906` · [发布提交 `3d55642`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/3d55642adde4b0491618a1d4848044f1b5bfe15c)
 <!-- stable-build:end -->
 
 [发布说明](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [完整更新日志](CHANGELOG.zh-CN.md)
