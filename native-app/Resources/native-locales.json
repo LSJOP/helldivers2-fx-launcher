@@ -1,5 +1,8 @@
 {
   "en": {
+    "ui.update.highlights.1.6.1-beta.15.1": "In 1080p tests, experimental Quality mode used less GPU time to generate intermediate frames.",
+    "ui.update.highlights.1.6.1-beta.15.2": "During camera turns, high-contrast edges drifted less and moving areas were less likely to repeat the current frame.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Fast turns and nearby objects can still cause blocky artifacts. Thin scrolling text may blur.",
     "ui.update.highlights.1.6.2.1": "The launcher now checks the selected disk before starting FX or restarting it for a graphics change. It stops if it cannot verify the disk.",
     "ui.update.highlights.1.6.2.2": "Logs refresh only changed lines. Long diagnostic reports keep the final event and still hide sensitive data.",
     "ui.update.highlights.1.6.2.3": "After you cancel or retry an update, progress from the previous download no longer appears.",
@@ -637,6 +640,9 @@
     "ui.update.highlights.1.5.2.3": "The probe menu lists enabled regions, global fallback and custom nodes."
   },
   "zh-CN": {
+    "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 测试中，画质优先（实验）模式生成中间帧的 GPU 耗时有所降低。",
+    "ui.update.highlights.1.6.1-beta.15.2": "转镜时，高反差边缘的漂移有所减少，运动区域也更少重复当前帧的画面。",
+    "ui.update.highlights.1.6.1-beta.15.3": "快速转镜和近距离遮挡时仍可能出现块状伪影，滚动的细小文字可能变模糊。",
     "ui.update.highlights.1.6.2.1": "启动 FX 或因切换图形模式重启时，启动器会核对所选磁盘。无法确认磁盘身份时停止启动。",
     "ui.update.highlights.1.6.2.2": "日志只刷新变化的行。长篇诊断报告会保留末尾事件，并继续隐藏敏感信息。",
     "ui.update.highlights.1.6.2.3": "取消或重试更新后，旧下载任务的进度不再干扰显示。",
@@ -1274,6 +1280,9 @@
     "ui.update.highlights.1.5.2.3": "测速菜单保留正式地区、全球备用及自定义节点。"
   },
   "ja": {
+    "ui.update.highlights.1.6.1-beta.15.1": "1080p のテストで、画質優先（試験版）モードの中間フレーム生成にかかる GPU 時間が短くなりました。",
+    "ui.update.highlights.1.6.1-beta.15.2": "カメラを回したときに明暗差の大きい輪郭がずれにくくなり、動きのある領域で現在のフレームが繰り返される頻度も減りました。",
+    "ui.update.highlights.1.6.1-beta.15.3": "急な視点移動や近くの物体で視界が遮られたときには、ブロック状の乱れが残る場合があります。スクロール中の小さな文字がぼやけることがあります。",
     "ui.update.highlights.1.6.2.1": "FX の起動時とグラフィックス設定の変更による再起動時に、選択したディスクを確認します。確認できない場合は起動を中止します。",
     "ui.update.highlights.1.6.2.2": "ログは変更があった行だけを更新します。長い診断レポートでも最後のイベントを保持し、機密情報を引き続き非表示にします。",
     "ui.update.highlights.1.6.2.3": "アップデートをキャンセルまたは再試行した後、以前のダウンロードの進捗が表示されなくなりました。",
@@ -1911,6 +1920,9 @@
     "ui.update.highlights.1.5.2.3": "測定先メニューに有効な地域、グローバル予備、カスタムノードを表示します。"
   },
   "ko": {
+    "ui.update.highlights.1.6.1-beta.15.1": "1080p 테스트에서 화질 우선(실험적) 모드로 중간 프레임을 만드는 데 필요한 GPU 시간이 줄었습니다.",
+    "ui.update.highlights.1.6.1-beta.15.2": "카메라를 돌릴 때 대비가 높은 윤곽선이 덜 어긋나고, 움직이는 영역에서 현재 프레임이 반복되는 현상이 줄었습니다.",
+    "ui.update.highlights.1.6.1-beta.15.3": "시점을 빠르게 돌리거나 가까운 물체가 시야를 가릴 때 블록 형태의 왜곡이 남을 수 있습니다. 스크롤하는 작은 글자가 흐려질 수 있습니다.",
     "ui.update.highlights.1.6.2.1": "FX를 시작하거나 그래픽 모드 변경으로 재시작할 때 선택한 디스크를 확인합니다. 디스크를 확인할 수 없으면 시작을 중단합니다.",
     "ui.update.highlights.1.6.2.2": "로그에서 바뀐 줄만 새로 고칩니다. 긴 진단 보고서에서도 마지막 이벤트를 보존하고 민감한 정보는 계속 숨깁니다.",
     "ui.update.highlights.1.6.2.3": "업데이트를 취소하거나 다시 시도한 후 이전 다운로드 진행률이 표시되지 않습니다.",
@@ -2548,6 +2560,9 @@
     "ui.update.highlights.1.5.2.3": "측정 메뉴에 사용 가능한 지역, 글로벌 예비, 사용자 지정 노드가 표시됩니다."
   },
   "ru": {
+    "ui.update.highlights.1.6.1-beta.15.1": "В тестах при 1080p создание промежуточных кадров в экспериментальном режиме качества занимало меньше времени на GPU.",
+    "ui.update.highlights.1.6.1-beta.15.2": "При повороте камеры контрастные края меньше смещаются, а движущиеся участки реже повторяют текущий кадр.",
+    "ui.update.highlights.1.6.1-beta.15.3": "При резких поворотах и перекрытии обзора близкими объектами возможны блочные артефакты. Мелкий текст при прокрутке может размываться.",
     "ui.update.highlights.1.6.2.1": "Перед запуском FX и перезапуском при смене графического режима проверяется выбранный диск. Если подтвердить его не удаётся, запуск отменяется.",
     "ui.update.highlights.1.6.2.2": "В журнале обновляются только изменённые строки. Длинные отчёты сохраняют последнее событие и по-прежнему скрывают конфиденциальные данные.",
     "ui.update.highlights.1.6.2.3": "После отмены или повторной попытки обновления ход предыдущей загрузки больше не отображается.",
@@ -3185,6 +3200,9 @@
     "ui.update.highlights.1.5.2.3": "Меню показывает доступные регионы, глобальный резерв и свои узлы."
   },
   "es": {
+    "ui.update.highlights.1.6.1-beta.15.1": "En las pruebas a 1080p, el modo experimental de calidad necesitó menos tiempo de GPU para generar fotogramas intermedios.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Al girar la cámara, los bordes de alto contraste se desplazan menos y las zonas en movimiento repiten con menor frecuencia el fotograma actual.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Los giros rápidos y los objetos cercanos aún pueden producir bloques. El texto pequeño puede verse borroso al desplazarse.",
     "ui.update.highlights.1.6.2.1": "El lanzador comprueba el disco seleccionado antes de iniciar FX o reiniciarlo al cambiar de modo gráfico. Si no puede verificarlo, detiene el inicio.",
     "ui.update.highlights.1.6.2.2": "Solo se actualizan las líneas del registro que han cambiado. Los informes largos conservan el último evento y siguen ocultando los datos confidenciales.",
     "ui.update.highlights.1.6.2.3": "Al cancelar o reintentar una actualización, ya no se muestra el progreso de la descarga anterior.",
@@ -3822,6 +3840,9 @@
     "ui.update.highlights.1.5.2.3": "El menú muestra regiones habilitadas, reserva global y nodos personalizados."
   },
   "de": {
+    "ui.update.highlights.1.6.1-beta.15.1": "In den Tests mit 1080p benötigte der experimentelle Qualitätsmodus weniger GPU-Zeit für die Berechnung von Zwischenbildern.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Bei Kameraschwenks verrutschen kontrastreiche Kanten seltener. Bewegte Bereiche wiederholen das aktuelle Bild weniger häufig.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Bei schnellen Schwenks und nahen Objekten können weiterhin Blockartefakte auftreten. Kleine Schrift kann beim Scrollen unscharf werden.",
     "ui.update.highlights.1.6.2.1": "Vor dem Start von FX und vor einem Neustart nach einem Grafikwechsel prüft der Launcher das ausgewählte Laufwerk. Bei unklarer Zuordnung bricht er den Start ab.",
     "ui.update.highlights.1.6.2.2": "Nur geänderte Protokollzeilen werden aktualisiert. Lange Diagnoseberichte enthalten das letzte Ereignis und blenden sensible Daten weiterhin aus.",
     "ui.update.highlights.1.6.2.3": "Nach einem Abbruch oder einem erneuten Updateversuch wird der Fortschritt des vorherigen Downloads nicht mehr angezeigt.",
@@ -4459,6 +4480,9 @@
     "ui.update.highlights.1.5.2.3": "Das Menü zeigt aktive Regionen, globale Ersatzknoten und eigene Knoten."
   },
   "fr": {
+    "ui.update.highlights.1.6.1-beta.15.1": "Lors des tests en 1080p, le mode Qualité expérimental a réduit le temps de calcul GPU des images intermédiaires.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Lors des rotations de caméra, les contours très contrastés se décalent moins et les zones en mouvement reproduisent moins souvent l’image actuelle.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Les rotations rapides et les objets proches peuvent encore causer des effets de blocs. Les petits caractères peuvent devenir flous pendant le défilement.",
     "ui.update.highlights.1.6.2.1": "Le lanceur vérifie le disque sélectionné avant de démarrer FX ou de le redémarrer après un changement de mode graphique. Si cette vérification échoue, le démarrage est annulé.",
     "ui.update.highlights.1.6.2.2": "Seules les lignes modifiées du journal sont actualisées. Les longs rapports conservent le dernier événement et masquent toujours les données sensibles.",
     "ui.update.highlights.1.6.2.3": "Après une annulation ou une nouvelle tentative de mise à jour, la progression du téléchargement précédent ne s’affiche plus.",
@@ -5096,6 +5120,9 @@
     "ui.update.highlights.1.5.2.3": "Le menu présente les régions actives, le secours mondial et les nœuds personnalisés."
   },
   "pt-BR": {
+    "ui.update.highlights.1.6.1-beta.15.1": "Nos testes em 1080p, o modo de qualidade experimental precisou de menos tempo de GPU para gerar quadros intermediários.",
+    "ui.update.highlights.1.6.1-beta.15.2": "Ao girar a câmera, as bordas de alto contraste se deslocam menos e as áreas em movimento repetem o quadro atual com menos frequência.",
+    "ui.update.highlights.1.6.1-beta.15.3": "Giros rápidos e objetos próximos ainda podem causar artefatos em blocos. Letras pequenas podem ficar desfocadas durante a rolagem.",
     "ui.update.highlights.1.6.2.1": "O inicializador verifica o disco selecionado antes de iniciar o FX ou reiniciá-lo ao trocar o modo gráfico. Se não puder confirmar o disco, interrompe a inicialização.",
     "ui.update.highlights.1.6.2.2": "Apenas as linhas alteradas do registro são atualizadas. Relatórios longos mantêm o último evento e continuam ocultando dados confidenciais.",
     "ui.update.highlights.1.6.2.3": "Ao cancelar ou repetir uma atualização, o progresso do download anterior não aparece mais.",
@@ -5733,6 +5760,9 @@
     "ui.update.highlights.1.5.2.3": "O menu mostra regiões ativas, reserva global e nós personalizados."
   },
   "zh-TW": {
+    "ui.update.highlights.1.6.1-beta.15.1": "在 1080p 測試中，畫質優先（實驗）模式產生中間影格所需的 GPU 時間縮短了。",
+    "ui.update.highlights.1.6.1-beta.15.2": "轉動鏡頭時，高對比邊緣較少偏移，移動區域也較少重複目前影格的畫面。",
+    "ui.update.highlights.1.6.1-beta.15.3": "快速轉動鏡頭或近距離遮擋時仍可能出現方塊狀瑕疵，捲動的細小文字可能變模糊。",
     "ui.update.highlights.1.6.2.1": "啟動 FX 或因切換圖形模式而重新啟動時，啟動器會核對所選磁碟。無法確認磁碟身分時會停止啟動。",
     "ui.update.highlights.1.6.2.2": "記錄只更新有變動的行。長篇診斷報告會保留最後一筆事件，並繼續隱藏敏感資訊。",
     "ui.update.highlights.1.6.2.3": "取消或重試更新後，畫面不再顯示舊的下載進度。",

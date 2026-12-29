@@ -101,7 +101,7 @@
   "v141_stable_screenshot_review": "The 2026120406 captures retain their original build and source attribution. The 2026120502 changes to catalog text apply to update notes. The gameplay maintenance changes do not alter the captured idle Dashboard layouts.",
   "v142_stable_screenshot_review": "Existing screenshots retain their capture attribution. The update panel has localized v1.4.2 release text. The accepted full-scan Dashboard images keep their original layout; startup can use remembered metadata without showing a scan failure.",
   "v162_stable_screenshot_review": "Reviewed the bilingual log captures and compared their controls, typography and theme to the updated code. Incremental text edits and lazy theme loading retain the layout. New update highlights appear in a separate sheet. The README identifies the original v1.6.1 screenshots and performance readings. No new capture is attributed to v1.6.2.",
-  "reviewed_ui_source_sha256": "e483dffdd21cc789034ff475f392de269f3d7d869ed4ca32b4785a7b63ccb1ce",
+  "reviewed_ui_source_sha256": "f13513446e2b9085a2f4ba0b460b7e1d6dec12afa44e4039feed4ebab65816f4",
   "screenshots": [
     {
       "path": "docs/images/en/dashboard.png",
