@@ -1,2 +1,3 @@
 "CFBundleName" = "HELLDIVERS 2 FX Launcher";
 "CFBundleDisplayName" = "HELLDIVERS 2 FX Launcher";
+"NSMicrophoneUsageDescription" = "FX uses your microphone for voice chat in Steam and games launched through this app.";

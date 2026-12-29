@@ -15,6 +15,8 @@
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
+    <!-- macOS attributes microphone requests from the FX child process to this launcher. -->
+    <key>NSMicrophoneUsageDescription</key><string>FX uses your microphone for voice chat in Steam and games launched through this app.</string>
     <key>HD2UpdateServiceEnabled</key><string>$(HD2_UPDATE_ENABLED)</string>
     <key>HD2BetaReleaseVersion</key><string>$(HD2_BETA_RELEASE_VERSION)</string>
     <key>HD2UpdateChannel</key><string>$(HD2_UPDATE_CHANNEL)</string>

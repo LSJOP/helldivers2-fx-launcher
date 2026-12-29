@@ -1,2 +1,3 @@
 "CFBundleName" = "絕地潛兵 2 FX 啟動器";
 "CFBundleDisplayName" = "絕地潛兵 2 FX 啟動器";
+"NSMicrophoneUsageDescription" = "FX 需要使用麥克風，讓你在透過此啟動器開啟的 Steam 和遊戲中進行語音聊天。";
