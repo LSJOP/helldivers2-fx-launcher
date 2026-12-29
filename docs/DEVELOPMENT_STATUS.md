@@ -1,9 +1,9 @@
 # 绝地潜兵2 FX启动器开发状态
 
 <a id="fx-mic"></a>
-## FX 麦克风补丁候选 · 2026-12-30
+## v1.6.4 Stable · 2026123001
 
-独立分支 `fix/fx-microphone-permission` 的 `41e1653` 为启动器补齐 macOS 麦克风用途说明。正式游玩时发现系统拒绝 FX 子进程的请求，隔离 DEV 授权后恢复真实输入。沿用 v1.6.3 基线，未发布，等待确认。见[信号与重启实测](DEVELOPMENT_TASKS.md#fx-mic)和[验收边界](acceptance/KNOWN_ISSUES.md#fx-mic)。
+源码 [d04fafd](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c) 在 v1.6.3 上集成 `41e1653`，补齐启动器的 macOS 麦克风用途说明。保留 MetalFX 2× 性能优先，默认关闭并沿用已保存的选择。[游戏语音输入已验证](DEVELOPMENT_TASKS.md#fx-mic)，远端收听未验证。Beta.16 研发基线已同步 [efeaac9](https://github.com/LSJOP/helldivers2-fx-launcher/commit/efeaac94cbf7d0c8e96ada9759cb0982f999980f)。另见[更新与回滚核验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable164)及[独立 DEV 启动问题](acceptance/KNOWN_ISSUES.md#dev-tool-choice)。
 
 ## v1.6.3 Stable · 2026122906
 

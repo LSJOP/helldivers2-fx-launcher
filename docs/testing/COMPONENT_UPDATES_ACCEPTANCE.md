@@ -2,6 +2,14 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable164"></a>
+
+## v1.6.3 → v1.6.4 · 2026123001
+
+- 源码 [d04fafd](https://github.com/LSJOP/helldivers2-fx-launcher/commit/d04fafdca2c28836b5cffc0d97979376e18d6d9c)。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52576618869) 云端 ARM64 完成构建和检查。原有 Stable Ed25519 信任根验证两份更新清单，核对 arm64、DMG、完整 ZIP、Core ZIP、SHA-256、构建号和提交。
+- 用 v1.6.3 的更新服务代码和签名应用副本核验待发布索引。Core 增量包为 46,691,415 字节，重建结果与完整 ZIP 的 303 项内容及权限逐项一致，包括 6 个符号链接。两者均包含默认麦克风用途说明、十种本地化和离线更新摘要。在隔离的 macOS 测试进程中分别指定十种系统语言，重建应用的 `Bundle` 均返回对应的用途说明。FXFG 清单与 34 个负载文件、RF-FEX 和 Proton-JE 模块沿用 v1.6.3。
+- 复用[麦克风实机记录](../DEVELOPMENT_TASKS.md#fx-mic)，未再次启动游戏，未验证远端收听。更新验证覆盖解析、下载准备与重建，未在用户的应用目录执行原位安装。v1.6.3 的十项回滚资产、签名与应用包已核验。
+
 <a id="stable163"></a>
 
 ## v1.6.2 → v1.6.3 · 2026122906
