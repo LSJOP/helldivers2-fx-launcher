@@ -36,7 +36,7 @@ jobs:
             ${{ runner.temp }}/wine-lab/binary-inventory.txt
             ${{ runner.temp }}/wine-lab/*-abi.txt
             ${{ runner.temp }}/wine-lab/new-runtime-versions.txt
-          retention-days: 7
+          retention-days: 14
       - name: Upload isolated test tool
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

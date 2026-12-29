@@ -58,7 +58,7 @@ jobs:
         with:
           name: stun-maintenance
           path: ${{ runner.temp }}/stun-maintenance/
-          retention-days: 7
+          retention-days: 14
 
   checks:
     if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || (!inputs.stun_maintenance && inputs.beta_run_id == ''))
@@ -81,6 +81,7 @@ jobs:
         id: scope
         env:
           EVENT: ${{ github.event_name }}
+          ACTIONS_MAINTENANCE_PR: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev/core' && github.head_ref == 'maintenance/actions' && github.event.pull_request.head.repo.full_name == github.repository }}
           BASE: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: python3 script/ci_scope.py
       - name: Reuse the verified Stable source on main
@@ -141,9 +142,11 @@ jobs:
     runs-on: macos-26
     outputs:
       beta_isolation_verified: ${{ steps.beta_boundary.outputs.verified }}
+    # Only supersede ordinary CI for the same ref. An isolated group also prevents
+    # GitHub's pending-job replacement from disrupting explicit/packaging runs.
     concurrency:
-      group: native-build-${{ github.ref }}-${{ (inputs.stable_candidate || needs.checks.outputs.candidate == 'true') && 'stable' || (inputs.package || needs.checks.outputs.internal == 'true') && 'package' || 'checks' }}
-      cancel-in-progress: ${{ github.ref == 'refs/heads/dev/core' || !(inputs.stable_candidate || needs.checks.outputs.candidate == 'true') }}
+      group: native-build-${{ github.ref }}-${{ (github.event_name == 'workflow_dispatch' || inputs.stable_candidate || needs.checks.outputs.candidate == 'true' || inputs.package || needs.checks.outputs.internal == 'true') && format('protected-{0}', github.run_id) || 'checks' }}
+      cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !inputs.stable_candidate && needs.checks.outputs.candidate != 'true' && !inputs.package && needs.checks.outputs.internal != 'true' }}
     timeout-minutes: 45
     env:
       NATIVE_SCOPE: ${{ needs.checks.outputs.native }}
@@ -225,7 +228,7 @@ jobs:
           export HD2_PREVIOUS_STABLE_TAG="$(gh release view --json tagName --jq .tagName)"
           bash script/ci_package.sh "$RUNNER_TEMP/hd2-stable" stable-candidate
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: env.PREPARE_STABLE == 'true' && success()
+        if: env.PREPARE_STABLE == 'true' && github.event_name != 'pull_request' && success()
         with:
           name: unsigned-stable-arm64
           path: ${{ runner.temp }}/hd2-stable/
@@ -241,7 +244,7 @@ jobs:
             ${{ runner.temp }}/hd2-release/*.txt
             ${{ runner.temp }}/hd2-candidate-build.txt
             ${{ runner.temp }}/hd2-package/*.log
-          retention-days: 3
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: env.PACKAGE_INTERNAL == 'true' && env.PREPARE_STABLE != 'true' && success()
         with:
@@ -258,7 +261,7 @@ jobs:
             ${{ runner.temp }}/hd2-package/component-input-provenance.json
           if-no-files-found: error
           compression-level: 0
-          retention-days: 3
+          retention-days: 7
 
   sign-beta:
     name: Sign exact arm64 Beta update
@@ -324,7 +327,7 @@ jobs:
           path: ${{ runner.temp }}/hd2-beta-signed/
           if-no-files-found: error
           compression-level: 0
-          retention-days: 3
+          retention-days: 14
 
   publish-beta:
     name: Publish verified Beta (never Latest)

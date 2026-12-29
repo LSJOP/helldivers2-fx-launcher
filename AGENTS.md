@@ -25,6 +25,7 @@ Updated **2026-12-10**
 - Use native SwiftUI/AppKit patterns and applicable SwiftUI, concurrency/performance skills without changing confirmed UI. Keep scoped regression coverage in existing Native CI/local suites, and update [known issues](docs/acceptance/KNOWN_ISSUES.md), compatibility/performance, architecture, product/UI, handoff/feature-index/ledger and guide by responsibility, not by duplicating history. For changed UI verify real Release behavior; deliver at most one high-resolution Simplified Chinese dual-theme summary image, reuse unchanged captures and omit extra videos/technical reports. Continuous frames and actual resource sampling are required to accept changed animation.
 
 - Run release compilation, automation, packaging and integrity checks through the existing GitHub Actions workflows first. Preserve DerivedData and verified component caches. Serialize any necessary local compilation, defer it during FX or gameplay, and check that workers started by the task have exited.
+- Follow the [Actions maintenance policy](docs/development/ACTIONS_MAINTENANCE.md): expire ordinary artifacts/internal DMGs/signed candidates and diagnostics after 3/7/14/14 days, respectively. Keep Release assets and archive needed evidence before expiry. Reuse valid caches and skip unnecessary full builds for documentation-only changes. Never cancel active release work or enable paid runners without authorization. Runner capacity is distinct from artifact storage.
 
 ## Permanent Stable and Beta release roles
 

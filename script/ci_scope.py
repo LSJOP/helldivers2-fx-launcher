@@ -5,7 +5,22 @@ from pathlib import Path
 import subprocess
 
 
-def scope(paths):
+ACTIONS_MAINTENANCE_PATHS = {
+    ".github/workflows/native-ci.yml",
+    ".github/workflows/wine-thread-reclaim-lab.yml",
+    "script/ci_scope.py",
+    "script/test_ci.py",
+    "AGENTS.md",
+    "docs/README.md",
+    "docs/development/ACTIONS_MAINTENANCE.md",
+}
+
+
+def scope(paths, *, actions_maintenance_pr=False):
+    # Same-repo maintenance PRs get tooling/docs checks, not an App build.
+    # Unknown/extra paths and other refs keep the normal fail-closed routing.
+    if actions_maintenance_pr and paths and set(paths) <= ACTIONS_MAINTENANCE_PATHS:
+        return "none", True
     native_paths = [p for p in paths if p.startswith("native-app/") and not p.endswith(".md")]
     release_only = {"script/ci_release.py", ".github/workflows/native-release-check.yml"}
     shared = any(p.startswith(("script/ci_", ".github/workflows/"))
@@ -56,7 +71,10 @@ def main():
         subprocess.run(["git", "diff", "--check", base, "HEAD"], check=True)
         paths = os.fsdecode(subprocess.check_output(
             ["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD"])).split("\0")
-        native, docs = scope([p for p in paths if p])
+        native, docs = scope(
+            [p for p in paths if p],
+            actions_maintenance_pr=os.environ.get("ACTIONS_MAINTENANCE_PR") == "true",
+        )
         if native != "none" and os.environ.get("GITHUB_REF") == "refs/heads/dev/core":
             config = Path("native-app/Config/Updates.xcconfig").read_text()
             version = r'MARKETING_VERSION = "?([0-9.]+)"?'
