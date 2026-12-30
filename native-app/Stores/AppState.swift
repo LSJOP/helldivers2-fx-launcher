@@ -248,19 +248,17 @@ final class AppState: ObservableObject {
         guard let evidence = frameRateAttempt, let lastSeen = evidence.lastSeen, evidence.attempt.fxPath == runtimeRoot,
               !NativeLocalization.isolatedUXSmoke else { return }
         let confirmedEnd = Date()
-        guard lastSeen <= confirmedEnd else { return }
-        // FX writes ISO-8601 dates at whole-second precision. A process last
-        // seen at .8 s can exit before the next second starts.
-        let endWindow = Date(timeIntervalSince1970: lastSeen.timeIntervalSince1970.rounded(.down))...confirmedEnd
         let home = CoreFS.fxEvidenceHome()
         frameRateRead?.cancel()
         frameRateRead = Task(priority: .utility) { [weak self] in
-            for delay: Duration in [.zero, .seconds(3), .seconds(6)] {
+            for delay: Duration in [.zero, .seconds(3), .seconds(6), .seconds(10), .seconds(12), .seconds(12), .seconds(12)] {
                 if delay > .zero {
                     do { try await Task.sleep(for: delay) } catch { return }
                 }
                 guard let self, !Task.isCancelled, !self.gameMaintenancePaused,
-                      !self.environmentWorkflow.active, self.runtimeRoot == evidence.attempt.fxPath else { return }
+                      !self.environmentWorkflow.active, self.runtimeRoot == evidence.attempt.fxPath,
+                      let endWindow = FXGamePerformance.completionWindow(
+                          lastSeen: lastSeen, confirmedEnd: confirmedEnd, now: Date()) else { return }
                 let result = await Task.detached(priority: .utility) {
                     try? FXGamePerformance.completedRecord(for: evidence.attempt, ended: endWindow, home: home)
                 }.value

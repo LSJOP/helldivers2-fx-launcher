@@ -4,7 +4,7 @@
 
 | 用途 | 来源及校验 |
 |---|---|
-| DX11 + DXMT（默认） | [Proton-FX Compatible 0.3.3](https://github.com/LSJOP/Proton-FX/tree/c0cf6bb7ad0ec3a958b8a98d5428a8b9c2108c79) 使用原 Steam ID 及独立 Prefix。[组装脚本](../../script/stage_compatible.py)验证 v0.3.2 签名源包中的 Wine 模块和固定源码。[安装器](../../native-app/Core/CompatibleInstaller.swift)核对内置 ZIP、Guest 会话和 54 个文件的清单，DXMT 与 WineMetal 取自已验证的 FX 只读层。 |
+| DX11 + DXMT（默认） | [Proton-FX Compatible 0.3.3](https://github.com/LSJOP/Proton-FX/tree/f5a2ee1b8c98960f1e5a3a29fd499189ea110b5f) 使用原 Steam ID 及独立 Prefix。[组装脚本](../../script/stage_compatible.py)验证 v0.3.2 签名源包中的 Wine 模块和固定源码。[安装器](../../native-app/Core/CompatibleInstaller.swift)核对内置 ZIP、Guest 会话和 54 个文件的清单，DXMT 与 WineMetal 取自已验证的 FX 只读层。 |
 | DX12 | 自动选择已验证的 Proton-JE 11.0-20261014-3、Vulkan 和 KosmicKrisp。保留原 Prefix 和[完整清单](../../native-app/Resources/proton-je-approved.json)。同一 JE 归档也是组装 Compatible 的输入。 |
 | 共同依赖 | RF FEX 及 JE 归档按[部署清单](../../native-app/Resources/deployment-components-v1.json)校验。Steam 管理 Runtime 4。FX 管理 WMTR、官方 MetalFX、显示与统计。应用不附带自研插帧包。 |
 

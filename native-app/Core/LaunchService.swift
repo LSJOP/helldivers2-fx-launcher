@@ -545,6 +545,7 @@ enum LaunchService {
             let disabledService = "https://["
             guard URL(string: disabledService) == nil else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
             child["STEAMAC_GAME_STATS_URL"] = disabledService
+            child["STEAMAC_SENTRY"] = "0"
             child["STEAMAC_STREAM_DIR"] = home + "/stream"
             // A private home cannot depend on the login account's FX defaults.
             for (flag, value) in [("--cpus", "8"), ("--mem", "6144"), ("--display", "1920x1080"), ("--refresh", "120")]

@@ -4,7 +4,7 @@ import Foundation
 /// the running FX installation's verified, read-only Guest layer.
 enum CompatibleInstaller {
     static let version = "0.3.3"
-    static let packageSHA256 = "c3349eac6bff66bfb604c410857a346e7fd831d1f27648d771d13fe5ab2d7b39"
+    static let packageSHA256 = "b7e2b3a09eb538d254926e1de43c72aa669f18e631c2388bf6315f13f9410b9b"
     static let inventory = "ae710046c699d4c791d053f77518f83782dfdd94dff0249fac1d02ed0d6553be"
 
     // Use the verified bytes directly. Never import code from the Guest's

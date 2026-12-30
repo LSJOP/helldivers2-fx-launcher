@@ -114,6 +114,21 @@ import Foundation
                 let restored = try replay(bound, focusOnly, suffix)
                 precondition(restored == measured)
             }
+            // A focus-first DX11 title can finish in FX 21 s after process
+            // exit, with the row becoming readable another 17 s later.
+            let last = ended.addingTimeInterval(-21.3)
+            let exit = ended.addingTimeInterval(-16)
+            func window(_ now: Date) -> ClosedRange<Date>? {
+                FXGamePerformance.completionWindow(lastSeen: last, confirmedEnd: exit, now: now)
+            }
+            precondition(window(exit)?.contains(ended) == false && window(last) == nil)
+            let late = window(ended.addingTimeInterval(17))!
+            precondition(late.lowerBound == ended.addingTimeInterval(-22) && late.upperBound == ended.addingTimeInterval(8))
+            precondition(!late.contains(ended.addingTimeInterval(9)) && window(ended.addingTimeInterval(45)) == late)
+            precondition(FXGamePerformance.completionWindow(lastSeen: last, confirmedEnd: last.addingTimeInterval(31),
+                                                           now: ended.addingTimeInterval(30)) == nil)
+            let restored = try FXGamePerformance.completedRecord(for: bound, ended: late, home: home)
+            precondition(restored == measured)
             for suffix in [consent + start, question + end + "\n", question + "[steamac-vm] game stats: 42 started\n",
                            "[steamac-vm] game stats: cannot save file\n", "[steamac-vm] game stats: unknown event\n"] {
                 let ambiguous = try replay(bound, focusOnly, suffix)

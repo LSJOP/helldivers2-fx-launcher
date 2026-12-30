@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-REVISION = "c0cf6bb7ad0ec3a958b8a98d5428a8b9c2108c79"
+REVISION = "f5a2ee1b8c98960f1e5a3a29fd499189ea110b5f"
 SOURCE = f"Proton-FX-{REVISION}"
 BASE = "proton-fx-0.3.2-compatible-installer"
 BASE_SHA = "58fac505c1ac3bbe2f2c2af61a615953a895d41fcf60ab0e85346449208008f9"

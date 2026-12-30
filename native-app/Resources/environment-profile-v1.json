@@ -56,7 +56,7 @@
   ],
   "sources": [
     "https://github.com/fxgl/steamac/releases/tag/v1.14.0",
-    "https://github.com/LSJOP/Proton-FX/tree/c0cf6bb7ad0ec3a958b8a98d5428a8b9c2108c79"
+    "https://github.com/LSJOP/Proton-FX/tree/f5a2ee1b8c98960f1e5a3a29fd499189ea110b5f"
   ],
   "licenses": [
     "Use the verified RF FEX and Proton-JE packages with their bundled licenses and notices.",

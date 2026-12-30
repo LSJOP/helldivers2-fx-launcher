@@ -8,6 +8,7 @@ import Foundation
 /// unique running target, selected image and bridge/exit interval.
 enum FXGamePerformance {
     static let appID = 553850
+    private static let maximumExitInterval: TimeInterval = 30
     static let maximumStoreBytes = 2 * 1024 * 1024
     static let maximumWindowBytes = 2 * 1024 * 1024
 
@@ -249,7 +250,7 @@ enum FXGamePerformance {
 
     private static func entry(in data: Data, ended: ClosedRange<Date>, renderer: Renderer,
                               rendererConfirmed: Bool = false) -> Store.Entry? {
-        guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= 30 else { return nil }
+        guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= maximumExitInterval else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let store = try? decoder.decode(Store.self, from: data) else { return nil }
@@ -303,6 +304,17 @@ enum FXGamePerformance {
             n.utf8.allSatisfy { (48...57).contains($0) } && Int(n).map { (1...32768).contains($0) } == true
         }) else { return nil }
         return text
+    }
+
+    /// Steam may keep the title session alive after the renderer exits and
+    /// FX may persist it later still. Reads can retry, but the attribution
+    /// interval starts at the last sighting and never slides to a later game.
+    static func completionWindow(lastSeen: Date, confirmedEnd: Date, now: Date) -> ClosedRange<Date>? {
+        // FX truncates the ledger timestamp to a whole second.
+        let start = Date(timeIntervalSince1970: lastSeen.timeIntervalSince1970.rounded(.down))
+        let limit = start.addingTimeInterval(maximumExitInterval)
+        guard lastSeen <= confirmedEnd, confirmedEnd <= limit, confirmedEnd <= now else { return nil }
+        return start...min(now, limit)
     }
 
     /// Called once the launcher has positively observed this launch finish,
