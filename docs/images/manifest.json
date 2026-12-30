@@ -1826,6 +1826,70 @@
       "theme": "Wings of Annihilation",
       "sha256": "88e3d857fe3128ccaf4b2e92583bdd436de2515de90804a31942f9ef34e6e344",
       "runtime_state": "Unedited macOS window capture from the signed in-place update in a private idle profile. The game was closed and no FX history was loaded."
+    },
+    {
+      "language": "en",
+      "app_version": "1.6.5",
+      "app_build": "2026123009",
+      "source_base_commit": "e414035e0ca5e95d9caf986c7d97595bc59e0d66",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-30T16:36:03+08:00",
+      "runtime_state": "Unedited macOS window capture of the signed update in an isolated profile. FX 1.14.0 was selected and stopped. No game session was loaded.",
+      "sha256": "996912431df4bf237cc757885bfec52a8917a6abeca0ae6bd0af9ca78514175d",
+      "path": "docs/images/en/v1.6.5/graphics.png"
+    },
+    {
+      "language": "en",
+      "app_version": "1.6.5",
+      "app_build": "2026123009",
+      "source_base_commit": "e414035e0ca5e95d9caf986c7d97595bc59e0d66",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-30T16:36:19+08:00",
+      "runtime_state": "Unedited macOS window capture of the signed update in an isolated profile. FX 1.14.0 was selected and stopped. No game session was loaded.",
+      "sha256": "ecdeaffe4c867b7a23535dd54082ba82d535a34e3abd348754331c1fc59d2137",
+      "path": "docs/images/en/v1.6.5/frame-generation.png"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.6.5",
+      "app_build": "2026123009",
+      "source_base_commit": "e414035e0ca5e95d9caf986c7d97595bc59e0d66",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-30T16:35:32+08:00",
+      "runtime_state": "Unedited macOS window capture of the signed update in an isolated profile. FX 1.14.0 was selected and stopped. No game session was loaded.",
+      "sha256": "5c485c84e5374744470daa66379058841570e0c2cbf81501c15ffc09765253d9",
+      "path": "docs/images/zh-CN/v1.6.5/graphics.png"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.6.5",
+      "app_build": "2026123009",
+      "source_base_commit": "e414035e0ca5e95d9caf986c7d97595bc59e0d66",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-30T16:35:15+08:00",
+      "runtime_state": "Unedited macOS window capture of the signed update in an isolated profile. FX 1.14.0 was selected and stopped. No game session was loaded.",
+      "sha256": "d06c70f1c20dc39cf64bfe08548e1e73c5c5a1dc8586c9d849af1cfe792c6cb6",
+      "path": "docs/images/zh-CN/v1.6.5/frame-generation.png"
     }
   ],
   "proton_fx_standalone_selector_review": {

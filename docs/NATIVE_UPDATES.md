@@ -4,7 +4,7 @@ From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` 
 
 For the v1.4.1 candidate, production packaging derives the compatibility ZIP from the canonical signed App. The update copy uses the historical executable and opts in to an atomic bundle-directory rename after the old updater confirms startup and releases its journal. If the branded name already exists, the installed copy stays at its current path. If the renamed App fails to launch, the helper restores its previous path. The branded DMG uses the canonical executable.
 
-Proton-FX version discovery uses the independently signed public Stable manifest and a repository-scoped anonymous HTTPS client. An unreachable or unverified listing leaves status unverified. Only the active Guest's installed receipt supplies the installed version. Existing FX observation refreshes that version after Steam selection and Guest changes. The Settings check can retry the remote fetch explicitly. The public installer transaction has separate release acceptance.
+From Beta.17 and Stable v1.6.5, the signed app supplies the pinned Compatible installer. DX11 uses the verified FX graphics layer. The launcher no longer queries a separate Proton-FX update channel. The Stable and Beta update keys remain independent.
 
 
 ## v1.4.1 候选的旧名迁移

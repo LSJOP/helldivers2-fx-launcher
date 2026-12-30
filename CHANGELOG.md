@@ -237,6 +237,16 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.6.5 — 2026-12-30
+
+<!-- highlights-en:start -->
+- FX 1.14.0 or later is required. The launcher prompts you to upgrade older versions.
+- Choose DX11 or DX12. The launcher manages compatibility tools and defaults to DX11 with DXMT.
+- Game Performance now uses FX’s built-in MetalFX 2×. Frame generation is off by default.
+<!-- highlights-en:end -->
+
+The launcher now uses Proton-FX Compatible for DX11 and the stock Proton-JE tool for DX12. It carries forward your graphics choice and preserves your existing game data. Change frame generation in Game Performance before starting FX or in the official FX settings while playing. This release also retains microphone access and disk identity checks.
+
 ### v1.6.4 — 2026-12-30
 
 <!-- highlights-en:start -->
