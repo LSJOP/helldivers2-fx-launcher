@@ -2,6 +2,14 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable165"></a>
+
+## v1.6.4 → v1.6.5 · 2026123009
+
+- [正式版功能源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 直接继承 [Beta.17](../DEVELOPMENT_TASKS.md#beta17)。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52709940923) 的仓库检查通过。ARM64 排队超过十分钟，确认未接单后取消，Mac mini 使用 Xcode 27.3 和相同的固定组件完成打包。
+- 使用原 Stable 公钥验证两份清单和签名。再用 v1.6.4 的更新服务、签名应用副本和隔离索引检查组件清单及下载选择。复用 JE 与 RF-FEX，Core 下载量为 42,208,859 字节。重建后的 256 项与完整包逐一匹配，覆盖权限、符号链接和文件内容。签名应用返回启动成功回执。
+- 验证已保存的 DX12、Compatible 的 DX11、按环境覆盖、一次性迁移及失败恢复。新用户默认 DX11。隔离启动器识别 FX 1.14.0，中英文界面显示两种图形模式及默认关闭的 MetalFX。选择签名的 FX 1.11.0 副本时，启动器显示升级提示并禁止启动。没有替换正式安装、读取游玩盘或再次启动游戏。
+
 <a id="stable164"></a>
 
 ## v1.6.3 → v1.6.4 · 2026123001

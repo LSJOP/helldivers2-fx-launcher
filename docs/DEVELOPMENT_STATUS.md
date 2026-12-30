@@ -1,8 +1,12 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.6.4-beta.17 · 2026123008 · 候选
+## v1.6.5 · 2026123009 · Stable 候选已验收
 
-[Beta.17](DEVELOPMENT_TASKS.md#beta17) 统一使用官方插帧，默认关闭。选择 DX11/DXMT 或 DX12 后自动管理工具。已核对旧版偏好、签名组件、单游戏设置、映射及失败恢复。独立 DEV 已通过 DX11 舰桥、官方插帧启停、麦克风、DX12 短测和释放检查。记录归属和 DX12 状态修订已用同次实机数据隔离回放。待核对候选包和发布结果。
+[正式版源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 直接继承 [Beta.17 2453cf7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/2453cf7bcc6bbcc1e3984799a8b26bf97165511f)。功能源码和 Compatible 安装包相同，仅调整发布配置和说明。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52709940923) 排队超时后转本地 Mac mini 构建。[升级验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable165)覆盖配置迁移、旧版提示、签名、重建和启动。[已知限制](acceptance/KNOWN_ISSUES.md#fx114-limitations)保留 DX12 和统计边界。保留 [v1.6.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 供回滚。
+
+## v1.6.4-beta.17 · 2026123008 · 已发布 Pre-release
+
+[Beta.17](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.17) 使用 FX 1.14.0 及以上版本的官方 MetalFX，默认关闭。DX11 默认走 DXMT 和 Proton-FX Compatible，DX12 使用原版 Proton-JE。公开 Beta 索引、12 项资产的匿名下载、长度、SHA-256 和更新签名已核对。[实机与修订范围](DEVELOPMENT_TASKS.md#beta17)。保留 [Beta.16](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.16) 回退。
 
 ## v1.6.4-beta.16 · 2026123004 · 已发布 Pre-release
 
