@@ -251,14 +251,14 @@ final class AppState: ObservableObject {
         let home = CoreFS.fxEvidenceHome()
         frameRateRead?.cancel()
         frameRateRead = Task(priority: .utility) { [weak self] in
-            for delay: Duration in [.zero, .seconds(3), .seconds(6), .seconds(10), .seconds(12), .seconds(12), .seconds(12)] {
-                if delay > .zero {
-                    do { try await Task.sleep(for: delay) } catch { return }
+            for seconds in FXGamePerformance.completionRetryDelays {
+                if seconds > 0 {
+                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 }
                 guard let self, !Task.isCancelled, !self.gameMaintenancePaused,
                       !self.environmentWorkflow.active, self.runtimeRoot == evidence.attempt.fxPath,
                       let endWindow = FXGamePerformance.completionWindow(
-                          lastSeen: lastSeen, confirmedEnd: confirmedEnd, now: Date()) else { return }
+                          lastSeen: lastSeen, confirmedEnd: confirmedEnd, now: Date(), attempt: evidence.attempt) else { return }
                 let result = await Task.detached(priority: .utility) {
                     try? FXGamePerformance.completedRecord(for: evidence.attempt, ended: endWindow, home: home)
                 }.value

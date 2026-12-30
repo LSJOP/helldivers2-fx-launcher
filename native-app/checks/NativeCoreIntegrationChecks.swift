@@ -22,6 +22,47 @@ func run(_ method: String, _ params: [String: JSONValue] = [:]) -> (result: [Str
     }
 }
 
+// Run the Guest probe against a disposable process tree.
+func checkDashboardRenderer(_ root: URL) throws {
+    let proc = root.appendingPathComponent("proc")
+    for part in ["sys/kernel/random", "6818"] {
+        try FileManager.default.createDirectory(at: proc.appendingPathComponent(part), withIntermediateDirectories: true)
+    }
+    func put(_ name: String, _ data: String) throws {
+        try Data(data.utf8).write(to: proc.appendingPathComponent(name))
+    }
+    let boot = UUID().uuidString.lowercased()
+    try put("sys/kernel/random/boot_id", boot + "\n")
+    try put("cmdline", "steamac.gfx=vulkan\n")
+    try put("6818/stat", "6818 (helldivers2.exe) S " + String(repeating: "0 ", count: 18) + "13212\n")
+    let probe = "pgrep() { echo 6818; }\nhd2_observe_renderer=1\nhd2_observe_fx=1\n"
+        + NativeCoreService.gameObservationScript.replacingOccurrences(of: "/proc/", with: "$TEST_ROOT/")
+    let je = "/Steam/compatibilitytools.d/\(ProtonJERelease.version)/files/lib/wine/x86_64-unix/"
+    let title = "/Steam/steamapps/compatdata/553850/pfx/drive_c/windows/system32/"
+    let live = [je + "ntdll.so", je + "winevulkan.so", title + "d3d12.dll", title + "d3d12core.dll"]
+    func detect(_ paths: [String], dx11: Bool = false) throws -> [String] {
+        try put("6818/cmdline", "helldivers2.exe\0" + (dx11 ? "--use-d3d11\0" : ""))
+        try put("6818/maps", paths.map { "100-200 r-xp 0 0 1 " + $0 + "\n" }.joined())
+        let result = try CoreProcess.run("/bin/sh", ["-c", probe], timeout: 5,
+                                         environment: ["PATH": "/usr/bin:/bin", "TEST_ROOT": proc.path])
+        guard result.status == 0, result.stdout.contains("\(boot):6818:13212\n") else { throw CoreError("PROTOCOL_ERROR") }
+        return result.stdout.split(separator: "\n").filter { $0.hasPrefix("hd2.dx12=") || $0.hasPrefix("hd2.fx=") }.map(String.init)
+    }
+    let identity = "\(boot):6818:13212"
+    ok(try detect(live) == ["hd2.dx12=" + identity], "JE embedded VKD3D title and Vulkan modules")
+    ok(try detect([title + "d3d12.dll", "/lib/libvkd3d.so.1"]) == ["hd2.dx12=" + identity], "separate VKD3D library")
+    for index in live.indices {
+        var partial = live
+        partial.remove(at: index)
+        ok(try detect(partial + ["/game/vkd3d-proton.cache"]).isEmpty, "incomplete DX12 mappings \(index)")
+    }
+    ok(try detect(live, dx11: true).isEmpty, "explicit DX11 suppresses dormant D3D12 libraries")
+    let fx = "/Steam/compatibilitytools.d/proton-fx-compatible-reclaim/tool/files/lib/wine/x86_64-unix/"
+    let metal = [fx + "ntdll.so", fx + "winemetal.so", "/553850-proton-fx-reclaim/pfx/system32/d3d11.dll"]
+    ok(try detect(live + metal).isEmpty, "mixed Wine tool mappings remain unknown")
+    ok(try detect(metal, dx11: true) == ["hd2.fx=" + identity], "Compatible DX11 remains recognized")
+}
+
 // Deliberately use the same GPT bytes on different real file objects.
 @MainActor
 func checkSameGPTCredentialIsolation(root: URL) async throws {
@@ -225,6 +266,8 @@ struct NativeCoreIntegrationChecks {
             exit(failed == 0 ? 0 : 1)
         }
         await checkTaskLifetimeAndLogs()
+        do { try checkDashboardRenderer(root) }
+        catch { ok(false, "bound renderer process replay completed") }
 
         let observation = run("credential_target", [
             "observe_only": .bool(true), "observe_game": .bool(true),

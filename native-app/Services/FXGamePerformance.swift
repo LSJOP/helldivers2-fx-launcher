@@ -9,6 +9,9 @@ import Foundation
 enum FXGamePerformance {
     static let appID = 553850
     private static let maximumExitInterval: TimeInterval = 30
+    private static let maximumBoundSessionTail: TimeInterval = 120
+    // Back off while Steam winds down. Reads stop on a new launch.
+    static let completionRetryDelays = [0, 3, 6, 10, 12] + Array(repeating: 15, count: 7)
     static let maximumStoreBytes = 2 * 1024 * 1024
     static let maximumWindowBytes = 2 * 1024 * 1024
 
@@ -250,7 +253,8 @@ enum FXGamePerformance {
 
     private static func entry(in data: Data, ended: ClosedRange<Date>, renderer: Renderer,
                               rendererConfirmed: Bool = false) -> Store.Entry? {
-        guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= maximumExitInterval else { return nil }
+        let limit = rendererConfirmed ? maximumBoundSessionTail : maximumExitInterval
+        guard data.count <= maximumStoreBytes, ended.upperBound.timeIntervalSince(ended.lowerBound) <= limit else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let store = try? decoder.decode(Store.self, from: data) else { return nil }
@@ -309,18 +313,27 @@ enum FXGamePerformance {
     /// Steam may keep the title session alive after the renderer exits and
     /// FX may persist it later still. Reads can retry, but the attribution
     /// interval starts at the last sighting and never slides to a later game.
-    static func completionWindow(lastSeen: Date, confirmedEnd: Date, now: Date) -> ClosedRange<Date>? {
+    static func completionWindow(lastSeen: Date, confirmedEnd: Date, now: Date,
+                                 attempt: Attempt? = nil) -> ClosedRange<Date>? {
         // FX truncates the ledger timestamp to a whole second.
         let start = Date(timeIntervalSince1970: lastSeen.timeIntervalSince1970.rounded(.down))
-        let limit = start.addingTimeInterval(maximumExitInterval)
-        guard lastSeen <= confirmedEnd, confirmedEnd <= limit, confirmedEnd <= now else { return nil }
-        return start...min(now, limit)
+        guard lastSeen <= confirmedEnd, confirmedEnd.timeIntervalSince(start) <= maximumExitInterval,
+              confirmedEnd <= now else { return nil }
+        // A remaining Steam child can delay the FX end event by over a minute.
+        // Only a live, uniquely identified renderer may extend this bound.
+        let span = attempt?.rendererConfirmed == true ? maximumBoundSessionTail : maximumExitInterval
+        return start...min(now, start.addingTimeInterval(span))
     }
 
     /// Called once the launcher has positively observed this launch finish,
     /// or the verified FX host has exited after playing it. A host log end
     /// and the newly ended store row must corroborate each other.
     static func completedRecord(for attempt: Attempt, ended: ClosedRange<Date>, home: URL) throws -> Record? {
+        // Avoid rereading the whole log while no matching ledger entry exists.
+        guard !attempt.rendererConflict,
+              let entry = entry(in: try readStore(storeURL(in: home)), ended: ended, renderer: attempt.renderer,
+                                rendererConfirmed: attempt.rendererConfirmed),
+              entry.report.launcher == attempt.fxVersion else { return nil }
         let log = try readRegular(logURL(in: home)) { fd, info in
             guard info.st_dev == attempt.device, info.st_ino == attempt.inode,
                   info.st_size >= attempt.offset else { throw ReadError.discontinuity }
@@ -328,14 +341,14 @@ enum FXGamePerformance {
             guard count <= maximumWindowBytes else { throw ReadError.oversize }
             return try read(fd, from: attempt.offset - 1, count: Int(count) + 1)
         }
-        guard !attempt.rendererConflict, let completed = completedLog(log),
-              let entry = entry(in: try readStore(storeURL(in: home)), ended: ended, renderer: attempt.renderer,
-                                rendererConfirmed: attempt.rendererConfirmed),
-              entry.report.launcher == attempt.fxVersion,
+        guard let completed = completedLog(log),
               entry.report.end == completed.reason, entry.report.run_s == Double(completed.run),
               entry.report.play_s == Double(completed.play),
               let rawID = entry.report.sid, let sessionID = UUID(uuidString: rawID),
-              entry.ended.timeIntervalSince(attempt.started) >= Double(completed.run) - 2
+              // Reconstruct the session start from the corroborated duration.
+              // It must overlap the observed game, even on a delayed write.
+              entry.ended.timeIntervalSince(attempt.started) >= Double(completed.run) - 2,
+              entry.ended.timeIntervalSince(ended.lowerBound) <= Double(completed.run) + 2
         else { return nil }
         let session = projection(entry, renderer: attempt.renderer)
         guard let average = session.fps?.average, average >= 0.1,

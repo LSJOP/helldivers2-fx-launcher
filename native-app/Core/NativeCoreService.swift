@@ -882,7 +882,9 @@ actor NativeCoreService {
 
     // Reuse the existing process observation. Dashboard renderer evidence reads
     // maps only for the live game PIDs identified by pgrep.
-    private static let gameObservationScript = GuestScripts.liveGameProcessFunction + "\n" + #"""
+    // Proton-JE also ships VKD3D inside d3d12core.dll. In that layout
+    // require both title libraries, the JE Wine loader and the Vulkan bridge.
+    static let gameObservationScript = GuestScripts.liveGameProcessFunction + "\n" + #"""
         if read -r commandline < /proc/cmdline; then
             for arg in $commandline; do
                 case "$arg" in steamac.gfx=*) printf '%s\n' "$arg"; break ;; esac
@@ -899,7 +901,12 @@ actor NativeCoreService {
             identity="$boot:$pid:${20}"
             printf '%s\n' "$identity"
             [ "$hd2_observe_renderer$hd2_observe_fx" != 00 ] && [ -r "/proc/$pid/maps" ] || continue
-            mode=$(awk -v dx12="$hd2_observe_renderer" -v fx="$hd2_observe_fx" '
+            mode=$(awk -v dx12="$hd2_observe_renderer" -v fx="$hd2_observe_fx" \
+                    -v je="/compatibilitytools.d/\#(ProtonJERelease.version)/files/lib/wine/x86_64-unix/" '
+                tolower($0) ~ /\/compatdata\/553850\/pfx\/drive_c\/windows\/system32\/d3d12\.dll$/ { title12 = 1 }
+                tolower($0) ~ /\/compatdata\/553850\/pfx\/drive_c\/windows\/system32\/d3d12core\.dll$/ { core12 = 1 }
+                index($0, je "ntdll.so") && /\/ntdll\.so$/ { jeWine = 1 }
+                index($0, je "winevulkan.so") && /\/winevulkan\.so$/ { jeVulkan = 1 }
                 tolower($0) ~ /\/d3d12(core)?\.dll( \(deleted\))?$/ { d3d12 = 1 }
                 tolower($0) ~ /\/(lib)?vkd3d[^\/ ]*\.(dll|so)(\.[0-9]+)*( \(deleted\))?$/ { vkd3d = 1 }
                 $0 ~ /\/proton-fx-compatible-reclaim\/tool\/files\/lib\/wine\/x86_64-unix\/ntdll\.so$/ { wine = 1 }
@@ -907,14 +914,18 @@ actor NativeCoreService {
                 $0 ~ /(-proton-fx-reclaim\/pfx\/|\/proton-fx-compatible-reclaim\/tool\/files\/lib\/wine\/dxvk\/).*\/d3d11\.dll$/ { dxmt = 1 }
                 END {
                     if (fx && wine && metal && dxmt) print "fx"
-                    else if (dx12 && d3d12 && vkd3d) print "dx12"
+                    else if (dx12 && !wine && !metal && ((d3d12 && vkd3d) ||
+                             (title12 && core12 && jeWine && jeVulkan))) print "dx12"
                 }
             ' "/proc/$pid/maps" 2>/dev/null)
-            case "$mode" in
-                fx) tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq -- --use-d3d11 || continue ;;
-                dx12) ;;
-                *) continue ;;
-            esac
+            [ -n "$mode" ] || continue
+            args=$(tr '\000' '\n' < "/proc/$pid/cmdline") || continue
+            [ -n "$args" ] || continue
+            if printf '%s\n' "$args" | grep -Fxq -- --use-d3d11; then
+                [ "$mode" = fx ] || continue
+            else
+                [ "$mode" = dx12 ] || continue
+            fi
             read -r current < "/proc/$pid/stat" 2>/dev/null || continue
             set -- ${current##*) }
             [ "$#" -ge 20 ] && [ "$identity" = "$boot:$pid:${20}" ] &&

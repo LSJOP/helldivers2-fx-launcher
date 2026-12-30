@@ -37,11 +37,11 @@ import Foundation
         precondition(lstat(log.path, &info) == 0)
         let session = "4DA89C80-5B06-4EE6-8A30-D170A77A298E"
         let boot = "CA2D6446-AD23-40D3-8C02-F3CD56271304"
-        func dispatch(_ version: String, renderer: String = "dxmt") -> FXGamePerformance.Attempt {
+        func dispatch(_ version: String, renderer: String = "dxmt", duration: TimeInterval = 80) -> FXGamePerformance.Attempt {
             FXGamePerformance.Attempt(
             fxPath: "/Applications/FX.app", fxVersion: version, diskIdentity: "16777231:31",
             supervisor: "284|Wed Dec 9", guestBoot: boot, renderer: renderer, tool: renderer == "dxmt" ? GuestService.protonFX : ProtonJERelease.version,
-            started: ended.addingTimeInterval(-84).timeIntervalSince1970,
+            started: ended.addingTimeInterval(-duration - 4).timeIntervalSince1970,
             logDevice: String(info.st_dev), logInode: String(info.st_ino), logOffset: String(info.st_size)
             )!
         }
@@ -129,6 +129,37 @@ import Foundation
                                                            now: ended.addingTimeInterval(30)) == nil)
             let restored = try FXGamePerformance.completedRecord(for: bound, ended: late, home: home)
             precondition(restored == measured)
+            // Replay the long Steam tail after a confirmed title exit. An
+            // unrelated short run starting after the last sighting is invalid.
+            let sighting = ended.addingTimeInterval(-86)
+            let stopped = sighting.addingTimeInterval(12)
+            let checked = stopped.addingTimeInterval(90)
+            let unseen = FXGamePerformance.completionWindow(lastSeen: sighting, confirmedEnd: stopped,
+                                                            now: checked, attempt: official)!
+            precondition(!unseen.contains(ended))
+            let delayed = FXGamePerformance.completionWindow(lastSeen: sighting, confirmedEnd: stopped,
+                                                             now: checked, attempt: bound)!
+            precondition(delayed.contains(ended))
+            let tooShort = try FXGamePerformance.completedRecord(for: bound, ended: delayed, home: home)
+            precondition(tooShort == nil)
+            var longRun = dispatch("1.14.0", duration: 252)
+            longRun.observeRenderer(dxmt: game, vkd3d: nil, live: [game])
+            let longRow = focusOnly.replacingOccurrences(of: "\"run_s\":80", with: "\"run_s\":252")
+            let extendedLog = (past + events + end.replacingOccurrences(of: "ran 80 s", with: "ran 252 s") + "\n")
+            try Data(extendedLog.utf8).write(to: log)
+            try store(longRow).write(to: ledger)
+            let observed = try FXGamePerformance.completedRecord(for: longRun, ended: delayed, home: home)
+            precondition(observed?.runSeconds == 252 && observed?.generation == measured?.generation)
+            let weak = try FXGamePerformance.completedRecord(for: official, ended: delayed, home: home)
+            precondition(weak == nil)
+            precondition(FXGamePerformance.session(in: store(longRow), ended: delayed, renderer: .dxmt) == nil)
+            try store(longRow + "," + longRow).write(to: ledger)
+            let duplicate = try FXGamePerformance.completedRecord(for: longRun, ended: delayed, home: home)
+            precondition(duplicate == nil)
+            let capped = FXGamePerformance.completionWindow(lastSeen: sighting, confirmedEnd: stopped,
+                                                            now: stopped.addingTimeInterval(200), attempt: longRun)!
+            precondition(capped.upperBound == sighting.addingTimeInterval(120))
+            precondition(FXGamePerformance.completionRetryDelays.reduce(0, +) >= 120)
             for suffix in [consent + start, question + end + "\n", question + "[steamac-vm] game stats: 42 started\n",
                            "[steamac-vm] game stats: cannot save file\n", "[steamac-vm] game stats: unknown event\n"] {
                 let ambiguous = try replay(bound, focusOnly, suffix)
