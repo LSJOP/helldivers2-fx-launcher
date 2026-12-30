@@ -1,8 +1,8 @@
 # 绝地潜兵2 FX启动器开发状态
 
-## v1.6.5 · 2026123009 · Stable 候选已验收
+## v1.6.5 · 2026123009 · Stable 已发布
 
-[正式版源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 直接继承 [Beta.17 2453cf7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/2453cf7bcc6bbcc1e3984799a8b26bf97165511f)。功能源码和 Compatible 安装包相同，仅调整发布配置和说明。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52709940923) 排队超时后转本地 Mac mini 构建。[升级验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable165)覆盖配置迁移、旧版提示、签名、重建和启动。[已知限制](acceptance/KNOWN_ISSUES.md#fx114-limitations)保留 DX12 和统计边界。保留 [v1.6.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 供回滚。
+[正式版源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 直接继承 [Beta.17 2453cf7](https://github.com/LSJOP/helldivers2-fx-launcher/commit/2453cf7bcc6bbcc1e3984799a8b26bf97165511f)。功能源码和 Compatible 安装包相同，仅调整发布配置和说明。[Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52709940923) 排队超时后转本地 Mac mini 构建。[升级验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable165)覆盖配置迁移、旧版提示、签名、重建和启动。[已知限制](acceptance/KNOWN_ISSUES.md#fx114-limitations)保留 DX12 和统计边界。[v1.6.5](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5) 已设为 Latest，已核对 Stable 索引、10 项公开下载和更新签名，v1.6.4 客户端更新服务已识别正式版。保留 [v1.6.4](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 供回滚。
 
 ## v1.6.4-beta.17 · 2026123008 · 已发布 Pre-release
 
