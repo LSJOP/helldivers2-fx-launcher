@@ -4,8 +4,9 @@
 
 <a id="stable166"></a>
 
-## v1.6.6 · 2026123104 · Stable
+## v1.6.6 · 2026123104 · Stable 已发布
 
+- [v1.6.6](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6) 的[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52983416611)和公开下载复核已通过。复用同一份 ARM64 制品，未重复启动游戏。实拍包括简体中文系统的 Dock 悬停、访达、只读 DMG、三种语言的菜单栏与关于窗口，以及两条安装路径重启后的界面。本机的 Dock 在指定应用语言后仍按系统语言显示简体中文。
 - [源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5) 使用[统一名称和迁移策略](NATIVE_UPDATES.md#product-identity)。[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)记录安装、注册和恢复。保留 v1.6.5 的十项交付、Beta.17 和 Beta.16 原发布物。按[启动器规则](https://github.com/LSJOP/helldivers2-fx-launcher/commit/764448a266bc1f51353b8fd69c979ff66a76e112)和 [Proton-FX 规则](https://github.com/LSJOP/Proton-FX/commit/de82fef2f9ebb5430f9190d204cdc3fb839628dc)暂停 Beta 迭代。
 - [显示实测版本 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 之后仅调整产品标识、更新交付、名称显示和相关验证。保持图形逻辑、原有十语言界面和三套音效。复用已验证的实机结果。
 - [2026123102](https://github.com/LSJOP/helldivers2-fx-launcher/commit/7019b8d8acff72ee30dc23e85f06e3ae7f9b059e) 签名界面核对三档 Native 预设、独立超分自定义及 DX12 限制。流畅优先和画质均衡分别为 1080p、1440p 加官方 2×，画质优先为原生 4K。均关闭超分。仅在能力满足时允许应用。八组历史 DX11 结果沿用原显示环境，未写入预期帧率。超分与插帧组合存在帧间隔不均，当前不开放。
