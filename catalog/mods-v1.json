@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2026-12-31T18:52:00Z",
+  "updatedAt": "2026-12-31T22:05:00Z",
   "items": [
     {
       "id": "session",
@@ -28,7 +28,10 @@
       "compatibility": "targeted",
       "sha256": "a705f2bcddcf243ee6f673b785661071b577818c23e2c3469d0c05a7ed018f45",
       "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z"
+      "updatedAt": "2026-12-31T15:53:11Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "supplies",
@@ -55,18 +58,21 @@
       "compatibility": "targeted",
       "sha256": "3cbe8ef4b87f725bf84ee80af7606fcbde27dc1145b4e7c1d3eba25db6f978d1",
       "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z"
+      "updatedAt": "2026-12-31T15:53:11Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "ping",
       "platform": "nexus",
       "name": "HD2 Ping Overlay",
       "summary": {
-        "en": "Shows squad latency, average ping and jitter during missions.",
-        "zhCN": "显示小队延迟、平均延迟和网络波动。"
+        "en": "Adds squad network latency, average ping and jitter to the HUD; its position and visibility can be configured.",
+        "zhCN": "在游戏 HUD 中显示小队网络延迟、平均延迟与抖动，可设置显示位置与显隐。"
       },
       "author": "Fallsa",
-      "authorURL": "https://www.nexusmods.com/profile/Fallsa",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/191106309",
       "cover": "antenna.radiowaves.left.and.right",
       "category": "hud",
       "recommended": true,
@@ -80,8 +86,11 @@
       "gameBuild": "27243501",
       "compatibility": "tested",
       "sha256": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
-      "publishedAt": null,
-      "updatedAt": "2026-12-12T00:00:00Z"
+      "publishedAt": "2026-10-17T07:03:00Z",
+      "updatedAt": "2026-12-12T16:30:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "reminder",
@@ -107,7 +116,10 @@
       "compatibility": "targeted",
       "sha256": "585ba5e63e76079d9fa72da36f8f9dca2de6b9acb8b1e2a8b0a51148668c6d88",
       "publishedAt": "2026-12-31T18:26:05Z",
-      "updatedAt": "2026-12-31T18:26:05Z"
+      "updatedAt": "2026-12-31T18:26:05Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "mdl3",
@@ -131,18 +143,21 @@
       "compatibility": "tested",
       "sha256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
       "publishedAt": "2026-12-19T12:49:49Z",
-      "updatedAt": "2026-12-19T12:49:49Z"
+      "updatedAt": "2026-12-19T12:49:49Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "camo",
       "platform": "nexus",
       "name": "W.C.S. Reborn",
       "summary": {
-        "en": "Adds camouflage options for weapons and backpacks.",
-        "zhCN": "为武器和背包提供迷彩外观。"
+        "en": "Applies existing game camouflage to 89 weapons, backpacks and stratagems not customizable in the armory; choose the desired equipment and pattern from separate files.",
+        "zhCN": "为军械库无法自定义的 89 种武器、背包及战略配备提供原版迷彩，按装备和涂装选择对应文件。"
       },
       "author": "Code042",
-      "authorURL": "https://www.nexusmods.com/profile/Code042",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/256658989",
       "cover": "paintbrush",
       "category": "weapon",
       "recommended": false,
@@ -154,8 +169,11 @@
       "gameBuild": null,
       "compatibility": "unknown",
       "sha256": null,
-      "publishedAt": null,
-      "updatedAt": "2026-12-17T00:00:00Z"
+      "publishedAt": "2026-12-17T18:07:00Z",
+      "updatedAt": "2026-12-17T18:32:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "hudkit",
@@ -172,7 +190,7 @@
       "recommended": false,
       "version": "1.0.0",
       "fileSize": 2407,
-      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0",
+      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
       "downloadURL": null,
       "dependencies": {
         "mdl3": "3.6.0-dev.1"
@@ -181,20 +199,23 @@
       "compatibility": "targeted",
       "sha256": "6191181100be1b31c36034827fb4337a6145995baae9e7942e1af8a7b591df0f",
       "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z"
+      "updatedAt": "2026-12-31T15:53:11Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     },
     {
       "id": "hub",
       "platform": "github",
       "name": "HD2 Data Hub",
       "summary": {
-        "en": "Provides local player data for FX Supply HUD. Included in the MDL3 author bundle; use the MDL3 download, not a second package.",
-        "zhCN": "为补给 HUD 提供本机玩家数据。它和 MDL3 共用作者发布的压缩包，只需下载一次。"
+        "en": "Provides local-player data for FX Supply HUD. Shares MDL3's author ZIP and its package checksum; download the MDL3 bundle only once.",
+        "zhCN": "为补给 HUD 提供本机玩家数据；与 MDL3 共用作者发布的原始压缩包及整包校验值，只需通过 MDL3 下载一次。"
       },
       "author": "Zer0TheObserver",
       "authorURL": "https://github.com/Zer0TheObserver",
       "cover": "square.stack.3d.up",
-      "category": "framework",
+      "category": "data",
       "recommended": false,
       "version": "0.7.5",
       "fileSize": null,
@@ -205,9 +226,147 @@
       },
       "gameBuild": "27243501",
       "compatibility": "tested",
-      "sha256": null,
+      "sha256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
       "publishedAt": "2026-12-19T12:49:49Z",
-      "updatedAt": "2026-12-19T12:49:49Z"
+      "updatedAt": "2026-12-19T12:49:49Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "skaian-stratagem-icons",
+      "platform": "nexus",
+      "name": "Skaian's Stratagem Icons",
+      "summary": {
+        "en": "Redraws existing stratagem icons in the original visual style, making similar support equipment and vehicles easier to distinguish. Does not add new tactical information.",
+        "zhCN": "重绘原有战略配备图标，保留游戏原版风格，使相似支援装备和载具图标更容易区分，不增加额外战术信息。"
+      },
+      "author": "skaianDestiny",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/6936802",
+      "cover": "square.grid.2x2",
+      "category": "hud",
+      "recommended": false,
+      "version": "10.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/9356",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2025-11-13T20:32:00Z",
+      "updatedAt": "2026-12-08T18:55:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "helmet-voice-filter-remover",
+      "platform": "nexus",
+      "name": "Helldiver Helmet voice Filter Remover",
+      "summary": {
+        "en": "Removes the muffled helmet-radio effect from the player's Helldiver voice without replacing the dialogue. The author offers a December 12 main file; voice-mod compatibility is not verified here.",
+        "zhCN": "去除潜兵自身语音的头盔对讲机滤镜，使原有对白更清晰。采用作者 12 月 12 日主文件；与其他语音 MOD 的组合兼容性尚未实测。"
+      },
+      "author": "FlolfyBat",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/68308402",
+      "cover": "speaker.wave.2",
+      "category": "audio",
+      "recommended": false,
+      "version": "1.6",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/5596",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2025-06-08T23:22:00Z",
+      "updatedAt": "2026-12-12T01:45:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "adaptive-biome-camo-weapons",
+      "platform": "nexus",
+      "name": "Adaptive Biome Camo - Primary Weapons",
+      "summary": {
+        "en": "Automatically changes the colors of supported primary weapons to the deployed planet's biome. Separate files replace the Helldiver pattern (1.0) or Forest Camo (1.1). Cosmetic only.",
+        "zhCN": "根据任务星球的地貌自动切换支持外观定制的主武器颜色。可分别选择 HELLDIVER 涂装（1.0）或森林迷彩（1.1）文件，仅修改外观。"
+      },
+      "author": "PseudoAegle",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "recommended": false,
+      "version": "1.1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19626",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-12T17:30:00Z",
+      "updatedAt": "2026-12-12T21:14:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "adaptive-biome-camo-armor-vehicles",
+      "platform": "nexus",
+      "name": "Adaptive Biome Camo - Some Armor and Vehicles",
+      "summary": {
+        "en": "Adds planet-specific camouflage palettes to eight armor sets and standard paint on selected exosuits, FRVs and tanks. Armor and vehicle files are separate.",
+        "zhCN": "让包括 TG-8、SR-24、SS-33 在内的八套装甲，以及部分机甲、快速侦察车和坦克的标准涂装随星球地貌变色。装甲和载具文件独立提供。"
+      },
+      "author": "PseudoAegle",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
+      "cover": "paintbrush",
+      "category": "armor",
+      "recommended": false,
+      "version": "1.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20335",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-27T16:24:00Z",
+      "updatedAt": "2026-12-27T16:24:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "jolly-divers",
+      "platform": "nexus",
+      "name": "Jolly Divers - Festive text and subtitles",
+      "summary": {
+        "en": "Replaces existing UI strings and subtitles with festive wording in English and Russian. Original audio and gameplay remain unchanged; this is not a Chinese localization.",
+        "zhCN": "将游戏界面文字和字幕替换为节日主题措辞，支持英语和俄语；不改变原版语音或游戏机制，不是中文汉化。"
+      },
+      "author": "Garage001",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/218173238",
+      "cover": "text.bubble",
+      "category": "text",
+      "recommended": false,
+      "version": "1.0.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20327",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-27T13:35:00Z",
+      "updatedAt": "2026-12-27T13:35:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
     }
   ]
 }
