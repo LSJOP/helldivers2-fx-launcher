@@ -27,6 +27,7 @@ class CIScopeTests(unittest.TestCase):
     def test_stable_dashboard_sound_scope(self):
         dashboard = ["native-app/App/DesignSystem/InterfaceSound.swift", "native-app/Stores/AppState.swift",
                      "native-app/Resources/InterfaceSounds/command/card.wav", "native-app/Views/SettingsView.swift",
+                     "native-app/Views/LogsView.swift",
                      "native-app/Resources/Beta9InterfaceSounds/ui_select.wav"]
         self.assertEqual(scope(dashboard), ("graphics", False))
         self.assertEqual(scope(dashboard + ["native-app/UpdateHelper/UpdateInstaller.swift"]), ("full", False))

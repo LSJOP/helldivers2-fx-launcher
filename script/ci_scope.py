@@ -57,6 +57,7 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
         "native-app/App/DesignSystem/TacticalComponents.swift", "native-app/App/DesignSystem/TacticalTheme.swift",
         "native-app/Views/SettingsView.swift", "native-app/Views/SidebarView.swift",
         "native-app/Views/GamePerformanceView.swift", "native-app/Views/DisplayControls.swift",
+        "native-app/Views/LogsView.swift",
         "native-app/checks/InterfaceSoundChecks.swift", "native-app/checks/beta9_interface_checks.py",
     }
     updates = ("native-app/Services/AppUpdateManager.swift", "native-app/Services/UpdateReleaseService.swift",
