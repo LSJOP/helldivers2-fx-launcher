@@ -131,10 +131,12 @@ struct DashboardView: View {
                     graphicsSwitchFeedback
                 }
             } else {
-                DisplayControls(state: state, colors: c).padding(.top, 7)
+                DisplayControls(state: state, canEdit: state.canEditDisplay, colors: c)
+                    .padding(.top, 7)
             }
         }
         .modifier(DashboardSurface(fillsHeight: wideOverview))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 

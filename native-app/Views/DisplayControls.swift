@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct DisplayControls: View {
-    let state: AppState
+    @ObservedObject var state: AppState
+    let canEdit: Bool
     let colors: TacticalColors
     @State private var capabilities = DisplayCapabilities()
     private func t(_ key: String) -> String { state.t(key) }
@@ -9,7 +10,7 @@ struct DisplayControls: View {
     private var row: DisplaySettings.Entry { settings.entry(state.displayScope) }
     private var value: DisplayChange { row.selected(settings.profile?.enabled) }
     private var choices: [GameSize] { capabilities.choices(row.reading) }
-    private var enabled: Bool { state.canEditDisplay && !row.restoring }
+    private var enabled: Bool { canEdit && !row.restoring }
     private var usingFX: Bool { state.selectedFXRunning == true }
     private var dx11: Bool { state.graphicsChoice == .dx11 }
 
@@ -105,7 +106,7 @@ struct DisplayControls: View {
             Button(t("ui.display.read") + " · " + t("ui.fx.environment.check")) { state.checkFXEnvironment() }
                 .disabled(!dx11 || !state.canCheckFXEnvironment || row.pending != nil)
             if row.pending != nil {
-                Button(t("ui.display.cancel")) { state.editDisplay(nil) }.disabled(!state.canEditDisplay)
+                Button(t("ui.display.cancel")) { state.editDisplay(nil) }.disabled(!canEdit)
             } else if row.canUndoGuest || row.undo != nil {
                 Button(t("ui.display.restore")) { state.editDisplay(.init(restore: true)) }.disabled(!enabled)
             }
