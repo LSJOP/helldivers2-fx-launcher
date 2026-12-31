@@ -110,6 +110,10 @@ def capture(app, meta, output, helper, theme, pages):
             time.sleep(2.7)
             control("resize")
             time.sleep(0.65)
+            dismissed = control("ordinary").strip()
+            if dismissed:
+                print(theme, "dismissed", dismissed, "in the disposable profile")
+                time.sleep(0.65)
             for page in pages:
                 control("navigate", page)
                 time.sleep(1.1)

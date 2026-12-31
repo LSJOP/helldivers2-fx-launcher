@@ -20,15 +20,17 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### Mod Manager in v1.7.0
+### Mod Manager in v1.8.0
 
-Press **⌘3** to browse **Featured Mods**, **Installed** and **Local Import**. All mods and components are optional.
+Press **⌘3** to open **Mod Manager**. With FX closed you can browse the last synced installation, check compatibility records, save favorites and download to your Mac. Connect to the same FX environment and quit the game before changing files. All mods and components are optional.
 
 ![Featured mods, component controls and the Mod sites menu in an isolated profile](docs/images/en/v1.7.0/mods.jpg)
 
-1. **Find a mod.** Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
+1. **Find a mod.** Search, filter by site and sort **Featured**, **Popular** or **New & updated**. Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
 2. **Review and install.** Drop a ZIP, 7z, RAR, TAR, folder or patch with its companion files. Check dependencies and conflicts. Start FX and connect with the game closed. The two built-in tools share **FX HUD Kit**. The launcher can download and verify [MDL3 and HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or import the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
-3. **Manage or remove.** Under **Installed**, toggle a mod, repair missing files, replace a version or uninstall. **Vanilla mode** disables managed mods. Existing manual installations stay read-only until you explicitly take them over.
+3. **Manage or remove.** Under **Installed**, switch profiles, repair missing files, update individually or in batches, skip a version or roll back to a saved copy. **Vanilla mode** disables managed mods. Existing manual installations stay read-only until you explicitly take them over.
+
+After the first visit, the launcher checks for recommendations every 12 hours and pauses during play. Manual refresh has a 60-second cooldown. Refreshing never modifies your installation. Site totals and your verified downloads are separate. Download history and local compatibility observations stay on your Mac. See the [offline, recovery and verification guide](docs/reports/v1.7.0-mod-manager.md#mod-library-v180).
 
 **Third-party mods may cause crashes or account bans.** The installation check covered game build 27243501. Recheck compatibility after game updates. Only supported resource patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
 
@@ -44,7 +46,7 @@ DXMT upscales the game picture. FX display settings affect the Guest desktop. Un
 
 - **One-click launch** configures supported environments on first use, repairs verified problems when possible, and reuses ready configurations. After an FX reconnect, the launcher can resume the same task once it verifies the original image.
 - For voice input, allow the launcher to access the microphone when macOS asks. Keep your preferred input device selected.
-- **Wings of Annihilation** is the default theme. Switch to Super Earth any time. Control border flow and Vortex particles independently. Preview three sound themes in Settings and adjust the volume or mute them.
+- Open **Settings** to choose language and appearance, preview the default **Wings of Annihilation** or Super Earth theme, adjust border flow and Vortex particles, and try, adjust or mute the three sound themes.
 - The **Dashboard** brings launch and environment controls together. Its left and right detail panels switch independently and remember your selections.
 - **FX frame rate records** may take a minute or two to appear after you quit. The launcher keeps the last verified result if it cannot match the report to your session. The interface follows macOS language preferences and supports ten languages.
 
@@ -92,15 +94,17 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.7.0 新增 MOD 管理
+### v1.8.0 的 MOD 管理
 
-按 **⌘3** 打开「MOD 管理」，可切换「精选 MOD」「已安装」「本地导入」。所有 MOD 和前置组件默认不安装、不启用。
+按 **⌘3** 打开「MOD 管理」。即使 FX 已关闭，也可看上次同步的安装列表、查看兼容记录、收藏和下载。连接原来的 FX 并退出游戏后，才能更改游戏文件。所有 MOD 和前置组件默认不安装、不启用。
 
 ![独立环境中的精选 MOD、前置组件和 MOD 网站入口](docs/images/zh-CN/v1.7.0/mods.jpg)
 
-1. **找 MOD**。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
+1. **找 MOD**。在「精选推荐」「热门 MOD」「最新 MOD」按平台筛选、搜索或排序。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
 2. **预览并安装**。拖入 ZIP、7z、RAR、TAR、文件夹或补丁和配套文件，检查依赖与冲突。退出游戏，启动并连接 FX。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
-3. **管理与卸载**。在「已安装」切换开关、修复缺失文件、更换版本或卸载。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
+3. **管理与卸载**。在「已安装」切换配置方案，修复缺失文件，逐个或批量更新，忽略指定版本，或回滚到保留的版本。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
+
+目录在首次打开后按 12 小时周期检查，手动刷新间隔 60 秒，游戏期间暂停。刷新不会改变安装内容。平台下载量和本机下载次数分开显示。本机历史与实测记录保存在 Mac 上。详见[离线使用、版本恢复与验证范围](docs/reports/v1.7.0-mod-manager.md#mod-library-v180)。
 
 **第三方 MOD 可能导致崩溃或账号封禁。** 已在游戏构建 27243501 验证安装流程，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
 
@@ -116,7 +120,7 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 
 - **一键启动**。首次运行自动配置支持的环境，发现可验证的问题时按需修复，环境就绪后快速启动。FX 重新连接时，启动器可在核对原镜像后继续原任务。
 - 如需语音输入，请在 macOS 提示时允许启动器使用麦克风，并保留你选择的输入设备。
-- **湮灭之翼**为默认主题，可切换为超级地球。边框流光和 Vortex 粒子可以独立开关。在「设置」中可试听三套音效、调整音量或静音。
+- 在「设置」的「界面设置」中切换语言和外观，预览默认的**湮灭之翼**或超级地球，调整边框流光及 Vortex 粒子，试听三套音效、调整音量或静音。
 - **总览**集中管理启动与环境检查，左右详情可以独立切换并记住各自的选择。
 - **FX 官方帧率记录**可能在退出游戏一两分钟后才出现。无法确认记录归属时，启动器保留上次有效结果。界面跟随 macOS 语言偏好，支持十种语言。
 

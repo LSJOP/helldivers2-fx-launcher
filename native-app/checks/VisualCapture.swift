@@ -1,5 +1,5 @@
 // Real-window reader for capture_visual.py. Limit interaction to navigation,
-// window size and the log search of the exact, isolated child process.
+// dismissing first-run help, window size and log search of the isolated child.
 import AppKit
 import ApplicationServices
 
@@ -49,7 +49,7 @@ let ids = Set(nav + ["settings.theme.superEarth", "settings.theme.annihilation",
                      "settings.visualEffects", "settings.interfaceAudio", "settings.soundPreview",
                      "sidebar.version", "page.title", "settings.language", "settings.appearance",
                      "mods.cover.ping", "mods.cover.session", "mods.sort", "mods.platform",
-                     "mods.category", "mods.filter", "mods.import"])
+                     "mods.category", "mods.filter", "mods.import", "guide.skip", "news.close"])
 var elements: [String: AXUIElement] = [:], fields: [AXUIElement] = [], visited = 0
 func walk(_ item: AXUIElement, depth: Int) {
     guard depth < 34, visited < 1800 else { return }
@@ -62,6 +62,15 @@ func walk(_ item: AXUIElement, depth: Int) {
 }
 walk(window, depth: 0)
 switch operation {
+case "ordinary":
+    let overlays = ["guide.skip", "news.close"].filter { elements[$0] != nil }
+    guard overlays.count <= 1 else { fail("Ambiguous startup overlay") }
+    if let id = overlays.first, let button = elements[id] {
+        guard value(button, "AXRole") as? String == "AXButton",
+              AXUIElementPerformAction(button, kAXPressAction as CFString) == .success
+        else { fail("Could not dismiss \(id)") }
+        print(id)
+    }
 case "navigate":
     guard nav.contains("nav." + page), let button = elements["nav." + page],
           value(button, "AXRole") as? String == "AXButton",
@@ -76,6 +85,8 @@ case "logs":
     AXUIElementPerformAction(fields[0], kAXConfirmAction as CFString)
     AXUIElementSetAttributeValue(fields[0], kAXFocusedAttribute as CFString, kCFBooleanFalse)
 case "inspect":
+    guard elements["guide.skip"] == nil, elements["news.close"] == nil
+    else { fail("Startup overlay still visible") }
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     let ids = list.filter { ($0[kCGWindowOwnerPID as String] as? Int32) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 }
     guard ids.count == 1, let wid = ids[0][kCGWindowNumber as String] as? Int else { fail("Window not visible") }

@@ -25,6 +25,8 @@ python3 -IB script/ui_release_gate.py --visual --app "$APP" --compare "$OUT" --p
 
 Keep identical page state, 1180 × 850 points, 2× backing, dark appearance and Simplified Chinese. Logs use the Host FX query to avoid transaction details. Inspect the originals for private information before sharing. Missing captures, incompatible states or missing permissions mean incomplete evidence. A local screenshot check never requires the game.
 
+For the authorized v1.8 settings move, expect language and appearance, both previews, effects, then sounds in the same card. Check that Dashboard has no second theme selector or gap. Follow the preview frames after the move. Each card measures 431 × 176 points at this window size. Check the two built-in MOD covers at 443 × 86 points in Featured with remote imagery absent. Preserve the original aspect ratio, category badges and borders. New filters and the offline notice can move the row. Record that displacement separately from changes inside the covers. For an overlay, use a separate capture of its open state and compare the ordinary page with it dismissed.
+
 ## Diagnose differences
 
 Read the failed filename, region and fraction of points changed. Selection excludes live telemetry, changing rows, title-bar controls and animation bands. Compare both original windows as well. Confirm new controls work, titles, logos and decorations are present, and dynamic content is appropriate. For settings the checker follows actual accessibility frames, retaining original card sizes and separately checking each image edge. Keep both complete 2172 × 724 previews. Check the smaller layout if sizing code changed.
