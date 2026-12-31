@@ -4,8 +4,9 @@
 
 <a id="mods170"></a>
 
-## v1.7.0 · MOD 管理
+## v1.7.0 · 2026123172 · MOD 管理 · Stable 已发布
 
+- [v1.7.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0) 的[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52993704247)通过，首页同步提交 [0f72038](https://github.com/LSJOP/helldivers2-fx-launcher/commit/0f72038c799d037f1842f63f9a2954fb5b585f3b)。检查 GitHub 浅色、深色和窄窗口、语言跳转及下载入口。保留 v1.6.6 完整回退包和 Beta.16、Beta.17。
 - 管理与恢复 `e1c3d64`，三分类和 HUD 初版 `d642033`，共享前置、资源入口及归档导入 `fb05e83`。独立分支 `feature/mod-manager` 继承 `699224c` 的应用名称与更新迁移，初始独立回退点 `554baed`。[研发与验收报告](reports/v1.7.0-mod-manager.md)记录版权、构建、安装与恢复边界。
 - 所有项目默认未安装。两个原创 HUD 共用一个内置前置，合计 8,743 B。用户按需获取的作者原件不进入发行包。只支持旧构建的候选移出产品清单。25 项导入及事务用例通过，早期独立 DEV 实测可复用的部分见报告。
 - 正式源 `45d4d3f` 包含依赖检查 `8b9ba3b` 及兼容性筛选 `f2c451e`。DMG 构建 `2026123172` 在[隔离环境](NATIVE_DEVELOPMENT.md#dev-disk-isolation)完成中英文实窗、原版前置合包、两款 HUD 安装与受管卸载。五项部署共 14 个文件，前置各一份。正式盘与原有 Ping 未改动。

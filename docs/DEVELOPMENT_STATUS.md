@@ -1,12 +1,14 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.7.0 · 2026123172 · Stable 已签名
+## v1.7.0 · 2026123172 · Stable 已发布
+
+2026-12-31，[v1.7.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0) 已设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52993704247)通过。11 项公开资产的摘要和大小与签名阶段一致。v1.6.6 客户端从公开索引识别 Core 增量更新。中英文首页已同步，Beta 通道保持原状。
 
 [源码 45d4d3f](https://github.com/LSJOP/helldivers2-fx-launcher/commit/45d4d3f0135667db356a4442f1fdef2771b3419f) 基于 v1.6.6 正式版。[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52987464197)、正式签名检查、[增量重建](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable170)和[独立 DEV 安装](reports/v1.7.0-mod-manager.md#build170)通过。游戏保持关闭，本构建未复测舰桥和退出恢复。见[任务台账](DEVELOPMENT_TASKS.md#mods170)。
 
 ## v1.6.6 · 2026123104 · Stable 已发布
 
-2026-12-31，[v1.6.6](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6) 已设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52983416611)通过。匿名下载的 11 项资产与签名制品一致，两个版本的更新解析器均已验证公开索引。
+2026-12-31，[v1.6.6](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6) 正式发布。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52983416611)通过。匿名下载的 11 项资产与签名制品一致，两个版本的更新解析器均已验证公开索引。
 
 [源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5) 已通过 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52977548221) 和隔离验收。名称修复统一了本地开发、DMG、更新包与实际启动入口。从 v1.6.5 需要一次完整下载。保留 v1.6.5 回滚、独立 Beta 更新和签名根。见[显示及音效实测](DEVELOPMENT_TASKS.md#stable166)与[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。
 

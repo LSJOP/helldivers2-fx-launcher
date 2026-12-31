@@ -6,6 +6,7 @@
 
 ## v1.6.6 → v1.7.0 · 2026123172
 
+- [v1.7.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0) 的[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52993704247)通过。11 项资产在 GitHub 上的 SHA-256 及长度与本地完全匹配。匿名访问逐一核对清单、签名、声明和校验文件全文，大文件核对分段内容和总长。公开 Latest 指向同一版本。v1.6.6 解析器通过真实网络读取签名清单，识别 43,965,427 B 的 Core 包和三条双语摘要。此步仅检查更新，不下载或替换已安装的 App。既有 Beta 发布记录和资产未改变。
 - [源码 45d4d3f](https://github.com/LSJOP/helldivers2-fx-launcher/commit/45d4d3f0135667db356a4442f1fdef2771b3419f) 的[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52987464197)与正式签名制品使用相同输入。沿用既有 Stable 公钥。核对两份更新清单、Ed25519 签名、SHA-256、DMG 及三类更新包。归档目标、可执行文件、Bundle ID、麦克风说明、十语言资源和组件出处一致。
 - 隔离使用签名的 v1.6.6（2026123104）基线和该版更新解析器。发布前索引返回 schema 3 和三条双语摘要，只需 43,965,427 B Core 即可重建 444,074,171 B 的目标文件树。核对现代完整包回退，篡改的清单在下载前被拒绝。此次为 MOD 导入复用 ZIP 目录解析，保留更新路径和链接约束。未执行个人安装的原地替换、重启、回滚或 Beta 升级。
 - 本地证据在 `evidence/mod-170/v1.7.0-2026123172/` 的 `sign.log`、`checks/accept-zip.log`、`checks/probe-staged.log` 和 `acceptance.json`。详见[正式包与回退](../reports/v1.7.0-mod-manager.md#build170)。
