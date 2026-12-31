@@ -131,7 +131,7 @@ struct DashboardView: View {
                     graphicsSwitchFeedback
                 }
             } else {
-                DisplayControls(state: state, canEdit: state.canEditDisplay, colors: c)
+                DisplayControls(state: state, tasks: tasks, colors: c)
                     .padding(.top, 7)
             }
         }
