@@ -21,9 +21,15 @@ PATCH = "9ba626afa44a3aa3.patch_0"
 
 def package(entry):
     key = entry["id"]
-    name = "mods/hd2fx/" + key
-    path = APP / "Mods" / (key + ".lua")
-    if key not in IDS or path.resolve() != path or not path.is_file():
+    if key not in IDS:
+        raise ValueError("Unapproved built-in source")
+    return addon_package(entry, APP / "Mods" / (key + ".lua"), IDS[key])
+
+
+def addon_package(entry, path, resource_id):
+    """Encode an original add-on. Only stage() chooses what ships in the app."""
+    name = "mods/hd2fx/" + entry["id"]
+    if path.resolve() != path or not path.is_file():
         raise ValueError("Unapproved built-in source")
     source = path.read_bytes()
     if (not source.startswith(("-- HD2-Addon: " + name + "\n").encode()) or b"\0" in source or
@@ -35,7 +41,7 @@ def package(entry):
     struct.pack_into("<III", data, 0, 0xf0000011, 1, 1)
     struct.pack_into("<Q", data, 32, len(data))
     struct.pack_into("<QIIII", data, 80, KIND, 1, 0, 16, 16)
-    struct.pack_into("<3Q", data, 104, IDS[key], KIND, 192)
+    struct.pack_into("<3Q", data, 104, resource_id, KIND, 192)
     struct.pack_into("<5I", data, 160, 8 + len(source), 0, 0, 16, 16)
     struct.pack_into("<II", data, 192, len(source), 2)
     data[200:200 + len(source)] = source

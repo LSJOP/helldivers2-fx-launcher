@@ -27,7 +27,7 @@ local function load_hud(key)
     local globals = { type = type, pcall = pcall, rawget = rawget, rawset = rawset,
                       math = { floor = math.floor, min = math.min }, string = { format = string.format } }
     globals._G = globals
-    local code = assert(loadfile("Mods/" .. key .. ".lua"))
+    local code = assert(loadfile((key == "reminder" and "../catalog/" or "Mods/") .. key .. ".lua"))
     setfenv(code, globals)
     local hud = code()
     hud.on_enable()
@@ -47,6 +47,20 @@ local function load_hud(key)
     kit.on_enable()
     return hud, globals, panel, frame, kit
 end
+
+local reminder, _, toast = load_hud("reminder")
+reminder.on_update({}, 2699)
+assert(toast.draws == 0)
+reminder.on_update({}, 1)
+assert(toast.draws == 1 and toast.textRuns[1] == "Time for a short break")
+reminder.on_update({}, 4)
+assert(toast.draws == 1)
+reminder.on_update({}, 6)
+assert(toast.destroyed == 1)
+reminder.on_update({}, 2690)
+assert(toast.draws == 2)
+reminder.on_disable()
+assert(toast.destroyed == 2)
 
 local clock, _, face = load_hud("session")
 local cold, world, canvas, _, kit = load_hud("session")
