@@ -8,20 +8,6 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
-### v1.6.6
-
-<!-- highlights-en:start -->
-- Choose Performance, Balanced or Quality in Graphics Mode, or customize the resolution and render scale.
-- Control DXMT upscaling and FX MetalFX 2× separately. Existing settings are preserved until you make a change.
-- Preview three sound themes in Settings. Your volume and mute preferences are preserved.
-<!-- highlights-en:end -->
-
-The launcher keeps its product name after an update. Upgrading from v1.6.5 requires one full download. Your settings stay in place.
-
-Game Performance shows the last verified FX snapshot. Missing measurements stay unknown.
-
-DX11 presets use Native 100%. Performance and Balanced request 1080p and 1440p with 2× respectively. Quality requests 2160p without generation. Available modes depend on the display and Guest. DXMT upscaling cannot be combined with 2× here. DX12 keeps its existing launch path.
-
 ## Beta releases
 
 ### v1.6.4-beta.17
@@ -248,6 +234,20 @@ The two border effects now move local compositing layers rather than redrawing e
 - First separately installed Beta build, with FX instance recall and distinct update targets.
 
 ## Releases
+
+### v1.6.6 — 2026-12-31
+
+<!-- highlights-en:start -->
+- Choose Performance, Balanced or Quality in Graphics Mode, or customize the resolution and render scale.
+- Control DXMT upscaling and FX MetalFX 2× separately. Existing settings are preserved until you make a change.
+- Preview three sound themes in Settings. Your volume and mute preferences are preserved.
+<!-- highlights-en:end -->
+
+The launcher keeps its product name after an update. Upgrading from v1.6.5 requires one full download. Your settings stay in place.
+
+Game Performance shows the last verified FX snapshot. Missing measurements stay unknown.
+
+DX11 presets use Native 100%. Performance and Balanced request 1080p and 1440p with 2× respectively. Quality requests 2160p without generation. Available modes depend on the display and Guest. DXMT upscaling cannot be combined with 2× here. DX12 keeps its existing launch path.
 
 ### v1.6.5 — 2026-12-30
 

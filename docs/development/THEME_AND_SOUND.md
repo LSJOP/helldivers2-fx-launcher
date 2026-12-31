@@ -20,7 +20,7 @@ Record the original and used hashes for any later asset substitution. Compare an
 
 ## Audio
 
-### v1.6.6 Stable candidate
+### v1.6.6 Stable
 
 [Compare the three sets locally](interface-sounds.html) in a checkout. Each column has ten short effects in the same event order. The launcher loads only the selected theme. The original eight clips remain available from the v1.6.5 tag. Keep the existing sound switch and gain. A missing theme selects the command terminal. The default gain remains 25%.
 

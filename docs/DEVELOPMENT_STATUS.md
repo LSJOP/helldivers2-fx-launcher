@@ -1,8 +1,8 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.6.6 · 2026123103 · Stable 候选，未发布
+## v1.6.6 · 2026123104 · Stable
 
-[候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 已完成 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52954569779)、[更新与恢复检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。[图形配置和音效验收](DEVELOPMENT_TASKS.md#stable166)已补齐隔离 DEV 中的 JE 配对修复、1440p 和 4K 原生、DXMT 独立超分、启动器控制官方插帧和关闭后的原帧呈现。DX12 首次切换超时，重新确认隔离实例后完成切换。首次游戏进程提前退出，同一实例复验到达舰桥并确认 VKD3D 活动。保留隔离偏好缓存差异记录。等待用户试听及最终发布确认。当前 Stable 与回退基点均为 v1.6.5，保留 Beta.17 资产和历史通道，暂停后续 Beta。
+[源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5) 已通过 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52977548221) 和隔离验收。名称修复统一了本地开发、DMG、更新包与实际启动入口。从 v1.6.5 需要一次完整下载。保留 v1.6.5 回滚、独立 Beta 更新和签名根。见[显示及音效实测](DEVELOPMENT_TASKS.md#stable166)与[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。
 
 ## v1.6.5 · 2026123009 · Stable 已发布
 

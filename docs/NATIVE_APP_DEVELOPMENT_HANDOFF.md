@@ -2,6 +2,10 @@
 
 启动器研发统一从含 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`）的最新 `dev/dot` 开始。按[最新状态](DEVELOPMENT_STATUS.md)和[任务台账](DEVELOPMENT_TASKS.md)接续。Beta 通用流程见 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)，统一组件交付见[专项交接](handoff/beta-metalfx-ui.md)。下文仅保留历史版本事实和当时的任务范围，不沿用旧版发布授权、分支安排或测试门槛。
 
+## v1.6.6 Stable · 2026123104
+
+[源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5)。下次开发保持[正式产品名称与更新兼容](NATIVE_UPDATES.md#product-identity)。从[实机结果与限制](DEVELOPMENT_TASKS.md#stable166)接续，保留 [v1.6.5](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5) 作为完整回退点。
+
 ## v1.6.4 Stable · 2026123001
 
 见[当前状态](DEVELOPMENT_STATUS.md#fx-mic)及[更新核验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable164)。保留 v1.6.3 完整回滚包。Beta.16 从含 [efeaac9](https://github.com/LSJOP/helldivers2-fx-launcher/commit/efeaac94cbf7d0c8e96ada9759cb0982f999980f) 的 `dev/dot` 继续。对[独立 DEV 启动问题](acceptance/KNOWN_ISSUES.md#dev-tool-choice)单独核对冷启动选择和 Steam 映射，保留磁盘身份及工具校验。

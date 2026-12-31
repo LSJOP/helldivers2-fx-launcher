@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import Mock, patch
 from pathlib import Path
 
-from ci_release import release_snapshot, verify_inventory, version_order
+from ci_release import migration_label, release_snapshot, upload_argument, verify_inventory, version_order
 from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
@@ -153,6 +153,18 @@ class DotReuseTests(unittest.TestCase):
 
 
 class ReleaseGateTests(unittest.TestCase):
+    def test_migration_wire_name_has_a_product_label(self):
+        legacy = Path("HD2FXNative-v1.6.6-arm64.zip")
+        wire, label = upload_argument(legacy, "v1.6.6").split("#")
+        self.assertEqual(wire, str(legacy))
+        self.assertEqual(label, migration_label("v1.6.6"))
+        self.assertTrue(label.startswith("HELLDIVERS 2 FX Launcher v1.6.6"))
+        self.assertNotIn("HD2FXNative", label)
+        full = Path("HELLDIVERS2-FX-Launcher-v1.6.6-arm64.zip")
+        self.assertEqual(upload_argument(full, "v1.6.6"), str(full))
+        previous = Path("HD2FXNative-v1.6.5-arm64.zip")
+        self.assertEqual(upload_argument(previous, "v1.6.5"), str(previous))
+
     def test_release_order_is_numeric_and_stable_only(self):
         self.assertGreater(version_order("v1.10.0"), version_order("v1.9.9"))
         with self.assertRaises(ValueError):
@@ -168,6 +180,9 @@ class ReleaseGateTests(unittest.TestCase):
                      digest="sha256:" + "0" * 64, browser_download_url="https://example.com/native.zip")
         release = dict(id=2, tag_name="v1.2.3", draft=True, updated_at="today", assets=[asset])
         before = release_snapshot(release)
+        asset["label"] = "changed"
+        self.assertNotEqual(before, release_snapshot(release))
+        del asset["label"]
         asset["id"] = 3
         self.assertNotEqual(before, release_snapshot(release))
 

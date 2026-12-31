@@ -20,25 +20,21 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### v1.6.6 Stable candidate · Unreleased
+### What's new in v1.6.6
 
-In **Graphics Mode**, choose Performance (1080p), Balanced (1440p) or Quality (2160p). All three use Native 100% with DXMT upscaling off. The first two request FX MetalFX 2×. Quality disables it. No plan is selected automatically. You can also choose an available game mode and render scale. Display changes apply on the next DX11 launch. If FX is open, change generation in FX or close it before launching again.
+- Choose Performance, Balanced or Quality in Graphics Mode, or customize the resolution and render scale.
+- Control DXMT upscaling and FX MetalFX 2× separately. Existing settings are preserved until you make a change.
+- Preview three sound themes in Settings. Your volume and mute preferences are preserved.
 
-In **Settings → Interface Theme**, preview three sound themes independently of the visual theme. The launcher keeps your existing volume and mute settings.
-
-DXMT upscaling targets the game layer. The FX display setting affects the Guest desktop. Combining DXMT upscaling with generation is unavailable due to uneven frame pacing. DX12 keeps its existing automatic Proton-JE path. Game Performance shows the last verified FX snapshot, with unknowns for missing measurements. The download link still refers to the published version. Existing Beta installations keep their separate update channel.
-
-### What's new in v1.6.5
-
-- FX 1.14.0 or later is required. The launcher prompts you to upgrade older versions.
-- Choose DX11 or DX12. The launcher manages compatibility tools and defaults to DX11 with DXMT.
-- Game Performance now uses FX’s built-in MetalFX 2×. Frame generation is off by default.
+The launcher keeps the same name in Finder, the Dock and the app menu after an update. The v1.6.5 upgrade needs one full download. Later versions can reuse verified components.
 
 ### Graphics and frame generation
 
-**DirectX 11** uses DXMT by default. The launcher selects Proton-FX Compatible and verifies its components. Choosing **DirectX 12** selects the stock Proton-JE route. Changing modes can restart FX. When upgrading from v1.6.4, let the launcher complete any pending graphics migration before opening the game.
+**DirectX 11** uses DXMT with Proton-FX Compatible. Choose Performance (1080p), Balanced (1440p) or Quality (2160p). All three keep Native 100% with upscaling off. The first two request FX MetalFX 2×. Quality uses original frames. You can also customize the game resolution and render scale. The next DX11 launch applies your changes. The launcher leaves the FX desktop, Steam settings and other graphics options alone.
 
-On a Mac with MetalFX frame interpolation support and macOS 26 or later, open **Game Performance** on the Dashboard and switch on **MetalFX 2×** before starting FX. During play, use the button to switch to FX, then open **Settings → Games → HELLDIVERS 2**. A per-game choice takes precedence over the FX default. Turning generation off returns to the original frames.
+DXMT upscales the game picture. FX display settings affect the Guest desktop. Uneven frame pacing limits upscaling and 2× to separate use. On supported Macs running macOS 26 or later, set 2× before starting FX. If FX is open, use **Settings → Games → HELLDIVERS 2** in FX. Per-game settings take precedence. Turning 2× off restores original frames.
+
+**DirectX 12** selects stock Proton-JE. Switching modes can restart FX. DX11 display presets and DXMT upscaling are unavailable in DX12. Game Performance keeps the last verified FX snapshot. Missing measurements may appear as unavailable.
 
 ### Everyday use
 
@@ -50,15 +46,11 @@ On a Mac with MetalFX frame interpolation support and macOS 26 or later, open **
 
 ### Launcher overview
 
-![The graphics card with DirectX 11 selected and DirectX 12 available](docs/images/en/v1.6.5/graphics.png)
+![Game resolution, render scale and MetalFX options on the Dashboard](docs/images/en/v1.6.6/graphics.png)
 
-![The official MetalFX 2× control in Game Performance](docs/images/en/v1.6.5/frame-generation.png)
+![Sound theme, volume and preview controls alongside the visual theme](docs/images/en/v1.6.6/settings.png)
 
-These v1.6.5 Dashboard screenshots show an isolated launcher with FX stopped and network access disabled. Memory and swap refer to the entire Mac. The page previews below are from v1.6.1.
-
-| Game Performance | Logs | Settings |
-| --- | --- | --- |
-| [![Game Performance](docs/images/en/v1.6.1/performance.jpg)](docs/images/en/v1.6.1/performance.jpg) | [![Logs](docs/images/en/v1.6.1/logs.jpg)](docs/images/en/v1.6.1/logs.jpg) | [![Settings](docs/images/en/v1.6.1/settings.jpg)](docs/images/en/v1.6.1/settings.jpg) |
+These v1.6.6 screenshots show an isolated profile with FX stopped and network access disabled. Memory and swap cover the entire Mac.
 
 ### Install or update
 
@@ -70,9 +62,9 @@ Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signi
 
 ### Compatibility and known issues
 
-Bridge transitions can still pause. In an earlier test, the game quit while loading in DirectX 12. If that happens, switch to DirectX 11. The official screen rate can include generated frames. It does not measure input latency. [Compatibility notes](docs/COMPATIBILITY.md)
+Bridge transitions can still pause. One DX12 launch exited early. The retry reached the ship. If that happens, switch to DirectX 11. The official screen rate can include generated frames. It does not measure input latency. [Compatibility notes](docs/COMPATIBILITY.md)
 
-To roll back, close the game, FX and the launcher. Replace the app with the [v1.6.4 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
+To roll back, close the game, FX and the launcher. Replace the app with the [v1.6.5 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
 
 If a custom `umask 077` changes permissions while macOS extracts an update, verification stops before the installed app is replaced. Use the [latest DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) in this case.
 
@@ -94,25 +86,21 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.6.6 正式版候选 · 尚未发布
+### v1.6.6 新功能
 
-在「图形运行模式」中选择流畅优先（1080p）、画质均衡（1440p）或画质优先（2160p）。三档均使用原生 100% 并关闭 DXMT 超分，前两档开启 FX 官方 MetalFX 2×，画质优先关闭插帧。不会自动套用预设。也可单独选择可用的游戏分辨率和渲染比例。修改在下次启动 DX11 游戏时应用。FX 运行期间请在 FX 中调整插帧，或退出 FX 后再次启动。
+- 在图形运行模式中选择流畅优先、画质均衡或画质优先，也可自定义分辨率和渲染比例。
+- 单独控制 DXMT 超分辨率和 FX 官方 MetalFX 2× 插帧。首次安装或升级保留现有配置。
+- 在「设置」的「界面主题」中试听三套新音效。保留原有音量和静音偏好。
 
-在「设置 → 界面主题」中，试听星舰指挥终端、战术全息终端或重型机械控制台。音效与视觉主题可独立搭配，沿用已有音量和静音设置。
-
-DXMT 超分作用于游戏层，FX 设置页的超分作用于 Guest 桌面。因帧间隔不均，暂不开放两种游戏增强功能叠加。DX12 继续自动使用原版 Proton-JE。「游戏表现」显示上次可核实的 FX 快照，缺少证据时显示未获取。下载入口仍指向已发布版本，已有 Beta 安装保留独立更新通道。
-
-### v1.6.5 新功能
-
-- 最低支持 FX 1.14.0。检测到旧版时会提示升级。
-- 选择 DX11 或 DX12 后，启动器会自动管理兼容工具。默认使用 DX11 和 DXMT。
-- “游戏表现”中的插帧开关改用 FX 官方 MetalFX 2×，默认关闭。
+更新后，访达、程序坞和应用菜单统一显示「绝地潜兵 2 FX 启动器」。从 v1.6.5 升级需要一次完整下载。后续版本可复用本机已验证的组件。
 
 ### 图形模式与插帧
 
-默认使用 **DirectX 11** 和 DXMT。启动器自动选择 Proton-FX Compatible 并核对组件。选择 **DirectX 12** 后自动使用原版 Proton-JE。切换时可能需要重启 FX。从 v1.6.4 升级后，请等启动器完成尚未结束的图形配置迁移，再进入游戏。
+默认的 **DirectX 11** 使用 DXMT 和 Proton-FX Compatible。流畅优先（1080p）、画质均衡（1440p）和画质优先（2160p）均使用原生 100% 并关闭超分。前两档请求 FX 官方 MetalFX 2×，画质优先显示原帧。也可自定义游戏分辨率和渲染比例。下次启动 DX11 时应用修改，保留 FX 桌面、Steam 及其他画质设置。
 
-如果 Mac 支持 MetalFX 帧插值且运行 macOS 26 或更新系统，可在启动 FX 前打开总览的「游戏表现」，启用 **MetalFX 2×**。游戏运行时，点击「切换到 FX」，在「设置 → 游戏 → HELLDIVERS 2」中调整。单个游戏的设置优先于 FX 全局设置。关闭后恢复原帧显示。
+DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因叠加后帧间隔不均，超分与插帧暂时只能单独使用。使用 macOS 26 或更高版本且 Mac 支持插帧时，可在启动 FX 前设定 2×。如果 FX 已打开，请在 FX 的「设置 → 游戏 → HELLDIVERS 2」中调整。单游戏设置优先，关闭后恢复原帧。
+
+**DirectX 12** 自动选择原版 Proton-JE。切换图形模式可能重启 FX。DX12 下不提供 DX11 显示预设及 DXMT 超分。「游戏表现」保留上次核实的 FX 快照，缺少数据时可能显示未获取。
 
 ### 日常使用
 
@@ -124,15 +112,11 @@ DXMT 超分作用于游戏层，FX 设置页的超分作用于 Guest 桌面。�
 
 ### 启动器总览
 
-![图形运行模式卡片中已选择 DirectX 11，也可选择 DirectX 12](docs/images/zh-CN/v1.6.5/graphics.png)
+![总览中的游戏分辨率、渲染比例和 MetalFX 选项](docs/images/zh-CN/v1.6.6/graphics.png)
 
-![游戏表现详情中的官方 MetalFX 2× 开关](docs/images/zh-CN/v1.6.5/frame-generation.png)
+![界面主题中的音效主题、音量和试听控件](docs/images/zh-CN/v1.6.6/settings.png)
 
-以上两张截图来自 v1.6.5 的隔离环境，拍摄时 FX 未运行，网络访问已关闭。内存和交换空间显示的是整台 Mac 的用量。下方页面预览来自 v1.6.1。
-
-| 游戏性能配置 | 日志 | 设置 |
-| --- | --- | --- |
-| [![游戏性能配置](docs/images/zh-CN/v1.6.1/performance.jpg)](docs/images/zh-CN/v1.6.1/performance.jpg) | [![日志](docs/images/zh-CN/v1.6.1/logs.jpg)](docs/images/zh-CN/v1.6.1/logs.jpg) | [![设置](docs/images/zh-CN/v1.6.1/settings.jpg)](docs/images/zh-CN/v1.6.1/settings.jpg) |
+以上截图来自 v1.6.6 的隔离环境。拍摄时 FX 未运行，网络访问已关闭。内存和交换空间显示整台 Mac 的用量。
 
 ### 安装或更新
 
@@ -144,9 +128,9 @@ DXMT 超分作用于游戏层，FX 设置页的超分作用于 Guest 桌面。�
 
 ### 兼容性与已知问题
 
-舰桥转场仍可能停顿。早期 DX12 测试曾在载入时退出，遇到该问题时请切回 DirectX 11。FX 记录的屏幕帧率可包含生成帧，不能据此推断操作输入延迟。[兼容性说明](docs/COMPATIBILITY.md)
+舰桥转场仍可能停顿。一次 DX12 启动提前退出，重试后进入舰桥。如遇此问题可切回 DirectX 11。FX 记录的屏幕帧率可包含生成帧，不能据此推断操作输入延迟。[兼容性说明](docs/COMPATIBILITY.md)
 
-如需回滚，请退出游戏、FX 和启动器，使用 [v1.6.4 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
+如需回滚，请退出游戏、FX 和启动器，使用 [v1.6.5 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
 
 使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用[最新正式版 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) 更新。
 

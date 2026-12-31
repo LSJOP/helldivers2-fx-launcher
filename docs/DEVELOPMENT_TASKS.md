@@ -4,9 +4,10 @@
 
 <a id="stable166"></a>
 
-## v1.6.6 · 2026123103 · Stable 候选
+## v1.6.6 · 2026123104 · Stable
 
-- [候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 沿用[启动器规则](https://github.com/LSJOP/helldivers2-fx-launcher/commit/764448a266bc1f51353b8fd69c979ff66a76e112)和 [Proton-FX 规则](https://github.com/LSJOP/Proton-FX/commit/de82fef2f9ebb5430f9190d204cdc3fb839628dc)。仅改游戏显示参数与指定游戏的图形配置。保持 macOS、FX 显示、SteamOS、Steam 全局和其他游戏设置。普通分辨率变更不重启 FX。
+- [源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5) 使用[统一名称和迁移策略](NATIVE_UPDATES.md#product-identity)。[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)记录安装、注册和恢复。保留 v1.6.5 的十项交付、Beta.17 和 Beta.16 原发布物。按[启动器规则](https://github.com/LSJOP/helldivers2-fx-launcher/commit/764448a266bc1f51353b8fd69c979ff66a76e112)和 [Proton-FX 规则](https://github.com/LSJOP/Proton-FX/commit/de82fef2f9ebb5430f9190d204cdc3fb839628dc)暂停 Beta 迭代。
+- [显示实测版本 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 之后仅调整产品标识、更新交付、名称显示和相关验证。保持图形逻辑、原有十语言界面和三套音效。复用已验证的实机结果。
 - [2026123102](https://github.com/LSJOP/helldivers2-fx-launcher/commit/7019b8d8acff72ee30dc23e85f06e3ae7f9b059e) 签名界面核对三档 Native 预设、独立超分自定义及 DX12 限制。流畅优先和画质均衡分别为 1080p、1440p 加官方 2×，画质优先为原生 4K。均关闭超分。仅在能力满足时允许应用。八组历史 DX11 结果沿用原显示环境，未写入预期帧率。超分与插帧组合存在帧间隔不均，当前不开放。
 - 2026123102 的 1080p 舰桥实测与 2026123103 的同会话统计回放继续有效。两份真实配置副本配合模拟模式列表验证多档预设、超分、尺寸冲突拒写和逐字节恢复。偏好测试覆盖外部修改、中断及恢复。
 - 可枚举 4K 的隔离 DEV 盘保留了缺少前缀身份字段的旧 JE 配对记录，Steam 已使用 Compatible。比对只读参考盘、两套前缀、配置和旧标记后，仅在副本按旧版记录恢复原版 JE，保留独立 Compatible 前缀，归档旧 DX11 前缀、钩子与记录。沿用原校验，复核正式版 Compatible 0.3.3 的 54 个固定文件。
@@ -15,7 +16,7 @@
 - 候选随附的 Guest 程序回滚至原生 4K，再恢复原有 1080p 和超高画质，清除受管超分脚本。启动器回读一致。游戏重写三个小数的文本，Float32 值一致。关闭插帧时临时 DEV 偏好从三个键变为一个，隔离偏好服务的合成测试也观察到缓存与文件不一致。未测试生产偏好域。
 - DX12 首次切换时，旧 FX 正常退出，新进程等待系统钥匙串提示，切换超时。用户取消提示后验证隔离盘并重新连接，重选 DX12，从 Compatible 切至原版 JE。第一次游戏进程 45 秒后提前退出，原因未明。同一实例复验到达舰桥，SteamOS 前台 30 秒，确认 JE、D3D12、Vulkan 和 VKD3D 队列、交换链活动，DX11 控件禁用。macOS 未持续前台，着色器仍在编译，不评估性能和长期稳定性。游戏、Wine、FX 和本次候选均正常退出。离线核对参考盘、Steam 设置、云存档与缓存未变，临时偏好已归档并恢复为原先不存在的状态。未重置钥匙串或改动凭据。
 - [音效及来源](development/THEME_AND_SOUND.md)包含三套独立主题，每套十个 48 kHz PCM16 文件。保留静音和音量，默认星舰指挥终端。选择和试听复用同一播放通道，游戏运行期间静音。十语言经自动检查，两套视觉主题用中英文签名窗口核对单组控件、禁用状态及中文试听中断。压缩包内音效净增 1,054,242 字节。
-- 本机沿用 HD2-App-Builds/Build-Work/v1.6.6-2026123103 下的 acceptance.json、Screens/DEV-3103、checks/4k/index.html 和 LocalStage。原始证据在 Proton-FX 的 .local/evidence/stable166 下，保留 acceptance-final 与 display/2026123103。等待用户试听和最终发布确认。
+- 本地构建证据按构建号保留。3104 的验收目录包含签名制品、应用和系统实拍、更新安装日志。3103 下的 checks/4k/index.html、原始显示数据与回退记录继续作为图形验收证据。
 
 ## v1.6.5 · 2026123009 · Stable
 

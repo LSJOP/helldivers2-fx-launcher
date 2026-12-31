@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from sync_stable_release import (
-    BASE, REPO, ROOT, TAG, dmg_name, release_for, run, sha256_file, updated_readme,
+    BASE, REPO, ROOT, TAG, PRODUCT, dmg_name, release_for, run, sha256_file, updated_readme,
     validate_release, verify_public_asset, canonical, component_stem, stable_zip,
 )
 
@@ -31,7 +31,7 @@ def release_snapshot(release):
     return {
         "id": release["id"], "tag": release["tag_name"], "draft": release["draft"],
         "updated": release["updated_at"],
-        "assets": sorted([asset[key] for key in fields] for asset in release["assets"]),
+        "assets": sorted([asset[key] for key in fields] + [asset.get("label") or ""] for asset in release["assets"]),
     }
 
 
@@ -59,6 +59,18 @@ def update_assets(tag):
     if canonical(tag):
         names.append(stable_zip(tag, migration=True))
     return names
+
+
+def migration_label(tag):
+    return f"{PRODUCT} {tag} · Compatibility update (arm64)"
+
+
+def upload_argument(path, tag):
+    # GitHub's #label changes only the displayed asset title. The immutable
+    # v1.6.5 client still matches the exact filename and signed download URL.
+    if canonical(tag) and path.name == stable_zip(tag, migration=True):
+        return f"{path}#{migration_label(tag)}"
+    return str(path)
 
 
 def stage_hosted_artifacts(tag, commit, release, latest, run_id):
@@ -129,7 +141,7 @@ def stage_hosted_artifacts(tag, commit, release, latest, run_id):
             if sha256_file(binary / name) != sums[name]:
                 raise ValueError(f"Hosted asset differs from the draft checksum: {name}")
         if missing:
-            run("gh", "release", "upload", tag, "--repo", REPO, *(str(binary / name) for name in missing))
+            run("gh", "release", "upload", tag, "--repo", REPO, *(upload_argument(binary / name, tag) for name in missing))
         print(f"Verified hosted bytes for {tag} against the signed candidate and draft checksum inventory")
     return release_for(tag)
 
@@ -179,6 +191,11 @@ def verify_release():
                     break
         if candidate_run:
             release = stage_hosted_artifacts(tag, commit, release, latest, candidate_run)
+        if canonical(tag):
+            labels = [item.get("label") for item in release["assets"]
+                      if item["name"] == stable_zip(tag, migration=True)]
+            if labels != [migration_label(tag)]:
+                raise ValueError("The compatibility download requires its product-name display label")
 
     with tempfile.TemporaryDirectory(prefix="hd2-stable-ci-") as temp:
         directory = Path(temp)
