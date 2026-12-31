@@ -204,6 +204,7 @@ enum FXGamePerformance {
         let hitchCountOver50ms, longestFrameMs: Int?
         var generation: OfficialSample? = nil
         var gameWindow: String? = nil
+        var gameLayer: String? = nil
         var spatialOutput: Bool? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
@@ -220,9 +221,10 @@ enum FXGamePerformance {
                   record.focusedSurface == safeSurface(record.focusedSurface),
                   record.gameWindow == safeSurface(record.gameWindow),
                   record.gameWindow == nil || record.renderer == .dxmt,
-                  record.spatialOutput == nil || (record.gameWindow != nil && record.focusedSurface != nil &&
+                  record.gameLayer.map({ record.renderer == .dxmt && GameSize($0) != nil }) != false,
+                  record.spatialOutput == nil || (record.gameWindow != nil && record.gameLayer != nil &&
                     (record.spatialOutput == true ? ["1920x1080", "2560x1440"].contains(record.gameWindow ?? "") &&
-                        record.focusedSurface == "3840x2160" : record.gameWindow == record.focusedSurface)),
+                        record.gameLayer == "3840x2160" : record.gameWindow == record.gameLayer)),
                   record.protonVersion == safeVersion(record.protonVersion) else { return nil }
             switch (record.longFrameCount, record.longFrameWindowSeconds) {
             case (nil, nil): break
@@ -387,6 +389,7 @@ enum FXGamePerformance {
               abs(average - completed.average) <= 0.051,
               let low = session.fps?.low1, abs(low - completed.low1) <= 0.051 else { return nil }
 
+        let layer = attempt.renderer == .dxmt && attempt.rendererConfirmed ? completed.gameLayer : nil
         let windows = attempt.renderer == .dxmt ? completed.windows : []
         let sampledSeconds = windows.reduce(0) { $0 + $1.seconds }
         let boundedWindows = sampledSeconds > 0 && sampledSeconds <= completed.run
@@ -403,7 +406,7 @@ enum FXGamePerformance {
                       hitchCountOver50ms: validHitchStats ? windows.reduce(0) { $0 + $1.hitchesOver50ms } : nil,
                       longestFrameMs: validHitchStats ? longest : nil,
                       generation: FXSupport.accepts(attempt.fxVersion) ? completed.generation : nil,
-                      gameWindow: attempt.gameWindow, spatialOutput: attempt.spatialOutput(surface: session.focusedSurface))
+                      gameWindow: attempt.gameWindow, gameLayer: layer, spatialOutput: attempt.spatialOutput(surface: layer))
     }
 
     private struct CompletedLog {
@@ -412,6 +415,7 @@ enum FXGamePerformance {
         let average, low1: Double
         let windows: [Window]
         let generation: OfficialSample?
+        let gameLayer: String?
     }
 
     private static func completedLog(_ data: Data) -> CompletedLog? {
@@ -429,6 +433,8 @@ enum FXGamePerformance {
         var samples = Data()
         var focused = false
         var generation: OfficialSample?
+        var layer: GameSize?
+        var ambiguousLayer = false
         var match: CompletedLog?
         for line in lines {
             if (line.hasPrefix("---- ") || line.hasPrefix("[steamac-vm] ---- ")) && line.contains("FX Steam Launcher started")
@@ -466,9 +472,18 @@ enum FXGamePerformance {
                       let low = Double(text.substring(with: matchResult.range(at: 5))) else { return nil }
                 match = CompletedLog(reason: text.substring(with: matchResult.range(at: 1)),
                                      run: run, play: play, average: average, low1: low,
-                                     windows: completeBridgeWindows(samples), generation: generation)
+                                     windows: completeBridgeWindows(samples), generation: generation,
+                                     gameLayer: ambiguousLayer ? nil : layer?.key)
             } else if match == nil, line.hasPrefix("[steamac-vm] input: guest focus ") {
                 focused = line == "[steamac-vm] input: guest focus game(553850)"
+            } else if started, match == nil, focused,
+                      line.hasPrefix("[steamac-vm] display pacing: perf sample; "), line.contains(" game-visible=true "),
+                      !line.contains(" game-layers=[]; ") {
+                if let measured = GameSize.visibleLayer(in: line), layer == nil || measured == layer {
+                    layer = measured
+                } else {
+                    ambiguousLayer = true
+                }
             } else if started, match == nil, focused, line.hasPrefix(OfficialSample.prefix) {
                 generation = OfficialSample.parse(line)
             } else if started, match == nil, line.hasPrefix("[steamac-vm] game frames: ") {

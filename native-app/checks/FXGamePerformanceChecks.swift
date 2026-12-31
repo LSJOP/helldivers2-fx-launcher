@@ -112,6 +112,33 @@ import Foundation
         let measured = try snapshot(events)
         precondition(measured?.generation == .init(enabled: true, game: 60, screen: 119, limit: 60))
         precondition(FXGamePerformance.Record.restore(from: measured?.encoded()) == measured)
+        let layer = "[steamac-vm] display pacing: perf sample; host mode=3840x2160 guest-layer={3632x2044} game-visible=true game-layers=[ObjectIdentifier(0x12) 1920x1080 hidden=false sync=false drawables=2 timeout=true]; scanout perf shown is estimated, not DXMT game presentation timing\n"
+        let upscaled = layer.replacingOccurrences(of: "1920x1080", with: "3840x2160")
+        func layerSnapshot(_ sample: String, confirmed: Bool = true) throws -> FXGamePerformance.Record? {
+            var attempt = official
+            if confirmed { attempt.observeRenderer(dxmt: clientPID, vkd3d: nil, live: [clientPID]) }
+            attempt.observeDisplay(["renderer": .string("dxmt_confirmed"), "renderer_process": .string(clientPID),
+                                    "clientWidth": .number(1920), "clientHeight": .number(1080),
+                                    "spatialRequested": .bool(true)], process: clientPID)
+            try Data((past + focus + start + sample + end + "\n").utf8).write(to: log)
+            return try FXGamePerformance.completedRecord(for: attempt, ended: range, home: home)
+        }
+        let empty = "[steamac-vm] display pacing: perf sample; game-visible=true game-layers=[]; idle\n"
+        let nativeLayer = try layerSnapshot(empty + layer + layer)
+        precondition(nativeLayer?.gameLayer == "1920x1080" && nativeLayer?.focusedSurface == "1816x1022")
+        precondition(nativeLayer?.spatialOutput == nil)
+        let scaledLayer = try layerSnapshot(upscaled)
+        precondition(scaledLayer?.gameLayer == "3840x2160" && scaledLayer?.spatialOutput == true)
+        precondition(FXGamePerformance.Record.restore(from: scaledLayer?.encoded()) == scaledLayer)
+        for events in ["", steam + layer, layer + upscaled,
+                       layer.replacingOccurrences(of: "hidden=false", with: "hidden=true"),
+                       layer.replacingOccurrences(of: "1920x1080", with: "0x0"),
+                       layer.replacingOccurrences(of: "]; ", with: ", ObjectIdentifier(0x13) 3840x2160 hidden=false]; ")] {
+            let ambiguous = try layerSnapshot(events)
+            precondition(ambiguous != nil && ambiguous?.gameLayer == nil && ambiguous?.spatialOutput == nil)
+        }
+        let unverified = try layerSnapshot(layer, confirmed: false)
+        precondition(unverified?.gameLayer == nil)
         let reset = try snapshot(events + focus + off)
         precondition(reset?.generation == .init(enabled: false, game: 84, screen: 83, limit: 60))
         let partial = try snapshot(focus + start + on + on.replacingOccurrences(of: "119", with: "68"))

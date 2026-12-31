@@ -131,10 +131,12 @@ struct DashboardView: View {
                     graphicsSwitchFeedback
                 }
             } else {
-                DisplayControls(state: state, colors: c).padding(.top, 7)
+                DisplayControls(state: state, tasks: tasks, colors: c)
+                    .padding(.top, 7)
             }
         }
         .modifier(DashboardSurface(fillsHeight: wideOverview))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("dashboard.graphics-configuration")
     }
 
@@ -697,7 +699,7 @@ private struct DashboardFrameRateDetail: View {
                 Divider()
                 detail("ui.fg.official", flag(record.generation?.enabled))
                 detail("ui.display.client", size(record.gameWindow))
-                detail("ui.display.surface", size(record.focusedSurface))
+                detail("ui.display.surface", size(record.gameLayer))
                 detail("ui.display.spatial", flag(record.spatialOutput))
                 HStack {
                     Label(t("ui.fg.snapshot"), systemImage: "clock").lineLimit(1).minimumScaleFactor(0.75)

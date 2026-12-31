@@ -22,8 +22,12 @@ class UIContract(unittest.TestCase):
                 "DashboardFrameRateDetail(", "InterfaceThemeCard(state: state)",
                 "state.selectGraphicsMode(",
                 "GraphicsMode.dx11, .dx12", "dashboard.graphics-status",
-                "DisplayControls(state: state, colors: c)", "record.gameWindow", "record.spatialOutput"),
+                "DisplayControls(state: state, tasks: tasks, colors: c)",
+                '.accessibilityElement(children: .contain)\n        .accessibilityIdentifier("dashboard.graphics-configuration")',
+                "record.gameWindow", "record.spatialOutput"),
             "Views/DisplayControls.swift": (
+                "@ObservedObject var state: AppState", "@ObservedObject var tasks: TaskManager",
+                "state.canEditDisplay && !row.restoring", ".disabled(tasks.busy)",
                 "DisplayPlan.allCases", "graphics.resolution", "graphics.render-scale", "graphics.spatial",
                 "state.editDisplay(", "set: state.requestMetalFX", "dashboard.metalfx-request",
                 "state.focusOfficialFX()", "dashboard.official-fx", "graphics.display-status"),

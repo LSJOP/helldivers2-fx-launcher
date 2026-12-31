@@ -1,7 +1,8 @@
 import SwiftUI
 
 struct DisplayControls: View {
-    let state: AppState
+    @ObservedObject var state: AppState
+    @ObservedObject var tasks: TaskManager
     let colors: TacticalColors
     @State private var capabilities = DisplayCapabilities()
     private func t(_ key: String) -> String { state.t(key) }
@@ -86,6 +87,7 @@ struct DisplayControls: View {
         }
         .font(TacticalTypography.body)
         .controlSize(.small)
+        .disabled(tasks.busy)
         .onAppear { updateScreen() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             updateScreen()
