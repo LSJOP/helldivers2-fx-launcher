@@ -15,6 +15,14 @@ class UIContract(unittest.TestCase):
     def test_approved_layout_and_controls_still_connected(self):
         # Keep the visible controls, not a hash of Swift files.
         required = {
+            "Models/Navigation.swift": ("case dashboard, performance, mods, logs, settings", "ui.mod.title"),
+            "Views/ContentView.swift": ("case .mods: ModManagerView(",),
+            "Views/ModManagerView.swift": (
+                ".dropDestination(for: URL.self)", "manager.pick()", "ModShelf(", "InstalledMods(",
+                "mods.scan", "mods.category", "mods.filter", "mods.import", "mods.search"),
+            "Views/InstalledMods.swift": (
+                "manager.run(enabled ? .enable : .disable", "manager.review(.remove", "mods.components"),
+            "Views/ModFeedback.swift": ("manager.run(.install", "mods.recover", "mods.confirm"),
             "Views/DashboardView.swift": (
                 "DashboardCards(", "left: $leftDetail, right: $rightDetail",
                 "DashboardDetailPanel(showFirst: leftDetail == .graphics)",

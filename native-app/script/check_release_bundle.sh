@@ -40,6 +40,16 @@ has "$APP/Contents/Frameworks/Sparkle.framework" "SPARKLE EMBEDDED"
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 resources="$(cd "$APP/Contents/Resources" && pwd -P)"
+if [ "${2:-}" != "--legacy-release" ]; then
+  for file in mod-catalog.json mod-guest.txt graphics-mode-guest.txt; do
+    if [ -f "$resources/$file" ] && [ ! -L "$resources/$file" ] &&
+        /usr/bin/cmp -s "$root/Resources/$file" "$resources/$file"; then
+      ok "$file verified"
+    else
+      bad "$file verified"
+    fi
+  done
+fi
 if [[ "${2:-}" != --legacy-release ]]; then
   /usr/bin/python3 -I -B "$root/checks/bundle_name_checks.py" --app "$APP" && ok "PRODUCT NAME" || bad "PRODUCT NAME"
 fi

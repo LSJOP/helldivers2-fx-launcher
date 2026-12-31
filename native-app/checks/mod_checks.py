@@ -1,0 +1,472 @@
+"""Exercise the real importer and the on-demand Guest worker on disposable files."""
+import copy
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch as mock
+import uuid
+import zipfile
+
+APP = Path(__file__).resolve().parents[1]
+RES = APP / "Resources"
+INSPECT = Path(os.getenv("MOD_IMPORT_CHECK", APP / "build/ModImportChecks")).resolve()
+ORIGINALS = os.getenv("HD2_MOD_ORIGINALS")
+BANK = "abababab01234567"
+TEXTURE = 0xcd4238c6a0c69e32
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def patch(resource=37, kind=TEXTURE, content=b"fixture", stream=0, gpu=0):
+    raw = bytearray(192)
+    struct.pack_into("<III", raw, 0, 0xf0000011, 1, 1)
+    struct.pack_into("<QQ", raw, 80, kind, 1)
+    struct.pack_into("<QQQQQ", raw, 104, resource, kind, 192, 0, 0)
+    struct.pack_into("<III", raw, 160, len(content), stream, gpu)
+    return bytes(raw) + content
+
+
+def mac_move(src, dest, exchange):
+    # Darwin's equivalents of Linux RENAME_EXCHANGE and RENAME_NOREPLACE.
+    if ctypes.CDLL(None, use_errno=True).renamex_np(os.fsencode(src), os.fsencode(dest), 2 if exchange else 4):
+        raise OSError(ctypes.get_errno(), "renamex_np")
+
+
+def worker():
+    env = {"__name__": "fixture"}
+    for script in ("graphics-mode-guest.txt", "mod-guest.txt"):
+        exec(compile((RES / script).read_bytes(), script, "exec"), env)
+    if sys.platform == "darwin":
+        env["display_move"] = mac_move
+    return env
+
+
+def run_import(paths, payload=None, code=None, skip=""):
+    env = dict(os.environ)
+    env["MOD_FIXTURE_SKIP"] = skip
+    if payload:
+        env["MOD_FIXTURE_PAYLOAD"] = str(payload)
+    p = subprocess.run([INSPECT, *paths], cwd=APP, capture_output=True, env=env, text=True, timeout=35)
+    if code is not None:
+        assert p.returncode == 2 and p.stdout.split()[0] == code, (p.returncode, p.stdout, p.stderr)
+        return
+    assert p.returncode == 0, (p.stdout, p.stderr)
+    return json.loads(p.stdout)
+
+
+def write_zip(path, entries):
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
+        for key, data in entries:
+            z.writestr(key, data)
+
+
+class Import(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name).resolve()
+        self.zip = self.root / "Model v1.2.zip"
+        self.name = BANK + ".patch_2"
+
+    def test_nested_and_paired(self):
+        parts = [(self.name, patch(stream=2, gpu=3)), (self.name + ".stream", b"12"),
+                 (self.name + ".gpu_resources", b"345"), (BANK + ".patch", patch(38))]
+        meta = {"Name": "Example", "Author": "Tester", "Version": 1, "ModVersion": "1.2", "Guid": str(uuid.uuid4())}
+        parts += [("manifest.json", json.dumps(meta).encode())]
+        write_zip(self.zip, [("Wrapper/data/" + k, v) for k, v in parts])
+        top = self.root / "files" / "data"
+        top.mkdir(parents=True)
+        for name, value in parts:
+            (top / name).write_bytes(value)
+        result = run_import([self.zip])
+        self.assertEqual(result, run_import([top.parent]))
+        self.assertEqual((result[0]["author"], result[0]["version"]), ("Tester", "1.2"))
+        self.assertEqual(len(result[0]["files"]), 4)
+
+    def test_bad_archives(self):
+        link = zipfile.ZipInfo("link")
+        link.create_system = 3
+        link.external_attr = 0o120777 << 16
+        for entries, code in [
+                ([("../" + self.name, patch())], "unsafe"), ([("/x", b"")], "unsafe"),
+                ([("C:/x", b"")], "unsafe"), ([(link, b"x")], "unsafe"),
+                ([("Top/file", b""), ("top/other", b"")], "unsafe"),
+                ([("e\u0301/file", b""), ("\u00e9/other", b"")], "unsafe"),
+                ([("x.txt", bytes(2 << 20))], "unsafe"),
+                ([(str(i), b"") for i in range(2049)], "unsafe"),
+                ([(self.name, patch()), ("install.sh", b"exit 0")], "script"),
+                ([(self.name, patch(kind=0xa14e8dfa2cd117e2))], "script"),
+                ([(self.name, patch(stream=5))], "incomplete"),
+                ([(self.name + ".stream", b"1")], "incomplete"),
+                ([(self.name, b"not a patch")], "invalid"),
+                ([(self.name, patch()), ("alt/" + self.name, patch(38))], "options")]:
+            with self.subTest(code=code, name=entries[0][0]):
+                write_zip(self.zip, entries)
+                run_import([self.zip], code=code)
+        write_zip(self.zip, [(self.name, patch())])
+        raw = bytearray(self.zip.read_bytes())
+        raw[30] ^= 1
+        self.zip.write_bytes(raw)
+        run_import([self.zip], code="unsafe")
+        raw[30] ^= 1
+        raw[14] ^= 1
+        raw[raw.index(b"PK\x01\x02") + 16] ^= 1
+        self.zip.write_bytes(raw)
+        run_import([self.zip], code="invalid")
+
+    def test_linked_folder(self):
+        folder = self.root / "dir"
+        folder.mkdir()
+        src = self.root / "outside"
+        src.write_bytes(patch())
+        item = folder / self.name
+        item.symlink_to(src)
+        run_import([folder], code="unsafe")
+        item.unlink()
+        os.link(src, item)
+        run_import([folder], code="unsafe")
+
+
+class Interrupted(BaseException):
+    pass
+
+
+class Transaction(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.env = worker()
+        self.home = Path(temp.name).resolve()
+        self.apps = self.home / ".local/share/Steam/steamapps"
+        self.data = self.apps / "common/Helldivers 2/data"
+        self.data.mkdir(parents=True)
+        self.prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
+        self.prefix.mkdir(parents=True)
+        self.build = "27243501"
+        self.target = "0" * 64
+        self.catalog = json.loads((RES / "mod-catalog.json").read_text())
+        self.parts = {}
+        for spec in self.catalog["items"]:
+            if not spec["files"]:
+                continue
+            key = spec["id"]
+            payload = b""
+            for f in spec["files"]:
+                data = (key.encode() if f["bytes"] else b"")
+                if not ORIGINALS:
+                    f.update(sha=digest(data), bytes=len(data))
+                payload += data
+            self.parts[key] = (dict(self.env["labels"](spec), files=spec["files"]), payload)
+        if ORIGINALS:
+            payload = self.home / "original"
+            packages = run_import(sorted(Path(ORIGINALS).glob("*.zip")), payload)
+            self.assertEqual({p["id"] for p in packages}, {"ping", "hub", "mdl3"})
+            with payload.open("rb") as src:
+                for p in packages:
+                    self.parts[p["id"]] = (p, src.read(sum(f["bytes"] for f in p["files"])))
+            kept = self.home / "reuse"
+            only = run_import(sorted(Path(ORIGINALS).glob("*.zip")), kept, skip="hub")
+            self.assertEqual({p["id"] for p in only}, {"ping", "mdl3"})
+            self.assertEqual(kept.read_bytes(), b"".join(self.parts[p["id"]][1] for p in only))
+        self.verify = lambda: None
+        self.error = self.env["Refused"]
+
+    def inventory(self):
+        return self.env["Inventory"]((self.home, self.apps, self.build, self.target), self.catalog, self.verify)
+
+    def call(self, action, *ids, upload=(), **params):
+        inv = self.inventory()
+        req = dict(token=inv.token, operation=action, ids=list(ids))
+        req.update(params)
+        if upload:
+            packages, blocks = zip(*(self.parts[k] for k in upload))
+            data = b"".join(blocks)
+            req.update(transfer=uuid.uuid4().hex, size=len(data), sha=digest(data), packages=copy.deepcopy(packages))
+            path = Path(inv.execute(req, True)["upload"])
+            path.write_bytes(data)
+        self.inventory().execute(req)
+        return self.inventory().report()
+
+    def p0(self):
+        result = self.call("install", upload=("ping", "hub", "mdl3"))
+        self.assertEqual([x["id"] for x in result["items"]], ["hub", "ping", "mdl3"])
+        self.assertEqual(len(list(self.data.iterdir())), 8)
+        for i, key in enumerate(["hub", "ping", "mdl3"]):
+            for f in self.parts[key][0]["files"]:
+                name = f["key"].replace("patch_0", f"patch_{i}")
+                self.assertEqual(digest((self.data / name).read_bytes()), f["sha"])
+        return result
+
+    def asset(self, label, resource, version="1.0"):
+        z = self.home / (label + " v" + version + ".zip")
+        out = self.home / uuid.uuid4().hex
+        write_zip(z, [(BANK + ".patch_0", patch(resource, content=label.encode() + version.encode()))])
+        package = run_import([z], out)[0]
+        self.parts[label] = (package, out.read_bytes())
+        return package["id"]
+
+    def test_author_lifecycle_and_config(self):
+        self.p0()
+        before = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        with self.assertRaisesRegex(self.error, "shared"):
+            self.call("remove", "mdl3")
+        self.call("disable", "ping")
+        self.assertEqual(len(list(self.data.iterdir())), 5)
+        self.call("enable", "ping")
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        self.call("disableAll")
+        self.assertFalse(any(self.data.iterdir()))
+        self.call("enable", "ping")
+        cfg = self.inventory().path("MDL.cfg")
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text("return {}")
+        result = self.call("remove", "ping", includeUnused=True)
+        self.assertFalse(result["items"] or any(self.data.iterdir()))
+        self.assertEqual(cfg.read_text(), "return {}")
+        self.assertFalse(any(self.inventory().root.glob("blob-*")))
+
+    def test_explicit_cleanup(self):
+        self.p0()
+        cfg = self.inventory().path("MDL.cfg")
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text("return {}")
+        dll = self.inventory().path("mdl_core.dll")
+        dll.parent.mkdir(parents=True)
+        dll.write_bytes(b"native")
+        with self.assertRaisesRegex(self.error, "changed"):
+            self.call("remove", "ping", includeUnused=True, cleanConfig=True)
+        self.catalog["items"][1]["nativeSHA"] = digest(b"native")
+        self.call("remove", "ping", includeUnused=True, cleanConfig=True)
+        self.assertFalse(cfg.exists() or dll.exists())
+
+    def test_deps_and_cycles(self):
+        with self.assertRaisesRegex(self.error, "missing"):
+            self.call("install", upload=("ping",))
+        self.catalog["items"][1]["requires"] = {"ping": "0.1.3"}
+        with self.assertRaisesRegex(self.error, "cycle"):
+            self.call("install", upload=("ping", "mdl3"))
+        self.catalog["items"][1]["requires"] = {}
+        self.catalog["items"][0]["requires"] = {"mdl3": "100"}
+        with self.assertRaisesRegex(self.error, "version"):
+            self.call("install", upload=("ping", "mdl3"))
+        self.assertFalse(any(self.data.iterdir()))
+
+    def test_external_read_only_adoption_and_restore(self):
+        for i, key in enumerate(["hub", "ping", "mdl3"]):
+            package, raw = self.parts[key]
+            for f in package["files"]:
+                path = self.data / f["key"].replace("patch_0", f"patch_{i}")
+                path.write_bytes(raw[:f["bytes"]])
+                raw = raw[f["bytes"]:]
+        orig = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        self.assertTrue(all(x["origin"] == "external" for x in self.call("scan")["items"]))
+        self.assertFalse(self.inventory().root.exists())
+        with self.assertRaisesRegex(self.error, "stale"):
+            self.call("remove", "ping")
+        self.call("adopt", "mdl3", "ping", "hub")
+        self.call("disableAll")
+        self.assertFalse(any(self.data.iterdir()))
+        result = self.call("restore")
+        self.assertTrue(result["external"])
+        self.assertEqual(orig, {p.name: p.read_bytes() for p in self.data.iterdir()})
+
+    def test_identity_running_and_version(self):
+        self.p0()
+        token = self.inventory().token
+        self.target = "1" * 64
+        with self.assertRaisesRegex(self.error, "target"):
+            self.call("disableAll")
+        self.target = "0" * 64
+        self.verify = lambda: self.env["check"](False, "running")
+        with self.assertRaisesRegex(self.error, "running"):
+            self.call("remove", "ping")
+        self.verify = lambda: None
+        self.build = "99999999"
+        self.assertTrue(all(x["stale"] for x in self.call("scan")["items"]))
+        with self.assertRaisesRegex(self.error, "stale"):
+            self.call("disableAll", token=token)
+        name = self.data / "9ba626afa44a3aa3.patch_1"
+        name.unlink()
+        self.assertTrue(self.call("scan")["items"][1]["changed"])
+        self.call("reapply")
+        self.assertTrue(name.exists())
+        name.write_bytes(b"external")
+        with self.assertRaisesRegex(self.error, "changed"):
+            self.call("remove", "ping")
+        self.assertEqual(name.read_bytes(), b"external")
+
+    def test_library_and_process_guards(self):
+        # Use the real binding and dispatch with synthetic procfs/pgrep observations.
+        steam = self.apps.parent
+        library = self.apps / "libraryfolders.vdf"
+        library.write_text(f'"path"\t"{steam}"\n')
+        manifest = self.apps / "appmanifest_553850.acf"
+        valid = '"appid" "553850"\n"StateFlags" "4"\n"installdir" "Helldivers 2"\n"buildid" "27243501"\n'
+        manifest.write_text(valid)
+        (self.data.parent / "bin").mkdir()
+        (self.data.parent / "bin/helldivers2.exe").write_bytes(b"fixture")
+        boot = str(uuid.uuid4())
+        identity = {"/etc/machine-id": "1" * 32, "/proc/sys/kernel/random/boot_id": boot}
+
+        def dispatch():
+            return self.env["run_mods"](boot, self.target, self.catalog, dict(operation="scan"))
+
+        with mock.object(Path, "home", return_value=self.home), \
+                mock.object(Path, "read_text", lambda path: identity[str(path)]), \
+                mock("subprocess.run", return_value=subprocess.CompletedProcess([], 1, b"")) as probe:
+            self.assertEqual(dispatch()["result"]["build"], self.build)
+            for bad in (valid.replace("553850", "123"), valid.replace('"4"', '"1026"'), valid * 2):
+                manifest.write_text(bad)
+                with self.assertRaises(self.error):
+                    dispatch()
+            manifest.write_text(valid)
+            other = self.home / "second"
+            (other / "steamapps").mkdir(parents=True)
+            (other / "steamapps" / manifest.name).write_text(valid)
+            library.write_text(f'"path"\t"{steam}"\n"path"\t"{other}"\n')
+            with self.assertRaisesRegex(self.error, "target"):
+                dispatch()
+            library.write_text(f'"path"\t"{steam}"\n')
+            for code, msg in [(0, b"123 helldivers2.exe"), (2, b"")]:
+                probe.return_value = subprocess.CompletedProcess([], code, msg)
+                with self.assertRaisesRegex(self.error, "running"):
+                    dispatch()
+        self.assertFalse(self.inventory().root.exists())
+
+    def test_no_old_backup_after_game_update(self):
+        self.p0()
+        root = self.inventory().root
+        # Simulate an exact external group on a game library with no inventory.
+        root.rename(root.with_name("fixture"))
+        self.call("adopt", "hub", "ping", "mdl3")
+        self.call("disableAll")
+        self.build = "27243502"
+        self.assertTrue(all(x["stale"] for x in self.call("scan")["items"]))
+        with self.assertRaisesRegex(self.error, "update"):
+            self.call("enable", "ping")
+        self.assertTrue(all(not x["enabled"] and not x["stale"] for x in self.call("reapply")["items"]))
+        self.call("enable", "ping")
+        self.call("disableAll")
+        with self.assertRaisesRegex(self.error, "update"):
+            self.call("restore")
+        self.assertFalse(any(self.data.iterdir()))
+
+    def test_low_space_disconnect_and_damaged_receipt(self):
+        obj = self.inventory()
+        req = dict(operation="install", transfer=uuid.uuid4().hex, size=10, token=obj.token)
+        full = shutil.disk_usage(self.home)._replace(free=0)
+        with mock("shutil.disk_usage", return_value=full), self.assertRaisesRegex(self.error, "space"):
+            obj.execute(req, True)
+        path = Path(obj.execute(req, True)["upload"])
+        path.write_bytes(b"partial")
+        self.assertTrue(self.call("scan")["pending"])
+        self.assertFalse(self.call("recover")["pending"])
+        self.assertFalse(path.exists())
+        self.p0()
+        inv = self.inventory()
+        db = inv.db
+        one = next(iter(db["placements"]))
+        db["placements"][one][1][2] = "1" * 64
+        inv.path("inventory.json").write_text(json.dumps(db))
+        with self.assertRaisesRegex(self.error, "damaged"):
+            self.call("disableAll")
+        self.assertEqual(len(list(self.data.iterdir())), 8)
+
+    def test_shared_loader_reuse_and_repeated_import(self):
+        self.call("install", upload=("hub", "mdl3"))
+        self.call("install", upload=("hub", "mdl3", "ping"))
+        with self.assertRaisesRegex(self.error, "duplicate"):
+            self.call("install", upload=("hub", "mdl3", "ping"))
+        before = self.inventory().db["placements"]
+        self.call("disable", "ping")
+        self.call("enable", "ping")
+        self.assertEqual(len(before), len(self.inventory().db["placements"]))
+        self.call("remove", "hub", includeUnused=True)
+        self.assertEqual({x["id"] for x in self.call("scan")["items"]}, {"ping", "mdl3"})
+        self.call("remove", "ping", includeUnused=True)
+        self.assertFalse(any(self.data.iterdir()))
+
+    def test_order_update_and_conflict(self):
+        a, b = self.asset("A", 17), self.asset("B", 19)
+        self.call("install", upload=("A", "B"))
+        dest = self.data / (BANK + ".patch_0")
+        self.assertEqual(dest.read_bytes(), self.parts["A"][1])
+        self.call("down", a)
+        self.assertEqual(dest.read_bytes(), self.parts["B"][1])
+        self.call("undoOrder")
+        old = dest.read_bytes()
+        self.assertEqual(self.asset("A", 17, "2.0"), a)
+        self.call("install", upload=("A",))
+        self.assertNotEqual(dest.read_bytes(), old)
+        self.call("rollback", a)
+        self.assertEqual(dest.read_bytes(), old)
+        c = self.asset("C", 17)
+        with self.assertRaisesRegex(self.error, "overlap"):
+            self.call("install", upload=("C",))
+        self.call("install", upload=("C",), acceptOverlap=True)
+        self.call("disable", c)
+        self.call("enable", c)
+        self.call("remove", a, b, c)
+        self.assertFalse(any(self.data.iterdir()))
+        dest.write_bytes(b"external")
+        with self.assertRaisesRegex(self.error, "conflict"):
+            self.call("install", upload=("C",), acceptOverlap=True)
+        self.assertEqual(dest.read_bytes(), b"external")
+
+    def test_failure_and_restart(self):
+        a = self.asset("A", 1)
+        self.call("install", upload=("A",))
+        path = self.data / (BANK + ".patch_0")
+        before = path.read_bytes()
+        self.asset("A", 1, "2.0")
+        cls = self.env["Inventory"]
+        exchange = cls.exchange
+        for failure in (OSError, Interrupted):
+            def interrupt(obj, step, slot):
+                exchange(obj, step, slot)
+                if step[0].endswith("patch_0") and step[2] and step[2][2] == digest(self.parts["A"][1]):
+                    raise failure()
+            cls.exchange = interrupt
+            with self.assertRaises((self.error, Interrupted)):
+                self.call("install", upload=("A",))
+            cls.exchange = exchange
+            if failure == Interrupted:
+                self.assertTrue(self.call("scan")["pending"])
+                self.call("recover")
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(self.inventory().db["mods"][a]["version"], "1.0")
+            self.assertFalse(self.call("scan")["pending"])
+
+    def test_unexpected_replacement_after_crash(self):
+        self.p0()
+        cls = self.env["Inventory"]
+        exchange = cls.exchange
+
+        def interrupt(obj, step, slot):
+            exchange(obj, step, slot)
+            raise Interrupted()
+        cls.exchange = interrupt
+        with self.assertRaises(Interrupted):
+            self.call("disableAll")
+        cls.exchange = exchange
+        missing = next(f["key"] for f in self.parts["hub"][0]["files"] if not (self.data / f["key"]).exists())
+        path = self.data / missing
+        path.write_bytes(b"newer")
+        with self.assertRaisesRegex(self.error, "recovery"):
+            self.call("recover")
+        self.assertEqual(path.read_bytes(), b"newer")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,251 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "id": "ping",
+      "name": "HD2 Ping Overlay",
+      "author": "Fallsa",
+      "category": "hud",
+      "version": "0.1.3",
+      "role": "plugin",
+      "source": "https://www.nexusmods.com/helldivers2/mods/17434",
+      "license": "nexus",
+      "summary": "ui.mod.ping",
+      "usage": "ui.mod.pingUse",
+      "build": "27243501",
+      "packageSHA": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
+      "requires": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "conflicts": [],
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370",
+          "bytes": 19585
+        }
+      ],
+      "recommends": [
+        "hub"
+      ],
+      "shortcuts": [
+        "F8",
+        "F7",
+        "F6"
+      ],
+      "localizedSHA": "a7f06d5553e10c1d5e730ad85c7806120b0f633f301c9334bf56da8dd392dc5c"
+    },
+    {
+      "id": "mdl3",
+      "name": "MDL3",
+      "author": "Zer0TheObserver",
+      "category": "framework",
+      "version": "3.6.0-dev.1",
+      "role": "loader",
+      "source": "https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ",
+      "license": "author",
+      "summary": "ui.mod.mdl3",
+      "usage": "ui.mod.mdl3Use",
+      "build": "27243501",
+      "packageSHA": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+      "requires": {},
+      "conflicts": [],
+      "files": [
+        {
+          "source": "MDL3/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+          "bytes": 9356904
+        },
+        {
+          "source": "MDL3/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28",
+          "bytes": 2815968
+        }
+      ],
+      "download": "https://github.com/Zer0TheObserver/MDL3-preview/releases/download/A8FQ/MDL3-3.6.0-dev.1-preview-Data-Hub-0.7.5.zip",
+      "downloadBytes": 15976602,
+      "nativeSHA": "403169283b99f93506a2848684906591a3ee9e804d73d3e7338022b65cab582a",
+      "excluded": {
+        "For Modder/audio_adpcm.py": "0cea1dbfa091f49dee86db48d3b37edc917ca5287a50b3d435b4d63d9ad665e0",
+        "For Modder/audio_assets.py": "ad01789790adf023409b81a1c9ad48e95fa1431545a0cfb0a098315e5bdccdf4",
+        "For Modder/gui_assets.py": "263912f45ae58f26cfe2c156eeeb54884d1d3b14aef96323239122aa1d42a2f5",
+        "MDL3Setup.exe": "b95c19c05a70d5d34d24c179e16689fda64d7424d064970c767ca07af9b68b6f",
+        "Native/mdl_core.dll": "403169283b99f93506a2848684906591a3ee9e804d73d3e7338022b65cab582a"
+      }
+    },
+    {
+      "id": "hub",
+      "name": "HD2 Data Hub",
+      "author": "Zer0TheObserver",
+      "category": "data",
+      "version": "0.7.5",
+      "role": "support",
+      "source": "https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ",
+      "license": "author",
+      "summary": "ui.mod.hub",
+      "usage": "ui.mod.hubUse",
+      "build": "27243501",
+      "packageSHA": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+      "requires": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "conflicts": [],
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
+          "bytes": 423648
+        }
+      ]
+    },
+    {
+      "id": "harmony",
+      "name": "Color Harmony Overhaul",
+      "author": "PolarRobotFrog",
+      "version": "1.0",
+      "category": "armor",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/16310",
+      "license": "review",
+      "summary": "ui.mod.harmony",
+      "usage": "ui.mod.refUse",
+      "requires": {},
+      "conflicts": [],
+      "files": []
+    },
+    {
+      "id": "camo",
+      "name": "W.C.S. Reborn",
+      "author": "Code042",
+      "version": "2",
+      "category": "weapon",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/19846",
+      "license": "nexus",
+      "summary": "ui.mod.camo",
+      "usage": "ui.mod.refUse",
+      "requires": {},
+      "conflicts": [],
+      "files": []
+    },
+    {
+      "id": "feedback",
+      "name": "Better Feedback Sounds",
+      "author": "SoaringSimurgh",
+      "version": "1.3.9",
+      "category": "audio",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/9747",
+      "license": "nexus",
+      "summary": "ui.mod.feedback",
+      "usage": "ui.mod.refUse",
+      "requires": {},
+      "conflicts": [],
+      "files": []
+    },
+    {
+      "id": "clean",
+      "name": "Monstertrucks Clean HUD",
+      "author": "swedishmonstertruck",
+      "version": "10.0",
+      "category": "hud",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/13189",
+      "license": "nexus",
+      "summary": "ui.mod.clean",
+      "usage": "ui.mod.refUse",
+      "requires": {},
+      "conflicts": [],
+      "files": []
+    },
+    {
+      "id": "intel",
+      "name": "Enhanced Intel HUD",
+      "author": "ThousandShades",
+      "version": "2.0",
+      "category": "hud",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/18525",
+      "license": "review",
+      "summary": "ui.mod.intel",
+      "usage": "ui.mod.chefOnly",
+      "requires": {
+        "chef-shared-loader": "*"
+      },
+      "conflicts": [],
+      "files": []
+    },
+    {
+      "id": "intelCN",
+      "name": "Enhanced Intel HUD · 简体中文",
+      "author": "MCTimeRL",
+      "version": "1.0.2",
+      "category": "text",
+      "role": "reference",
+      "source": "https://www.nexusmods.com/helldivers2/mods/18657",
+      "license": "nexus",
+      "summary": "ui.mod.intelCN",
+      "usage": "ui.mod.mismatch",
+      "requires": {
+        "intel": "1.0"
+      },
+      "conflicts": [],
+      "files": []
+    }
+  ],
+  "assetTypes": {
+    "armor": [
+      "e0a48d0be9a7453f",
+      "18dead01056b72e9",
+      "eac0b497876adedf",
+      "d7014a50477953e0",
+      "c4f0f4be7fb0c8d6"
+    ],
+    "visual": [
+      "cd4238c6a0c69e32",
+      "9199bb50b6896f02",
+      "7910103158fc1de9",
+      "b277b11fe4a61d37"
+    ],
+    "audio": [
+      "535a7bd3e650d799",
+      "af32095c82f2b070",
+      "504b55235d21440e",
+      "d50a8b7e1c82b110",
+      "5fdd5fe391076f9f"
+    ],
+    "text": [
+      "0d972bab10b40fd3",
+      "9efe0a916aae7880",
+      "05106b81dcd58a13"
+    ]
+  }
+}

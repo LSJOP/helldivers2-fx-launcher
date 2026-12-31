@@ -119,8 +119,8 @@ import Foundation
             }
             count += 1
         }
-        guard Page.navigationPages == [.dashboard, .performance, .logs, .settings] else {
-            throw ErrorState("ASSERTION_FAILED", method: "four-page Dashboard-first navigation")
+        guard Page.navigationPages == [.dashboard, .performance, .mods, .logs, .settings] else {
+            throw ErrorState("ASSERTION_FAILED", method: "five-page Dashboard-first navigation")
         }
         count += 1
         print("PASS \(count) dashboard state matrix assertions (isolated; no live FX/game acceptance)")

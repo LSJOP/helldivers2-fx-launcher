@@ -30,7 +30,7 @@ class ProductRequirements(unittest.TestCase):
 
     def test_routine_views_do_not_present_confirmations_or_status_modals(self):
         modal = re.compile(r"\.(?:alert|confirmationDialog|sheet)\s*\(|\bNSAlert\s*\(")
-        for name in ("DashboardView", "GamePerformanceView", "SoftwareUpdateView", "LogsView"):
+        for name in ("DashboardView", "GamePerformanceView", "ModManagerView", "ModShelf", "ModFeedback", "InstalledMods", "SoftwareUpdateView", "LogsView"):
             with self.subTest(view=name):
                 self.assertIsNone(modal.search(source("Views/" + name + ".swift")))
         content = source("Views/ContentView.swift")

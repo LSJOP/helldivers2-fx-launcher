@@ -58,7 +58,8 @@ def validate(root):
             for key, value in pairs:
                 if json.loads(value) not in catalog.values():
                     errors.append(language + '/' + key + ': stale bundle translation')
-    used = set()
+    catalog = read_catalog(app / 'Resources/mod-catalog.json')
+    used = {entry[field] for entry in catalog['items'] for field in ('summary', 'usage')}
     for folder in ['App', 'Views', 'Stores', 'Services', 'Models']:
         for path in (app / folder).rglob('*.swift'):
             source = path.read_text()

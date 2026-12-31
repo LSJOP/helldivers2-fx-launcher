@@ -1,0 +1,908 @@
+"""On-demand AppID 553850 transactions. Prepended by the signed graphics
+worker in library mode for its no-follow reads, atomic write, move and fsync.
+No path, command or code from a third-party manifest is evaluated here."""
+import copy
+import errno
+import shutil
+import struct
+import unicodedata
+
+PATCH = re.compile(r"([a-f0-9]{16})\.patch_([0-9]{1,4})(\.stream|\.gpu_resources)?")
+DIGEST = re.compile(r"[0-9a-f]{64}")
+MAX = 1 << 30
+DB = "inventory.json"
+INBOX = re.compile(r"inbox-[a-f0-9]{32}")
+CONFIG = "MDL.cfg"
+NATIVE = "mdl_core.dll"
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"))
+
+
+def fingerprint(value):
+    return hashlib.sha256(encoded(value).encode()).hexdigest()
+
+
+def check(condition, code, detail=""):
+    if not condition:
+        raise Refused(code + (":" + str(detail)[:190] if detail else ""))
+
+
+def regular(path, limit=MAX):
+    if not os.path.lexists(path):
+        return None
+    st = path.lstat()
+    check(path.resolve() == path and stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and
+          st.st_uid == os.getuid() and not st.st_mode & 0o002 and st.st_size <= limit, "unsafe", path.name)
+    return st
+
+
+def opened(path, limit=MAX):
+    st = regular(path, limit)
+    check(st is not None, "damaged", path.name)
+    f = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+    if not os.path.samestat(st, os.fstat(f.fileno())):
+        f.close()
+        raise Refused("changed")
+    return f
+
+
+def stamp(path):
+    """Tie deletion authority to a specific ordinary file as well as its bytes."""
+    if regular(path) is None:
+        return None
+    with opened(path) as f:
+        st = os.fstat(f.fileno())
+        h = hashlib.sha256()
+        while block := f.read(1 << 20):
+            h.update(block)
+        after = regular(path)
+        check(after and os.path.samestat(st, after) and st.st_ctime_ns == after.st_ctime_ns, "changed", path.name)
+        return [st.st_ino, st.st_size, h.hexdigest()]
+
+
+def directory(path, private=False):
+    st = path.lstat()
+    check(path.resolve() == path and stat.S_ISDIR(st.st_mode) and st.st_uid == os.getuid()
+          and not st.st_mode & (0o077 if private else 0o002), "target")
+    return st
+
+
+def load(path):
+    _, raw = display_file(path, 4 << 20)
+    return json.loads(raw) if raw is not None else None
+
+
+def fixed(path, raw):
+    with path.open("xb") as out:
+        os.fchmod(out.fileno(), 0o600)
+        out.write(raw)
+        out.flush()
+        os.fsync(out.fileno())
+
+
+def copy_bytes(src, out, size):
+    h = hashlib.sha256()
+    while size:
+        block = src.read(min(1 << 20, size))
+        check(block, "incomplete")
+        size -= len(block)
+        h.update(block)
+        if out is not None:
+            out.write(block)
+    return h.hexdigest()
+
+
+def idle():
+    # Fail closed on a process-probe error. App 0 is FX's desktop reaper.
+    for name in ("helldivers2.exe", "start_protected", "reaper", "helldivers2"):
+        p = subprocess.run(["/usr/bin/pgrep", "-aix", name], capture_output=True, timeout=4)
+        check(p.returncode == 1 or (p.returncode == 0 and name == "reaper" and p.stdout and
+              all(re.search(rb"SteamLaunch AppId=0(?:[ \t]|$)", line) for line in p.stdout.splitlines())), "running")
+
+
+def bind(boot, host):
+    check(DIGEST.fullmatch(host) and Path("/proc/sys/kernel/random/boot_id").read_text().strip() == boot, "target")
+    home = Path.home()
+    directory(home)
+    steam = home / ".local/share/Steam"
+    directory(steam)
+    _, vdf = display_file(steam / "steamapps/libraryfolders.vdf", 4 << 20)
+    check(vdf, "target")
+    paths = re.findall(rb'(?im)^\s*"path"\s+"([^"\r\n]+)"[ \t]*\r?$', vdf)
+    check(0 < len(paths) <= 32, "target")
+    libraries = {Path(x.decode("utf8")) for x in paths}
+    check(all(p.is_absolute() and ".." not in p.parts for p in libraries), "target")
+    candidates = [p for p in libraries if os.path.lexists(p / "steamapps/appmanifest_553850.acf")]
+    check(len(candidates) == 1 and candidates[0].is_relative_to(home), "target")
+    apps = candidates[0] / "steamapps"
+    directory(apps)
+    _, raw = display_file(apps / "appmanifest_553850.acf")
+    check(raw, "target")
+
+    def field(key):
+        matches = re.findall(rb'(?im)^[ \t]*"' + key + rb'"\s+"([^"\r\n]+)"[ \t]*\r?$', raw)
+        check(len(matches) == 1, "target")
+        return matches[0].decode()
+
+    check(field(b"appid") == GAME and field(b"installdir") == "Helldivers 2", "target")
+    build = field(b"buildid")
+    check(re.fullmatch(r"[1-9][0-9]{0,15}", build) and field(b"StateFlags") == "4", "update")
+    game = apps / "common/Helldivers 2"
+    check(regular(game / "bin/helldivers2.exe") is not None, "target")
+    machine = Path("/etc/machine-id").read_text().strip()
+    check(re.fullmatch(r"[a-f0-9]{32}", machine), "target")
+    folders = [home, steam, apps, game, game / "data"]
+    identities = [(str(p), directory(p).st_ino) for p in folders]
+    check(directory(home).st_dev == directory(game / "data").st_dev, "target")
+    return home, apps, build, fingerprint([GAME, host, machine, os.getuid(), identities])
+
+
+def asset_ids(path, types):
+    """Read just the bounded Stingray resource index of a verified asset."""
+    with opened(path) as src:
+        header = src.read(80)
+        check(len(header) == 80, "invalid")
+        magic, kinds, count = struct.unpack_from("<III", header)
+        check(magic == 0xF0000011 and 1 <= kinds <= 256 and 1 <= count <= 20000, "invalid")
+        src.seek(72 + 32 * kinds)
+        result = set()
+        for _ in range(count):
+            record = src.read(80)
+            check(len(record) == 80, "invalid")
+            resource, kind = struct.unpack_from("<QQ", record)
+            check(f"{kind:016x}" in types, "script")
+            result.add(f"{kind:016x}/{resource:016x}")
+        check(len(result) == count, "conflict")
+        return result
+
+
+def resolve(mods, external, catalog, roots):
+    """Dependency order is independent of patch priority. A loader deploys last."""
+    ordered, visiting = [], set()
+
+    def visit(key, version=None):
+        check(key not in visiting, "cycle", key)
+        item = mods.get(key) or external.get(key)
+        check(item, "missing", key)
+        check(version is None or item["version"] == version, "version", key)
+        if key in ordered:
+            return
+        visiting.add(key)
+        for dep, value in catalog.get(key, {}).get("requires", {}).items():
+            visit(dep, value)
+        visiting.remove(key)
+        ordered.append(key)
+
+    for root in roots:
+        visit(root)
+    return ordered
+
+
+def labels(item):
+    return {k: item[k] for k in ("id", "name", "version", "category", "author")}
+
+
+def pinned(p, spec):
+    return all(p.get(k) == spec[k] for k in labels(spec)) and p["files"] == spec["files"]
+
+
+def layout(item, counters):
+    """All sidecars move as a unit. Preserve the order of a multi-patch mod."""
+    assigned = {}
+    for f in item["files"]:
+        match = PATCH.fullmatch(f["key"])
+        check(match, "invalid")
+        bank, old, ext = match.groups()
+        key = bank, old
+        if key not in assigned:
+            assigned[key] = counters.get(bank, 0)
+            counters[bank] = assigned[key] + 1
+        check(assigned[key] < 10000, "order")
+        yield f"{bank}.patch_{assigned[key]}{ext or ''}", f["sha"]
+
+
+class Inventory:
+    def __init__(self, binding, catalog, verify):
+        home, self.apps, self.build, self.target = binding
+        self.verify = verify
+        self.home = home
+        self.data = self.apps / "common/Helldivers 2/data"
+        self.root = home / ".local/state/HD2FXLauncher/mods-v1"
+        self.catalog = {e["id"]: e for e in catalog["items"] if e["files"]}
+        self.types = {k for entries in catalog["assetTypes"].values() for k in entries}
+        check(self.root.resolve() == self.root, "target")
+        if self.root.exists():
+            directory(self.root, True)
+        self.db = load(self.root / DB)
+        self.initial = copy.deepcopy(self.db)
+        if self.db is None:
+            self.db = dict(schema=1, target=self.target, mods={}, order=[], placements={}, undo=[], accepted=[], runtime={})
+        check(self.db["schema"] == 1 and self.db["target"] == self.target, "target")
+        check(set(self.db["order"]) == set(self.db["mods"]) and
+              len(self.db["order"]) == len(self.db["mods"]) <= 256, "damaged")
+        self.pending = any(os.path.lexists(self.root / key) for key in ("pending", "done", "prepare"))
+        # A damaged receipt must not grant deletion rights over a different
+        # installed bank, sidecar or inode. Old records stay readable for undo.
+        for name, (key, before) in self.db["placements"].items():
+            patch = PATCH.fullmatch(name)
+            item = self.db["mods"].get(key)
+            check(patch and item and item["enabled"] and len(before) == 3 and
+                  any(f["sha"] == before[2] and f["bytes"] == before[1] and
+                      f["key"].startswith(patch[1] + ".patch_") and PATCH.fullmatch(f["key"])[3] == patch[3]
+                      for f in item["files"]), "damaged")
+        self.live, self.unknown, self.foreign = {}, [], {}
+        self.scan()
+        self.token = fingerprint([self.target, self.build, self.db, self.live, self.unknown, self.pending])
+
+    def path(self, key):
+        if key == DB:
+            return self.root / DB
+        if key in (CONFIG, NATIVE):
+            base = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c/ProgramData"
+            return base / ("MDL/Helldivers2" if key == CONFIG else "MDL3") / key
+        check(PATCH.fullmatch(key), "unsafe")
+        return self.data / key
+
+    def object(self, sha):
+        check(DIGEST.fullmatch(sha), "damaged")
+        return self.root / ("blob-" + sha)
+
+    def scan(self):
+        owned = self.db["placements"]
+        groups = {}
+        total = 0
+        for path in self.data.iterdir():
+            name = path.name
+            if ".patch" not in name.lower():
+                continue
+            check(len(self.live) + len(self.unknown) < 1024, "large")
+            m = PATCH.fullmatch(name)
+            if not m or str(int(m[2])) != m[2]:
+                self.unknown.append(name)
+                continue
+            st = regular(path)
+            check(st and st.st_size <= MAX, "unsafe")
+            total += st.st_size
+            check(total <= 8 * MAX, "large")
+            self.live[name] = stamp(path)
+            if name not in owned:
+                groups.setdefault((m[1], m[2]), {})[m[3] or ""] = name
+        self.unknown.sort()
+        found = {}
+        for (bank, slot), parts in sorted(groups.items()):
+            hashes = {k: self.live[name][2] for k, name in parts.items()}
+            matched = False
+            for key, spec in self.catalog.items():
+                expected = {f["key"].split(".patch_0")[1]: f["sha"] for f in spec["files"]}
+                if spec["files"][0]["key"][:16] != bank:
+                    continue
+                localized = spec.get("localizedSHA") and hashes.get("") == spec["localizedSHA"]
+                if localized:
+                    expected[""] = spec["localizedSHA"]
+                if hashes == expected:
+                    files = [dict(f, sha=expected[f["key"].split(".patch_0")[1]]) for f in spec["files"]]
+                    item = dict(labels(spec), files=files, original=list(parts.values()), enabled=True,
+                                localized=bool(localized), slot=int(slot))
+                    found.setdefault(key, []).append(item)
+                    matched = True
+                    break
+            if not matched:
+                self.unknown.extend(sorted(parts.values()))
+        for key, lst in found.items():
+            if len(lst) == 1 and key not in self.db["mods"]:
+                self.foreign[key] = lst[0]
+            else:
+                for item in lst:
+                    self.unknown.extend(item["original"])
+        self.unknown.sort()
+
+    def changed(self, key):
+        return any(pos[0] == key and self.live.get(name) != pos[1] for name, pos in self.db["placements"].items())
+
+    def report(self):
+        items = []
+        mods = self.db["mods"]
+        all_items = {**mods, **self.foreign}
+        for key in self.db["order"] + sorted(self.foreign):
+            item = all_items[key]
+            deps = self.catalog.get(key, {}).get("requires", {})
+            bad = any(d not in all_items or all_items[d]["version"] != v or
+                      (item["enabled"] and (not all_items[d]["enabled"] or self.changed(d))) for d, v in deps.items())
+            required = [v["name"] for k, v in all_items.items() if key in self.catalog.get(k, {}).get("requires", {})]
+            files = ([n for n, pos in self.db["placements"].items() if pos[0] == key]
+                     if key in mods else item["original"])
+            items.append(dict(labels(item), origin="managed" if key in mods else "external",
+                              enabled=item["enabled"], changed=self.changed(key), stale=item.get("build", self.build) != self.build,
+                              dependencyIssue=bad, rollback=bool(item.get("previous")), adopted="backup" in item,
+                              localized=item.get("localized", False), order=len(items), requiredBy=required,
+                              size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
+        for name in self.unknown:
+            items.append(dict(id="unknown-" + fingerprint(name), name=name, version="", category="unknown", author="",
+                              enabled=True, changed=False, stale=False, dependencyIssue=False, rollback=False, adopted=False,
+                              localized=False, order=len(items), origin="unknown", size=0, requiredBy=[], files=[name]))
+        return dict(target=self.target, build=self.build, free=shutil.disk_usage(self.data).free,
+                    items=items, token=self.token, pending=self.pending or self.has_inbox(),
+                    external=bool(self.foreign or self.unknown), canUndoOrder=bool(self.db["undo"]),
+                    canClean=bool(self.db["runtime"].get("configAbsent") and os.path.lexists(self.path(CONFIG))))
+
+    def has_inbox(self):
+        return self.root.exists() and any(INBOX.fullmatch(p.name) for p in self.root.iterdir())
+
+    def ensure_root(self):
+        p = self.home
+        for part in self.root.relative_to(p).parts:
+            p = p / part
+            if not p.exists():
+                p.mkdir(mode=0o700)
+            directory(p, p == self.root)
+        check(self.root.stat().st_dev == self.data.stat().st_dev, "target")
+
+    def store(self, src, sha, size):
+        dest = self.object(sha)
+        if regular(dest):
+            check(copy_bytes(src, None, size) == sha and stamp(dest)[1:] == [size, sha], "damaged")
+            return
+        with tempfile.NamedTemporaryFile(dir=self.root, prefix="receiving-", delete=False) as file:
+            staged = Path(file.name)
+            try:
+                check(copy_bytes(src, file, size) == sha, "damaged")
+                file.flush()
+                os.fsync(file.fileno())
+                display_move(staged, dest, False)
+                display_sync(self.root)
+            finally:
+                staged.unlink(missing_ok=True)
+
+    def install(self, db, request, upload):
+        packages = request["packages"]
+        check(1 <= len(packages) <= 32 and len({p["id"] for p in packages}) == len(packages), "duplicate")
+        check(0 < request["size"] <= MAX and stamp(upload)[1:] == [request["size"], request["sha"]], "damaged")
+        roots, changed = [], False
+        with opened(upload) as src:
+            for item in packages:
+                key = item["id"]
+                check(len(item["files"]) in range(1, 385), "large")
+                check(all(isinstance(t, str) and len(t.encode()) <= 160 and
+                          all(unicodedata.category(c) not in ("Cc", "Cf") for c in t) for t in labels(item).values()), "invalid")
+                check(set(item) == set(labels(item)) | {"files"}, "invalid")
+                spec = self.catalog.get(key)
+                if spec:
+                    check(pinned(item, spec), "version", key)
+                else:
+                    check(re.fullmatch(r"asset-[0-9a-f]{64}", key) and item["category"] in
+                          {"armor", "visual", "weapon", "audio", "text", "hud"}, "invalid")
+                check(len({f["key"] for f in item["files"]}) == len(item["files"]), "duplicate")
+                for f in item["files"]:
+                    check(PATCH.fullmatch(f["key"]) and 0 <= f["bytes"] <= MAX, "invalid")
+                    self.store(src, f["sha"], f["bytes"])
+                    if not spec and f["key"].endswith((".stream", ".gpu_resources")):
+                        check(any(x["key"] == f["key"].rsplit(".", 1)[0] for x in item["files"]), "incomplete")
+                    elif not spec:
+                        asset_ids(self.object(f["sha"]), self.types)
+                if key in self.foreign:
+                    check(spec and self.foreign[key]["version"] == spec["version"], "conflict", item["name"])
+                    continue
+                prior = db["mods"].get(key)
+                if prior and prior["files"] == item["files"]:
+                    check(spec and len(packages) > 1, "duplicate", item["name"])
+                    if not prior["enabled"]:
+                        roots.append(key)
+                        changed = True
+                    continue
+                changed = True
+                if prior:
+                    item["previous"] = {k: v for k, v in prior.items() if k not in ("previous", "backup", "backupBuild")}
+                    if "backup" in prior:
+                        item["backup"] = prior["backup"]
+                        item["backupBuild"] = prior["backupBuild"]
+                else:
+                    db["order"].append(key)
+                item.update(build=self.build, enabled=prior["enabled"] if prior else True)
+                db["mods"][key] = item
+                if item["enabled"]:
+                    roots.append(key)
+            check(not src.read(1), "damaged")
+        check(changed, "duplicate")
+        return roots
+
+    def adopt(self, db, ids):
+        # A fixed-priority loader and its adjacent add-ons must be backed up
+        # together. Never pull another component into the user's selection.
+        check(ids and set(ids) == set(self.foreign), "order")
+        for key in sorted(ids, key=lambda k: self.foreign[k]["slot"]):
+            item = self.foreign[key]
+            backup = {}
+            for name in item["original"]:
+                _, size, sha = self.live[name]
+                with opened(self.path(name)) as f:
+                    self.store(f, sha, size)
+                backup[name] = sha
+                check(stamp(self.path(name)) == self.live[name], "changed", name)
+            db["mods"][key] = dict(item, build=self.build, backup=backup, backupBuild=self.build)
+            db["order"].append(key)
+        return list(ids)
+
+    def plan(self, request, upload):
+        db = copy.deepcopy(self.db)
+        mods, order = db["mods"], db["order"]
+        op, ids = request["operation"], request["ids"]
+        old_order = order[:]
+        foreign = dict(self.foreign)
+        returned = {}
+        roots = []
+        check(len(ids) == len(set(ids)), "duplicate")
+        if op not in ("install", "adopt", "restore", "disableAll", "undoOrder", "reapply"):
+            check(ids and set(ids) <= set(mods), "stale")
+        if op in ("up", "down", "rollback"):
+            check(len(ids) == 1, "invalid")
+        for name, (key, before) in db["placements"].items():
+            if name in self.live:
+                check(self.live[name] == before, "changed", name)
+            else:
+                check(op in ("reapply", "disableAll", "restore") or
+                      (key in ids and op in ("disable", "remove")), "changed", name)
+        if op == "install":
+            roots = self.install(db, request, upload)
+        elif op == "adopt":
+            roots = self.adopt(db, ids)
+            foreign.clear()
+        elif op in ("enable", "reapply"):
+            if op == "enable":
+                roots = ids
+            else:
+                roots = [k for k in order if mods[k]["enabled"]]
+                for k in order:
+                    item = mods[k]
+                    if not item["enabled"]:
+                        for f in item["files"]:
+                            st = stamp(self.object(f["sha"]))
+                            check(st and st[1:] == [f["bytes"], f["sha"]], "damaged", item["name"])
+                    # The original backup always retains its own game build.
+                    item["build"] = self.build
+        elif op in ("remove", "release", "disable", "disableAll", "restore"):
+            targets = set(order if op in ("disableAll", "restore") else ids)
+            if op == "remove" and request.get("includeUnused"):
+                for dep in ("hub", "mdl3"):
+                    if dep in mods and not any(dep in (self.catalog.get(k, {}).get("requires", {}) or {}) or
+                                               dep in self.catalog.get(k, {}).get("recommends", [])
+                                               for k in (set(mods) | set(foreign)) - targets):
+                        targets.add(dep)
+            for key in sorted(targets):
+                item = mods[key]
+                if op == "release" or (op == "restore" and "backup" in item):
+                    check(item.get("backup") and item.get("backupBuild") == self.build, "update", item["name"])
+                    for name, sha in item["backup"].items():
+                        check(name not in self.live or name in db["placements"], "conflict", name)
+                        check(stamp(self.object(sha))[2] == sha, "damaged")
+                        returned[name] = sha
+                    foreign[key] = dict(item, enabled=True)
+                    del mods[key]
+                    order.remove(key)
+                elif op == "remove":
+                    del mods[key]
+                    order.remove(key)
+                else:
+                    item["enabled"] = False
+        elif op == "rollback":
+            item = mods[ids[0]]
+            previous = item.pop("previous", None)
+            check(previous and previous["build"] == self.build, "update")
+            backup = item.pop("backup", None)
+            previous["previous"] = item
+            previous["enabled"] = item["enabled"]
+            if backup:
+                previous["backup"] = backup
+                previous["backupBuild"] = item.pop("backupBuild")
+            mods[ids[0]] = previous
+            if previous["enabled"]:
+                roots = ids
+        elif op in ("up", "down"):
+            i = order.index(ids[0])
+            j = i + (-1 if op == "up" else 1)
+            check(0 <= j < len(order), "order")
+            order[i], order[j] = order[j], order[i]
+        elif op == "undoOrder":
+            check(db["undo"] and sorted(order) == sorted(db["undo"]), "order")
+            order[:] = db["undo"]
+        else:
+            raise Refused("invalid")
+        if op in ("install", "adopt"):
+            order.sort(key=lambda k: {"hub": -1, "mdl3": 1}.get(k, 0))
+        if "mdl3" in order:
+            check(order[-1] == "mdl3", "order", "MDL3")
+        if old_order != order:
+            db["undo"] = old_order if sorted(old_order) == sorted(order) else []
+        for k in resolve(mods, foreign, self.catalog, roots):
+            if k in mods:
+                check(mods[k]["build"] == self.build, "update", mods[k]["name"])
+                mods[k]["enabled"] = True
+        all_items = {**mods, **foreign}
+        for key, item in all_items.items():
+            spec = self.catalog.get(key, {})
+            for dep, version in spec.get("requires", {}).items():
+                check(dep in all_items and (not item["enabled"] or all_items[dep]["enabled"]), "shared", item["name"])
+                check(all_items[dep]["version"] == version, "version", item["name"])
+            if item["enabled"]:
+                check(not any(all_items.get(k, {}).get("enabled") for k in spec.get("conflicts", [])),
+                      "conflict", item["name"])
+        check(len(mods) <= 256, "large")
+        wanted = self.destinations(db, foreign, returned, request)
+        if op == "adopt":
+            for key in ids:
+                check({k: v[1] for k, v in wanted.items() if v[0] == key} == mods[key]["backup"],
+                      "order", mods[key]["name"])
+        return db, wanted, returned
+
+    def destinations(self, db, foreign, returned, request):
+        mods = db["mods"]
+        external = set(self.live) - set(self.db["placements"]) - {
+            name for key, item in mods.items() if key in self.foreign for name in item.get("backup", {})}
+        external.update(returned)
+        busy, highest = {}, {}
+        for name in external:
+            m = PATCH.fullmatch(name)
+            busy.setdefault(m[1], set()).add(int(m[2]))
+            highest[m[1]] = max(highest.get(m[1], -1), int(m[2]))
+        counters, wanted, ids, conflicts = {}, {}, {}, {}
+        versions = {key: fingerprint(mod["files"]) for key, mod in mods.items()}
+        known = set(db["accepted"])
+        available = set(versions.values())
+        # Remember explicit approval for this exact pair across disable/enable.
+        accepted = {pair for pair in known if len(pair) == 128 and pair[:64] in available and pair[64:] in available}
+        for key in db["order"]:
+            item = mods[key]
+            if not item["enabled"]:
+                continue
+            banks = {f["key"][:16] for f in item["files"]}
+            for bank in banks:
+                other = next((n for n in self.unknown if n.lower().startswith(bank + ".patch")), None)
+                check(not other, "conflict", other or "")
+                if bank not in counters:
+                    counters[bank] = 0
+            index = set()
+            for f in item["files"]:
+                path = self.object(f["sha"])
+                st = stamp(path)
+                check(st and st[1:] == [f["bytes"], f["sha"]], "damaged", item["name"])
+                if key not in self.catalog and PATCH.fullmatch(f["key"])[3] is None:
+                    new = asset_ids(path, self.types)
+                    check(not new.intersection(index), "conflict", item["name"])
+                    index.update(new)
+            for resource in sorted(index):
+                for other in ids.get(resource, []):
+                    prev = mods[other]
+                    pair = "".join(sorted((versions[other], versions[key])))
+                    if pair not in accepted:
+                        check(sorted(f["sha"] for f in prev["files"]) != sorted(f["sha"] for f in item["files"]),
+                              "duplicate", prev["name"])
+                        conflicts[pair] = prev["name"] + " ↔ " + item["name"] + " · " + resource
+                        check(len(conflicts) <= 8, "conflict", item["name"])
+                    accepted.add(pair)
+                ids.setdefault(resource, []).append(key)
+                check(len(ids) <= 200000, "large")
+            slots = {}
+            for name, sha in layout(item, {}):
+                m = PATCH.fullmatch(name)
+                bank, local, ext = m.groups()
+                if (bank, local) not in slots:
+                    while counters[bank] in busy.get(bank, set()):
+                        counters[bank] += 1
+                    slots[bank, local] = counters[bank]
+                    counters[bank] += 1
+                slot = slots[bank, local]
+                if "mdl3" in foreign and bank == self.catalog["mdl3"]["files"][0]["key"][:16]:
+                    check(slot < foreign["mdl3"]["slot"], "order", "MDL3")
+                dest = f"{bank}.patch_{slot}{ext or ''}"
+                check(dest not in wanted and dest not in external, "conflict", dest)
+                wanted[dest] = [key, sha]
+        for bank, last in highest.items():
+            if bank in counters or any(k.startswith(bank) for k in self.db["placements"]):
+                check(all(i in busy[bank] or f"{bank}.patch_{i}" in wanted for i in range(last)), "order", bank)
+        if conflicts and not (request["operation"] == "install" and request.get("acceptOverlap") is True):
+            raise Refused("overlap:" + "\n".join(conflicts.values()))
+        db["accepted"] = sorted(accepted)
+        check(len(wanted) <= 768, "large")
+        return wanted
+
+    def runtime_changes(self, db, returned, request):
+        """Cleanup only a new, exact author component, never an external Prefix."""
+        changes = {}
+        ctx = db["runtime"]
+        if "mdl3" not in self.db["mods"] and "mdl3" in db["mods"] and not db["mods"]["mdl3"].get("backup"):
+            prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
+            if prefix.is_dir() and prefix.resolve() == prefix:
+                ctx.update(prefix=directory(prefix).st_ino,
+                           configAbsent=not os.path.lexists(self.path(CONFIG)),
+                           nativeAbsent=not os.path.lexists(self.path(NATIVE)))
+        if "mdl3" in self.db["mods"] and "mdl3" not in db["mods"]:
+            if ctx and not (self.unknown or self.foreign or returned):
+                prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
+                if prefix.exists() and directory(prefix).st_ino == ctx["prefix"]:
+                    if ctx["nativeAbsent"]:
+                        current = stamp(self.path(NATIVE))
+                        if current:
+                            check(current[2] == self.catalog["mdl3"]["nativeSHA"], "changed", NATIVE)
+                            changes[NATIVE] = current
+                    if request.get("cleanConfig") and ctx["configAbsent"]:
+                        current = stamp(self.path(CONFIG))
+                        if current:
+                            _, cfg = display_file(self.path(CONFIG))
+                            check(cfg.startswith(b"return {") and
+                                  set(re.findall(rb'mods/[\w/.-]+', cfg)) <=
+                                  {b"mods/codex/hd2_data_hub", b"mods/fallsa/ping_overlay"}, "config")
+                            changes[CONFIG] = current
+            ctx.clear()
+        return changes
+
+    def garbage_collect(self, db):
+        referenced = set()
+        for item in db["mods"].values():
+            for version in (item, item.get("previous", {})):
+                referenced.update(f["sha"] for f in version.get("files", []))
+            referenced.update(item.get("backup", {}).values())
+        for path in self.root.iterdir():
+            name = path.name
+            if name.startswith("blob-") and DIGEST.fullmatch(name[5:]) and name[5:] not in referenced:
+                value = stamp(path)
+                if value and value[2] == name[5:]:
+                    path.unlink()
+            if re.fullmatch("receiving-[a-z0-9_]{8}", name) and regular(path):
+                path.unlink()
+        display_sync(self.root)
+
+    def transactions(self, db, wanted, returned, request):
+        cleanup = self.runtime_changes(db, returned, request)
+        old = self.db["placements"]
+        changes, db["placements"] = [], {}
+        for key in sorted(set(old) | set(wanted) | set(returned)):
+            before = self.live.get(key)
+            digest = wanted[key][1] if key in wanted else returned.get(key)
+            owner = wanted[key][0] if key in wanted else None
+            if before and digest == before[2]:
+                if owner:
+                    db["placements"][key] = [owner, before]
+                continue
+            if before:
+                check(key in old and before == old[key][1], "changed", key)
+            if digest or before:
+                changes.append((key, before, digest, owner))
+        changes.extend((k, v, None, None) for k, v in cleanup.items())
+        for name, _, _, owner in changes:
+            if owner:
+                item = db["mods"][owner]
+                check(item["build"] == self.build, "update", item["name"])
+        return changes
+
+    def commit(self, db, changes):
+        """A slot holds the new inode before exchange and the backup after.
+        Crash recovery infers progress from the verified inode and digest pair.
+        The database participates in exactly the same transaction as the files.
+        """
+        required = sum(regular(self.object(d)).st_size for _, _, d, _ in changes if d)
+        check(shutil.disk_usage(self.root).free >= required + (8 << 20), "space")
+        prepare, pending = self.root / "prepare", self.root / "pending"
+        prepare.mkdir(mode=0o700)
+        steps = []
+        for name, before, digest, owner in changes:
+            slot = prepare / str(len(steps))
+            after = None
+            if digest:
+                with opened(self.object(digest)) as src, slot.open("xb") as out:
+                    os.fchmod(out.fileno(), 0o600)
+                    size = os.fstat(src.fileno()).st_size
+                    check(copy_bytes(src, out, size) == digest, "damaged")
+                    out.flush()
+                    os.fsync(out.fileno())
+                after = stamp(slot)
+                check(after[2] == digest, "damaged")
+                if owner:
+                    db["placements"][name] = [owner, after]
+            steps.append([name, before, after])
+        check(load(self.path(DB)) == self.initial, "stale")
+        slot = prepare / str(len(steps))
+        raw = encoded(db).encode()
+        check(len(raw) <= 4 << 20, "large")
+        fixed(slot, raw)
+        steps.append([DB, stamp(self.path(DB)), stamp(slot)])
+        journal = dict(target=self.target, build=self.build, steps=steps)
+        write(prepare / "journal", encoded(journal), 0o600)
+        display_sync(prepare)
+        self.verify()
+        check(self.data.resolve() == self.data and load(self.path(DB)) == self.initial, "stale")
+        display_move(prepare, pending, False)
+        display_sync(self.root)
+        try:
+            for i, step in enumerate(steps):
+                self.exchange(step, pending / str(i))
+            self.verify()
+            self.verify_after(db, steps)
+            display_move(pending, self.root / "done", False)
+            display_sync(self.root)
+        except Exception as failure:
+            try:
+                self.undo(journal)
+            except Exception as rollback:
+                raise Refused("recovery") from rollback
+            raise Refused("restored") from failure
+        self.discard("done", journal)
+
+    def exchange(self, step, slot):
+        name, before, after = step
+        dest = self.path(name)
+        check(stamp(dest) == before and stamp(slot) == after, "changed", name)
+        self.verify()
+        if after:
+            display_move(slot, dest, before is not None)
+        else:
+            display_move(dest, slot, False)
+        display_sync(dest.parent)
+        display_sync(slot.parent)
+        if stamp(dest) != after or stamp(slot) != before:
+            # A late writer changed an occupied slot. Return the displaced
+            # file if and only if we still hold both sides of this exchange.
+            if stamp(dest) == after and before and stamp(slot) != before:
+                display_move(slot, dest, after is not None)
+                display_sync(dest.parent)
+            raise Refused("changed:" + name)
+
+    def verify_after(self, db, steps):
+        for name, _, after in steps:
+            check(stamp(self.path(name)) == after, "changed", name)
+        for name, (_, expected) in db["placements"].items():
+            check(stamp(self.path(name)) == expected, "changed", name)
+        check(load(self.path(DB)) == db, "damaged")
+
+    def discard(self, folder, journal):
+        path = self.root / folder
+        directory(path, True)
+        for i, (name, before, after) in enumerate(journal["steps"]):
+            slot = path / str(i)
+            if slot.exists():
+                check(stamp(slot) == (before if folder == "done" else after), "recovery", name)
+                slot.unlink()
+        check(not any(p.name != "journal" for p in path.iterdir()), "recovery")
+        (path / "journal").unlink(missing_ok=True)
+        path.rmdir()
+        display_sync(self.root)
+
+    def undo(self, journal):
+        pending = self.root / "pending"
+        self.verify()
+        for i, step in reversed(list(enumerate(journal["steps"]))):
+            name, before, after = step
+            slot, destination = pending / str(i), self.path(name)
+            if stamp(destination) == before and stamp(slot) == after:
+                continue
+            check(stamp(destination) == after and stamp(slot) == before, "recovery", name)
+            self.exchange([name, after, before], slot)
+        check(all(stamp(self.path(k)) == before for k, before, _ in journal["steps"]), "recovery")
+        display_move(pending, self.root / "prepare", False)
+        display_sync(self.root)
+        self.discard("prepare", journal)
+
+    def reconcile(self):
+        """Explicit recovery only, never a startup replay."""
+        self.verify()
+        for folder in ("pending", "done", "prepare"):
+            path = self.root / folder
+            if not path.exists():
+                continue
+            directory(path, True)
+            journal = load(path / "journal")
+            if folder == "prepare" or (not journal and folder == "done" and not any(path.iterdir())):
+                for tmp in path.iterdir():
+                    check(tmp.name == "journal" or tmp.name.isdigit() or re.fullmatch("tmp[a-z0-9_]{8}", tmp.name),
+                          "recovery")
+                    check(regular(tmp), "recovery")
+                    tmp.unlink()
+                path.rmdir()
+            else:
+                check(journal and journal["target"] == self.target and journal["build"] == self.build, "recovery")
+                check(journal["steps"][-1][0] == DB and len(journal["steps"]) <= 2050, "recovery")
+                if folder == "pending":
+                    self.undo(journal)
+                else:
+                    self.verify_after(self.db, journal["steps"])
+                    self.discard("done", journal)
+        for path in self.root.iterdir():
+            if INBOX.fullmatch(path.name):
+                self.clear_inbox(path)
+        display_sync(self.root)
+
+    def clear_inbox(self, path):
+        check(INBOX.fullmatch(path.name) and path.parent == self.root, "unsafe")
+        if not path.exists():
+            return
+        directory(path, True)
+        upload = path / "payload"
+        if regular(upload):
+            upload.unlink()
+        path.rmdir()
+
+    def execute(self, request, reserve=False):
+        op = request["operation"]
+        if op == "scan":
+            return self.report()
+        check(request["token"] == self.token, "stale")
+        self.verify()
+        self.ensure_root()
+        with locked(self.root):
+            check(load(self.path(DB)) == self.initial, "stale")
+            if op == "recover":
+                self.reconcile()
+                self.garbage_collect(load(self.path(DB)) or {"mods": {}})
+                return None
+            check(not self.pending, "recovery")
+            upload = None
+            if op == "install":
+                check(re.fullmatch("[a-f0-9]{32}", request["transfer"]), "unsafe")
+                inbox = self.root / ("inbox-" + request["transfer"])
+                upload = inbox / "payload"
+                if reserve:
+                    check(not self.has_inbox(), "recovery")
+                    check(0 < request["size"] <= MAX and
+                          shutil.disk_usage(self.root).free >= request["size"] * 3 + (8 << 20), "space")
+                    inbox.mkdir(mode=0o700)
+                    return {"upload": str(upload)}
+                directory(inbox, True)
+            else:
+                check(not self.has_inbox(), "recovery")
+            try:
+                db, wanted, returned = self.plan(request, upload)
+                changes = self.transactions(db, wanted, returned, request)
+                self.commit(db, changes)
+            finally:
+                if upload:
+                    self.clear_inbox(inbox)
+                if not any((self.root / f).exists() for f in ("pending", "done", "prepare")):
+                    self.garbage_collect(load(self.path(DB)) or {"mods": {}})
+        return None
+
+
+from contextlib import contextmanager
+
+
+@contextmanager
+def locked(root):
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused("busy")
+        check(os.path.samestat(os.fstat(fd), directory(root, True)), "target")
+        yield
+    finally:
+        os.close(fd)
+
+
+def run_mods(boot, host, catalog, req, reserve=False):
+    binding = bind(boot, host)
+
+    def verify():
+        idle()
+        check(bind(boot, host) == binding, "target")
+
+    verify()
+    obj = Inventory(binding, catalog, verify)
+    response = obj.execute(req, reserve)
+    verify()
+    if response is None:
+        response = Inventory(binding, catalog, verify).report()
+    return {"boot": boot, "result": response}
+
+
+if __name__ == "__main__":
+    try:
+        print(encoded(run_mods(sys.argv[1], sys.argv[2], CATALOG, REQUEST, sys.argv[3] == "reserve")))
+    except Refused as failure:
+        print(encoded({"error": str(failure)}))
+        sys.exit(1)
+    except OSError as failure:
+        print(encoded({"error": "space" if failure.errno == errno.ENOSPC else "recovery"}))
+        sys.exit(1)
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, subprocess.SubprocessError):
+        print(encoded({"error": "damaged"}))
+        sys.exit(1)

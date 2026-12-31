@@ -12,6 +12,10 @@ Sparkle 2.10.1 is integrated from the official sparkle-project/Sparkle package, 
 
 The shared `SuperEarthSpaceHeader` artwork was supplied by the user for integration on 2026-11-02. The official project AppIcon was supplied on 2026-11-03 as a 1254×1254 PNG, then proportionally resized into macOS AppIcon slots without an additional rounded mask. The documentation icon is copied from a generated size of this same source. These supplied generated assets are not official game artwork licenses or a claim of ownership of related marks. Actual App screenshots render these assets alongside real UI; no generated UI mockup is presented as a runtime capture.
 
+## Mod catalog
+
+Mod names and credits point to the original authors and their [release pages](docs/reports/v1.7.0-mod-manager.md). The launcher draws its own cover illustrations. It ships metadata, file mappings and verification digests only. No mod archive, mod artwork, code from third-party mod managers, loader, game resource, translation patch or sound bank is bundled. User imports and explicit downloads remain subject to each author’s terms.
+
 ## Host memory references
 
 The host monitor uses Apple Darwin, Mach and Dispatch interfaces. No third-party memory-monitor source, executable or dependency is bundled. Thanks to [Leftovers](https://github.com/arpwal/leftovers), [Auto Pause Mac Apps](https://github.com/fazalrshah/auto-pause-mac-apps), [mac-free](https://github.com/techquestsdev/mac-free), [Dusty](https://github.com/yagcioglutoprak/dusty), [mCLEAN](https://github.com/starbudweiser/mCLEAN) (MIT) and [Boost](https://github.com/Kernel-Hunter/boost) (GPL-3.0) for public reference implementations reviewed for v1.2.8.

@@ -1,13 +1,14 @@
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case dashboard, performance, logs, settings
+    case dashboard, performance, mods, logs, settings
     static let navigationPages = allCases
     var id: String { rawValue }
     var symbol: String {
         switch self {
         case .dashboard: return "square.grid.2x2"
         case .performance: return "speedometer"
+        case .mods: return "shippingbox"
         case .logs: return "doc.text"
         case .settings: return "gearshape"
         }
@@ -17,6 +18,7 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .dashboard: return NativeStrings.text("ui.092", language: language)
         case .performance: return NativeStrings.text("ui.134", language: language)
+        case .mods: return NativeStrings.text("ui.mod.title", language: language)
         case .logs: return NativeStrings.text("ui.187", language: language)
         case .settings: return NativeStrings.text("ui.308", language: language)
         }

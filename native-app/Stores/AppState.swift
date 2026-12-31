@@ -1075,7 +1075,7 @@ final class AppState: ObservableObject {
     func pageTitle(_ page: Page) -> String { page.title(languageCode) }
     /// Freeze the installation presented to the user immediately. A read-only
     /// Host preflight resolves the physical image before any launch or writes.
-    private func capturedFXAction(root: String) -> [String: JSONValue] {
+    func capturedFXAction(root: String) -> [String: JSONValue] {
         var result = fxSelection.launchParameters(runtimeRoot: root)
         if let expected = fxSelection.instanceIdentity(for: root) { result["expected_fx_file"] = .string(expected) }
         if let path = selectedFXRunning == true ? credentialDisk : fxSelection.selected?["preferred_disk_path"]?.text {
@@ -1109,7 +1109,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func bindFXAction(_ captured: [String: JSONValue]) async throws
+    func bindFXAction(_ captured: [String: JSONValue]) async throws
         -> (parameters: [String: JSONValue], imageIdentity: String) {
         guard let path = captured["fx_path"]?.text, !path.isEmpty else { throw ErrorState("FX_UNAVAILABLE") }
         guard captured["expected_fx_file"]?.text != nil else { throw ErrorState("FX_IDENTITY_UNVERIFIED") }

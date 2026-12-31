@@ -346,7 +346,7 @@ import ApplicationServices
                 else { throw ErrorState("BETA_UI_INTERACTIVE_GUARD") }
             }
             let initialTuning = state.visualEffectTuning.preferences
-            let pages: [(Page, String)] = [(.dashboard,"dashboard"),(.performance,"performance"),(.logs,"logs"),(.settings,"settings")]
+            let pages: [(Page, String)] = Page.navigationPages.map { ($0, $0.rawValue) }
             let capturePages: [(Page, String)]
             if args.contains("--metalfx-ui-review") {
                 guard NativeLocalization.isolatedMetalFXReview, state.lastFrameRateRecord == nil, !state.metalFXRequested
@@ -585,7 +585,7 @@ import ApplicationServices
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try await waitForTask(state)
-            guard state.hasLoaded, state.error == nil, Page.navigationPages.count == 4 else { throw ErrorState("SNAPSHOT_FAILED") }
+            guard state.hasLoaded, state.error == nil, Page.navigationPages.count == 5 else { throw ErrorState("SNAPSHOT_FAILED") }
             state.runtimeRoot = "" // Never start/connect a real target during UI acceptance.
             state.chinese = true; state.appearance = .dark
             state.runOperation("read_performance"); try await waitForTask(state)
@@ -593,7 +593,7 @@ import ApplicationServices
                   state.performanceSnapshot["can_apply"]?.boolean == false else { throw ErrorState("PERFORMANCE_READ_FAILED") }
             guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil }) else { throw ErrorState("WINDOW_UNAVAILABLE") }
             var files: [String] = []
-            for page in [Page.dashboard, .performance] {
+            for page in [Page.dashboard, .performance, .mods] {
                 state.selection = page
                 // FX capture intentionally contains the action cards, without personal installation paths below.
                 window.setContentSize(NSSize(width: 1180, height: 850))
@@ -602,7 +602,7 @@ import ApplicationServices
                 guard try await capture(window, name: name, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name)
             }
-            for page in [Page.dashboard, .performance] {
+            for page in [Page.dashboard, .performance, .mods] {
                 state.chinese = false; state.selection = page
                 window.setContentSize(NSSize(width: 850, height: 600))
                 try await Task.sleep(nanoseconds: 150_000_000)

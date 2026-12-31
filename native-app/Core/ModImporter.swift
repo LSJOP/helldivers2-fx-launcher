@@ -1,0 +1,235 @@
+import Foundation
+import CryptoKit
+
+/// Staging survives the inline preview, never an installation record. Only
+/// normalized patch bytes go into the flat upload, never the original ZIP.
+struct ModImport: Sendable {
+    let scratch: ModScratch
+    let payload: URL
+    var packages: [ModPackage]
+    var size: Int { packages.reduce(0) { $0 + $1.size } }
+
+    static func join(_ imports: [Self]) throws -> Self {
+        guard let first = imports.first else { throw ModFailure(.incomplete) }
+        if imports.count == 1 { return first }
+        let packages = imports.flatMap(\.packages)
+        guard Set(packages.map(\.id)).count == packages.count else { throw ModFailure(.duplicate) }
+        guard packages.count <= 32, imports.reduce(0, { $0 + $1.size }) <= 1 << 30 else { throw ModFailure(.large) }
+        let scratch = try ModScratch()
+        try scratch.checkSpace(Int64(packages.reduce(0) { $0 + $1.size }))
+        let url = try scratch.makeFile()
+        let handle = try FileHandle(forWritingTo: url)
+        for item in imports {
+            try withExtendedLifetime(item.scratch) {
+                try ModArchive.read(item.payload, limit: item.size) { try handle.write(contentsOf: $0) }
+            }
+        }
+        try handle.close()
+        return Self(scratch: scratch, payload: url, packages: packages)
+    }
+}
+
+enum ModImporter {
+    private struct Part {
+        let input: ModArchive.File
+        let key, stem, suffix: String
+        var sha = ""
+    }
+
+    private struct Manifest: Decodable {
+        let Name, Author, ModVersion, Guid: String?
+        let Options: [JSONValue]?
+        let Dependencies: JSONValue?
+    }
+
+    static func analyze(_ urls: [URL], catalog: ModCatalog, excluding: Set<String> = []) throws -> ModImport {
+        guard (1...16).contains(urls.count) else { throw ModFailure(.large) }
+        var total = 0
+        return try .join(urls.map { url in
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let result = try analyze(url, catalog: catalog, limit: (1 << 30) - total, excluding: excluding)
+            total += result.size
+            return result
+        })
+    }
+
+    private static func analyze(_ url: URL, catalog: ModCatalog, limit: Int, excluding: Set<String>) throws -> ModImport {
+        let scratch = try ModScratch()
+        let archive = try ModArchive(url: url, scratch: scratch)
+        var parts: [Part] = [], manifests: [ModArchive.File] = []
+        let pinned = catalog.items.filter { !$0.files.isEmpty }
+        let excluded = pinned.flatMap { Array(($0.excluded ?? [:])) }
+        for file in archive.files {
+            try Task.checkCancellation()
+            let name = (file.path as NSString).lastPathComponent.lowercased()
+            if name == "manifest.json" {
+                manifests.append(file)
+            } else if let match = name.wholeMatch(of: #/^([a-f0-9]{16})\.patch(?:_?([0-9]{1,4}))?(\.stream|\.gpu_resources)?$/#) {
+                let stem = String(match.1) + ".patch_" + String(match.2.flatMap { Int($0) } ?? 0)
+                let suffix = String(match.3 ?? "")
+                parts.append(Part(input: file, key: stem + suffix, stem: stem, suffix: suffix))
+            } else if name.contains(".patch") || name.hasSuffix(".stream") || name.hasSuffix(".gpu_resources") {
+                throw ModFailure(.invalid, name)
+            } else if !["md", "txt", "png", "jpg", "jpeg", "webp", "json", "pdf"].contains((name as NSString).pathExtension)
+                        && name != ".ds_store" {
+                // Author packages may contain setup programs. Ignore only
+                // known original files, never transfer or run any of them.
+                guard file.size <= 16 << 20,
+                      let expected = excluded.first(where: { file.path == $0.key || file.path.hasSuffix("/" + $0.key) }),
+                      try digest(file) == expected.value else {
+                    throw ModFailure(.script, name)
+                }
+            }
+        }
+        guard !parts.isEmpty else { throw ModFailure(.unsupported) }
+        let size = parts.reduce(0) { $0 + $1.input.size }
+        guard parts.count <= 384, size <= limit else { throw ModFailure(.large) }
+        try scratch.checkSpace(Int64(size))
+        var manifest: Manifest?
+        if manifests.count > 1 { throw ModFailure(.options) }
+        if let file = manifests.first {
+            guard file.size <= 256 << 10 else { throw ModFailure(.large) }
+            var raw = Data()
+            try file.stream { raw.append($0) }
+            guard let info = try? JSONDecoder().decode(Manifest.self, from: raw) else { throw ModFailure(.invalid) }
+            manifest = info
+        }
+        // Match each exact package member by digest, including the zero-byte
+        // sidecars. A manifest or a filename cannot confer trusted status.
+        let payload = try scratch.makeFile()
+        let handle = try FileHandle(forWritingTo: payload)
+        var packages: [ModPackage] = []
+        var remaining = Set(parts.indices)
+        for entry in pinned {
+            let candidates = entry.files.map { expected in
+                parts.indices.filter { index in
+                    let src = parts[index].input
+                    return src.size == expected.bytes && (src.path == expected.source ||
+                        src.path.hasSuffix("/" + (expected.source ?? "")))
+                }
+            }
+            guard candidates.allSatisfy({ $0.count == 1 }) else { continue }
+            let indices = candidates.map { $0[0] }
+            var valid = true
+            for (idx, expected) in zip(indices, entry.files) {
+                if parts[idx].sha.isEmpty { parts[idx].sha = try digest(parts[idx].input) }
+                valid = valid && parts[idx].sha == expected.sha
+            }
+            guard valid else { continue }
+            for (idx, expected) in zip(indices, entry.files) {
+                guard remaining.remove(idx) != nil else { throw ModFailure(.duplicate) }
+                if !excluding.contains(entry.id) {
+                    guard try digest(parts[idx].input, to: handle) == expected.sha else { throw ModFailure(.changed) }
+                }
+            }
+            if excluding.contains(entry.id) { continue }
+            packages.append(ModPackage(id: entry.id, name: entry.name, version: entry.version,
+                                       author: entry.author, category: entry.category, files: entry.files))
+        }
+        if !packages.isEmpty {
+            guard remaining.isEmpty else { throw ModFailure(.invalid) }
+        } else {
+            guard (manifest?.Options?.count ?? 0) <= 1 else { throw ModFailure(.options) }
+            if let dependencies = manifest?.Dependencies, dependencies != .null, dependencies != .array([]),
+               dependencies != .object([:]) { throw ModFailure(.missing) }
+            let item = try assetPackage(parts: parts, manifest: manifest, url: url, catalog: catalog, handle: handle)
+            packages.append(item)
+        }
+        try handle.close()
+        return ModImport(scratch: scratch, payload: payload, packages: packages)
+    }
+
+    private static func digest(_ file: ModArchive.File, to handle: FileHandle? = nil) throws -> String {
+        var hash = SHA256()
+        try file.stream { data in
+            hash.update(data: data)
+            try handle?.write(contentsOf: data)
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func assetPackage(parts: [Part], manifest: Manifest?, url: URL, catalog: ModCatalog,
+                                     handle: FileHandle) throws -> ModPackage {
+        var kinds = Set<String>(), resources = Set<String>(), files: [ModFile] = []
+        let groups = Dictionary(grouping: parts, by: \.stem)
+        for stem in groups.keys.sorted(by: { $0.compare($1, options: .numeric) == .orderedAscending }) {
+            let group = groups[stem] ?? []
+            guard let main = group.first(where: { $0.suffix.isEmpty }) else { throw ModFailure(.incomplete, stem) }
+            guard Set(group.map(\.key)).count == group.count,
+                  Set(group.map { ($0.input.path as NSString).deletingLastPathComponent }).count == 1
+            else { throw ModFailure(.options, stem) }
+            // Only retain the bounded TOC, never a texture or sound bank.
+            var header = Data(), hash = SHA256()
+            try main.input.stream { block in
+                hash.update(data: block)
+                try handle.write(contentsOf: block)
+                header.append(block.prefix(max(0, (2 << 20) - header.count)))
+            }
+            try inspect(header, sizes: Dictionary(uniqueKeysWithValues: group.map { ($0.suffix, $0.input.size) }),
+                        catalog: catalog, resources: &resources, kinds: &kinds)
+            files.append(ModFile(key: main.key, sha: hash.finalize().map { String(format: "%02x", $0) }.joined(),
+                                 bytes: main.input.size))
+            for part in group.filter({ !$0.suffix.isEmpty }).sorted(by: { $0.key < $1.key }) {
+                files.append(ModFile(key: part.key, sha: try digest(part.input, to: handle), bytes: part.input.size))
+            }
+        }
+        let original = url.pathExtension.lowercased() == "zip" ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent
+        let parsed = original.firstMatch(of: #/(?i)[ _-]+v?(\d+\.\d+(?:\.\d+)?(?:-[a-z0-9.]+)?)$/#)
+        let derived = parsed.map { String(original[..<$0.range.lowerBound]) } ?? original
+        let name = try label(manifest?.Name ?? derived)
+        let author = try label(manifest?.Author ?? "")
+        let version = try label(manifest?.ModVersion ?? parsed.map { String($0.1) } ?? "")
+        guard !name.isEmpty else { throw ModFailure(.invalid) }
+        let stable = manifest?.Guid.flatMap { UUID(uuidString: $0)?.uuidString }
+            ?? (author + "|" + name).precomposedStringWithCanonicalMapping.lowercased()
+        let id = "asset-" + CoreHash.sha256(Data(stable.utf8))
+        return ModPackage(id: id, name: name, version: version, author: author,
+                          category: kinds.count == 1 ? (kinds.first ?? "visual") : "visual", files: files)
+    }
+
+    private static func label(_ value: String) throws -> String {
+        let text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.utf8.count <= 160, !text.unicodeScalars.contains(where: {
+            CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl
+        }) else { throw ModFailure(.invalid) }
+        return text
+    }
+
+    /// Stingray TOC 0xf0000011. Type + resource ID is the conflict key.
+    /// Reject unrecognized code/data, even inside a plausible .patch file.
+    private static func inspect(_ data: Data, sizes: [String: Int], catalog: ModCatalog,
+                                resources: inout Set<String>, kinds: inout Set<String>) throws {
+        func word(_ pos: Int, _ size: Int = 4) -> UInt64 {
+            (0..<size).reduce(0) { $0 | UInt64(data[pos + $1]) << (8 * $1) }
+        }
+        guard data.count >= 80, word(0) == 0xf0000011 else { throw ModFailure(.invalid) }
+        let types = Int(word(4)), count = Int(word(8)), offset = 72 + 32 * types
+        guard (1...256).contains(types), (1...20000).contains(count), offset + 80 * count <= data.count
+        else { throw ModFailure(.invalid) }
+        var table: [UInt64: Int] = [:]
+        for index in 0..<types {
+            let pos = 80 + index * 32, kind = word(pos, 8)
+            guard table[kind] == nil else { throw ModFailure(.invalid) }
+            table[kind] = Int(word(pos + 8))
+        }
+        for index in 0..<count {
+            let pos = offset + index * 80, kind = word(pos + 8, 8)
+            let type = String(format: "%016llx", kind)
+            guard let category = catalog.assetTypes.first(where: { $0.value.contains(type) })?.key
+            else { throw ModFailure(type == "a14e8dfa2cd117e2" ? .script : .unsupported, type) }
+            guard let left = table[kind], left > 0 else { throw ModFailure(.invalid) }
+            table[kind] = left - 1
+            kinds.insert(category)
+            let id = type + "/" + String(format: "%016llx", word(pos, 8))
+            guard resources.insert(id).inserted else { throw ModFailure(.conflict, id) }
+            for (i, suffix) in ["", ".stream", ".gpu_resources"].enumerated() {
+                let start = word(pos + 16 + i * 8, 8), length = word(pos + 56 + i * 4)
+                if length == 0 { continue }
+                guard let limit = sizes[suffix], start <= limit, length <= UInt64(limit) - start,
+                      i != 0 || start >= offset + 80 * count else { throw ModFailure(.incomplete, suffix) }
+            }
+        }
+        guard table.values.allSatisfy({ $0 == 0 }) else { throw ModFailure(.incomplete) }
+    }
+}

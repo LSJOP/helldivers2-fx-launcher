@@ -6,6 +6,7 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
+    @State private var mods = ModManager()
     @State private var compactSidebar = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     private var page: Page { state.selection ?? .dashboard }
@@ -36,7 +37,7 @@ struct ContentView: View {
                 } else {
                     pageScrollView
                 }
-                if tasks.busy && !(state.selection == .dashboard && state.environmentWorkflow.active) {
+                if tasks.busy && !(page == .mods && mods.working) && !(state.selection == .dashboard && state.environmentWorkflow.active) {
                     HStack(spacing: 10) {
                         ProgressView().controlSize(.small)
                         Text(state.inspectingTarget ? state.t("ui.ux.checking") : state.refreshing ? state.t("ui.255") : state.t("ui.225"))
@@ -79,16 +80,22 @@ struct ContentView: View {
         .sheet(item: $state.operationSelection) { item in
             LegacyOperationSheet(state: state, operation: item.method)
         }
+        .onChange(of: state.targetInspectionIdentity) { mods.changedTarget(state) }
+        .onChange(of: state.credentialDisk) { mods.changedTarget(state) }
+        .onChange(of: state.canRequestFXAction) {
+            if !state.canRequestFXAction { mods.invalidateSnapshot() }
+        }
     }
 
     private var pageScrollView: some View {
-        TacticalPageViewport(page: page, reduceMotion: reduceMotion) { currentPage }
+        TacticalPageViewport(page: page, reduceMotion: reduceMotion, revealFeedback: page == .mods && (mods.working || mods.confirmation != nil)) { currentPage }
     }
 
     @ViewBuilder private var currentPage: some View {
         switch page {
         case .dashboard: DashboardView(state: state, tasks: tasks)
         case .performance: GamePerformanceView(state: state)
+        case .mods: ModManagerView(manager: mods, state: state, tasks: tasks)
         case .logs: EmptyView() // logs owns its scrolling text viewport
         case .settings: SettingsView(state: state)
         }
@@ -100,6 +107,7 @@ struct ContentView: View {
 private struct TacticalPageViewport<Content: View>: View {
     let page: Page
     let reduceMotion: Bool
+    let revealFeedback: Bool
     @ViewBuilder let content: () -> Content
     @Namespace private var scrollSpace
     @State private var scrolled = false
@@ -134,6 +142,7 @@ private struct TacticalPageViewport<Content: View>: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: scrolled)
+            .onChange(of: revealFeedback) { if revealFeedback { scroll.scrollTo("page-top", anchor: .top) } }
             .onChange(of: page) {
                 var transaction = Transaction()
                 transaction.disablesAnimations = true

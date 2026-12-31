@@ -32,7 +32,15 @@ check_interface_sound() {
   ./build/InterfaceSoundChecks Resources/InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
 }
 
+check_mods() {
+  compile_core_check ModImportChecks >evidence/mod-compile.txt 2>&1
+  /usr/bin/python3 -I -B checks/mod_checks.py >evidence/mod-checks.txt 2>&1
+}
+
 case "${1:-}" in
+  --mods)
+    check_mods
+    exit 0 ;;
   --updates-only)
     source "$ROOT_DIR/script/run_update_checks.sh"
     exit 0 ;;
@@ -47,6 +55,7 @@ case "${1:-}" in
       "./build/$check" >"evidence/$check.txt" 2>&1
     done
     if [[ "${PREPARE_STABLE:-false}" == true ]]; then
+      check_mods
       /usr/bin/python3 -I -B checks/beta9_interface_checks.py > evidence/theme-checks.txt 2>&1
       check_interface_sound
       source "$ROOT_DIR/script/run_update_checks.sh"
@@ -57,6 +66,7 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 
+check_mods
 /usr/bin/python3 -I -B checks/fex_runtime_checks.py >evidence/fex-runtime-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/launch_intent_checks.py >evidence/launch-intent-checks.txt 2>&1
