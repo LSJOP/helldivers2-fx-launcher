@@ -1,5 +1,28 @@
 import Foundation
 
+enum ModVersion {
+    static func newer(_ proposed: String, than installed: String) -> Bool {
+        func split(_ string: String) -> ([Int], String)? {
+            var value = string.lowercased()
+            if value.hasPrefix("v") { value.removeFirst() }
+            guard let head = value.split(separator: "+").first else { return nil }
+            let halves = head.split(separator: "-", maxSplits: 1)
+            guard let main = halves.first else { return nil }
+            let numbers = main.split(separator: ".", omittingEmptySubsequences: false)
+            let components = numbers.compactMap { Int($0) }
+            guard components.count == numbers.count, !components.isEmpty else { return nil }
+            return (components, halves.count == 2 ? String(halves[1]) : "")
+        }
+        guard let (a, left) = split(proposed), let (b, right) = split(installed) else { return false }
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
+            if x != y { return x > y }
+        }
+        if left.isEmpty || right.isEmpty { return left.isEmpty && !right.isEmpty }
+        return left.compare(right, options: .numeric) == .orderedDescending
+    }
+}
+
 enum ModSort: String, CaseIterable, Sendable {
     case standard, downloads, popularity, published, updated, name, size, installed, enabled, priority
     static let online: [Self] = [.standard, .downloads, .popularity, .published, .updated, .name, .size]
@@ -53,12 +76,15 @@ extension ModCatalog.Entry {
 
 struct ModOffer: Identifiable, Sendable {
     let entry: ModCatalog.Entry
-    let listing: ModListing?
+    var listing: ModListing?
     var downloads, rank: Int?
     var size: Int?
     var publishedAt, updatedAt: Date?
     var platformSummary: String?
     var newerVersion: String?
+    var advisory: ModListing?
+    var latest: String { newerVersion ?? entry.version }
+    var releaseNotes: ModListing.Summary? { advisory?.changelog ?? listing?.changelog }
     var id: String { entry.id }
     var platform: ModPlatform { listing?.platform ?? entry.platform }
     var recommended: Bool { listing?.recommended ?? (entry.bundled || entry.role == "plugin") }
@@ -78,7 +104,7 @@ struct ModOffer: Identifiable, Sendable {
         if let rank = metric.hotRank { self.rank = rank }
         if let count = metric.downloads { downloads = count }
         if let v = metric.version, !v.isEmpty, !entry.version.isEmpty, v != entry.version {
-            if v.compare(entry.version, options: .numeric) == .orderedDescending { newerVersion = v }
+            if ModVersion.newer(v, than: latest) { newerVersion = v }
             return
         }
         if let asset = metric.assetURL, let url = listing?.downloadURL, asset != url {
@@ -94,7 +120,7 @@ struct ModOffer: Identifiable, Sendable {
 
     static func collect(catalog: ModCatalog, snapshot: ModFeedSnapshot) -> [Self] {
         var offers: [Self] = [], ids = Set<String>(), sources = Set<URL>(), hashes = Set<String>()
-        func append(_ entry: ModCatalog.Entry, _ listing: ModListing?) {
+        func append(_ entry: ModCatalog.Entry, _ listing: ModListing?, fromAPI: Bool = false) {
             let digest = listing?.sha256 ?? entry.packageSHA
             let uniqueSource = !entry.bundled && !entry.component && entry.source.pathComponents.count > 3
             guard !ids.contains(entry.id), !uniqueSource || !sources.contains(entry.source),
@@ -102,11 +128,29 @@ struct ModOffer: Identifiable, Sendable {
             ids.insert(entry.id)
             if uniqueSource { sources.insert(entry.source) }
             if let digest { hashes.insert(digest) }
-            var offer = Self(entry: entry, listing: listing, size: listing?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
+            var details = listing
+            if listing?.usePlatformImages == true, listing?.platform == .gamebanana,
+               let media = snapshot.batches.lazy.filter({ $0.catalogBuild == nil }).flatMap(\.items)
+                .first(where: { $0.originalURL == entry.source && $0.author == entry.author }) {
+                if details?.coverURL == nil { details?.coverURL = media.coverURL }
+                if details?.thumbnailURL == nil { details?.thumbnailURL = media.thumbnailURL }
+                if details?.previewImages == nil { details?.previewImages = media.previewImages }
+            }
+            var offer = Self(entry: entry, listing: details, size: listing?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
                              publishedAt: listing?.publishedAt, updatedAt: listing?.updatedAt)
             let key = offer.platform == .gamebanana ? "gb-" + entry.source.lastPathComponent : entry.id
             for batch in snapshot.batches {
                 if let metric = batch.metrics[key] { offer.attach(metric) }
+                if let update = batch.advisories[entry.id], ModVersion.newer(update.version, than: offer.latest) {
+                    offer.advisory = update
+                    offer.newerVersion = update.version
+                }
+            }
+            if fromAPI {
+                // API URLs require an explicit opt-in by the directory maintainer.
+                offer.listing?.coverURL = nil
+                offer.listing?.thumbnailURL = nil
+                offer.listing?.previewImages = nil
             }
             offers.append(offer)
         }
@@ -120,7 +164,7 @@ struct ModOffer: Identifiable, Sendable {
         }
         for entry in catalog.items where entry.role != "online" { append(entry, nil) }
         for batch in snapshot.batches where batch.catalogBuild == nil {
-            for item in batch.items { append(item.reference, item) }
+            for item in batch.items { append(item.reference, item, fromAPI: true) }
         }
         return offers
     }
@@ -133,5 +177,38 @@ private extension ModListing {
               build: compatibility == .tested ? gameBuild : nil, targetBuild: compatibility == .targeted ? gameBuild : nil,
               packageSHA: nil, localizedSHA: nil, download: nil, downloadBytes: nil, archiveBytes: nil,
               listedBytes: fileSize, excluded: nil, files: [], requires: dependencies, recommends: nil, conflicts: [])
+    }
+}
+
+struct ModUpdate: Identifiable, Sendable {
+    let offer: ModOffer
+    let installed: ModInventory.Item
+    let canStage: Bool
+    let ignored: Bool
+    var id: String { installed.id }
+
+    static func available(in inventory: ModInventory, offers: [ModOffer], catalog: ModCatalog,
+                          ignored: [String: String], incompatible: Set<String>) -> [Self] {
+        offers.compactMap { offer in
+            let entry = offer.entry
+            guard let local = inventory[entry.installID], local.managed,
+                  ModVersion.newer(offer.latest, than: local.version) else { return nil }
+            let dependencies = catalog.dependencies(of: [entry.id], declared: Array(entry.requires.keys))
+            let healthy = dependencies.allSatisfy { id in
+                guard let spec = catalog[id], spec.component else { return false }
+                if let installed = inventory[id] {
+                    return installed.version == spec.version && !installed.changed &&
+                        !installed.stale && installed.filesOK != false
+                }
+                return true
+            }
+            let permitted = offer.newerVersion == nil && !local.changed &&
+                entry.gameBuild == inventory.build && offer.listing?.discontinued != true &&
+                offer.listing?.unavailable != true && !incompatible.contains(local.id) &&
+                incompatible.isDisjoint(with: dependencies) && healthy &&
+                offer.compatibility(inventory.build) != .incompatible &&
+                (entry.bundled || entry.component || offer.canDownload(catalog, build: inventory.build))
+            return Self(offer: offer, installed: local, canStage: permitted, ignored: ignored[local.id] == offer.latest)
+        }
     }
 }

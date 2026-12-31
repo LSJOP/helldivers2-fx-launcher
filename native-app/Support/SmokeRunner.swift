@@ -392,7 +392,9 @@ import ApplicationServices
             } else {
                 capturePages = pages
             }
-            if args.contains("--mod-browser-review"), !capturePages.contains(where: { $0.0 == .mods }) {
+            if args.contains("--mod-library-review") {
+                capturePages = [(.mods, "mods")]
+            } else if args.contains("--mod-browser-review"), !capturePages.contains(where: { $0.0 == .mods }) {
                 capturePages.append((.mods, "mods"))
             }
             if args.contains("--visual-lifecycle-review") {

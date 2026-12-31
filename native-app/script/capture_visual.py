@@ -99,7 +99,11 @@ def capture(app, meta, output, helper, theme, pages):
                     capturedAt=datetime.datetime.now(datetime.timezone.utc).isoformat(),
                     sha256=hashlib.sha256(image.read_bytes()).hexdigest())
 
-    with tempfile.TemporaryDirectory(dir=output) as temp, (output / (theme + ".log")).open("x") as log:
+    # A removable volume redirects Foundation's atomic saves to its shared
+    # .TemporaryItems, outside the profile boundary. Keep the private profile
+    # on the system volume so normal storage works without expanding access.
+    with tempfile.TemporaryDirectory(prefix="hd2fx-visual-", dir="/private/tmp") as temp, \
+            (output / (theme + ".log")).open("x") as log:
         child = launch(app, Path(temp), theme, log)
         records = []
         try:

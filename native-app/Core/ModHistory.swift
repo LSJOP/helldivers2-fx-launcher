@@ -7,7 +7,7 @@ protocol ModAggregateCounts: Sendable {
 }
 
 actor ModHistory {
-    enum Download: String, Codable, Sendable { case verified, cancelled, failed, local }
+    enum Download: String, Codable, Sendable { case verified, cancelled, failed, local, cached }
     enum Install: String, Codable, Sendable { case notRequested, succeeded, cancelled, failed }
 
     struct Event: Identifiable, Codable, Sendable {

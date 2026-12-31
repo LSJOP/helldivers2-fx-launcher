@@ -735,6 +735,9 @@ class Transaction(unittest.TestCase):
         original.write_bytes(b"preserve")
         installed = self.call("install", upload=selection)
         self.assertEqual([x["id"] for x in installed["items"]], ["hudkit", "reminder", "mdl3"])
+        if os.getenv("MOD_REVIEW_LIBRARY"):
+            subprocess.run([APP / "build/ModDirectoryChecks", "--offline", os.environ["MOD_REVIEW_LIBRARY"]],
+                           cwd=APP, input=json.dumps(installed), text=True, check=True, timeout=15)
         for item in installed["items"]:
             spec = self.parts[item["id"]][0]
             self.assertEqual(sorted(digest((self.data / name).read_bytes()) for name in item["files"]),
@@ -746,6 +749,91 @@ class Transaction(unittest.TestCase):
         self.call("remove", "reminder", includeUnused=True)
         self.assertEqual(list(self.data.iterdir()), [original])
         self.assertEqual(original.read_bytes(), b"preserve")
+
+    def test_profile_order_shared_dependencies_and_atomic_restore(self):
+        a, b = self.asset("A", 11), self.asset("B", 12)
+        self.parts["A"][0]["requires"] = {"mdl3": "3.6.0-dev.1"}
+        self.call("install", upload=("A", "B", "mdl3"))
+        original = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        with self.assertRaisesRegex(self.error, "order"):
+            self.call("profile", "mdl3", a, b, enabledIDs=["mdl3", a])
+        with self.assertRaisesRegex(self.error, "shared"):
+            self.call("profile", a, b, "mdl3", enabledIDs=[a])
+        with self.assertRaisesRegex(self.error, "stale"):
+            self.call("profile", a, "absent", enabledIDs=[a])
+        self.assertEqual(original, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        cls = self.env["Inventory"]
+        exchange = cls.exchange
+        def fail(obj, step, slot):
+            exchange(obj, step, slot)
+            if step[0] == BANK + ".patch_0" and step[2] and step[2][2] == digest(self.parts["B"][1]):
+                raise OSError()
+        cls.exchange = fail
+        with self.assertRaises(self.error):
+            self.call("profile", b, a, "mdl3", enabledIDs=[b])
+        cls.exchange = exchange
+        self.assertEqual(original, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        report = self.call("profile", b, a, "mdl3", enabledIDs=[b])
+        self.assertEqual([row["id"] for row in report["items"] if row["enabled"]], [b])
+        self.assertTrue(all(row["filesOK"] for row in report["items"]))
+        self.assertEqual((self.data / (BANK + ".patch_0")).read_bytes(), self.parts["B"][1])
+        self.call("profile", a, b, "mdl3", enabledIDs=[a, b, "mdl3"])
+        self.assertEqual(original, {p.name: p.read_bytes() for p in self.data.iterdir()})
+
+    def test_version_history_cleanup_and_damaged_backup(self):
+        a = self.asset("A", 7)
+        raw = self.parts["A"][1]
+        self.call("install", upload=("A",))
+        config = self.prefix / "preferences.cfg"
+        config.write_bytes(b"user preferences")
+        for version in ("2.0", "3.0"):
+            self.assertEqual(a, self.asset("A", 7, version))
+            self.call("install", upload=("A",))
+        current = self.call("scan")["items"][0]
+        self.assertEqual([r["version"] for r in current["backups"]], ["2.0", "1.0"])
+        self.assertEqual(current["fileSHA256"], [digest(self.parts["A"][1])])
+        self.assertTrue(current["filesOK"])
+        backup = current["backups"][-1]
+        with self.assertRaisesRegex(self.error, "update"):
+            self.call("rollback", a, backupID="bogus")
+        receipt = self.call("rollback", a, backupID=backup["id"])["items"][0]
+        self.assertEqual(receipt["version"], "1.0")
+        self.assertEqual((self.data / (BANK + ".patch_0")).read_bytes(), raw)
+        self.assertEqual([r["version"] for r in receipt["backups"]], ["3.0", "2.0"])
+        self.call("disable", a)
+        ref = self.inventory().object(digest(self.parts["A"][1]))
+        ref.write_bytes(b"tampered")
+        with self.assertRaisesRegex(self.error, "damaged"):
+            self.call("rollback", a)
+        self.assertEqual(self.inventory().db["mods"][a]["version"], "1.0")
+        clean = self.call("clearBackups", a)["items"][0]
+        self.assertFalse(clean["backups"])
+        self.assertTrue(clean["filesOK"])
+        self.assertEqual(ref.read_bytes(), b"tampered")
+        self.call("enable", a)
+        self.assertEqual((self.data / (BANK + ".patch_0")).read_bytes(), raw)
+        self.assertEqual(config.read_bytes(), b"user preferences")
+
+    def test_two_version_pin_is_restore_only(self):
+        self.call("install", upload=("session", "hudkit", "mdl3"))
+        session = next(x for x in self.catalog["items"] if x["id"] == "session")
+        old = copy.deepcopy(session)
+        old_version = old["version"]
+        session["previousPins"] = [dict(version=old_version, targetBuild=self.build,
+            files=old["files"], requires=old["requires"])]
+        session["version"] = "2.0.0"
+        payload = b"fixture replacement"
+        session["files"] = [dict(f, sha=digest(payload), bytes=len(payload)) if f["bytes"] else f for f in old["files"]]
+        self.parts["next"] = (dict(self.env["labels"](session), files=session["files"]), payload)
+        self.call("install", upload=("next",))
+        with self.assertRaisesRegex(self.error, "version"):
+            self.call("install", upload=("session",))
+        after = self.call("rollback", "session")
+        item = next(x for x in after["items"] if x["id"] == "session")
+        self.assertEqual(item["version"], old_version)
+        self.assertTrue(item["filesOK"])
+        self.call("clearBackups", "session")
+        self.assertEqual(self.call("scan")["items"][-1]["id"], "mdl3")
 
     def test_failure_and_restart(self):
         a = self.asset("A", 1)

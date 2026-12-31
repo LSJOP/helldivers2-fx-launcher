@@ -1,0 +1,326 @@
+[
+  {
+    "modID": "mdl3",
+    "version": "3.6.0-dev.1",
+    "fileSHA256": [
+      "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+      "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.1",
+    "dependencies": {},
+    "dependencyContent": {},
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T10:23:12Z",
+    "source": "user-archive"
+  },
+  {
+    "modID": "hub",
+    "version": "0.7.5",
+    "fileSHA256": [
+      "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.1",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T10:23:12Z",
+    "source": "user-archive"
+  },
+  {
+    "modID": "ping",
+    "version": "0.1.3",
+    "fileSHA256": [
+      "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.1",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T10:23:12Z",
+    "source": "user-archive"
+  },
+  {
+    "modID": "mdl3",
+    "version": "3.6.0-dev.1",
+    "fileSHA256": [
+      "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+      "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {},
+    "dependencyContent": {},
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T11:44:13Z",
+    "source": "DEV-2026123170"
+  },
+  {
+    "modID": "hub",
+    "version": "0.7.5",
+    "fileSHA256": [
+      "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T11:44:13Z",
+    "source": "DEV-2026123170"
+  },
+  {
+    "modID": "ping",
+    "version": "0.1.3",
+    "fileSHA256": [
+      "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T11:44:13Z",
+    "source": "DEV-2026123170"
+  },
+  {
+    "modID": "mdl3",
+    "version": "3.6.0-dev.1",
+    "fileSHA256": [
+      "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+      "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {},
+    "dependencyContent": {},
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T13:49:43Z",
+    "source": "DEV-2026123171"
+  },
+  {
+    "modID": "hub",
+    "version": "0.7.5",
+    "fileSHA256": [
+      "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T13:49:43Z",
+    "source": "DEV-2026123171"
+  },
+  {
+    "modID": "ping",
+    "version": "0.1.3",
+    "fileSHA256": [
+      "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T13:49:43Z",
+    "source": "DEV-2026123171"
+  },
+  {
+    "modID": "session",
+    "version": "1.0.0",
+    "fileSHA256": [
+      "a024a8fc0d6e15297b3eac0e0362561adc290aadd36b67a88ae35c0ac2e63594",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "94734dd3f5205780cb81b5b1d1089d2816ed183e5c1a7041d2ad51c09d8eb3f2",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T13:49:43Z",
+    "source": "DEV-2026123171"
+  },
+  {
+    "modID": "supplies",
+    "version": "1.0.0",
+    "fileSHA256": [
+      "963303e695570d48329be9940cd9a03f93b1b03ca742fa5edc14bedb61a7a76a",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "35038c00f234f01f42371fe803e5e730abc3fd09712926ed242390192adc406b",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1",
+      "hub": "0.7.5"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c",
+      "hub": "10c65307350a58442c183d78eb93769d0843bff0e45941a032c3cf61369e8abf"
+    },
+    "result": "compatible",
+    "verifiedAt": "2026-12-31T13:49:43Z",
+    "source": "DEV-2026123171"
+  },
+  {
+    "modID": "mdl3",
+    "version": "3.6.0-dev.1",
+    "fileSHA256": [
+      "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+      "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {},
+    "dependencyContent": {},
+    "result": "deployed",
+    "verifiedAt": "2026-12-31T15:39:37Z",
+    "source": "DEV-2026123172"
+  },
+  {
+    "modID": "hub",
+    "version": "0.7.5",
+    "fileSHA256": [
+      "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "deployed",
+    "verifiedAt": "2026-12-31T15:39:37Z",
+    "source": "DEV-2026123172"
+  },
+  {
+    "modID": "hudkit",
+    "version": "1.0.0",
+    "fileSHA256": [
+      "d6872d145d8563e51852d8e4e93edbf5ee899e234888e92bdae99d6be96895a8",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "6191181100be1b31c36034827fb4337a6145995baae9e7942e1af8a7b591df0f",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "deployed",
+    "verifiedAt": "2026-12-31T15:39:37Z",
+    "source": "DEV-2026123172"
+  },
+  {
+    "modID": "session",
+    "version": "1.1.0",
+    "fileSHA256": [
+      "5e3b6a32f5351dbdacd4a6a767a89d68e42b426601b8f10dd8acb50832025092",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "archiveSHA256": "a705f2bcddcf243ee6f673b785661071b577818c23e2c3469d0c05a7ed018f45",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "hudkit": "1.0.0",
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "hudkit": "2c8cf19623eb4f694bdefba19e5f22538f3624cc5bd717d4c02ed3d8ef63da0d",
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "deployed",
+    "verifiedAt": "2026-12-31T15:39:37Z",
+    "source": "DEV-2026123172"
+  },
+  {
+    "modID": "supplies",
+    "version": "1.1.0",
+    "fileSHA256": [
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "f20fdee501ce44bc8e8c312b2647fc62c57c432027b8a1f92f6b4a1a4b29f965"
+    ],
+    "archiveSHA256": "3cbe8ef4b87f725bf84ee80af7606fcbde27dc1145b4e7c1d3eba25db6f978d1",
+    "gameBuild": "27243501",
+    "fxVersion": "1.14.0",
+    "dependencies": {
+      "hudkit": "1.0.0",
+      "hub": "0.7.5",
+      "mdl3": "3.6.0-dev.1"
+    },
+    "dependencyContent": {
+      "hudkit": "2c8cf19623eb4f694bdefba19e5f22538f3624cc5bd717d4c02ed3d8ef63da0d",
+      "hub": "10c65307350a58442c183d78eb93769d0843bff0e45941a032c3cf61369e8abf",
+      "mdl3": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
+    },
+    "result": "deployed",
+    "verifiedAt": "2026-12-31T15:39:37Z",
+    "source": "DEV-2026123172"
+  }
+]

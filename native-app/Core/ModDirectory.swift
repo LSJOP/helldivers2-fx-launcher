@@ -15,7 +15,7 @@ enum ModPlatform: String, CaseIterable, Codable, Sendable {
 }
 
 enum ModCompatibility: String, Codable, Sendable {
-    case tested, targeted, unknown, incompatible
+    case tested, historical, targeted, unknown, incompatible
 
     func forBuild(_ build: String?, intended: String?) -> Self {
         if self == .incompatible { return self }
@@ -26,8 +26,8 @@ enum ModCompatibility: String, Codable, Sendable {
 
 /// A directory can describe add-ons. It cannot authorize executable patch types,
 /// provide installation paths, change bundled dependencies or claim API counters.
-struct ModListing: Decodable, Sendable, Identifiable {
-    struct Summary: Decodable, Sendable {
+struct ModListing: Codable, Sendable, Identifiable {
+    struct Summary: Codable, Sendable {
         let en, zhCN: String
         func value(_ language: String) -> String { language.hasPrefix("zh") ? zhCN : en }
     }
@@ -51,13 +51,15 @@ struct ModListing: Decodable, Sendable, Identifiable {
     let sha256: String?
     let publishedAt: Date?
     let updatedAt: Date?
-
-    var coverURL: URL? {
-        guard let url = URL(string: cover), ModDirectory.safe(url),
-              ["images.gamebanana.com", "avatars.githubusercontent.com", "raw.githubusercontent.com"].contains(url.host)
-        else { return nil }
-        return url
-    }
+    var coverURL: String?
+    var thumbnailURL: String?
+    var previewImages: [String]?
+    var imageVersion: String?
+    var imageUpdatedAt: String?
+    var changelog: Summary?
+    var discontinued: Bool?
+    var unavailable: Bool?
+    var usePlatformImages: Bool?
 
     var key: String { "asset-" + CoreHash.sha256(Data(("reference|" + id).utf8)) }
 
@@ -65,7 +67,8 @@ struct ModListing: Decodable, Sendable, Identifiable {
         guard let url = downloadURL, let size = fileSize, let digest = sha256,
               ModDirectory.acceptsDownload(url, source: originalURL, platform: platform),
               (1...(256 << 20)).contains(size), ModDirectory.validSHA(digest),
-              compatibility != .incompatible, gameBuild == nil || build == nil || gameBuild == build,
+              unavailable != true, discontinued != true, compatibility != .incompatible,
+              gameBuild == nil || build == nil || gameBuild == build,
               dependencies.allSatisfy({ catalog[$0.key]?.component == true && catalog[$0.key]?.version == $0.value })
         else { return false }
         if let pinned = catalog[id] {
@@ -83,12 +86,14 @@ struct ModDirectory: Decodable, Sendable {
     let gameBuild: String
     let updatedAt: Date
     let items: [ModListing]
+    let verifications: [ModVerification]?
 
     static func parse(_ data: Data, catalog: ModCatalog) throws -> Self {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard data.count <= 1 << 20, let directory = try? decoder.decode(Self.self, from: data),
               directory.game == 553850, directory.schema == 1, directory.items.count <= 240,
+              (directory.verifications?.count ?? 0) <= 256,
               directory.gameBuild.wholeMatch(of: #/[1-9][0-9]{4,11}/#) != nil,
               Set(directory.items.map(\.id)).count == directory.items.count,
               directory.items.allSatisfy({ $0.valid(in: catalog) })
@@ -135,8 +140,11 @@ private extension ModListing {
               text(name), text(version), text(author), text(summary.en, 1024), text(summary.zhCN, 1024),
               ModDirectory.categories.contains(category), let authorURL, ModDirectory.safe(authorURL),
               ModDirectory.safe(originalURL), updatedAt != nil,
-              coverURL != nil || cover.wholeMatch(of: #/[a-z0-9.]{1,70}/#) != nil,
+              ModImages.approved(cover) != nil || cover.wholeMatch(of: #/[a-z0-9.]{1,70}/#) != nil,
               dependencies.count <= 12, dependencies.allSatisfy({ $0.key != id && text($0.key, 64) && text($0.value, 64) }),
+              (previewImages?.count ?? 0) <= 16, (imageVersion?.utf8.count ?? 0) <= 80,
+              (imageUpdatedAt?.utf8.count ?? 0) <= 80,
+              changelog.map({ text($0.en, 4096) && text($0.zhCN, 4096) }) != false,
               gameBuild == nil || gameBuild?.wholeMatch(of: #/[1-9][0-9]{4,11}/#) != nil,
               gameBuild != nil || [.unknown, .incompatible].contains(compatibility),
               fileSize.map({ (1...1 << 30).contains($0) }) != false,
@@ -186,19 +194,28 @@ struct ModFeedBatch: Sendable {
     var metrics: [String: ModMetric] = [:]
     var catalogBuild: String?
     var revision: Date?
+    var verifications: [ModVerification] = []
+    var advisories: [String: ModListing] = [:]
 
     static func curated(_ data: Data, _ catalog: ModCatalog) throws -> Self {
         let directory = try ModDirectory.parse(data, catalog: catalog)
-        return Self(items: directory.items.filter {
+        var updates = [String: ModListing]()
+        let items = directory.items.filter {
             if let build = $0.gameBuild, let number = Int(build), number < (Int(directory.gameBuild) ?? 0) {
                 return false
             }
             if let pinned = catalog[$0.id], pinned.role != "reference" {
+                if ModVersion.newer($0.version, than: pinned.version) {
+                    updates[$0.id] = $0
+                    return false
+                }
                 return pinned.version == $0.version && pinned.packageSHA == $0.sha256 &&
                     pinned.requires == $0.dependencies && pinned.source == $0.originalURL &&
                     ($0.compatibility != .tested || pinned.build == $0.gameBuild)
             }
             return true
-        }, catalogBuild: directory.gameBuild, revision: directory.updatedAt)
+        }
+        return Self(items: items, catalogBuild: directory.gameBuild, revision: directory.updatedAt,
+                    verifications: (directory.verifications ?? []).filter(\.valid), advisories: updates)
     }
 }

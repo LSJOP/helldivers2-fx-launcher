@@ -14,6 +14,8 @@ struct SettingsView: View {
                 }
                 TacticalDivider()
                 InterfaceThemeSection(state: state)
+                    // The accepted preview surface used a 14 pt horizontal inset.
+                    .padding(.horizontal, 14 - TacticalSpacing.panel)
                 TacticalDivider()
                 VisualEffectControls(state: state)
                 TacticalDivider()

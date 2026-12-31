@@ -5,7 +5,11 @@ import Foundation
 /// for credentials, alter Steam mappings, or execute a package installer.
 actor ModGuestService {
     nonisolated let history: ModHistory
-    init(history: ModHistory = ModHistory()) { self.history = history }
+    let downloads: ModArchiveCache
+    init(history: ModHistory = ModHistory(), downloads: ModArchiveCache = .init()) {
+        self.history = history
+        self.downloads = downloads
+    }
 
     enum Phase: Sendable { case checking, downloading, transferring, applying }
 
@@ -113,7 +117,8 @@ actor ModGuestService {
             try bound.transport.upload(payload.payload, to: path, context: context)
         }
         if request.operation != .scan { progress(.applying) }
-        guard let response = try run("execute").result?.inventory else { throw ModFailure(.damaged) }
+        guard var response = try run("execute").result?.inventory else { throw ModFailure(.damaged) }
+        response.fxVersion = FXDiscoveryService.identity(of: app.path)?.version
         return response
     }
 

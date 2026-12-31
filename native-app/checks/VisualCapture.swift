@@ -47,7 +47,9 @@ guard bounds.size == CGSize(width: 1180, height: 850) else { fail("Unexpected wi
 let nav = ["dashboard", "performance", "mods", "logs", "settings"].map { "nav." + $0 }
 let ids = Set(nav + ["settings.theme.superEarth", "settings.theme.annihilation", "settings.interfaceSounds",
                      "settings.visualEffects", "settings.interfaceAudio", "settings.soundPreview",
-                     "sidebar.version", "page.title", "settings.language", "settings.appearance"])
+                     "sidebar.version", "page.title", "settings.language", "settings.appearance",
+                     "mods.cover.ping", "mods.cover.session", "mods.sort", "mods.platform",
+                     "mods.category", "mods.filter", "mods.import"])
 var elements: [String: AXUIElement] = [:], fields: [AXUIElement] = [], visited = 0
 func walk(_ item: AXUIElement, depth: Int) {
     guard depth < 34, visited < 1800 else { return }

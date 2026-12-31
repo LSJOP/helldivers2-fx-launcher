@@ -9,6 +9,8 @@ final class ModRecommendations {
     private(set) var revision: UUID?
     private(set) var snapshot = ModFeedSnapshot()
     private(set) var offers: [ModOffer] = []
+    private let verification = ModVerificationStore()
+    private(set) var evidence = ModEvidence()
     private(set) var refreshing = false
     @ObservationIgnored private var manual = false
     @ObservationIgnored private var prepared = false
@@ -22,12 +24,12 @@ final class ModRecommendations {
             if Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
                Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
                ProcessInfo.processInfo.arguments.contains("--mod-browser-review") {
-                receive(await refresh.current(catalog: catalog), catalog: catalog)
+                await receive(await refresh.current(catalog: catalog), catalog: catalog)
             }
             #endif
             return
         }
-        receive(await refresh.current(catalog: catalog), catalog: catalog)
+        await receive(await refresh.current(catalog: catalog), catalog: catalog)
         revision = UUID()
     }
 
@@ -38,9 +40,14 @@ final class ModRecommendations {
         return true
     }
 
-    private func receive(_ value: ModFeedSnapshot, catalog: ModCatalog) {
+    private func receive(_ value: ModFeedSnapshot, catalog: ModCatalog) async {
+        evidence = await verification.synchronize(value.batches.flatMap(\.verifications))
         snapshot = value
         offers = ModOffer.collect(catalog: catalog, snapshot: value)
+    }
+
+    func record(_ result: ModVerification.Result, item: ModInventory.Item, inventory: ModInventory) async throws {
+        evidence = try await verification.record(result, item: item, inventory: inventory)
     }
 
     func schedule(_ catalog: ModCatalog?, state: AppState) async {
@@ -63,7 +70,7 @@ final class ModRecommendations {
             refreshing = true
             let value = await refresh.refresh(catalog: catalog, manual: requested)
             guard !Task.isCancelled, state.canRequestFXAction, revision == self.revision else { return }
-            receive(value, catalog: catalog)
+            await receive(value, catalog: catalog)
             refreshing = false
             // Rapid suspend/resume may race a cancelled request winding down.
             if value.nextAutomatic <= Date() {
@@ -74,11 +81,12 @@ final class ModRecommendations {
 }
 
 extension ModManager {
-    var filtered: Bool { !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
+    var filtered: Bool { favoritesOnly || !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
 
     var results: [ModOffer] {
         let entries = recommendations.offers.filter { offer in
             let entry = offer.entry
+            if favoritesOnly && preferences.favorites[entry.id] == nil { return false }
             guard (platform == nil || platform == offer.platform), category.isEmpty || category == entry.category,
                   matchesStatus(inventory?[entry.installID]) else { return false }
             if !query.isEmpty {
@@ -87,7 +95,7 @@ extension ModManager {
                 if !text.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             }
             switch tab {
-            case .hot: return offer.rank != nil && offer.compatibility(inventory?.build) != .incompatible
+            case .hot: return offer.rank != nil && compatibility(of: offer) != .incompatible
             case .recent: return offer.publishedAt != nil || offer.updatedAt != nil
             case .featured: return true
             case .installed, .local: return false
@@ -114,11 +122,12 @@ extension ModManager {
     }
 
     func source(of item: ModInventory.Item) -> ModPlatform {
-        catalog?[item.id]?.platform ?? offer(for: item.id)?.platform ?? history.source(for: item.id) ?? .local
+        savedListings[item.id]?.platform ?? catalog?[item.id]?.platform ?? offer(for: item.id)?.platform
+            ?? history.source(for: item.id) ?? .local
     }
 
     func canMove(_ from: ModInventory.Item, to other: ModInventory.Item) -> Bool {
-        guard from.id != other.id, from.managed, other.managed, !working,
+        guard live, from.id != other.id, from.managed, other.managed, !working,
               inventory?.pending == false, !hasAttention,
               catalog?[from.id]?.component != true, catalog?[other.id]?.component != true,
               let banks = from.banks, let target = other.banks else { return false }

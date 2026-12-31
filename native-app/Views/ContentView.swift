@@ -82,21 +82,39 @@ struct ContentView: View {
         }
         .onChange(of: state.targetInspectionIdentity) { mods.changedTarget(state) }
         .onChange(of: state.credentialDisk) { mods.changedTarget(state) }
+        .onChange(of: state.credentialConnectionStatus) {
+            if state.credentialConnectionStatus != "connected" { mods.invalidateSnapshot() }
+        }
+        .onChange(of: state.selectedFXRunning) {
+            if state.selectedFXRunning != true { mods.invalidateSnapshot() }
+        }
         .task(id: state.canRequestFXAction ? mods.recommendations.revision : nil) {
             await mods.recommendations.schedule(mods.catalog, state: state)
         }
         .onChange(of: state.canRequestFXAction) {
             if !state.canRequestFXAction { mods.invalidateSnapshot() }
+            if mods.catalog != nil {
+                Task { await ModImageCache.shared.pause(!state.canRequestFXAction) }
+            }
         }
     }
 
     private var pageScrollView: some View {
-        TacticalPageViewport(page: page, reduceMotion: reduceMotion, revealFeedback: page == .mods && (mods.working || mods.confirmation != nil)) { currentPage }
+        TacticalPageViewport(page: page, reduceMotion: reduceMotion, revealFeedback: page == .mods &&
+                             (mods.working || mods.confirmation != nil || mods.gallery != nil)) { currentPage }
     }
 
     @ViewBuilder private var currentPage: some View {
         switch page {
-        case .dashboard: DashboardView(state: state, tasks: tasks)
+        case .dashboard: DashboardView(state: state, tasks: tasks) {
+            mods.tab = .installed
+            mods.query = ""
+            mods.category = ""
+            mods.filter = .all
+            mods.platform = nil
+            mods.favoritesOnly = false
+            state.navigateToPage(.mods)
+        }
         case .performance: GamePerformanceView(state: state)
         case .mods: ModManagerView(manager: mods, state: state, tasks: tasks)
         case .logs: EmptyView() // logs owns its scrolling text viewport

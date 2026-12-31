@@ -120,6 +120,19 @@ struct FXSelectionManager {
 
     func inspectedStamp(for path: String) -> String? { diskMetadata[path] }
 
+    /// For a last-synced MOD label only. Never use a saved association as
+    /// proof of the current disk or as input to a Guest request.
+    func modDisplayStamp(for path: String, disk: String?) -> String? {
+        guard selectedPath == path else { return nil }
+        let selected = disk ?? preferredDisk(for: path)
+        if let selected, let observed = diskMetadata[selected] { return observed }
+        guard let known = imageAssociations[path],
+              instanceIdentity(for: path) == known.instanceIdentity,
+              selected == nil || known.diskPath == selected else { return nil }
+        if let observed = diskMetadata[known.diskPath] { return observed }
+        return known.diskStamp
+    }
+
     /// Display only. FX can use its default disk without a diskImage preference.
     /// A saved association alone cannot identify that disk after a restart.
     func stoppedDefaultDiskStamp(for path: String) -> String? {

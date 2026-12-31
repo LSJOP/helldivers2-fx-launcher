@@ -68,6 +68,25 @@ import Foundation
         }
         let path = "/fixture/198.app", renamed = "/fixture/Other Name.app"
         do {
+            let id = suite + ".mod-display"
+            let local = UserDefaults(suiteName: id)!
+            defer { local.removePersistentDomain(forName: id) }
+            var selection = FXSelectionManager(defaults: local)
+            var source = identified(path, "fx-file-1")
+            let original = "/fixture/mods.img"
+            source["preferred_disk_path"] = .string(original)
+            selection.reconcile([source], incomplete: false)
+            selection.observeEnvironmentImage(for: path, binding: ["disk": .string(original),
+                "disk_stamp": .string("A"), "ssh_image_identity": .string("first"), "fx_running": .bool(true)])
+            selection = FXSelectionManager(defaults: local)
+            try check(selection.modDisplayStamp(for: path, disk: nil) == "A", "offline MODs survive relaunch")
+            try check(selection.inspectedStamp(for: original) == nil && selection.associatedImage(for: path) == nil,
+                      "a saved MOD scope never authorizes a live target")
+            try check(selection.modDisplayStamp(for: path, disk: "/fixture/second.img") == nil, "no image crossover")
+            selection.observeDiskMetadata([original: .string("B")])
+            try check(selection.modDisplayStamp(for: path, disk: original) == "B", "physical replacement takes priority")
+        }
+        do {
             var offline = FXSelectionManager(defaults: nil)
             let app = identified(path, "fx-file-1")
             offline.reconcile([app], incomplete: false)

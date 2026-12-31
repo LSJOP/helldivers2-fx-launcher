@@ -64,13 +64,13 @@ extension ModCopy {
         return offer.platformSummary ?? self("ui.mod.externalInfo")
     }
 
-    func compatibility(_ offer: ModOffer, build: String?) -> String {
-        let target = (offer.listing?.gameBuild ?? offer.entry.gameBuild).map { " · " + $0 } ?? ""
-        switch offer.compatibility(build) {
-        case .tested: return self("ui.mod.tested") + target
-        case .targeted: return self("ui.mod.target") + target
+    func compatibility(_ level: ModCompatibility) -> String {
+        switch level {
+        case .tested: return self("ui.mod.tested")
+        case .historical: return self("ui.mod.historical")
+        case .targeted: return self("ui.mod.targeted")
         case .unknown: return self("ui.mod.unverified")
-        case .incompatible: return self("ui.mod.incompatible") + target
+        case .incompatible: return self("ui.mod.incompatible")
         }
     }
 }
@@ -88,7 +88,7 @@ private struct ModCard: View {
     private var entry: ModCatalog.Entry { offer.entry }
     private var item: ModInventory.Item? { manager.inventory?[entry.installID] }
     private var expanded: Bool { manager.expanded.contains(entry.id) }
-    private var level: ModCompatibility { offer.compatibility(manager.inventory?.build) }
+    private var level: ModCompatibility { manager.compatibility(of: offer) }
     private var direct: Bool { available && manager.canInstallDirectly(entry, online: offer.listing) }
     private var canDownload: Bool {
         guard let catalog = manager.catalog else { return false }
@@ -101,12 +101,13 @@ private struct ModCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ModCover(entry: entry, category: label, theme: theme,
-                     directorySymbol: offer.listing?.coverURL == nil ? offer.listing?.cover : nil)
+            ModCover(entry: entry, category: label, theme: theme, listing: offer.listing,
+                     manager: manager, copy: copy)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.name).font(TacticalTypography.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
+                    ModFavoriteButton(entry: entry, manager: manager, copy: copy)
                     if !entry.version.isEmpty {
                         Text(verbatim: "v\(entry.version)").font(TacticalTypography.caption).monospacedDigit().foregroundStyle(c.muted)
                     }
@@ -149,12 +150,16 @@ private struct ModCard: View {
             }.font(TacticalTypography.caption).monospacedDigit()
         }
         TacticalActionRow {
-            Label(copy.compatibility(offer, build: manager.inventory?.build),
+            Label(copy.compatibility(level),
                   systemImage: level == .tested ? "checkmark.seal" :
                     level == .incompatible ? "exclamationmark.triangle" : "questionmark.circle")
                 .foregroundStyle(level == .tested ? c.success : level == .incompatible ? c.warning : c.muted)
-            Text(manager.inventory == nil ? copy("ui.mod.unchecked") : copy.status(item))
+            Text(manager.inventory == nil ? copy("ui.mod.syncPending") : copy.status(item))
         }.font(TacticalTypography.caption)
+        if offer.listing?.unavailable == true || offer.listing?.discontinued == true {
+            Text(copy(offer.listing?.unavailable == true ? "ui.mod.unavailable" : "ui.mod.discontinued"))
+                .font(TacticalTypography.caption).foregroundStyle(c.warning)
+        }
         if let version = offer.newerVersion {
             Text(copy("ui.mod.newVersion") + " · " + version).font(TacticalTypography.caption)
         }
@@ -170,6 +175,15 @@ private struct ModCard: View {
 
     @ViewBuilder private var details: some View {
         TacticalDivider()
+        if let listing = offer.listing, !listing.images.isEmpty {
+            ModPhotoStrip(listing: listing, manager: manager, copy: copy)
+        }
+        ModEvidenceDetails(manager: manager, copy: copy, id: entry.id, item: item,
+                           target: offer.listing?.gameBuild ?? entry.gameBuild)
+        if let notes = offer.releaseNotes {
+            Text(copy("ui.mod.changes") + " · " + notes.value(copy.language)).font(TacticalTypography.body)
+        }
+        related
         if !entry.usage.isEmpty {
             Text(copy(entry.usage)).fixedSize(horizontal: false, vertical: true).font(TacticalTypography.body)
         }
@@ -199,14 +213,32 @@ private struct ModCard: View {
             if let author = offer.listing?.authorURL {
                 TacticalLink(title: copy("ui.mod.authorPage"), destination: author)
             }
-            if let cover = offer.listing?.coverURL {
-                TacticalLink(title: copy("ui.mod.previewImage"), destination: cover, symbol: "photo")
-            }
             if item == nil && !entry.bundled && level != .incompatible && manager.canOffer(entry) {
                 TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
                     manager.pick(entry: entry.id)
                 }.disabled(blocked || manager.staged != nil)
             }
+        }
+    }
+
+    @ViewBuilder private var related: some View {
+        let similar = manager.recommendations.offers.filter {
+            $0.id != entry.id && !$0.entry.component && $0.listing?.unavailable != true &&
+            ($0.entry.author == entry.author || ($0.entry.category == entry.category && entry.category != "unknown"))
+        }
+        ForEach(similar.prefix(3)) { other in
+            Button {
+                manager.tab = .featured
+                manager.query = other.entry.name
+                manager.expanded.insert(other.id)
+                manager.platform = nil
+                manager.category = ""
+                manager.filter = .all
+                manager.favoritesOnly = false
+            } label: {
+                Text((other.entry.author == entry.author ? entry.author : copy.category(entry.category)) +
+                     " · " + other.entry.name)
+            }.buttonStyle(.link).font(TacticalTypography.caption)
         }
     }
 
@@ -220,17 +252,21 @@ private struct ModCard: View {
                     manager.category = ""
                     manager.platform = nil
                     manager.filter = .all
+                    manager.favoritesOnly = false
                 }
             } else if !manager.canOffer(entry) {
                 Label(copy("ui.mod.depsBroken"), systemImage: "exclamationmark.triangle").font(TacticalTypography.caption)
             } else if entry.component || entry.bundled || canDownload {
-                let title = copy(entry.bundled ? "ui.mod.install" : "ui.mod.get")
+                let title = copy(entry.bundled ? "ui.mod.install" : manager.live ? "ui.mod.get" : "ui.mod.download")
                 TacticalButton(title: title, symbol: entry.bundled ? "plus" : "square.and.arrow.down", primary: true) {
-                    if canDownload { manager.fetch(offer, direct: direct) }
+                    if !manager.live { manager.cacheOnly(offer) }
+                    else if canDownload { manager.fetch(offer, direct: direct) }
                     else { manager.fetch(entry, direct: direct) }
-                }.disabled(blocked || manager.staged != nil || level == .incompatible)
+                }.disabled(blocked || manager.staged != nil || level == .incompatible ||
+                           (entry.bundled && !available) || offer.listing?.unavailable == true)
                     .accessibilityIdentifier("mods.install." + entry.id)
-                    .help(direct ? title : copy("ui.mod.reviewInstall"))
+                    .help(!manager.live && entry.bundled ? copy("ui.mod.offline") :
+                            direct || !manager.live ? title : copy("ui.mod.reviewInstall"))
             } else {
                 TacticalLink(title: copy("ui.mod.openDownload"), destination: entry.source, presentation: .secondary)
             }
@@ -256,9 +292,46 @@ private struct ModCover: View {
     let entry: ModCatalog.Entry
     let category: String
     let theme: InterfaceTheme
-    let directorySymbol: String?
+    let listing: ModListing?
+    let manager: ModManager
+    let copy: ModCopy
+
+    var body: some View {
+        let c = TacticalColors(scheme: .dark, theme: theme)
+        ModIconCover(id: entry.id, tokenName: listing?.cover, theme: theme)
+            .overlay {
+                if let listing, let url = listing.thumbnail {
+                    Button {
+                        manager.galleryIndex = 0
+                        manager.gallery = listing
+                    } label: {
+                        ModPhoto(listing: listing, url: url, manager: manager).contentShape(.rect)
+                    }.buttonStyle(.plain).accessibilityLabel(copy("ui.mod.previewImage"))
+                }
+            }
+            .overlay(alignment: .leading) {
+                Text(category.uppercased()).font(TacticalTypography.caption.weight(.bold)).tracking(1.1)
+                    .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(.black.opacity(0.68)).overlay(alignment: .leading) { Rectangle().fill(c.accent).frame(width: 2) }
+                    .padding(.leading, 16).allowsHitTesting(false)
+            }
+            .frame(height: 86).clipped().background(c.sidebarShadow)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("mods.cover." + entry.id)
+    }
+}
+
+/// Preserve the same approved drawing in the card, detail and gallery fallback.
+struct ModIconCover: View {
+    let id: String
+    let tokenName: String?
+    let theme: InterfaceTheme
+    private var directorySymbol: String? {
+        guard let token = tokenName, !token.contains("/") else { return nil }
+        return token
+    }
     private var symbol: String {
-        switch entry.id {
+        switch id {
         case "ping": "antenna.radiowaves.left.and.right"
         case "session": "stopwatch"
         case "supplies": "cross.case"
@@ -284,7 +357,7 @@ private struct ModCover: View {
                 }
                 ctx.stroke(grid, with: .color(.white.opacity(0.07)), lineWidth: 0.6)
                 let center = CGPoint(x: size.width * 0.72, y: size.height / 2)
-                if entry.id == "ping" {
+                if id == "ping" {
                     var wave = Path()
                     for i in 0...80 {
                         let x = CGFloat(i) * size.width / 80
@@ -293,7 +366,7 @@ private struct ModCover: View {
                         if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
                     }
                     ctx.stroke(wave, with: .color(c.accent.opacity(0.43)), lineWidth: 1.4)
-                } else if entry.id == "session" {
+                } else if id == "session" {
                     for tick in 0..<60 {
                         let angle = Double(tick) * .pi / 30
                         let outer: CGFloat = 86
@@ -303,7 +376,7 @@ private struct ModCover: View {
                         marks.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
                         ctx.stroke(marks, with: .color(c.accent.opacity(0.5)), lineWidth: tick.isMultiple(of: 5) ? 3 : 1)
                     }
-                } else if entry.id == "supplies" {
+                } else if id == "supplies" {
                     for row in 0..<3 {
                         for index in 0..<(8 - row * 2) {
                             let box = CGRect(x: center.x - 67 - CGFloat(index * 11),
@@ -332,13 +405,7 @@ private struct ModCover: View {
                 Image(systemName: symbol).font(.system(size: 29, weight: .medium)).foregroundStyle(c.accent).tag(1)
             }
             .accessibilityHidden(true)
-            .overlay(alignment: .leading) {
-                Text(category.uppercased()).font(TacticalTypography.caption.weight(.bold)).tracking(1.1)
-                    .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(.black.opacity(0.68)).overlay(alignment: .leading) { Rectangle().fill(c.accent).frame(width: 2) }
-                    .padding(.leading, 16)
-            }
         }
-        .frame(height: 86).clipped().background(c.sidebarShadow)
+        .clipped()
     }
 }

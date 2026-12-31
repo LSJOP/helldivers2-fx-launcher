@@ -172,7 +172,7 @@ COMPONENT_ROLES = ("loader", "support", "builtinSupport")
 
 def requirements(key, item, catalog):
     if key in catalog:
-        return catalog[key]["requires"]
+        return installed_spec(item, catalog[key])["requires"]
     deps = item.get("requires", {})
     check(isinstance(deps, dict) and len(deps) <= len(catalog), "invalid")
     for dep, version in deps.items():
@@ -220,6 +220,39 @@ def labels(item):
 
 def pinned(p, spec):
     return all(p.get(k) == spec[k] for k in labels(spec)) and p["files"] == spec["files"]
+
+
+def installed_spec(item, current):
+    # Previous pins only describe existing receipts. Uploads always require the
+    # current signed spec. Never derive plugin permissions from the local DB.
+    if item.get("build") and item["version"] != current["version"]:
+        for pin in current.get("previousPins", []):
+            past = dict(current, **pin)
+            if item["build"] == pin["targetBuild"] and pinned(item, past):
+                return past
+    return current
+
+
+def version_id(item):
+    return fingerprint([item["id"], item["version"], item["build"], item["files"]])
+
+
+def versions(item):
+    older = item.get("history", [])
+    check(isinstance(older, list), "damaged")
+    return ([item["previous"]] if item.get("previous") else []) + older
+
+
+def retain_versions(item, prior):
+    # Configuration in the game prefix stays untouched. The original adoption
+    # backup belongs to the installation and is never a removable version.
+    saved = {k: v for k, v in prior.items() if k not in ("previous", "history", "backup", "backupBuild")}
+    item["previous"] = saved
+    skip = {version_id(saved), version_id(item)}
+    item["history"] = [v for v in versions(prior) if version_id(v) not in skip]
+    if "backup" in prior:
+        item["backup"] = prior["backup"]
+        item["backupBuild"] = prior["backupBuild"]
 
 
 def layout(item, counters):
@@ -364,13 +397,23 @@ class Inventory:
                 bad = True
             files = ([n for n, pos in self.db["placements"].items() if pos[0] == key]
                      if key in mods else item["original"])
+            hashes = sorted(f["sha"] for f in item["files"])
+            if item["enabled"]:
+                intact = key not in changed and sorted(self.live[n][2] for n in files if n in self.live) == hashes
+            else:
+                intact = all((stamp(self.object(f["sha"])) or [])[1:] == [f["bytes"], f["sha"]]
+                             for f in item["files"])
+            backups = [dict(id=version_id(v), version=v["version"], build=v["build"],
+                            updatedAt=v.get("updatedAt"), size=sum(f["bytes"] for f in v["files"]),
+                            restorable=self.may_restore(key, v)) for v in versions(item)]
             items.append(dict(labels(item), origin="managed" if key in mods else "external",
                               enabled=item["enabled"], changed=key in changed, stale=item.get("build", self.build) != self.build,
                               requires=deps, repairable=key in changed and self.repairable(key), dependencyIssue=bad,
                               installedAt=item.get("installedAt"), updatedAt=item.get("updatedAt"), banks=sorted(banks_of(item)),
                               rollback=bool(item.get("previous")), adopted="backup" in item,
                               localized=item.get("localized", False), order=len(items), requiredBy=consumers.get(key, []),
-                              content=hashlib.sha256("".join(sorted(f["sha"] for f in item["files"])).encode()).hexdigest(),
+                              filesOK=intact, fileSHA256=hashes, backups=backups,
+                              content=hashlib.sha256("".join(hashes).encode()).hexdigest(),
                               size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
         for name in self.unknown:
             items.append(dict(id="unknown-" + fingerprint(name), name=name, version="", category="unknown", author="",
@@ -386,6 +429,15 @@ class Inventory:
 
     def has_inbox(self):
         return self.root.exists() and any(INBOX.fullmatch(p.name) for p in self.root.iterdir())
+
+    def may_restore(self, key, record):
+        if record["id"] != key or record["build"] != self.build:
+            return False
+        spec = self.catalog.get(key)
+        if not spec:
+            return bool(re.fullmatch(r"asset-[0-9a-f]{64}", key))
+        spec = installed_spec(record, spec)
+        return pinned(record, spec)
 
     def ensure_root(self):
         p = self.home
@@ -456,14 +508,11 @@ class Inventory:
                 changed = True
                 now = time.time()
                 item.update(installedAt=prior.get("installedAt") if prior else now, updatedAt=now)
+                item.update(build=self.build, enabled=prior["enabled"] if prior else True)
                 if prior:
-                    item["previous"] = {k: v for k, v in prior.items() if k not in ("previous", "backup", "backupBuild")}
-                    if "backup" in prior:
-                        item["backup"] = prior["backup"]
-                        item["backupBuild"] = prior["backupBuild"]
+                    retain_versions(item, prior)
                 else:
                     db["order"].append(key)
-                item.update(build=self.build, enabled=prior["enabled"] if prior else True)
                 db["mods"][key] = item
                 if item["enabled"]:
                     roots.append(key)
@@ -507,7 +556,7 @@ class Inventory:
         if op in ORDER_OPS:
             check(not any(m.get("build") != self.build for m in mods.values()), "update")
             check(len(ids) == (2 if op == "move" else 1 if op in ("up", "down") else 0), "invalid")
-        if op in ("up", "down", "rollback", "repair"):
+        if op in ("up", "down", "rollback", "repair", "clearBackups"):
             check(len(ids) == 1, "invalid")
         for name, (key, before) in db["placements"].items():
             if name in self.live:
@@ -569,17 +618,35 @@ class Inventory:
                     order.remove(key)
                 else:
                     item["enabled"] = False
+        elif op == "profile":
+            enabled = request.get("enabledIDs")
+            check(isinstance(enabled, list) and len(enabled) == len(set(enabled)) and
+                  set(enabled) <= set(ids), "invalid")
+            # Resolve all roots for cycles. An incomplete profile must never
+            # silently activate a disabled dependency or reorder a saved pair.
+            desired = ids + [k for k in order if k not in ids]
+            resolved = deployment_order(desired, mods, foreign, self.catalog)
+            check([k for k in resolved if k in ids] == ids, "order")
+            check(set(resolve(mods, foreign, self.catalog, enabled)) & set(mods) == set(enabled), "shared")
+            order[:] = resolved
+            for k, item in mods.items():
+                item["enabled"] = k in enabled
+            roots = enabled
+        elif op == "clearBackups":
+            item = mods[ids[0]]
+            item.pop("previous", None)
+            item.pop("history", None)
         elif op == "rollback":
             item = mods[ids[0]]
-            previous = item.pop("previous", None)
-            check(previous and previous["build"] == self.build, "update")
-            backup = item.pop("backup", None)
-            previous["previous"] = item
-            previous["enabled"] = item["enabled"]
-            previous.update(installedAt=item.get("installedAt"), updatedAt=time.time())
-            if backup:
-                previous["backup"] = backup
-                previous["backupBuild"] = item.pop("backupBuild")
+            key = request.get("backupID")
+            version = next((v for v in versions(item) if not key or version_id(v) == key), None)
+            check(version and self.may_restore(ids[0], version), "update")
+            previous = dict(version)
+            for f in previous["files"]:
+                st = stamp(self.object(f["sha"]))
+                check(st and st[1:] == [f["bytes"], f["sha"]], "damaged", item["name"])
+            previous.update(installedAt=item.get("installedAt"), updatedAt=time.time(), enabled=item["enabled"])
+            retain_versions(previous, item)
             mods[ids[0]] = previous
             if previous["enabled"]:
                 roots = ids
@@ -620,7 +687,7 @@ class Inventory:
             keys = [k for k in default if k in mods] + [k for k in order if k not in default]
             default[:] = deployment_order(keys, mods, foreign, self.catalog)
         if old_order != order:
-            db["undo"] = old_order if op in ORDER_OPS else []
+            db["undo"] = old_order if op in ORDER_OPS | {"profile"} else []
         wanted = self.destinations(db, foreign, returned, request)
         if op == "repair":
             check(wanted == {name: [owner, before[2]] for name, (owner, before)
@@ -659,7 +726,7 @@ class Inventory:
             if not item["enabled"]:
                 continue
             if key in self.catalog:
-                spec = self.catalog[key]
+                spec = installed_spec(item, self.catalog[key])
                 localized = item.get("localized") and spec.get("localizedSHA")
                 if localized:
                     spec = copy.deepcopy(spec)
@@ -712,7 +779,7 @@ class Inventory:
         for bank, last in highest.items():
             if bank in counters or any(k.startswith(bank) for k in self.db["placements"]):
                 check(all(i in busy[bank] or f"{bank}.patch_{i}" in wanted for i in range(last)), "order", bank)
-        if conflicts and not (request["operation"] in ORDER_OPS | {"install", "enable", "rollback"} and
+        if conflicts and not (request["operation"] in ORDER_OPS | {"install", "enable", "rollback", "profile"} and
                               request.get("acceptOverlap") is True):
             raise Refused("overlap:" + "\n".join(conflicts.values()))
         db["accepted"] = sorted(accepted)
@@ -763,7 +830,7 @@ class Inventory:
     def garbage_collect(self, db):
         referenced = set()
         for item in db["mods"].values():
-            for version in (item, item.get("previous", {})):
+            for version in [item] + versions(item):
                 referenced.update(f["sha"] for f in version.get("files", []))
             referenced.update(item.get("backup", {}).values())
         for path in self.root.iterdir():

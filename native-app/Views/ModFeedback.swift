@@ -34,6 +34,9 @@ struct ModFeedback: View {
             }
         } else if let native = manager.nativeError {
             TacticalWarningBanner(text: native.message(copy.language), isError: true)
+        } else if let name = manager.cachedName {
+            Label(copy("ui.mod.cached") + " · " + name, systemImage: "internaldrive")
+                .foregroundStyle(.secondary).font(TacticalTypography.body)
         } else if manager.success {
             Label(copy("ui.mod.success"), systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary).font(TacticalTypography.body).accessibilityIdentifier("mods.success")
@@ -61,11 +64,13 @@ struct ModFeedback: View {
         case .adopt: "ui.mod.adopt"
         case .release: "ui.mod.release"
         case .restore: "ui.mod.restore"
+        case .clearBackups: "ui.mod.clearBackups"
         default: "ui.mod.remove"
         }
         let note = switch request.operation {
         case .adopt: "ui.mod.adoptNote"
         case .release, .restore: "ui.mod.restoreNote"
+        case .clearBackups: "ui.mod.backupNote"
         default: "ui.mod.removeNote"
         }
         let title = copy(request.acceptOverlap ? "ui.mod.overlap" : action)
@@ -134,9 +139,11 @@ struct ModPreview: View {
                             Text(copy.requirements(package.requires ?? info.requires, catalog: manager.catalog))
                                 .font(TacticalTypography.caption)
                         }
-                        Text(copy(info.usage)).fixedSize(horizontal: false, vertical: true)
-                        if let inventory = manager.inventory, info.build != inventory.build {
-                            TacticalWarningBanner(text: copy("ui.mod.unverified") + " · " + inventory.build)
+                        if !info.usage.isEmpty { Text(copy(info.usage)).fixedSize(horizontal: false, vertical: true) }
+                        if let inventory = manager.inventory {
+                            let level = manager.compatibility(of: package)
+                            Text(copy.compatibility(level) + " · Build " + inventory.build)
+                                .foregroundStyle(level == .incompatible ? Color.orange : Color.secondary)
                         }
                     } else {
                         if let deps = package.requires {
@@ -172,10 +179,10 @@ struct ModPreview: View {
             if let issue { TacticalWarningBanner(text: copy.message(issue), isError: true) }
             if confirmOverlap { TacticalWarningBanner(text: copy("ui.mod.overlapNote")) }
             TacticalActionRow {
-                if manager.inventory == nil {
+                if !manager.live {
                     TacticalButton(title: copy("ui.mod.inspect"), symbol: "arrow.clockwise", primary: true) {
                         manager.run(.scan)
-                    }.disabled(!available)
+                    }.disabled(!manager.canInspect).help(copy(manager.canInspect ? "ui.mod.inspect" : "ui.mod.offline"))
                 } else {
                     TacticalButton(title: copy(confirmOverlap ? "ui.mod.overlap" : replacing ? "ui.mod.replace" : "ui.mod.install"),
                                    symbol: "square.and.arrow.down", primary: true) {

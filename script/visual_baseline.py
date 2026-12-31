@@ -15,7 +15,7 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def comparison(page, previous, actual):
+def comparison(page, previous, actual, *, consolidated=False):
     # Positive selection keeps the live clock, app version, hardware values,
     # session text, charts, animation bands and remote MOD contents out of the diff.
     regions = []
@@ -47,6 +47,32 @@ def comparison(page, previous, actual):
                 include(theme + " " + label, [int(x)+offset, round(y)+8, span, 137], 0.17,
                         [int(left)+offset, round(top)+8, span, 137])
         require(abs(positions[0]-positions[1]) < 1, "Misaligned theme previews")
+        if consolidated:
+            require(actual["settings.language"][1] <= actual["settings.appearance"][1] < positions[0],
+                    "Basic settings must precede themes")
+            require(positions[0] < actual["settings.visualEffects"][1] < actual["settings.interfaceAudio"][1],
+                    "Expected themes, effects and sounds together in Settings")
+    elif page == "mods":
+        # The offline, empty profile keeps the original two embedded icon
+        # covers in row one. Compare their drawings, not new text or controls.
+        positions = []
+        for key, x in (("ping", 260), ("session", 717)):
+            # Align the displacement of the backing-pixel origins before
+            # converting to points. Both original rows start at 493.5 pt.
+            left, top, width, height = actual["mods.cover." + key] if consolidated else [x, 493.5, 443, 86]
+            require(abs(left-x) < 1 and abs(width-443) < 1 and abs(height-86) < 1 and
+                    410 < top < 745, "Changed MOD cover " + key)
+            positions.append(top)
+            shift = round(top - 493.5)
+            include(key + " artwork", [x+202, 497, 230, 78], 0.13,
+                    [round(left)+202, 497+shift, 230, 78])
+            include(key + " icon", [x+296, 514, 46, 44], 0.09,
+                    [round(left)+296, 514+shift, 46, 44])
+        require(abs(positions[0]-positions[1]) < 1, "Misaligned MOD covers")
+        if consolidated:
+            require(all(k in actual for k in ("mods.filter", "mods.sort", "mods.category", "mods.platform")),
+                    "Missing filters or sorting")
+            require(actual["mods.sort"][0] > actual["mods.filter"][0], "Sorting must follow status")
     elif page == "logs":
         include("log actions", [262, 325, 590, 50])
         include("log surface", [265, 550, 881, 260])
@@ -55,6 +81,8 @@ def comparison(page, previous, actual):
         include("panel headers", [260, 442, 880, 46])
         include("hardware panel", [260, 488, 880, 189], 0.08)
     elif page == "dashboard":
+        if consolidated:
+            require(not any(k.startswith("settings.") for k in actual), "Settings leaked onto Dashboard")
         include("graphics card", [266, 426, 423, 267], 0.09)
         include("launch action", [262, 728, 877, 36])
         include("FX controls", [276, 787, 270, 37])
@@ -105,7 +133,8 @@ def check(args, result, native, digest, check_resources):
                             "Missing or altered capture " + name)
                     frames.append(rows[0]["frames"])
                 pairs.append(dict(reference=str(BASE / name), candidate=str(args.compare / name),
-                                  regions=comparison(page, *frames)))
+                                  regions=comparison(page, *frames,
+                                                     consolidated=sample["app"]["commit"] != ref["app"]["commit"])))
     elif args.pages != PAGES or args.themes != THEMES:
         raise ValueError("Select --compare when requesting views")
     request = dict(native=str(native), bundle=str(app) if app else None, images=assets["images"], pairs=pairs)

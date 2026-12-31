@@ -241,6 +241,36 @@
           "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "bytes": 0
         }
+      ],
+      "previousPins": [
+        {
+          "version": "1.0.0",
+          "files": [
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0",
+              "key": "9ba626afa44a3aa3.patch_0",
+              "sha": "a024a8fc0d6e15297b3eac0e0362561adc290aadd36b67a88ae35c0ac2e63594",
+              "bytes": 1664
+            },
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+              "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+              "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bytes": 0
+            },
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+              "key": "9ba626afa44a3aa3.patch_0.stream",
+              "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bytes": 0
+            }
+          ],
+          "requires": {
+            "mdl3": "3.6.0-dev.1"
+          },
+          "packageSHA": "94734dd3f5205780cb81b5b1d1089d2816ed183e5c1a7041d2ad51c09d8eb3f2",
+          "targetBuild": "27243501"
+        }
       ]
     },
     {
@@ -280,6 +310,37 @@
           "key": "9ba626afa44a3aa3.patch_0.stream",
           "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
           "bytes": 0
+        }
+      ],
+      "previousPins": [
+        {
+          "version": "1.0.0",
+          "files": [
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0",
+              "key": "9ba626afa44a3aa3.patch_0",
+              "sha": "963303e695570d48329be9940cd9a03f93b1b03ca742fa5edc14bedb61a7a76a",
+              "bytes": 3232
+            },
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+              "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+              "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bytes": 0
+            },
+            {
+              "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+              "key": "9ba626afa44a3aa3.patch_0.stream",
+              "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+              "bytes": 0
+            }
+          ],
+          "requires": {
+            "mdl3": "3.6.0-dev.1",
+            "hub": "0.7.5"
+          },
+          "packageSHA": "35038c00f234f01f42371fe803e5e730abc3fd09712926ed242390192adc406b",
+          "targetBuild": "27243501"
         }
       ]
     },

@@ -33,6 +33,24 @@ struct InstalledMods: View {
                     }.disabled(!available || inventory.pending)
                 }
             }
+            let incompatible = manager.incompatibleIDs
+            let affected = manager.managed.filter { $0.enabled && incompatible.contains($0.id) }
+            if !affected.isEmpty {
+                TacticalActionRow {
+                    Text(affected.map(\.name).joined(separator: " · ")).font(TacticalTypography.body)
+                    TacticalButton(title: copy("ui.mod.disableIncompatible"), symbol: "pause") {
+                        manager.run(.disable, ids: affected.map(\.id))
+                    }.disabled(!available || inventory.pending)
+                }
+            }
+            let availableUpdates = manager.updates
+            let updates = availableUpdates.filter { $0.canStage && !$0.ignored }
+            if !updates.isEmpty {
+                TacticalButton(title: copy("ui.mod.updateAll") + " · " + String(updates.count),
+                               symbol: "arrow.down.circle") {
+                    manager.stageUpdates(updates.map(\.id))
+                }.disabled(!available || inventory.pending || manager.staged != nil)
+            }
             if !manager.managed.isEmpty && manager.selected.isEmpty && manager.confirmation == nil {
                 TacticalActionRow {
                     TacticalButton(title: copy(manager.canReturnToVanilla ? "ui.mod.vanilla" : "ui.mod.disableAll"),
@@ -72,10 +90,10 @@ struct InstalledMods: View {
                     }.disabled(!available || inventory.pending)
                 }
                 LazyVStack(alignment: .leading, spacing: TacticalSpacing.small) {
-                    ForEach(manager.visible) { item in row(item) }
+                    ForEach(manager.visible) { item in row(item, availableUpdates, incompatible) }
                     if !manager.components.isEmpty {
                         DisclosureGroup(isExpanded: $manager.showComponents) {
-                            ForEach(manager.components) { item in row(item) }
+                            ForEach(manager.components) { item in row(item, availableUpdates, incompatible) }
                         } label: {
                             Label(copy("ui.mod.components") + " · \(manager.components.count)", systemImage: "square.stack.3d.up")
                                 .font(TacticalTypography.module)
@@ -90,9 +108,10 @@ struct InstalledMods: View {
         }
     }
 
-    private func row(_ item: ModInventory.Item) -> some View {
-        InstalledModRow(manager: manager, item: item, copy: copy)
-            .disabled(!available || manager.inventory?.pending == true)
+    private func row(_ item: ModInventory.Item, _ updates: [ModUpdate], _ incompatible: Set<String>) -> some View {
+        InstalledModRow(manager: manager, item: item, update: updates.first { $0.id == item.id },
+                        blocked: incompatible.contains(item.id), copy: copy,
+                        available: available && manager.inventory?.pending != true)
     }
 }
 
@@ -114,7 +133,10 @@ private struct ModEmpty: View {
 private struct InstalledModRow: View {
     @Bindable var manager: ModManager
     let item: ModInventory.Item
+    let update: ModUpdate?
+    let blocked: Bool
     let copy: ModCopy
+    let available: Bool
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @State private var dropTarget = false
@@ -132,7 +154,7 @@ private struct InstalledModRow: View {
     }
 
     var body: some View {
-        if manager.allowDrag(item) {
+        if available && manager.allowDrag(item) {
             panel
                 .overlay {
                     if dropTarget {
@@ -153,7 +175,7 @@ private struct InstalledModRow: View {
         return VStack(alignment: .leading, spacing: TacticalSpacing.small) {
             HStack(spacing: 12) {
                 if item.managed {
-                    if manager.allowDrag(item) {
+                    if available && manager.allowDrag(item) {
                         Image(systemName: "line.3.horizontal")
                             .padding(.vertical, 6).contentShape(.rect)
                             .draggable(ModPriorityDrag(key: item.id, session: manager.dragSession)) {
@@ -163,6 +185,7 @@ private struct InstalledModRow: View {
                             .help(copy("ui.mod.orderHint"))
                     }
                     Toggle(item.name, isOn: checked).toggleStyle(.checkbox).labelsHidden()
+                        .disabled(!available)
                         .accessibilityIdentifier("mods.select." + item.id)
                     Text(String(format: "%02d", item.order + 1)).font(.body.monospacedDigit()).foregroundStyle(c.accent)
                 } else {
@@ -176,36 +199,36 @@ private struct InstalledModRow: View {
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
                 }
                 Spacer(minLength: 2)
+                if let offer = manager.offer(for: item.id) {
+                    ModFavoriteButton(entry: offer.entry, manager: manager, copy: copy)
+                }
                 TacticalStatusBadge(text: copy.status(item), tone: issue ? .warning : item.enabled && item.managed ? .success : .neutral)
                 if item.managed {
                     Toggle(copy("ui.mod.enable") + " " + item.name, isOn: enabled).labelsHidden().tacticalSwitch(size: .small)
-                        .disabled(item.changed || (item.stale && !item.enabled))
+                        .disabled(!available || item.changed || (item.stale && !item.enabled) ||
+                            (!item.enabled && blocked))
+                        .help(!available ? copy("ui.mod.offline") : copy("ui.mod.enable"))
                         .accessibilityIdentifier("mods.enabled." + item.id)
-                    menu
+                    menu.disabled(!available).help(!available ? copy("ui.mod.offline") : copy("ui.mod.more"))
                 }
             }
-            dates
-            if let offer = manager.offer(for: item.id), offer.entry.version == item.version {
-                Text(copy.summary(offer)).font(TacticalTypography.body)
-                Text([copy.compatibility(offer, build: manager.inventory?.build),
-                      copy.requirements(item.requires ?? offer.entry.requires, catalog: manager.catalog)]
-                    .filter { !$0.isEmpty }.joined(separator: "   ·   "))
-                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
-            } else if let entry = manager.catalog?[item.id], item.version == entry.version {
-                Text(copy(entry.summary)).font(TacticalTypography.body)
-                Text([copy.compatibility(entry, build: manager.inventory?.build),
-                      copy.requirements(item.requires ?? entry.requires, catalog: manager.catalog)].filter { !$0.isEmpty }.joined(separator: "   ·   "))
-                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
-            } else {
-                if let deps = item.requires, !deps.isEmpty {
-                    Text(copy.requirements(deps, catalog: manager.catalog)).font(TacticalTypography.caption)
-                }
-                Text(copy("ui.mod.unverified")).font(TacticalTypography.caption).foregroundStyle(c.muted)
+            let level = manager.compatibility(of: item)
+            Text([copy.compatibility(level), copy.requirements(item.requires ?? [:], catalog: manager.catalog)]
+                .filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                .font(TacticalTypography.caption)
+                .foregroundStyle(level == .tested ? c.success : level == .incompatible ? c.warning : c.muted)
+            if issue {
+                Text(copy(item.changed ? "ui.mod.modified" : item.stale ? "ui.mod.recheck" : "ui.mod.depsBroken"))
+                    .font(TacticalTypography.caption).foregroundStyle(c.warning)
             }
+            if let update {
+                ModUpdateRow(manager: manager, update: update, copy: copy, available: available)
+            }
+            details
             if item.repairable == true {
                 TacticalButton(title: copy("ui.mod.repair"), symbol: "wrench.and.screwdriver") {
                     manager.run(.repair, ids: [item.id])
-                }.accessibilityIdentifier("mods.repair." + item.id)
+                }.disabled(!available).accessibilityIdentifier("mods.repair." + item.id)
             }
             if !item.requiredBy.isEmpty {
                 Text(copy("ui.mod.requiredBy") + "  " + item.requiredBy.joined(separator: ", "))
@@ -224,6 +247,40 @@ private struct InstalledModRow: View {
         }
         .padding(TacticalSpacing.panel)
         .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+    }
+
+    private var details: some View {
+        let offer = manager.offer(for: item.id)
+        let listing = offer?.listing ?? manager.savedListings[item.id]
+        return DisclosureGroup(copy("ui.mod.details")) {
+            VStack(alignment: .leading, spacing: 7) {
+                dates
+                if let offer, offer.latest == item.version { Text(copy("ui.mod.current")) }
+                if let offer, offer.entry.version == item.version { Text(copy.summary(offer)) }
+                else if let listing { Text(listing.summary.value(copy.language)) }
+                ModEvidenceDetails(manager: manager, copy: copy, id: item.sourceID ?? item.id, item: item,
+                                   target: listing?.gameBuild ?? offer?.entry.gameBuild)
+                if let listing, !listing.images.isEmpty {
+                    ModPhotoStrip(listing: listing, manager: manager, copy: copy)
+                }
+                if let url = listing?.originalURL ?? offer?.entry.source, ModDirectory.safe(url) {
+                    TacticalLink(title: copy("ui.mod.source"), destination: url)
+                }
+                if let backups = item.backups, !backups.isEmpty {
+                    ForEach(backups) { backup in
+                        TacticalActionRow {
+                            Text(verbatim: "v" + backup.version + " · Build " + backup.build + " · " + copy.size(backup.size))
+                            Button(copy("ui.mod.rollback")) {
+                                manager.run(.rollback, ids: [item.id], backupID: backup.id)
+                            }.disabled(!available || !backup.restorable)
+                        }
+                    }
+                    Button(copy("ui.mod.clearBackups"), role: .destructive) {
+                        manager.review(.clearBackups, ids: [item.id])
+                    }.disabled(!available)
+                }
+            }.padding(.top, 5).frame(maxWidth: .infinity, alignment: .leading)
+        }.font(TacticalTypography.caption)
     }
 
     @ViewBuilder private var dates: some View {
@@ -249,18 +306,7 @@ private struct InstalledModRow: View {
             if let next = manager.neighbor(item, above: false) {
                 Button(copy("ui.mod.down")) { manager.move(item.id, to: next) }
             }
-            if let offer = manager.offer(for: item.id), let catalog = manager.catalog,
-               offer.entry.version.compare(item.version, options: .numeric) == .orderedDescending,
-               offer.canDownload(catalog, build: manager.inventory?.build) {
-                Button(copy("ui.mod.replace") + " · " + offer.entry.version) {
-                    manager.fetch(offer, direct: false)
-                }.disabled(manager.staged != nil)
-            }
             if let entry = manager.catalog?[item.id], entry.bundled || entry.component {
-                Button(item.version == entry.version ? copy("ui.mod.current") :
-                        copy("ui.mod.replace") + " · " + entry.version) {
-                    manager.fetch(entry, direct: false)
-                }.disabled(manager.staged != nil || item.version == entry.version)
                 if !entry.bundled {
                     Button(copy("ui.mod.fromFile")) { manager.pick(entry: item.id) }.disabled(manager.staged != nil)
                 }
@@ -270,8 +316,9 @@ private struct InstalledModRow: View {
                     else { manager.pick(entry: item.id) }
                 }.disabled(manager.staged != nil)
             }
-            if item.rollback {
-                Button(copy("ui.mod.rollback")) { manager.run(.rollback, ids: [item.id]) }
+            if item.enabled && !item.version.isEmpty && item.filesOK == true && !item.dependencyIssue && !item.stale {
+                Button(copy("ui.mod.recordPass")) { manager.record(.compatible, item: item) }
+                Button(copy("ui.mod.recordIssue")) { manager.record(.incompatible, item: item) }
             }
             if item.adopted {
                 Button(copy("ui.mod.release")) { manager.review(.release, ids: manager.managed.filter(\.adopted).map(\.id)) }

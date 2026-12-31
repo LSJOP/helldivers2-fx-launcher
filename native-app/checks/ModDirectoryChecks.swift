@@ -3,13 +3,17 @@ import Foundation
 @testable import LauncherFixtureCore
 #endif
 
-private actor Responses: ModFeedTransport {
+private actor Responses: ModFeedTransport, ModImageTransport {
     var queue: [ModResponse]
     var headers: [(String?, String?)] = []
     private var hold = false
     private var suspended: CheckedContinuation<Void, Never>?
 
     init(_ values: [ModResponse]) { queue = values }
+
+    func fetch(_ url: URL, etag: String?, modified: String?) async throws -> ModResponse {
+        try await request(url, etag: etag, modified: modified)
+    }
 
     func request(_ url: URL, etag: String?, modified: String?) async throws -> ModResponse {
         headers.append((etag, modified))
@@ -39,12 +43,33 @@ private func expect(_ ok: Bool, _ name: String) throws {
             try await live(catalog, folder: folder)
             return
         }
+        if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--offline" {
+            let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+            let input = FileHandle.standardInput.readDataToEndOfFile()
+            let installed = try JSONDecoder().decode(ModInventory.self, from: input)
+            let scope = ModSnapshot.key(root: "isolated-review", stamp: "disposable")!
+            let stage = folder.appending(path: "Library")
+            try expect(!FileManager.default.fileExists(atPath: stage.path), "unique output required")
+            let cache = ModRefresh(feeds: ModFeed.standard, file: folder.appending(path: "feeds-v1.json"))
+            let offers = ModOffer.collect(catalog: catalog, snapshot: await cache.current(catalog: catalog))
+            var listings = [String: ModListing]()
+            for offer in offers { listings[offer.entry.installID] = offer.listing }
+            let saved = try await ModLibrary(root: stage).commit(installed, scope: scope, listings: listings)
+            let restored = try await ModLibrary(root: stage).snapshot(scope)
+            try expect(restored?.inventory.token == "" && restored?.inventory.items == installed.items &&
+                       saved.date == restored?.date && installed.items.allSatisfy { $0.filesOK == true },
+                       "reopen real isolated installation with no live token")
+            print("PASS persisted isolated installation", installed.items.map(\.id))
+            return
+        }
         let temp = try ModScratch()
         defer { withExtendedLifetime(temp) {} }
         let data = try Data(contentsOf: URL(fileURLWithPath: "../catalog/mods-v1.json"))
         try await scheduling(catalog, data, temp.directory)
         try await archive(catalog, data, temp.directory)
         try platforms(catalog, data)
+        try await lifecycle(catalog, data, temp.directory)
+        try await images(catalog, data, temp.directory)
         print("PASS directory, trust boundaries, priorities, rankings, 12h/60s, rate limit, offline, deduplication, local receipts")
     }
 
@@ -146,6 +171,21 @@ private func expect(_ ok: Bool, _ name: String) throws {
         let snapshot = await ModHistory(file: ledger).current()
         try expect(snapshot.events.count == 5 && snapshot.totals[row.id] == 1 && snapshot.events[0].download == .local &&
                    snapshot.events[1].installation == .succeeded && snapshot.events[1].date <= Date(), "verified exactly once")
+        let downloads = ModArchiveCache(root: root.appending(path: "cached"))
+        try downloads.store(file, for: transfer)
+        try expect(try downloads.measure() == bytes, "cached archive bytes")
+        let cacheService = ModGuestService(history: history, downloads: downloads)
+        let reused = try await cacheService.online(row, catalog: catalog, build: row.gameBuild, progress: { _ in })
+        await history.finish(reused, result: .succeeded, catalog: catalog)
+        let cachedState = await history.current()
+        try expect(cachedState.totals[row.id] == 1 && cachedState.events.first?.download == .cached &&
+                   cachedState.events.first?.installation == .succeeded, "cached install never increments network total")
+        let unknown = downloads.root.appending(path: "unmanaged.zip")
+        try raw.write(to: unknown)
+        try raw.write(to: downloads.hit(transfer)!)
+        try expect(downloads.hit(transfer) == nil, "reject corrupted archive before reuse")
+        try expect(try downloads.measure(clear: true) == 0 && FileManager.default.fileExists(atPath: unknown.path),
+                   "clear only managed archive cache")
         let hidden = ModOffer.collect(catalog: catalog, snapshot: .init())
         try expect(!hidden.contains(where: { $0.id == row.id }) && catalog[row.id] != nil &&
             hidden.contains(where: { $0.entry.bundled }), "de-listing cannot remove installed receipts or signed bundles")
@@ -175,7 +215,7 @@ private func expect(_ ok: Bool, _ name: String) throws {
             .min(by: { $0.localizedStandardCompare($1) == .orderedAscending }), "size/name")
         try expect(ModSort.published.sort(all).first?.publishedAt == all.compactMap(\.publishedAt).max() &&
             ModSort.updated.sort(all).first?.updatedAt == all.compactMap(\.updatedAt).max(), "date sorting")
-        try expect(all.filter { $0.id == "reminder" }.count == 1 && all.first?.id == "session", "curated order")
+        try expect(all.filter { $0.id == "reminder" }.count == 1 && all.first?.id == curated.items.first?.id, "curated order")
         guard let mdl = catalog["mdl3"], let url = mdl.download, let digest = mdl.packageSHA,
               let size = mdl.downloadBytes else { throw Check.failed("missing GitHub pin") }
         let releases = Data("""
@@ -201,7 +241,8 @@ private func expect(_ ok: Bool, _ name: String) throws {
     private static func transfer(_ catalog: ModCatalog) async throws {
         let temp = try ModScratch()
         defer { withExtendedLifetime(temp) {} }
-        let service = ModGuestService(history: ModHistory(file: temp.directory.appending(path: "history.json")))
+        let service = ModGuestService(history: ModHistory(file: temp.directory.appending(path: "history.json")),
+                                      downloads: .init(root: temp.directory.appending(path: "downloads")))
         for cancel in [true, false] {
             let (events, report) = AsyncStream<ModProgress>.makeStream()
             let task = Task {
@@ -234,7 +275,8 @@ private func expect(_ ok: Bool, _ name: String) throws {
     /// output folder. The separate Guest test receives normalized bytes.
     private static func live(_ catalog: ModCatalog, folder: URL) async throws {
         let cache = folder.appending(path: "feeds-v1.json")
-        let service = ModGuestService(history: ModHistory(file: folder.appending(path: "history-v1.json")))
+        let service = ModGuestService(history: ModHistory(file: folder.appending(path: "history-v1.json")),
+                                      downloads: .init(root: folder.appending(path: "downloads")))
         let refresh = ModRefresh(feeds: ModFeed.standard, file: cache)
         let snapshot = await refresh.refresh(catalog: catalog, manual: false)
         let offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
@@ -263,5 +305,173 @@ private func expect(_ ok: Bool, _ name: String) throws {
         let state = await service.history.current()
         try expect(state.totals["mdl3"] == 1 && state.totals["reminder"] == 1, "live history")
         print("PASS verified downloads, dependency resolution and staged bytes", staged.size)
+    }
+}
+
+private extension ModDirectoryChecks {
+    static func lifecycle(_ catalog: ModCatalog, _ data: Data, _ root: URL) async throws {
+        let history = root.appending(path: "verified")
+        let records = URL(fileURLWithPath: "Resources/mod-verifications-v1.json")
+        let evidence = ModVerificationStore(root: history, seed: records)
+        let stored = await evidence.synchronize()
+        try expect(!stored.unavailable && stored.entries.count == 16, "migration of archived DEV and author receipts")
+        let directory = try ModDirectory.parse(data, catalog: catalog)
+        let catalogItems = Dictionary(uniqueKeysWithValues: directory.items.map { ($0.id, $0) })
+        let host = ModSnapshot.key(root: "instance", stamp: "volume:1:birth")!
+        let other = ModSnapshot.key(root: "instance", stamp: "volume:2:birth")!
+        let target = String(repeating: "b", count: 64)
+        let fresh = String(repeating: "c", count: 64)
+        let token = String(repeating: "d", count: 64)
+        let libraryRoot = root.appending(path: "library")
+        let library = ModLibrary(root: libraryRoot)
+        func item(_ key: String, version: String? = nil, active: Bool = true, changed: Bool = false,
+                  altered: Bool = false) -> ModInventory.Item {
+            let source = catalog[key]!
+            var files = source.files.map(\.sha).sorted()
+            if altered { files[0] = fresh }
+            return .init(id: key, name: source.name, version: version ?? source.version,
+                         author: source.author, category: source.category, origin: "managed",
+                         content: ModVerification.fingerprint(files), enabled: active, changed: changed,
+                         stale: false, dependencyIssue: false, rollback: false, adopted: false, localized: false,
+                         order: key == "mdl3" ? 1 : 0, size: source.displaySize ?? 0,
+                         installedAt: 4800, updatedAt: 4900, banks: nil,
+                         files: source.files.map(\.key), requiredBy: [], requires: source.requires, repairable: nil,
+                         fileSHA256: files, filesOK: !changed)
+        }
+        func inventory(_ rows: [ModInventory.Item], build: String = "27243501", fx: String = "1.14.0",
+                       game: String? = nil) -> ModInventory {
+            .init(token: token, build: build, target: game ?? target, fxVersion: fx, free: 50_000_000,
+                  items: rows, pending: false, external: false, canUndoOrder: false, canClean: false, canResetOrder: false)
+        }
+        let ping = item("ping"), loader = item("mdl3")
+        let setup = inventory([ping, loader])
+        func status(_ test: ModInventory, using evidence: ModEvidence = stored) -> ModCompatibility {
+            evidence.status(id: "ping", inventory: test, item: test["ping"])
+        }
+        try expect(status(setup) == .tested && stored.status(id: "mdl3", inventory: setup, item: loader) == .tested,
+                   "archive matches exact build, FX, members and dependencies")
+        for clone in [inventory([ping, loader], build: "99999999"), inventory([ping, loader], fx: "1.15.0"),
+                      inventory([ping, item("mdl3", version: "9.0")]), inventory([ping, item("mdl3", altered: true)]),
+                      inventory([item("ping", changed: true), loader]), inventory([item("ping", altered: true), loader]),
+                      inventory([item("ping", version: "1.2"), loader]), inventory([])] {
+            try expect(status(clone) == .historical, "never inherit a different observation")
+        }
+        let current = inventory([item("session"), item("hudkit"), loader])
+        try expect(stored.status(id: "session", inventory: current, item: current["session"]) == .historical &&
+                   stored.status(id: "hudkit", inventory: current, item: current["hudkit"]) == .unknown,
+                   "installation only does not certify gameplay")
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let synced = try await library.commit(setup, scope: host, listings: catalogItems, date: now)
+        let restart = ModLibrary(root: libraryRoot)
+        let copy = try await restart.snapshot(host)
+        try expect(copy?.inventory == synced.inventory && copy?.inventory.token == "" &&
+                   copy?.inventory["ping"]?.enabled == true && copy?.listings["ping"]?.author == ping.author &&
+                   copy?.date == now && status(copy!.inventory) == .tested, "offline restart, no reusable mutation token")
+        try expect(try await restart.snapshot(other) == nil, "unrelated image must never inherit the last scope")
+        var rejected = inventory([])
+        rejected.token = ""
+        let failure = try? await restart.commit(rejected, scope: host, listings: [:])
+        try expect(failure == nil, "untrusted empty scan refused")
+        try expect(try await restart.snapshot(host)?.inventory == copy?.inventory, "failure keeps last sync")
+        let disabled = inventory([item("ping", active: false), loader])
+        let saved = try await restart.commit(disabled, scope: host, listings: [:])
+        try expect(saved.listings["ping"] != nil && status(saved.inventory) == .tested &&
+                   saved.inventory["ping"]?.enabled == false, "reconnect and directory deletion preserve receipts")
+        _ = try await restart.commit(inventory([], game: fresh), scope: other, listings: [:])
+        _ = try await restart.commit(inventory([], game: fresh), scope: host, listings: [:])
+        try expect(try await restart.snapshot(host)?.inventory.items.count == 0, "successful empty scan replaces active list")
+        try expect(try await restart.snapshot(host, target: target)?.inventory == saved.inventory, "separate Steam libraries")
+        let restored = try await restart.commit(setup, scope: host, listings: [:])
+        try expect(status(restored.inventory) == .tested, "reinstall and rollback recover historical result")
+        try expect(try await restart.snapshot(other)?.inventory.items.isEmpty == true, "separate images after switch")
+        let issue = try await evidence.record(.incompatible, item: ping, inventory: setup)
+        try expect(status(setup, using: issue) == .incompatible, "local issue appended")
+        let incoming = catalog["ping"]!.package
+        try expect(issue.blocked(incoming, sourceID: "ping", in: [incoming], catalog: catalog,
+                                 inventory: inventory([])), "incidents survive uninstall including absent prerequisites")
+        try expect(!issue.blocked(incoming, sourceID: "ping", in: [incoming], catalog: catalog,
+                                  inventory: inventory([item("mdl3", altered: true)])), "changed loader re-evaluated")
+        let project = stored.entries.first(where: { $0.record.modID == "ping" })!.record
+        let withRemote = ModVerification(modID: project.modID, version: "2.0", fileSHA256: project.fileSHA256,
+            archiveSHA256: nil, gameBuild: project.gameBuild, fxVersion: project.fxVersion,
+            dependencies: project.dependencies, dependencyContent: project.dependencyContent,
+            result: .compatible, verifiedAt: project.verifiedAt, source: "project")
+        _ = await evidence.synchronize([withRemote, withRemote])
+        let afterRestart = await ModVerificationStore(root: history, seed: nil).synchronize()
+        try expect(afterRestart.entries.count == 18 && status(setup, using: afterRestart) == .incompatible &&
+                   status(inventory([ping, loader], game: fresh), using: afterRestart) == .tested,
+                   "local and remote append-only records survive missing catalog, no cross-target issue")
+        let preset = ModProfile(name: "One", inventory: setup)
+        _ = try await restart.update(.profile(preset), target: target)
+        var duplicate = preset
+        duplicate.id = UUID()
+        duplicate.name = "Two"
+        _ = try await restart.update(.profile(duplicate), target: target)
+        duplicate.name = "Renamed"
+        _ = try await restart.update(.profile(duplicate), target: target)
+        _ = try await restart.update(.remove(preset.id), target: target)
+        _ = try await restart.update(.favorite("ping", "0.1.3"), target: target)
+        _ = try await restart.update(.ignore("session", "1.1.0"), target: target)
+        let prefs = try await ModLibrary(root: libraryRoot).preferences(target: target)
+        try expect(prefs.profiles == [duplicate] && prefs.favorites["ping"] == "0.1.3" &&
+                   duplicate.missing(in: inventory([loader])) == ["ping"], "profiles, favorites and missing dependency")
+        let otherPrefs = try await restart.preferences(target: fresh)
+        try expect(otherPrefs.profiles.isEmpty && otherPrefs.ignored.isEmpty && !otherPrefs.favorites.isEmpty, "preference scope")
+        let old = inventory([item("session", version: "1.0.0"), item("supplies", version: "1.0.0"), loader])
+        let offers = ModOffer.collect(catalog: catalog, snapshot: .init())
+        let updates = ModUpdate.available(in: old, offers: offers, catalog: catalog, ignored: prefs.ignored, incompatible: [])
+        try expect(updates.count == 2 && updates.filter(\.ignored).map(\.id) == ["session"] &&
+                   updates.allSatisfy(\.canStage), "actionable bundled updates, skip exactly one version")
+        let blocked = ModUpdate.available(in: old, offers: offers, catalog: catalog, ignored: [:], incompatible: ["mdl3"])
+        try expect(!blocked.contains(where: \.canStage), "preflight prevents incompatible dependency update")
+        try expect(ModVersion.newer("v1.10", than: "1.2") && ModVersion.newer("1.2.3", than: "1.2.3-dev.1") &&
+                   !ModVersion.newer("v1.0-dev", than: "1.0") && !ModVersion.newer("?", than: "1.0"), "version semantics")
+        print("PASS archived evidence, local reports, offline reboot, reconnect, image/library isolation, rollback, profiles, updates")
+    }
+
+    static func images(_ catalog: ModCatalog, _ data: Data, _ root: URL) async throws {
+        var listing = try ModDirectory.parse(data, catalog: catalog).items[0]
+        let path = "https://raw.githubusercontent.com/owner/repo/main/"
+        listing.coverURL = path + "full.png"
+        listing.thumbnailURL = path + "small.png"
+        listing.previewImages = [path + "full.png", path + "another.jpg", "file:///private/photo.png"]
+        guard let url = listing.thumbnail else { throw Check.failed("safe thumbnail") }
+        try expect(listing.images.count == 2 && url.lastPathComponent == "small.png" &&
+                   ModImages.approved("https://user@raw.githubusercontent.com/owner/repo/main/a.png") == nil &&
+                   ModImages.approved("https://localhost/untrusted.png") == nil, "gallery safety, duplicates and order")
+        // Use two existing project icon sizes to exercise ImageIO locally, never a catalog illustration.
+        let icon = URL(fileURLWithPath: "Assets.xcassets/AppIcon.appiconset")
+        let png = try Data(contentsOf: icon.appending(path: "icon-32.png"))
+        let updated = try Data(contentsOf: icon.appending(path: "icon-64.png"))
+        let client = Responses([.init(status: 200, body: png, etag: "v1", modified: "initial"),
+                                .init(status: 304, body: Data()),
+                                .init(status: 200, body: updated, etag: "v2"),
+                                .init(status: 200, body: Data("broken".utf8))])
+        let folder = root.appending(path: "Media")
+        let cache = ModImageCache(root: folder, client: client)
+        let start = Date().addingTimeInterval(-60)
+        await client.freeze()
+        async let first = cache.image(url, revision: "1", sync: start, pixels: 32, online: true, fallbackKey: "A")
+        await client.waitUntilStarted()
+        async let second = cache.image(url, revision: "1", sync: start, pixels: 32, online: true, fallbackKey: "A")
+        await client.release()
+        let pair = await (first, second)
+        try expect(pair.0?.width == 32 && pair.1?.width == 32, "both readers see same image")
+        try expect(await client.headers.count == 1, "coalesced requests")
+        let restart = ModImageCache(root: folder, client: client)
+        _ = await restart.image(url, revision: "1", sync: start, pixels: 32, online: true)
+        try expect(await client.headers.count == 1, "reuse disk cache offline")
+        _ = await restart.image(url, revision: "1", sync: Date().addingTimeInterval(1), pixels: 32, online: true)
+        let served = await client.headers
+        try expect(served.count == 2 && served[1].0 == "v1" && served[1].1 == "initial", "conditional same-URL refresh")
+        _ = await restart.image(url, revision: "2", sync: start, pixels: 64, online: true)
+        let retained = await restart.image(url, revision: "3", sync: start, pixels: 64, online: true)
+        try expect(retained?.width == 64, "bad refresh retains last good version")
+        await restart.pause(true)
+        let fallback = await restart.image(listing.images[1], revision: "x", sync: start,
+                                           pixels: 64, online: true, fallbackKey: "A")
+        try expect(fallback?.width == 64, "new URL offline can reuse last approved cover")
+        try expect(await client.headers.count == 4, "no fetch during game")
+        print("PASS images, conditional refresh, memory/disk cache, coalescing, failed replacement, game suspension")
     }
 }

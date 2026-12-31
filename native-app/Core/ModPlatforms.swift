@@ -74,14 +74,17 @@ enum GameBananaMods {
     private struct Page: Decodable {
         struct User: Decodable { let _sName, _sProfileUrl: String? }
         struct Media: Decodable {
-            struct Preview: Decodable { let _sBaseUrl, _sFile220: String? }
-            let _aImages: [Preview]?
-            var cover: String? {
-                guard let first = _aImages?.first, first._sBaseUrl == "https://images.gamebanana.com/img/ss/mods",
-                      let name = first._sFile220,
-                      name.wholeMatch(of: #/[A-Za-z0-9_-]{1,96}\.(jpg|png|webp)/#) != nil else { return nil }
-                return "https://images.gamebanana.com/img/ss/mods/" + name
+            struct Preview: Decodable {
+                let _sBaseUrl, _sFile220, _sFile530, _sFile, _sType: String?
+                func link(_ file: String?) -> String? {
+                    guard _sType == "screenshot", _sBaseUrl == "https://images.gamebanana.com/img/ss/mods",
+                          let file else { return nil }
+                    return ModImages.approved("https://images.gamebanana.com/img/ss/mods/" + file)?.absoluteString
+                }
             }
+            let _aImages: [Preview]?
+            var originals: [String] { (_aImages ?? []).prefix(10).compactMap { $0.link($0._sFile) } }
+            var thumbnail: String? { _aImages?.lazy.compactMap { $0.link($0._sFile530 ?? $0._sFile220) }.first }
         }
         struct Row: Decodable {
             let _idRow: Int
@@ -142,9 +145,11 @@ enum GameBananaMods {
             let version = clean(row._sVersion, length: 48)
             batch.items.append(ModListing(id: id, platform: .gamebanana, name: name,
                 summary: .init(en: "", zhCN: ""), author: author, authorURL: user,
-                cover: row._aPreviewMedia?.cover ?? "shippingbox", category: "unknown", recommended: false,
+                cover: "shippingbox", category: "unknown", recommended: false,
                 version: version, fileSize: nil, originalURL: url, downloadURL: nil, dependencies: [:],
-                gameBuild: nil, compatibility: .unknown, sha256: nil, publishedAt: published, updatedAt: updated))
+                gameBuild: nil, compatibility: .unknown, sha256: nil, publishedAt: published, updatedAt: updated,
+                coverURL: row._aPreviewMedia?.originals.first, thumbnailURL: row._aPreviewMedia?.thumbnail,
+                previewImages: row._aPreviewMedia?.originals, usePlatformImages: false))
             if ranked, (row._nLikeCount ?? 0) > 0 {
                 batch.metrics[id] = ModMetric(platform: .gamebanana, hotRank: offset + 1, version: version)
             }

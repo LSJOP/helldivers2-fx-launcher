@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct DashboardView: View {
     @ObservedObject var state: AppState
     @ObservedObject var tasks: TaskManager
+    let openModRecovery: () -> Void
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -457,6 +458,8 @@ struct DashboardView: View {
                 TacticalWarningBanner(text: failure.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.launch.error")
                 CredentialRecoveryAction(state: state, error: failure)
+                Button(state.t("ui.mod.troubleshoot"), action: openModRecovery)
+                    .buttonStyle(.link).accessibilityIdentifier("dashboard.launch.modHelp")
             }
         }
     }

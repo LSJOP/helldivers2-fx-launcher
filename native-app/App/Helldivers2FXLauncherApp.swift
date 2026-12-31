@@ -340,7 +340,7 @@ struct NavigationCommands: Commands {
                             if ["failure", "dx11-migration"].contains(option("--artwork-fixture-preview", fallback: "")) {
                                 LaunchProgressView(state: state)
                             } else {
-                                DashboardView(state: state, tasks: state.tasks)
+                                DashboardView(state: state, tasks: state.tasks) { state.navigateToPage(.mods) }
                             }
                         }
                         .padding(TacticalSpacing.page)

@@ -14,6 +14,9 @@ struct ModCatalog: Decodable, Sendable {
         let conflicts: [String]
         var component: Bool { role == "loader" || role == "support" || role == "builtinSupport" }
         var bundled: Bool { role == "builtin" || role == "builtinSupport" }
+        var package: ModPackage {
+            ModPackage(id: id, name: name, version: version, author: author, category: category, files: files)
+        }
         var gameBuild: String? { build ?? targetBuild }
         var displaySize: Int? {
             if let archiveBytes { return archiveBytes }
@@ -91,8 +94,14 @@ struct ModFailure: Error, Sendable {
     }
 }
 
-struct ModInventory: Decodable, Equatable, Sendable {
-    struct Item: Decodable, Identifiable, Equatable, Sendable {
+struct ModInventory: Codable, Equatable, Sendable {
+    struct Backup: Codable, Equatable, Identifiable, Sendable {
+        let id, version, build: String
+        let size: Int
+        let updatedAt: Double?
+        let restorable: Bool
+    }
+    struct Item: Codable, Identifiable, Equatable, Sendable {
         let id, name, version, author, category, origin: String
         let content: String?
         let enabled, changed, stale, dependencyIssue, rollback, adopted, localized: Bool
@@ -102,12 +111,19 @@ struct ModInventory: Decodable, Equatable, Sendable {
         let files, requiredBy: [String]
         let requires: [String: String]?
         let repairable: Bool?
+        var fileSHA256: [String]?
+        var filesOK: Bool?
+        var backups: [Backup]?
+        var sourceID: String?
+        var archiveSHA256: String?
         var managed: Bool { origin == "managed" }
     }
 
-    let token, build, target: String
+    var token: String
+    let build, target: String
+    var fxVersion: String?
     let free: Int64
-    let items: [Item]
+    var items: [Item]
     let pending, external, canUndoOrder, canClean: Bool
     let canResetOrder: Bool?
     subscript(id: String) -> Item? { items.first { $0.id == id } }
@@ -116,8 +132,7 @@ struct ModInventory: Decodable, Equatable, Sendable {
 struct ModRequest: Encodable, Sendable {
     enum Operation: String, Encodable, Sendable {
         case scan, install, enable, disable, disableAll, remove, reapply, adopt, release
-        case rollback, up, down, move, undoOrder, resetOrder, recover, restore, repair
-        var changesPriority: Bool { [.up, .down, .move, .undoOrder, .resetOrder].contains(self) }
+        case rollback, clearBackups, up, down, move, undoOrder, resetOrder, profile, recover, restore, repair
     }
     var operation: Operation
     var ids: [String] = []
@@ -129,4 +144,6 @@ struct ModRequest: Encodable, Sendable {
     var transfer = ""
     var size = 0
     var sha = ""
+    var backupID: String?
+    var enabledIDs: [String]?
 }

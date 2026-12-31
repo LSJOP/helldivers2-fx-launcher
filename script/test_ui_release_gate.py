@@ -9,9 +9,41 @@ import unittest
 from unittest.mock import patch
 
 import ui_release_gate as gate
+import visual_baseline as baseline
 
 
 class UIContract(unittest.TestCase):
+    def test_protected_geometry_and_authorized_moves(self):
+        manifest = json.loads((baseline.BASE / "manifest.json").read_bytes())
+        for page in ("settings", "mods", "dashboard"):
+            old = next(row["frames"] for row in manifest["captures"] if row["page"] == page)
+            current = dict(old)
+            if page == "settings":
+                for theme in baseline.THEMES:
+                    key = "settings.theme." + theme
+                    x, y, w, h = old[key]
+                    current[key] = [x, y - 37.5, w, h]
+                current["settings.visualEffects"] = [276, 721, 868, 189]
+                current["settings.interfaceAudio"] = [276, 935, 868, 116]
+                baseline.comparison(page, old, current, consolidated=True)
+                current[key] = [x, y, w, 64]
+                with self.assertRaisesRegex(ValueError, "Changed preview"):
+                    baseline.comparison(page, old, current, consolidated=True)
+            elif page == "mods":
+                for i, name in enumerate(("category", "platform", "filter", "sort")):
+                    current["mods." + name] = [463 + i * 145, 382.5, 128, 32]
+                for i, name in enumerate(("ping", "session")):
+                    current["mods.cover." + name] = [260 + 457 * i, 545.5, 443, 86]
+                boxes = baseline.comparison(page, old, current, consolidated=True)
+                self.assertEqual(boxes[-1]["candidate"][1] - boxes[-1]["reference"][1], 52)
+                current["mods.cover.session"][1] += 100
+                with self.assertRaisesRegex(ValueError, "Misaligned"):
+                    baseline.comparison(page, old, current, consolidated=True)
+            else:
+                current["settings.visualEffects"] = [276, 721, 868, 189]
+                with self.assertRaisesRegex(ValueError, "leaked"):
+                    baseline.comparison(page, old, current, consolidated=True)
+
     def test_approved_layout_and_controls_still_connected(self):
         # Keep the visible controls, not a hash of Swift files.
         required = {

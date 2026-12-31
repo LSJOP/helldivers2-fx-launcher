@@ -17,7 +17,37 @@ final class ModManager {
     private(set) var overlapRequest: ModRequest?
     private(set) var dragSession = UUID()
     @ObservationIgnored private weak var app: AppState?
-    private var scope = ""
+    private let library = ModLibrary()
+    private var scope: String?
+    private var targetRoot = ""
+    private var connection = UUID()
+    private(set) var lastSync: Date?
+    private(set) var savedListings: [String: ModListing] = [:]
+    private(set) var storageError = false
+    private(set) var preferences = ModPreferences()
+    var updates: [ModUpdate] {
+        guard let catalog, let inventory, !inventory.items.isEmpty else { return [] }
+        let blocked = Set(recommendations.offers.filter { compatibility(of: $0) == .incompatible }
+            .map { $0.entry.installID })
+        return ModUpdate.available(in: inventory, offers: recommendations.offers, catalog: catalog,
+                                   ignored: preferences.ignored, incompatible: blocked)
+    }
+
+    var favoriteUpdates: [ModOffer] {
+        recommendations.offers.filter { offer in
+            guard let version = preferences.favorites[offer.id] else { return false }
+            return ModVersion.newer(offer.latest, than: version) &&
+                preferences.ignored[offer.entry.installID] != offer.latest &&
+                inventory?[offer.entry.installID]?.version != offer.latest
+        }
+    }
+    var live: Bool { inventory?.token.isEmpty == false }
+    var canInspect: Bool {
+        guard let app else { return false }
+        return app.selectedFXRunning == true && app.credentialConnectionStatus == "connected" &&
+            app.canRequestFXAction && !app.tasks.busy && !NativeLocalization.isolatedUXSmoke
+    }
+    var canLoadMedia: Bool { app?.canRequestFXAction == true && !NativeLocalization.isolatedUXSmoke }
     @ObservationIgnored private var scanRequested = false
     private(set) var catalog: ModCatalog?
     private(set) var inventory: ModInventory? { didSet { dragSession = UUID(); filterItems() } }
@@ -40,6 +70,12 @@ final class ModManager {
     var category = "" { didSet { filterItems() } }
     var platform: ModPlatform? { didSet { filterItems() } }
     var showHistory = false
+    var favoritesOnly = false { didSet { filterItems() } }
+    var showProfiles = false
+    var gallery: ModListing?
+    var galleryIndex = 0
+    private(set) var cacheBytes = 0
+    private(set) var cachedName: String?
     var onlineSort = restoredSort("NativeModOnlineSort", allowed: ModSort.online) {
         didSet { saveSort(onlineSort, key: "NativeModOnlineSort") }
     }
@@ -74,8 +110,30 @@ final class ModManager {
         return catalog.items.filter { ids.contains($0.id) }
     }
     var previewIssue: ModFailure? {
-        guard let inventory, let catalog else { return nil }
-        return staged?.previewIssue(in: inventory, catalog: catalog)
+        guard let inventory, let catalog, let staged else { return nil }
+        return blockedInstall(staged) ?? staged.previewIssue(in: inventory, catalog: catalog)
+    }
+
+    private func blockedInstall(_ batch: ModImport) -> ModFailure? {
+        guard let catalog, let inventory else { return .init(.catalog) }
+        let required = catalog.dependencies(of: batch.packages.map(\.id),
+            declared: batch.packages.flatMap { $0.requires?.keys.map { $0 } ?? [] })
+        if !required.isDisjoint(with: incompatibleIDs.subtracting(batch.packages.map(\.id))) { return .init(.version) }
+        let missing = catalog.missing(for: batch.packages, installed: present)
+        let plan = batch.packages + missing.sorted().compactMap { catalog[$0]?.package }
+        for package in plan {
+            let offer = offer(for: package.id)
+            let listing = offer?.listing ?? savedListings[package.id]
+            if listing?.version == package.version && listing?.compatibility == .incompatible &&
+                (listing?.gameBuild == nil || listing?.gameBuild == inventory.build) {
+                return .init(.version, package.name)
+            }
+            if recommendations.evidence.blocked(package, sourceID: offer?.id ?? listing?.id ?? package.id,
+                                                 in: plan, catalog: catalog, inventory: inventory) {
+                return .init(.version, package.name)
+            }
+        }
+        return nil
     }
 
     var canReturnToVanilla: Bool {
@@ -99,7 +157,8 @@ final class ModManager {
     }
 
     func canInstallDirectly(_ entry: ModCatalog.Entry, online: ModListing? = nil) -> Bool {
-        guard let inventory, let catalog else { return false }
+        guard live, let inventory, let catalog, !incompatibleIDs.contains(entry.installID),
+              offer(for: entry.installID).map({ compatibility(of: $0) != .incompatible }) != false else { return false }
         // A disabled prerequisite is a user choice. Show the complete
         // activation plan before changing it, even for a bundled add-on.
         guard !catalog.dependencies(of: [entry.id], declared: Array(entry.requires.keys))
@@ -145,30 +204,204 @@ final class ModManager {
             if !NativeLocalization.isolatedUXSmoke { history = await service.history.current() }
             filterItems()
         }
-        if inventory == nil { scanIfConnected() }
+        if NativeLocalization.isolatedUXSmoke {
+            #if DEBUG
+            // The optional screenshot fixture is a token-free snapshot produced by
+            // ModLibrary from a real disposable transaction. Never contact a Guest.
+            if Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
+               Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+               ProcessInfo.processInfo.arguments.contains("--mod-library-review") {
+                scope = ModSnapshot.key(root: "isolated-review", stamp: "disposable")
+                await loadLocal()
+                showComponents = true
+                tab = .installed
+            }
+            #endif
+            return
+        }
+        await loadLocal()
+        guard !Task.isCancelled, !live else { return }
+        if working { scanRequested = true }
+        else { scanIfConnected() }
+    }
+
+    static func displayScope(_ state: AppState) -> String? {
+        let root = state.runtimeRoot
+        let params = state.capturedFXAction(root: root)
+        let stamp = params["expected_disk_stamp"]?.text ??
+            state.fxSelection.modDisplayStamp(for: root, disk: params["expected_disk_path"]?.text)
+        return ModSnapshot.key(root: root, stamp: stamp)
     }
 
     func changedTarget(_ state: AppState) {
-        let key = state.targetInspectionIdentity + "|" + (state.credentialDisk ?? "")
-        guard key != scope else { return }
-        scope = key
-        invalidateSnapshot()
+        guard app != nil else { return }
+        let next = Self.displayScope(state)
+        if targetRoot != state.runtimeRoot || scope != next {
+            let resolvingFirstImage = targetRoot == state.runtimeRoot && scope == nil && inventory == nil
+            invalidateSnapshot()
+            scope = next
+            targetRoot = state.runtimeRoot
+            inventory = nil
+            lastSync = nil
+            savedListings = [:]
+            preferences.profiles = []
+            preferences.ignored = [:]
+            expanded = []
+            if !resolvingFirstImage { clearImport() }
+        }
     }
 
     func invalidateSnapshot() {
+        connection = UUID()
         scanRequested = false
-        inventory = nil
+        if live { inventory?.token = "" }
         selected = []
         clearDecision()
     }
 
-    func connectionChanged(_ connected: Bool) {
-        if connected { scanIfConnected() }
-        else { invalidateSnapshot() }
+    private func loadLocal() async {
+        let expected = scope
+        do {
+            if let expected, inventory == nil, let copy = try await library.snapshot(expected),
+               scope == expected, inventory == nil {
+                savedListings = copy.listings
+                lastSync = copy.date
+                inventory = copy.inventory
+            }
+            let target = inventory?.target
+            let prefs = try await library.preferences(target: target)
+            if scope == expected, inventory?.target == target { preferences = prefs; filterItems() }
+        } catch { storageError = true }
+    }
+
+    func change(_ action: ModLibrary.Change) {
+        let target = inventory?.target
+        Task {
+            do {
+                let next = try await library.update(action, target: target)
+                if inventory?.target == target { preferences = next; filterItems() }
+            } catch let issue as ModFailure { failure = issue }
+            catch { storageError = true }
+        }
+    }
+
+    func record(_ result: ModVerification.Result, item: ModInventory.Item) {
+        guard let inventory, live, app?.canRequestFXAction == true else { return }
+        Task {
+            do { try await recommendations.record(result, item: item, inventory: inventory) }
+            catch { failure = .init(.changed) }
+        }
+    }
+
+    private func synchronize(_ result: ModInventory, scope boundScope: String) async {
+        var metadata = [String: ModListing]()
+        for offer in recommendations.offers { metadata[offer.entry.installID] = offer.listing }
+        do {
+            let copy = try await library.commit(result, scope: boundScope, listings: metadata)
+            guard scope == boundScope, inventory?.target == result.target else { return }
+            lastSync = copy.date
+            savedListings = copy.listings
+            storageError = false
+            await loadLocal()
+            filterItems()
+        } catch { storageError = true }
+    }
+
+    func compatibility(of item: ModInventory.Item) -> ModCompatibility {
+        let listing = offer(for: item.id)?.listing ?? savedListings[item.id]
+        let current = listing?.version == item.version ? listing : nil
+        let pin = catalog?[item.id]
+        let target = pin?.version == item.version ? pin?.targetBuild : nil
+        let level = recommendations.evidence.status(id: item.sourceID ?? item.id, inventory: inventory, item: item,
+            advertised: current?.compatibility ?? (target == nil ? .unknown : .targeted), build: current?.gameBuild ?? target)
+        if let fx = app?.fxVersion, !fx.isEmpty, fx.first?.isNumber == true, inventory?.fxVersion != fx {
+            if level == .tested { return .historical }
+            if level == .incompatible && current?.compatibility != .incompatible { return .unknown }
+        }
+        return level
+    }
+
+    func compatibility(of offer: ModOffer) -> ModCompatibility {
+        if let item = inventory?[offer.entry.installID], item.version == offer.entry.version {
+            return compatibility(of: item)
+        }
+        if let inventory, let catalog, !offer.entry.files.isEmpty,
+           recommendations.evidence.blocked(offer.entry.package, sourceID: offer.id,
+                                             in: [], catalog: catalog, inventory: inventory) {
+            return .incompatible
+        }
+        return recommendations.evidence.status(id: offer.id, inventory: inventory, item: nil,
+            advertised: offer.listing?.compatibility ?? (offer.entry.targetBuild == nil ? .unknown : .targeted),
+            build: offer.listing?.gameBuild ?? offer.entry.targetBuild)
+    }
+
+    func compatibility(of package: ModPackage) -> ModCompatibility {
+        guard let offer = offer(for: package.id), offer.entry.version == package.version else { return .unknown }
+        let level = compatibility(of: offer)
+        if level == .tested, inventory?[package.id]?.fileSHA256 != package.files.map(\.sha).sorted() {
+            return .historical
+        }
+        return level
+    }
+
+    var incompatibleIDs: Set<String> {
+        var keys = Set(managed.filter { compatibility(of: $0) == .incompatible }.map(\.id))
+        var count: Int
+        repeat {
+            count = keys.count
+            for item in managed where item.requires?.keys.contains(where: keys.contains) == true { keys.insert(item.id) }
+        } while keys.count != count
+        return keys
     }
 
     func canOffer(_ entry: ModCatalog.Entry) -> Bool {
         entry.requires.allSatisfy { catalog?[$0.key]?.component == true && catalog?[$0.key]?.version == $0.value }
+    }
+
+    func toggleFavorite(_ entry: ModCatalog.Entry) {
+        change(.favorite(entry.id, preferences.favorites[entry.id] == nil ? entry.version : nil))
+    }
+
+    func measureCache(clear: Bool = false) async {
+        guard !working, canLoadMedia else { return }
+        do { cacheBytes = try await service.cacheBytes(clear: clear) }
+        catch { storageError = true }
+    }
+
+    func cacheOnly(_ offer: ModOffer) {
+        guard let catalog, !offer.entry.bundled, compatibility(of: offer) != .incompatible else { return }
+        start(.downloading, retrying: { [weak self] in self?.cacheOnly(offer) }) { [self] in
+            if let entry = offer.listing, offer.canDownload(catalog, build: inventory?.build) {
+                _ = try await service.online(entry, catalog: catalog, build: inventory?.build, progress: reporter)
+            } else if offer.entry.component {
+                _ = try await service.addingDependency(to: nil, catalog: catalog, wanted: [offer.id], progress: reporter)
+            } else { throw ModFailure(.unsupported) }
+            cachedName = offer.entry.name
+            cacheBytes = try await service.cacheBytes()
+        }
+    }
+
+    func stageUpdates(_ ids: [String]) {
+        let choices = updates.filter { ids.contains($0.id) }
+        guard live, let inventory, let catalog, staged == nil, choices.count == ids.count,
+              choices.allSatisfy(\.canStage), !inventory.pending else { failure = .init(.version); return }
+        tab = .local
+        start(.downloading, retrying: { [weak self] in self?.stageUpdates(ids) }) { [self] in
+            let draft = try await service.updates(choices, catalog: catalog, build: inventory.build, progress: reporter)
+            try Task.checkCancellation()
+            guard live && self.inventory?.token == inventory.token else { throw ModFailure(.stale) }
+            staged = draft
+        }
+    }
+
+    func activate(_ profile: ModProfile) {
+        guard let inventory, live else { failure = .init(.disconnected); return }
+        let missing = profile.missingNames(in: inventory, catalog: catalog)
+        guard missing.isEmpty else {
+            failure = .init(.missing, missing.joined(separator: ", "))
+            return
+        }
+        run(.profile, ids: profile.order, enabledIDs: profile.enabled)
     }
 
     func refresh() {
@@ -188,7 +421,7 @@ final class ModManager {
             let downloaded = try await service.online(listing, catalog: catalog, build: inventory?.build, progress: reporter)
             try Task.checkCancellation()
             staged = downloaded
-            scanRequested = inventory == nil
+            scanRequested = !live
         }
     }
 
@@ -216,7 +449,7 @@ final class ModManager {
             try Task.checkCancellation()
             guard downloaded.packages.contains(where: { $0.id == entry.id }) else { throw ModFailure(.version) }
             staged = downloaded
-            scanRequested = inventory == nil
+            scanRequested = !live
         }
     }
 
@@ -228,7 +461,7 @@ final class ModManager {
     }
 
     func resumePendingScan() {
-        if scanRequested, inventory == nil, failure == nil, nativeError == nil { scanIfConnected() }
+        if scanRequested, !working, failure == nil, nativeError == nil { scanIfConnected() }
     }
 
     func matches(_ name: String, author: String, section: String) -> Bool {
@@ -239,6 +472,7 @@ final class ModManager {
     private func filterItems() {
         var rows: [ModInventory.Item] = [], deps: [ModInventory.Item] = []
         for item in inventory?.items ?? [] {
+            if favoritesOnly && preferences.favorites[item.sourceID ?? item.id] == nil { continue }
             guard matches(item.name, author: item.author, section: item.category), matchesStatus(item),
                   platform == nil || platform == source(of: item) else { continue }
             if catalog?[item.id]?.component == true { deps.append(item) } else { rows.append(item) }
@@ -294,7 +528,7 @@ final class ModManager {
             }
             try Task.checkCancellation()
             staged = imported
-            scanRequested = inventory == nil
+            scanRequested = !live
             success = false
         }
     }
@@ -312,6 +546,7 @@ final class ModManager {
     func cancel() { if working { app?.tasks.cancel() } }
 
     func clearDecision() {
+        cachedName = nil
         confirmation = nil
         overlapRequest = nil
         retry = nil
@@ -336,23 +571,33 @@ final class ModManager {
 
     func confirm() {
         guard let action = confirmation, action.token == inventory?.token else { failure = .init(.stale); return }
-        run(action.operation, ids: action.ids, acceptOverlap: action.acceptOverlap)
+        run(action.operation, ids: action.ids, acceptOverlap: action.acceptOverlap,
+            backupID: action.backupID, enabledIDs: action.enabledIDs)
     }
 
     func run(_ op: ModRequest.Operation, ids: [String] = [], acceptOverlap: Bool = false,
-             builtin: String? = nil, online: ModListing? = nil) {
+             builtin: String? = nil, online: ModListing? = nil, backupID: String? = nil, enabledIDs: [String]? = nil) {
         guard let app, app.selectedFXRunning == true, app.canRequestFXAction,
+              app.credentialConnectionStatus == "connected", op == .scan || live,
               !NativeLocalization.isolatedUXSmoke else { failure = .init(.disconnected); return }
         if op != .scan && op != .recover && inventory?.pending == true { failure = .init(.recovery); return }
+        if (op == .enable && !incompatibleIDs.isDisjoint(with: ids)) ||
+            (op == .profile && !incompatibleIDs.isDisjoint(with: enabledIDs ?? [])) ||
+            (op == .reapply && managed.contains(where: { $0.enabled && incompatibleIDs.contains($0.id) })) {
+            failure = .init(.version)
+            return
+        }
         let root = app.runtimeRoot
+        let generation = connection
         let captured = app.capturedFXAction(root: root)
         if acceptOverlap {
             guard let approval = overlapRequest, approval.token == inventory?.token, approval.operation == op,
-                  approval.ids == ids else { failure = .init(.stale); return }
+                  approval.ids == ids, approval.backupID == backupID, approval.enabledIDs == enabledIDs
+            else { failure = .init(.stale); return }
         }
         let request = ModRequest(operation: op, ids: ids, token: inventory?.token ?? "",
                                  includeUnused: op == .remove && includeUnused, cleanConfig: op == .remove && cleanConfig,
-                                 acceptOverlap: acceptOverlap)
+                                 acceptOverlap: acceptOverlap, backupID: backupID, enabledIDs: enabledIDs)
         guard op == .scan || !request.token.isEmpty else { failure = .init(.stale); return }
         scanRequested = false
         start(.checking, audible: op != .scan, request: request, retrying: { [weak self] in
@@ -362,6 +607,12 @@ final class ModManager {
             else if self.staged != nil { self.run(.install) }
         }) { [self] in
             let bound = try await app.bindFXAction(captured).parameters
+            guard let boundScope = ModSnapshot.key(root: root, stamp: bound["expected_disk_stamp"]?.text),
+                  op == .scan || (generation == connection && scope == boundScope) else { throw ModFailure(.target) }
+            // Binding may resolve the previously unknown disk. Only responses
+            // from this connection can become live, even after a rapid reconnect.
+            if op == .scan { changedTarget(app) }
+            let boundGeneration = connection
             var prepared = op == .install ? staged : nil
             if let online {
                 guard let catalog, let offer = recommendations.offers.first(where: { $0.id == online.id }),
@@ -376,7 +627,7 @@ final class ModManager {
             }
             if let payload = prepared, let catalog, let inventory {
                 applying = payload
-                if let issue = payload.previewIssue(in: inventory, catalog: catalog) { throw issue }
+                if let issue = blockedInstall(payload) ?? payload.previewIssue(in: inventory, catalog: catalog) { throw issue }
                 let missing = catalog.missing(for: payload.packages, installed: present)
                 if !missing.isEmpty {
                     phase = missing.contains(where: { catalog[$0]?.bundled == false }) ? .downloading : .reading
@@ -387,10 +638,12 @@ final class ModManager {
                 }
             }
             try Task.checkCancellation()
-            guard root == app.runtimeRoot, app.canRequestFXAction, op == .scan || request.token == inventory?.token
+            guard root == app.runtimeRoot, app.canRequestFXAction, app.credentialConnectionStatus == "connected",
+                  app.selectedFXRunning == true, boundGeneration == connection, Self.displayScope(app) == boundScope,
+                  op == .scan || request.token == inventory?.token
             else { throw ModFailure(.target) }
             phase = .checking
-            let result = try await service.execute(request, target: bound, payload: prepared) { [weak self] stage in
+            var result = try await service.execute(request, target: bound, payload: prepared) { [weak self] stage in
                 Task { @MainActor in
                     guard let self, self.working else { return }
                     switch stage {
@@ -401,9 +654,24 @@ final class ModManager {
                     }
                 }
             }
-            guard root == app.runtimeRoot else { throw ModFailure(.target) }
+            guard root == app.runtimeRoot, app.credentialConnectionStatus == "connected",
+                  app.selectedFXRunning == true, app.canRequestFXAction,
+                  Self.displayScope(app) == boundScope, boundGeneration == connection
+            else { throw ModFailure(.target) }
+            scope = boundScope
+            scanRequested = false
             let loaderAdded = op == .install && inventory?["mdl3"] == nil && result["mdl3"]?.enabled == true
+            for index in result.items.indices {
+                let item = result.items[index]
+                let listing = offer(for: item.id)?.listing ?? savedListings[item.id]
+                if let listing, listing.key == item.id { result.items[index].sourceID = listing.id }
+                if let entry = catalog?[item.id], entry.version == item.version,
+                   entry.files.map(\.sha).sorted() == item.fileSHA256 {
+                    result.items[index].archiveSHA256 = entry.packageSHA
+                }
+            }
             inventory = result
+            await synchronize(result, scope: boundScope)
             selected = []
             if op == .install {
                 showComponents = prepared?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
@@ -423,7 +691,7 @@ final class ModManager {
                        retrying: (@MainActor () -> Void)? = nil,
                        operation: @escaping @MainActor () async throws -> Void) {
         guard let app, !working, !app.tasks.busy else { return }
-        guard app.canRequestFXAction || (initial != .checking && app.gameRunningForUpdate != true) else {
+        guard app.canRequestFXAction else {
             failure = .init(.running)
             return
         }
@@ -443,10 +711,11 @@ final class ModManager {
                     staged = applying
                     tab = .local
                 }
-                if phase != .downloading && initial != .reading && (error is CancellationError || error is ErrorState) {
-                    inventory = nil
+                if request?.operation == .scan || (request != nil && (error is CancellationError || error is ErrorState)) {
+                    invalidateSnapshot()
                 }
                 if let issue = error as? ModFailure {
+                    if [.target, .disconnected, .stale, .recovery, .changed].contains(issue.code) { invalidateSnapshot() }
                     failure = issue
                     if phase == .downloading && issue.code == .download { retry = retrying }
                     if issue.code == .overlap, var approval = request, request?.token == inventory?.token {
@@ -454,7 +723,6 @@ final class ModManager {
                         overlapRequest = approval
                         if approval.operation != .install { confirmation = approval }
                     }
-                    if [.target, .disconnected, .stale, .recovery].contains(issue.code) { inventory = nil }
                 } else if let native = error as? ErrorState {
                     nativeError = native
                 } else if !Task.isCancelled {
