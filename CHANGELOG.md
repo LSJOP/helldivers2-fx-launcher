@@ -235,6 +235,22 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.8.0 — 2027-01-01
+
+<!-- highlights-en:start -->
+- Find featured, popular and recently updated mods. Filter by source and sort by download count.
+- Import several mods at once and review conflicts before installing. With FX off, you can still see your last synced list.
+- Change the theme, visual effects and sounds together in Interface Settings.
+- A short first-run tour shows you where to start. After an update, see what changed even when offline.
+- Check Environment explains issues and lets you review repairs before changing files or settings.
+<!-- highlights-en:end -->
+
+After one successful sync, you can inspect the saved list while FX is off. Changes to game files require a live connection with the game closed. On the Local Import tab, review archives, loose patches and their companion files together, select variants and retry failed items. Shared components are reused. Patch priority is independent of list sorting.
+
+The catalog refreshes every 12 hours outside gameplay. Download history, favorites and verification records stay on your Mac. See the [MOD guide and compatibility limits](docs/reports/v1.7.0-mod-manager.md#mod-library-v180) for file recovery, profiles, image caching and the difference between a platform download and a verified install.
+
+Third-party mods may cause game crashes or account bans. Only install files from trusted sources.
+
 ### v1.7.0 — 2026-12-31
 
 <!-- highlights-en:start -->

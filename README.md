@@ -44,6 +44,8 @@ DXMT upscales the game picture. FX display settings affect the Guest desktop. Un
 
 ### Everyday use
 
+- On first launch, take the short tour or skip it. Finishing the tour leaves FX and the game closed. After an upgrade, you can read what changed even when offline.
+- **Check Environment** shows which parts of your setup need attention. Review proposed repairs before applying them. You can also open Mod Manager if a launch fails.
 - **One-click launch** configures supported environments on first use, repairs verified problems when possible, and reuses ready configurations. After an FX reconnect, the launcher can resume the same task once it verifies the original image.
 - For voice input, allow the launcher to access the microphone when macOS asks. Keep your preferred input device selected.
 - Open **Settings** to choose language and appearance, preview the default **Wings of Annihilation** or Super Earth theme, adjust border flow and Vortex particles, and try, adjust or mute the three sound themes.
@@ -118,6 +120,8 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 
 ### 日常使用
 
+- 首次打开可跟随引导熟悉常用功能，也可跳过。完成引导不会启动 FX 或游戏。升级后可离线查看本版变化。
+- 「检查环境」会列出需要处理的问题。涉及文件或设置的修复可先查看，再确认。启动异常时也可打开「MOD 管理」排查。
 - **一键启动**。首次运行自动配置支持的环境，发现可验证的问题时按需修复，环境就绪后快速启动。FX 重新连接时，启动器可在核对原镜像后继续原任务。
 - 如需语音输入，请在 macOS 提示时允许启动器使用麦克风，并保留你选择的输入设备。
 - 在「设置」的「界面设置」中切换语言和外观，预览默认的**湮灭之翼**或超级地球，调整边框流光及 Vortex 粒子，试听三套音效、调整音量或静音。
