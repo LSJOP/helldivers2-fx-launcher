@@ -29,7 +29,11 @@ struct GamePerformanceView: View {
     }
     private var reviewing: Bool { !state.performancePreview.isEmpty }
     private func flag(_ key: String) -> Binding<Bool> {
-        Binding(get: { state.editedPerformance[key]?.boolean ?? false }, set: { state.editedPerformance[key] = .bool($0) })
+        Binding(get: { state.editedPerformance[key]?.boolean ?? false }, set: { enabled in
+            guard state.editedPerformance[key]?.boolean != enabled else { return }
+            state.editedPerformance[key] = .bool(enabled)
+            InterfaceSound.shared.playToggle(enabled)
+        })
     }
     private var reading: Bool { state.guiRecords["read_performance"]?.status == .running }
     var body: some View {

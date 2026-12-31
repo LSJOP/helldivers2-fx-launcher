@@ -164,7 +164,11 @@ struct LogsView: View {
     }
 
     private var followToggle: some View {
-        Toggle(t("ui.logs.autoScroll"), isOn: $followLatest).toggleStyle(.checkbox)
+        Toggle(t("ui.logs.autoScroll"), isOn: Binding(get: { followLatest }, set: { enabled in
+            guard followLatest != enabled else { return }
+            followLatest = enabled
+            InterfaceSound.shared.playToggle(enabled)
+        })).toggleStyle(.checkbox)
     }
     private var refreshButton: some View {
         TacticalButton(title: t("ui.262"), symbol: "arrow.clockwise", loading: refreshing,

@@ -660,7 +660,9 @@ private struct DashboardCards: View {
                                                                id: String, @ViewBuilder card: () -> Card) -> some View {
         let selected = binding.wrappedValue == selection
         return Button {
-            if !selected { binding.wrappedValue = selection }
+            guard binding.wrappedValue != selection else { return }
+            binding.wrappedValue = selection
+            InterfaceSound.shared.play(.card)
         } label: {
             card().tacticalSelectedCardFlow(isSelected: selected, cornerRadius: TacticalControlMetrics.cardRadius + 3,
                                             selectionID: id)

@@ -49,7 +49,11 @@ struct SoftwareUpdateView: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
             GridRow {
                 Text(text(.automaticChecks))
-                Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { manager.setAutomaticChecks($0) }))
+                Toggle(text(.automaticChecks), isOn: Binding(get: { manager.automaticChecks }, set: { enabled in
+                    guard manager.automaticChecks != enabled else { return }
+                    manager.setAutomaticChecks(enabled)
+                    InterfaceSound.shared.playToggle(enabled)
+                }))
                     .labelsHidden().tacticalSwitch().disabled(!manager.isConfigured)
                     .accessibilityIdentifier("updates.automatic")
             }

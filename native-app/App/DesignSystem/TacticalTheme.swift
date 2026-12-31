@@ -114,7 +114,10 @@ struct TacticalHUDBackdrop: View {
 }
 
 struct InterfaceThemeCard: View {
+    enum Context: String { case dashboard, settings }
+
     @ObservedObject var state: AppState
+    var context: Context = .dashboard
     @Environment(\.colorScheme) private var scheme
     @Environment(\.interfaceTheme) private var theme
 
@@ -130,11 +133,14 @@ struct InterfaceThemeCard: View {
                 }
             }
             DashboardDivider()
-            effectControls
+            switch context {
+            case .dashboard: effectControls
+            case .settings: SoundControls(state: state)
+            }
         }
         .modifier(DashboardSurface(inset: 14))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dashboard.interfaceTheme")
+        .accessibilityIdentifier("\(context.rawValue).interfaceTheme")
     }
 
     private typealias Control = TacticalVisualEffectTuning.Control
@@ -269,7 +275,70 @@ struct InterfaceThemeCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.t(choice.titleKey))
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : [.isButton])
-        .accessibilityIdentifier("dashboard.theme.\(choice.rawValue)")
+        .accessibilityIdentifier("\(context.rawValue).theme.\(choice.rawValue)")
+    }
+}
+
+private struct SoundControls: View {
+    @ObservedObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.interfaceTheme) private var theme
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                soundRow(state.t("ui.audio.enabled")) { title in
+                    Toggle(title, isOn: Binding(
+                        get: { state.interfaceSounds }, set: state.setInterfaceSounds))
+                        .tacticalSwitch(size: .small)
+                        .accessibilityIdentifier("settings.interfaceSounds")
+                }
+                Group {
+                    soundRow(state.t("ui.sound.theme")) { title in
+                        Picker(title, selection: Binding(
+                            get: { state.interfaceSoundTheme }, set: state.setInterfaceSoundTheme)) {
+                            ForEach(InterfaceSound.Theme.allCases, id: \.self) { choice in
+                                Text(state.t(choice.titleKey)).tag(choice)
+                            }
+                        }
+                        .tacticalMenuPicker()
+                        .accessibilityIdentifier("settings.soundTheme")
+                    }
+                    soundRow(state.t("ui.audio.volume")) { title in
+                        HStack(spacing: 10) {
+                            Slider(value: Binding(get: { state.interfaceVolume }, set: state.setInterfaceVolume),
+                                   in: 0...1, step: 0.01) {
+                                Text(title)
+                            }
+                            .accessibilityIdentifier("settings.interfaceVolume")
+                            Text(state.interfaceVolume, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit().fixedSize().accessibilityHidden(true)
+                        }
+                    }
+                }
+                .disabled(!state.interfaceSounds)
+            }
+            Button(action: state.toggleInterfaceSoundPreview) {
+                Label(state.t(state.soundPreviewing ? "ui.sound.stop" : "ui.sound.preview"),
+                      systemImage: state.soundPreviewing ? "stop.fill" : "play.fill")
+            }
+            .buttonStyle(.bordered)
+            .disabled(!state.interfaceSounds || (!state.soundPreviewing && !state.canPreviewInterfaceSound))
+            .accessibilityIdentifier("settings.soundPreview")
+        }
+        .controlSize(.small)
+        .font(TacticalTypography.body)
+        .tint(TacticalColors(scheme: scheme, theme: theme).accent)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.interfaceAudio")
+        .onDisappear(perform: state.stopInterfaceSoundPreview)
+    }
+
+    private func soundRow<Control: View>(_ title: String, @ViewBuilder control: (String) -> Control) -> some View {
+        GridRow {
+            Text(title).accessibilityHidden(true)
+            control(title).labelsHidden().frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 }
 

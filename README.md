@@ -24,6 +24,8 @@ An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX 
 
 In **Graphics Mode**, choose Performance (1080p), Balanced (1440p) or Quality (2160p). All three use Native 100% with DXMT upscaling off. The first two request FX MetalFX 2×. Quality disables it. No plan is selected automatically. You can also choose an available game mode and render scale. Display changes apply on the next DX11 launch. If FX is open, change generation in FX or close it before launching again.
 
+In **Settings → Interface Theme**, preview three sound themes independently of the visual theme. The launcher keeps your existing volume and mute settings.
+
 DXMT upscaling targets the game layer. The FX display setting affects the Guest desktop. Combining DXMT upscaling with generation is unavailable due to uneven frame pacing. DX12 keeps its existing automatic Proton-JE path. Game Performance shows the last verified FX snapshot, with unknowns for missing measurements. The download link still refers to the published version. Existing Beta installations keep their separate update channel.
 
 ### What's new in v1.6.5
@@ -95,6 +97,8 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 ### v1.6.6 正式版候选 · 尚未发布
 
 在「图形运行模式」中选择流畅优先（1080p）、画质均衡（1440p）或画质优先（2160p）。三档均使用原生 100% 并关闭 DXMT 超分，前两档开启 FX 官方 MetalFX 2×，画质优先关闭插帧。不会自动套用预设。也可单独选择可用的游戏分辨率和渲染比例。修改在下次启动 DX11 游戏时应用。FX 运行期间请在 FX 中调整插帧，或退出 FX 后再次启动。
+
+在「设置 → 界面主题」中，试听星舰指挥终端、战术全息终端或重型机械控制台。音效与视觉主题可独立搭配，沿用已有音量和静音设置。
 
 DXMT 超分作用于游戏层，FX 设置页的超分作用于 Guest 桌面。因帧间隔不均，暂不开放两种游戏增强功能叠加。DX12 继续自动使用原版 Proton-JE。「游戏表现」显示上次可核实的 FX 快照，缺少证据时显示未获取。下载入口仍指向已发布版本，已有 Beta 安装保留独立更新通道。
 

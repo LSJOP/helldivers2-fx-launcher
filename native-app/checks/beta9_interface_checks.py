@@ -28,11 +28,31 @@ class Beta9Interface(unittest.TestCase):
 
     def test_localization_covers_both_themes_and_audio(self):
         catalogs = json.loads(self.read("Resources/native-locales.json"))
+        self.assertEqual(len(catalogs), 10)
+        options = ("ui.sound.theme.command", "ui.sound.theme.hologram", "ui.sound.theme.mechanical")
         for lang, strings in catalogs.items():
             with self.subTest(lang=lang):
                 for key in ("ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
-                            "ui.audio.enabled", "ui.audio.volume", "ui.fg.official", "ui.fx.upgrade"):
+                            "ui.audio.enabled", "ui.audio.volume", "ui.sound.theme", *options,
+                            "ui.sound.preview", "ui.sound.stop", "ui.fg.official", "ui.fx.upgrade"):
                     self.assertTrue(strings.get(key))
+                self.assertEqual(len({strings[key] for key in options}), 3)
+
+    def test_audio_is_only_in_the_settings_theme_card(self):
+        settings = self.read("Views/SettingsView.swift")
+        self.assertEqual(settings.count("InterfaceThemeCard(state: state, context: .settings)"), 1)
+        theme = self.read("App/DesignSystem/TacticalTheme.swift")
+        self.assertIn("case .dashboard: effectControls", theme)
+        self.assertIn("case .settings: SoundControls(state: state)", theme)
+        self.assertEqual(theme.count("SoundControls(state: state)"), 1)
+        for action in ("setInterfaceSounds", "setInterfaceVolume", "setInterfaceSoundTheme",
+                       "toggleInterfaceSoundPreview"):
+            self.assertNotIn("state." + action, settings)
+            self.assertEqual(theme.count("state." + action), 1)
+        self.assertIn("InterfaceSound.Theme.allCases", theme)
+        self.assertIn(".disabled(!state.interfaceSounds)", theme)
+        self.assertIn("state.canPreviewInterfaceSound", theme)
+        self.assertIn(".onDisappear(perform: state.stopInterfaceSoundPreview)", theme)
 
     def test_final_red_brand_and_localized_super_earth_art(self):
         sidebar = self.read("Views/SidebarView.swift")

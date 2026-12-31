@@ -65,6 +65,18 @@ import AppKit
         guard !didConfirmUpdate, NSApp.windows.contains(where: { $0.isVisible }) else { return }
         didConfirmUpdate = true
         FileHandle.standardOutput.write(Data("HD2_UPDATE_READY \(token.uuidString)\n".utf8))
+        // Rollback and legacy renames share the same handshake. Only a
+        // confirmed exchange into this exact bundle warrants an update cue.
+        guard let identifier = Bundle.main.bundleIdentifier,
+              let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return }
+        let app = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        let directory = app.deletingLastPathComponent().appendingPathComponent(NativeReleaseService.transactionName(identifier))
+        Task {
+            let confirmed = await Task.detached(priority: .utility) {
+                await InterfaceSound.confirmedUpdate(in: directory, app: app, build: build)
+            }.value
+            if confirmed { InterfaceSound.shared.play(.update) }
+        }
     }
     private static var checkedInterruptedUpdate = false
     static func recoverInterruptedUpdate() async {

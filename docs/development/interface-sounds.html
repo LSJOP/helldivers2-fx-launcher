@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>HD2FXNative · 界面音效试听</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f0f2f4;background:radial-gradient(ellipse at 80% 0,#18262d,transparent 55%),#0b1015;font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}main{max-width:1120px;margin:auto;padding:32px 32px 24px}
+header,.transport,.title,.mix,footer{display:flex;align-items:center;gap:14px}header,footer{justify-content:space-between;flex-wrap:wrap}header{border-top:2px solid #dfba63;padding-top:20px}
+.eyebrow,small,output,.number{font:12px/1.45 ui-monospace,monospace;letter-spacing:.06em}.eyebrow{color:#ddc080}h1{font-size:30px;margin:3px 0 0;letter-spacing:.025em}
+button{background:none;color:inherit;border:1px solid #354048;border-radius:6px;cursor:pointer;font:inherit}button:hover:not(:disabled){background:#ffffff0c;border-color:var(--accent,#e2bf6e)}button:focus-visible,a:focus-visible{outline:2px solid #fff;outline-offset:2px}button:disabled{opacity:.48;cursor:default}
+.transport{flex-wrap:wrap;justify-content:end}.mix{gap:8px;flex-wrap:nowrap;font-size:13px}input{width:112px;accent-color:#f0cc76}output{width:4ch}.stop{padding:7px 12px;font-size:13px}.now{display:flex;gap:10px;align-items:center;margin:22px 0 10px;color:#bfccd4;height:26px;font-size:13px}
+#led{width:7px;height:7px;background:#8595a2;border-radius:50%}#led.live{background:var(--accent);box-shadow:0 0 8px var(--accent)}
+table{border-spacing:0;width:100%;table-layout:fixed;text-align:left}th,td{padding:6px 8px;border-bottom:1px solid #ffffff13}th{font-size:14px;font-weight:500}tr>th:first-child{width:18%;padding-left:0}.number{color:#899ca9;margin-right:14px}
+thead th{color:var(--accent,#acbac3);padding:10px 8px 13px;vertical-align:bottom;font-weight:600;font-size:16px}thead small{display:block;font-weight:400;color:#9ba8b3;margin-top:3px;letter-spacing:0}
+tr>:nth-child(2){--accent:#efc56c}tr>:nth-child(3){--accent:#72e3e9}tr>:nth-child(4){--accent:#fa9774}
+.cell{display:flex;gap:6px;align-items:center}.play{position:relative;overflow:hidden;display:flex;gap:10px;align-items:center;padding:6px 10px;width:100%;height:40px;background:#151c23;text-align:left}
+.play[aria-pressed=true]{border-color:var(--accent);background:#1b252c}
+.play:before{content:"";position:absolute;bottom:0;left:0;height:2px;background:var(--accent);width:var(--done,0%)}
+.play span{font-size:12px;width:13px;color:var(--accent)}svg{flex:1;min-width:0;height:24px;color:var(--accent)}.play small{font-size:11px;color:#b6c2ca;letter-spacing:0;min-width:40px;text-align:right}a{color:#aebac3;text-decoration:none;padding:6px 3px;font-size:16px}a:hover{color:var(--accent)}
+footer{margin-top:22px;color:#98a8b2;font-size:12px}
+@media(max-width:720px){main{padding:18px 12px}h1{font-size:24px}th,td{padding:5px 3px}thead th{font-size:12px}thead small,.number,.play small,.cell a{display:none}tr>th:first-child{width:22%;font-size:12px}.play{padding:5px;gap:2px}input{width:96px}footer{gap:3px}}
+</style>
+<main>
+<header><div><div class="eyebrow">HD2FXNative &nbsp; / &nbsp; v1.6.6</div><h1>界面音效试听</h1></div>
+<div class="transport"><label class="mix">试听音量<input id="gain" type="range" min="0" max="100" value="25"><output id="level" for="gain">25%</output></label><button class="stop" id="stop" disabled>■　停止</button></div></header>
+<div class="now"><i id="led"></i><span id="now" role="status">选择一行，横向对比同一操作的三种声音。</span></div>
+<table aria-label="界面事件音效对比">
+<thead><tr><th scope="col">操作<small>10 个事件</small></th>
+<th scope="col">星舰指挥终端<small>金属触点 · 舰桥通电</small></th>
+<th scope="col">战术全息终端<small>玻璃质感 · 电子脉冲</small></th>
+<th scope="col">重型机械控制台<small>继电器 · 液压锁止</small></th></tr></thead><tbody></tbody></table>
+<footer><span>30 个独立 WAV　/　48 kHz　/　16-bit PCM　/　单声道</span><span>按 Esc 停止播放　·　试听音量与启动器设置独立</span></footer>
+</main>
+<script>
+const bank={
+ "command/card.wav": [
+  205,
+  "yzvpmoqljiljifgghioyunliifhgecdba99887666655544443322210"
+ ],
+ "command/click.wav": [
+  115,
+  "sssrqqzxsmlkihhhgfdbcccbb9899887777655555554444333221100"
+ ],
+ "command/failure.wav": [
+  462,
+  "qyxvtrvwrrnkjjljegfozxxvusrqponmlkjiihggfeedccbbba986530"
+ ],
+ "command/launch.wav": [
+  1530,
+  "qhmlsp820zurvqrqoqrqpqonllljjihhurrnmkigfddba98776655321"
+ ],
+ "command/sidebar.wav": [
+  148,
+  "emzzyyvxxwwtsrqpnllkjjihgfeeeddccbbaa9988877665544322100"
+ ],
+ "command/startup.wav": [
+  1530,
+  "glphiihjkmlmpztoqoklkjiigggfjljhgfemlkjhgfedc87766655431"
+ ],
+ "command/success.wav": [
+  412,
+  "sztmlkihfedcbblqqonmllkjihgffeedccbbbaa99988777766544321"
+ ],
+ "command/toggle_off.wav": [
+  215,
+  "yzywutrpoonlkkjjihhhuqkmjigfedddcbbbaa876543110000000000"
+ ],
+ "command/toggle_on.wav": [
+  238,
+  "9gyvrqidrxvpwxzwzwttrqnlkkjiihhggffeeddcccbbaaa998765431"
+ ],
+ "command/update.wav": [
+  675,
+  "qwi99uzvnmkffdcxxkebrvvusrponmljjihgffedccbbaa9988765431"
+ ],
+ "hologram/card.wav": [
+  173,
+  "tzxvsrpnmkjhgkixxxwsrrrqpnmllkkjjhhgffeedddcbbbba9876430"
+ ],
+ "hologram/click.wav": [
+  100,
+  "vvtyztwvvupustsqsqoqpopommljjjigffcb99765656777888888764"
+ ],
+ "hologram/failure.wav": [
+  418,
+  "jywvtuvqomlnqppmnzxuuutppnmlkjhhhfedcbbaa988877765543210"
+ ],
+ "hologram/launch.wav": [
+  1320,
+  "uzzrqponlilhflgfmiilllillkljjiiijkrywzppqljiifjdfiefffdb"
+ ],
+ "hologram/sidebar.wav": [
+  129,
+  "zzxvutrqponmlkjihggfeegeiggcbba9988777666676555534322211"
+ ],
+ "hologram/startup.wav": [
+  1320,
+  "cdgzyxijkllllnlnllkkkkkjunigknsrrpmljigfedcbba9986542211"
+ ],
+ "hologram/success.wav": [
+  362,
+  "9uqpnlkjhggzzwvtpwuspolkjihfdbaa9bdvqqmkieb9877777542000"
+ ],
+ "hologram/toggle_off.wav": [
+  185,
+  "6ozzyxwwvutssrqpqoonmmnuzvwxspsvvsotusnoqsgbbbaa88765420"
+ ],
+ "hologram/toggle_on.wav": [
+  201,
+  "yxvtrpnmkjihrtozyxwutsppmmlkiiippnnlljkiffecaa9877555553"
+ ],
+ "hologram/update.wav": [
+  614,
+  "qspnlwuutrouvusuwxwwutsxyzxvtsqmjhhgeeeddcbaa99876643220"
+ ],
+ "mechanical/card.wav": [
+  233,
+  "dgjonnspmmojijjkjkijguxwnlghgdztlda987755554533323322311"
+ ],
+ "mechanical/click.wav": [
+  128,
+  "yzrqrqonlihwnhfeg9gjgffddccbb9bab9a897888887466776444210"
+ ],
+ "mechanical/failure.wav": [
+  490,
+  "guomjlrwnmjllihfdddcba9apvzwusnkjhgfddcbaa98877666554321"
+ ],
+ "mechanical/launch.wav": [
+  1650,
+  "vcph40lpoqrsqnolkjihhhnsronlihggffdcdbcozwnkhfdba9866542"
+ ],
+ "mechanical/sidebar.wav": [
+  165,
+  "hhdkihgzskvuvwolnkiijegedecba7a8776676565444443332221110"
+ ],
+ "mechanical/startup.wav": [
+  1610,
+  "uuzvrpmojddedjiklmmmrpksikinolkjhhgdyprlhfecba9876654421"
+ ],
+ "mechanical/success.wav": [
+  445,
+  "osoyig85433tkb65id854xzopsnmkiihefddcca99987665554432210"
+ ],
+ "mechanical/toggle_off.wav": [
+  252,
+  "eog985543ee8tzwxnhjjjjigeddiktvuppokkkrolpkijigjigeddfd8"
+ ],
+ "mechanical/toggle_on.wav": [
+  262,
+  "ihlizyrjujskgfebcaaa8878bwvojhdbeqjb96564343332100000000"
+ ],
+ "mechanical/update.wav": [
+  725,
+  "ivrlb7pafrmljiihhhegeddbbabanqwh5432crzwqjfeca9876554321"
+ ]
+};
+const files=/*LOCAL*/{};
+const names=['启动器打开','侧边栏切换','功能卡片切换','普通按钮点击','开关开启','开关关闭','启动游戏','操作成功','操作失败','更新完成'];
+const keys='startup sidebar card click toggle_on toggle_off launch success failure update'.split(' ');
+const groups=['command','hologram','mechanical'];
+const $=id=>document.getElementById(id), gain=$('gain'),stop=$('stop'),now=$('now'),led=$('led');
+let active=null, player=null, timer=0;
+function reset(label='已停止') {
+  if(player){player.pause();player.onended=player.onerror=null;player=null}
+  cancelAnimationFrame(timer);
+  if(active){active.setAttribute('aria-pressed','false');active.firstChild.textContent='▶';active.style.removeProperty('--done');active=null}
+  now.textContent=label;led.classList.remove('live');stop.disabled=true;
+}
+function hear(button,src,label){
+  const same=active===button;
+  reset();
+  if(same)return;
+  if(+gain.value===0){now.textContent='试听音量为零';return}
+  const audio=new Audio(src);
+  player=audio;active=button;stop.disabled=false;
+  led.style.setProperty('--accent',getComputedStyle(button).getPropertyValue('--accent'));led.classList.add('live');
+  button.setAttribute('aria-pressed','true');button.firstChild.textContent='■';now.textContent=label;
+  audio.volume=gain.value/100;
+  const failed=()=>{if(player===audio)reset('无法播放，请检查本地 WAV 文件。')};
+  audio.onended=()=>{if(player===audio)reset(label+'　·　播放结束')};audio.onerror=failed;
+  function draw(){if(player!==audio)return;if(audio.duration)button.style.setProperty('--done',100*audio.currentTime/audio.duration+'%');timer=requestAnimationFrame(draw)}
+  audio.play().then(draw).catch(failed)
+}
+const tbody=document.querySelector('tbody');
+keys.forEach((key,i)=>{
+ const row=tbody.insertRow(),name=document.createElement('th');
+ name.scope='row';name.innerHTML='<span class="number">'+String(i+1).padStart(2,'0')+'</span>'+names[i];row.append(name);
+ groups.forEach((group,j)=>{
+  const file=group+'/'+key+'.wav',src=files[file]||'../../native-app/Resources/InterfaceSounds/'+file;
+  const title=document.querySelectorAll('thead th')[j+1].firstChild.textContent+'　/　'+names[i];
+  const [ms,levels]=bank[file];
+  const points=[...levels].map((char,k)=>{const h=Math.max(.45,parseInt(char,36)*.305);return 'M'+(2*k+1)+' '+(12-h)+'v'+2*h}).join('');
+  const wrap=document.createElement('div'),button=document.createElement('button'),link=document.createElement('a');
+  button.className='play';wrap.className='cell';button.setAttribute('aria-label',title);button.setAttribute('aria-pressed','false');
+  button.innerHTML='<span>▶</span><svg aria-hidden="true" viewBox="0 0 112 24" preserveAspectRatio="none"><path d="'+points+'" stroke="currentColor" stroke-width="1.15"/></svg><small>'+(ms/1000).toFixed(2)+' s</small>';
+  link.href=src;link.download=group+'-'+key+'.wav';link.textContent='↓';link.title='下载 '+title;link.setAttribute('aria-label',link.title);
+  button.onclick=()=>hear(button,src,title);wrap.append(button,link);row.insertCell().append(wrap)
+ })
+});
+stop.onclick=()=>reset();
+gain.oninput=()=>{$('level').value=gain.value+'%';if(player)player.volume=gain.value/100;if(+gain.value===0)reset('试听音量为零')};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')reset()});
+window.addEventListener('pagehide',()=>reset());
+</script>
+</html>

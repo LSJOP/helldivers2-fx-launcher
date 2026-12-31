@@ -14,21 +14,8 @@ struct SettingsView: View {
                 Picker(state.t("ui.020"), selection: $state.appearance) {
                     ForEach(Appearance.allCases, id: \.self) { item in Text(item.title(state.languageCode)).tag(item) }
                 }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
-                TacticalDivider()
-                Toggle(state.t("ui.audio.enabled"), isOn: Binding(
-                    get: { state.interfaceSounds }, set: state.setInterfaceSounds))
-                    .tacticalSwitch().accessibilityIdentifier("settings.interfaceSounds")
-                HStack(spacing: 10) {
-                    Slider(value: Binding(get: { state.interfaceVolume }, set: state.setInterfaceVolume),
-                           in: 0...1, step: 0.01, onEditingChanged: { if !$0 { state.commitInterfaceVolume() } }) {
-                        Text(state.t("ui.audio.volume"))
-                    }
-                    Text(state.interfaceVolume, format: .percent.precision(.fractionLength(0)))
-                        .monospacedDigit().accessibilityHidden(true)
-                }
-                .disabled(!state.interfaceSounds)
-                .accessibilityIdentifier("settings.interfaceVolume")
             }
+            InterfaceThemeCard(state: state, context: .settings)
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode)
             ConfigurationBackupView(state: state)

@@ -27,10 +27,12 @@ IMAGES = {
     "Beta9RedHero", "Beta9RedSidebar", "Beta9RedFooter",
     "Beta9ThemePreviewGold", "Beta9ThemePreviewRed",
 }
-SOUNDS = {"ui_" + cue + ".wav" for cue in (
-    "startup", "click", "navigation", "select", "theme_switch", "game_launch", "success", "failure")}
-# SHA-256 over sorted NUL-terminated filenames followed by their raw SHA-256s.
-SOUND_SET_SHA256 = "4d685bbb2e0cbabadb49547683c92a58f85274ad9854d9588826c8f023019887"
+SOUND_THEMES = {"command", "hologram", "mechanical"}
+SOUND_EVENTS = {"startup", "sidebar", "card", "click", "toggle_on", "toggle_off",
+                "launch", "success", "failure", "update"}
+SOUNDS = {f"{theme}/{event}.wav" for theme in SOUND_THEMES for event in SOUND_EVENTS}
+# SHA-256 over sorted NUL-terminated relative filenames followed by their raw SHA-256s.
+SOUND_SET_SHA256 = "5ab7545abebc9dbffa380f0248b162ba91cf5a63676cc8a0c076cde5d080d99b"
 LANGUAGES = {"en", "zh-CN", "zh-TW", "ja", "ko", "ru", "es", "de", "fr", "pt-BR"}
 LABELS = {
     "ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
@@ -39,6 +41,8 @@ LABELS = {
     "ui.theme.effects.particleSize", "ui.theme.effects.reset",
     "ui.graphics.title", "ui.dashboard.graphics.field", "ui.fx.upgrade",
     "ui.fps.title", "ui.fg.official", "ui.fg.settings", "ui.fg.focus", "ui.audio.enabled", "ui.audio.volume",
+    "ui.sound.theme", "ui.sound.preview", "ui.sound.stop",
+    "ui.sound.theme.command", "ui.sound.theme.hologram", "ui.sound.theme.mechanical",
 }
 
 
@@ -61,16 +65,20 @@ def check_resources(resources):
     if missing:
         raise ValueError("Missing compiled UI images: " + ", ".join(sorted(missing)))
 
-    # InterfaceSoundChecks.swift pins and decodes these eight V3 source clips.
-    # Pin the installed set too: a correct source set can be staged wrongly.
-    sounds = resources / "Beta9InterfaceSounds"
-    if sounds.is_symlink() or not sounds.is_dir() or {p.name for p in sounds.iterdir()} != SOUNDS:
-        raise ValueError("Expected exactly eight interface sounds")
+    # Reject stale resources from a previous incremental App build.
+    sounds = resources / "InterfaceSounds"
+    if (art.exists(resources / "Beta9InterfaceSounds") or sounds.is_symlink() or not sounds.is_dir()
+            or {p.name for p in sounds.iterdir()} != SOUND_THEMES):
+        raise ValueError("Incorrect interface sound set")
+    for folder in sounds.iterdir():
+        if (folder.is_symlink() or not folder.is_dir()
+                or {p.name for p in folder.iterdir()} != {event + ".wav" for event in SOUND_EVENTS}):
+            raise ValueError("Incorrect interface sound set in " + folder.name)
     audio = hashlib.sha256()
     for name in sorted(SOUNDS):
         audio.update(name.encode() + b"\0" + bytes.fromhex(digest(sounds / name)))
     if audio.hexdigest() != SOUND_SET_SHA256:
-        raise ValueError("Incorrect interface sound set (expected approved V3)")
+        raise ValueError("Incorrect interface sound set")
     locales = resources / "native-locales.json"
     if locales.is_symlink():
         raise ValueError("Unexpected localization link")

@@ -32,11 +32,13 @@ class UIContract(unittest.TestCase):
                 'LocalThemeArtwork.image("fx_badge.png")',
                 'LocalThemeArtwork.image("super_earth_emblem.png")'),
             "Views/SettingsView.swift": (
-                "settings.language", "settings.appearance", "state.setInterfaceSounds",
-                "state.setInterfaceVolume", "ConnectionSettingsView(", "SoftwareUpdateView(",
+                "settings.language", "settings.appearance", "InterfaceThemeCard(state: state, context: .settings)",
+                "ConnectionSettingsView(", "SoftwareUpdateView(",
                 "ConfigurationBackupView(", "BuildIdentityView("),
             "App/DesignSystem/TacticalTheme.swift": (
                 "ForEach(InterfaceTheme.allCases)", "state.resetVisualEffectTuning",
+                "settings.interfaceAudio", "state.setInterfaceSounds", "state.setInterfaceVolume",
+                "settings.soundTheme", "settings.soundPreview",
                 "tuningSlider(.borderBrightness)", "tuningSlider(.borderSpeed)",
                 "tuningSlider(.particleDensity)", "tuningSlider(.particleSpeed)",
                 "tuningSlider(.particleSize)"),
@@ -80,7 +82,7 @@ class InstalledUI(unittest.TestCase):
                              configuration="Release", source_dirty=False, built_at="2026-12-13T00:00:00Z")
         shutil.copytree(gate.NATIVE / gate.art.ART, self.resources / gate.art.ART)
         source = gate.NATIVE / "Resources"
-        shutil.copytree(source / "Beta9InterfaceSounds", self.resources / "Beta9InterfaceSounds")
+        shutil.copytree(source / "InterfaceSounds", self.resources / "InterfaceSounds")
         shutil.copyfile(source / "native-locales.json", self.resources / "native-locales.json")
         (self.resources / "Assets.car").write_bytes(b"fixture only")
         self.images = set(gate.IMAGES)
@@ -114,14 +116,29 @@ class InstalledUI(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "overlay"):
             self.verify()
 
+    def test_stale_audio_and_linked_theme_are_rejected(self):
+        old = self.resources / "Beta9InterfaceSounds"
+        old.mkdir()
+        with self.assertRaisesRegex(ValueError, "interface sound set"):
+            self.verify()
+        old.rmdir()
+        folder = self.resources / "InterfaceSounds/hologram"
+        saved = self.resources / "original"
+        folder.rename(saved)
+        folder.symlink_to(saved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "interface sound set"):
+            self.verify()
+
     def test_incomplete_catalog_and_changed_audio(self):
         catalog = self.resources / "native-locales.json"
-        labels = json.loads(catalog.read_bytes())
+        original = catalog.read_bytes()
+        labels = json.loads(original)
         del labels["zh-CN"]["ui.fx.upgrade"]
         catalog.write_text(json.dumps(labels))
         with self.assertRaisesRegex(ValueError, "ui.fx.upgrade"):
             self.verify()
-        (self.resources / "Beta9InterfaceSounds/ui_startup.wav").write_bytes(b"stale")
+        catalog.write_bytes(original)
+        (self.resources / "InterfaceSounds/command/startup.wav").write_bytes(b"stale")
         with self.assertRaisesRegex(ValueError, "interface sound set"):
             self.verify()
 

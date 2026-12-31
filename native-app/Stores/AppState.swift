@@ -56,6 +56,7 @@ final class AppState: ObservableObject {
     func setDynamicBorderEnabled(_ enabled: Bool) {
         guard dynamicBorderEnabled != enabled else { return }
         dynamicBorderEnabled = enabled
+        InterfaceSound.shared.playToggle(enabled)
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeDynamicBorderEnabled") }
         if enabled { scheduleStartupGameObservation() }
     }
@@ -63,6 +64,7 @@ final class AppState: ObservableObject {
     func setBackgroundParticlesEnabled(_ enabled: Bool) {
         guard backgroundParticlesEnabled != enabled else { return }
         backgroundParticlesEnabled = enabled
+        InterfaceSound.shared.playToggle(enabled)
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeBackgroundParticlesEnabled") }
         if enabled { scheduleStartupGameObservation() }
     }
@@ -71,18 +73,40 @@ final class AppState: ObservableObject {
     @Published private(set) var interfaceVolume = (UserDefaults.standard.object(forKey: "NativeInterfaceVolume") as? Double)
         .map { $0.isFinite ? min(1, max(0, $0)) : 0.25 } ?? 0.25
 
+    @Published private(set) var interfaceSoundTheme = UserDefaults.standard.string(forKey: "NativeInterfaceSoundTheme")
+        .flatMap(InterfaceSound.Theme.init(rawValue:)) ?? .command
+    @Published private(set) var soundPreviewing = false
+    var canPreviewInterfaceSound: Bool { interfaceSounds && interfaceVolume > 0 && !activeOrUnverified }
+
+    func setInterfaceSoundTheme(_ choice: InterfaceSound.Theme) {
+        guard choice != interfaceSoundTheme else { return }
+        interfaceSoundTheme = choice
+        if !NativeLocalization.isolatedUXSmoke {
+            UserDefaults.standard.set(choice.rawValue, forKey: "NativeInterfaceSoundTheme")
+        }
+        InterfaceSound.shared.selectTheme(choice)
+    }
+
+    func toggleInterfaceSoundPreview() {
+        guard canPreviewInterfaceSound || soundPreviewing else { return }
+        InterfaceSound.shared.togglePreview()
+    }
+
+    func stopInterfaceSoundPreview() { InterfaceSound.shared.stopPreview() }
+
     func selectInterfaceTheme(_ requested: InterfaceTheme) {
         guard requested != interfaceTheme, requested.artworkAvailable else { return }
         interfaceTheme = requested
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(requested.rawValue, forKey: "NativeInterfaceTheme") }
-        InterfaceSound.shared.play(.themeSwitch)
+        InterfaceSound.shared.play(.card)
     }
 
     func setInterfaceSounds(_ enabled: Bool) {
         guard interfaceSounds != enabled else { return }
         interfaceSounds = enabled
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(enabled, forKey: "NativeInterfaceSounds") }
-        InterfaceSound.shared.configure(enabled: enabled, volume: interfaceVolume)
+        InterfaceSound.shared.configure(enabled: enabled, volume: interfaceVolume, theme: interfaceSoundTheme)
+        if enabled { InterfaceSound.shared.playToggle(true) }
     }
 
     func setInterfaceVolume(_ value: Double) {
@@ -91,19 +115,25 @@ final class AppState: ObservableObject {
         guard adjusted != interfaceVolume else { return }
         interfaceVolume = adjusted
         if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(adjusted, forKey: "NativeInterfaceVolume") }
-        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: adjusted)
+        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: adjusted, theme: interfaceSoundTheme)
     }
-
-    func commitInterfaceVolume() { InterfaceSound.shared.play(.select) }
 
     func navigateToPage(_ destination: Page) {
         guard destination != (selection ?? .dashboard) else { return }
         selection = destination
-        InterfaceSound.shared.play(.navigation)
+        InterfaceSound.shared.play(.sidebar)
     }
 
     func playInterfaceStartup() {
         refreshGameplaySideEffects()
+        // The installer has a separate confirmed-update cue. A reopened
+        // launcher must not play into an existing unobserved game session.
+        guard !ProcessInfo.processInfo.arguments.contains("--confirm-update-startup"),
+              NSRunningApplication.runningApplications(withBundleIdentifier: FXDiscoveryService.officialBundleIdentifier)
+                .allSatisfy(\.isTerminated) else {
+            InterfaceSound.shared.skipStartup()
+            return
+        }
         InterfaceSound.shared.play(.startup)
     }
 
@@ -118,7 +148,8 @@ final class AppState: ObservableObject {
     }
 
     init() {
-        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: interfaceVolume)
+        InterfaceSound.shared.configure(enabled: interfaceSounds, volume: interfaceVolume, theme: interfaceSoundTheme)
+        InterfaceSound.shared.previewChanged = { [weak self] in self?.soundPreviewing = $0 }
         updates.onSessionLog = { [weak self] severity, message in
             self?.appendLog(severity, message, source: "Updates")
         }
@@ -152,6 +183,13 @@ final class AppState: ObservableObject {
 
     func editDisplay(_ edit: DisplayChange?) {
         guard canEditDisplay else { return }
+        if edit?.plan != nil {
+            InterfaceSound.shared.play(.card)
+        } else if let toggle = edit?.spatial ?? edit?.generation {
+            InterfaceSound.shared.playToggle(toggle)
+        } else {
+            InterfaceSound.shared.play(.click)
+        }
         if NativeLocalization.isolatedUXSmoke { displaySettings.stage(edit, scope: "fixture"); return }
         let visible = displayScope
         savePendingGraphicsChoice { [weak self] scope in
@@ -336,6 +374,7 @@ final class AppState: ObservableObject {
     func setAutoReclaimMemory(_ enabled: Bool) {
         guard autoReclaimMemory != enabled else { return }
         autoReclaimMemory = enabled
+        InterfaceSound.shared.playToggle(enabled)
         if !NativeLocalization.isolatedUXSmoke {
             UserDefaults.standard.set(enabled, forKey: "AutoReclaimMemoryOnGameExit")
         }
@@ -455,7 +494,7 @@ final class AppState: ObservableObject {
 
     func selectGraphicsMode(_ requested: GraphicsMode) {
         guard canSelectGraphicsMode, requested != graphicsChoice || graphicsRecoveryRequired else { return }
-        InterfaceSound.shared.play(.select)
+        InterfaceSound.shared.play(.card)
         if fxSelection.selected == nil || NativeLocalization.isolatedUXSmoke {
             saveGraphicsChoice(requested, scope: nil)
         } else if selectedFXRunning == false {
@@ -870,7 +909,7 @@ final class AppState: ObservableObject {
     func selectFX(_ path: String, userInitiated: Bool = false) {
         guard !tasks.busy, !gameMaintenancePaused else { return }
         if fxSelection.selectedPath != path {
-            if userInitiated { InterfaceSound.shared.play(.select) }
+            if userInitiated { InterfaceSound.shared.play(.card) }
             // Cancel the old instance's passive observer; it must not own the
             // new instance's state or stop the new observer from starting.
             stopFXConnectionObservation()
@@ -1273,7 +1312,7 @@ final class AppState: ObservableObject {
         operationError = nil; operationResult = [:]; operationEvents = []
         if action == .game {
             guard canStartDashboardGame else { return }
-            InterfaceSound.shared.play(.gameLaunch)
+            InterfaceSound.shared.play(.launch)
             if fxSelection.selected != nil { startEnvironmentWorkflow(launchGame: true) }
             else { scanFX(); selection = .dashboard }
             return
@@ -2009,6 +2048,7 @@ final class AppState: ObservableObject {
     func setDashboardIPv6(_ enabled: Bool) {
         guard canChangeDashboardIPv6, let key = guestConnectionKey, var params = guestNetworkParameters,
               let status = networkIPv6["status"]?.text else { return }
+        InterfaceSound.shared.playToggle(enabled)
         let previous = guestNetworkTask
         previous?.cancel()
         guestProbeID = nil
@@ -2607,6 +2647,7 @@ final class AppState: ObservableObject {
     func endSession() {
         guard !endingSession else { return }
         endingSession = true
+        InterfaceSound.shared.setGameMuted(true)
         // Stop passive polling. An explicit ON/OFF command owns its own
         // acknowledgement and the independent worker can outlive this window.
         operationGeneration = UUID()
