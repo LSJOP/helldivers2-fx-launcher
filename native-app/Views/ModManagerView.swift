@@ -1,5 +1,36 @@
 import SwiftUI
 
+// The existing full-width gallery reveals the top of the page. Remember
+// the list's position for this visit only, without observing every scroll.
+private struct ModGalleryPosition: NSViewRepresentable {
+    let open: Bool
+
+    final class Marker: NSView {
+        var offset: CGFloat?
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+
+    func updateNSView(_ marker: Marker, context: Context) {
+        guard open != (marker.offset != nil), let scroll = marker.enclosingScrollView,
+              let document = scroll.documentView else { return }
+        let clip = scroll.contentView
+        if let offset = marker.offset {
+            marker.offset = nil
+            // Wait for the inline preview to leave the document before clamping.
+            Task { @MainActor [weak marker] in
+                guard let marker, marker.offset == nil, marker.enclosingScrollView === scroll else { return }
+                let maximum = max(0, document.bounds.height - clip.bounds.height)
+                let y = min(maximum, max(0, offset))
+                clip.scroll(to: CGPoint(x: clip.bounds.minX, y: document.isFlipped ? y : maximum - y))
+                scroll.reflectScrolledClipView(clip)
+            }
+        } else {
+            marker.offset = document.isFlipped ? clip.bounds.minY : document.bounds.height - clip.bounds.maxY
+        }
+    }
+}
+
 struct ModManagerView: View {
     @Bindable var manager: ModManager
     @ObservedObject var state: AppState
@@ -49,6 +80,11 @@ struct ModManagerView: View {
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)
+        .background {
+            ModGalleryPosition(open: manager.gallery != nil)
+                .id(manager.tab).id(manager.feed)
+                .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
+        }
         .overlay {
             if targeted && (manager.tab != .local || manager.hasImport) {
                 RoundedRectangle(cornerRadius: TacticalSpacing.corner).strokeBorder(c.accent, style: .init(lineWidth: 2, dash: [8, 5]))

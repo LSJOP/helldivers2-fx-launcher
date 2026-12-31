@@ -285,7 +285,13 @@ private struct ModCard: View {
             }
             Button {
                 InterfaceSound.shared.play(.card)
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                var transition = Transaction(animation: reduceMotion ? nil : .easeOut(duration: 0.16))
+                if #available(macOS 15, *) {
+                    // The two lazy columns have different heights. Keep the
+                    // viewport fixed when one column grows or shrinks.
+                    transition.scrollContentOffsetAdjustmentBehavior = .disabled
+                }
+                withTransaction(transition) {
                     if expanded { manager.expanded.remove(entry.id) } else { manager.expanded.insert(entry.id) }
                 }
             } label: {
