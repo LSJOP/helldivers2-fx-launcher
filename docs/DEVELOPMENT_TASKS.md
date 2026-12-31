@@ -5,6 +5,8 @@
 <a id="mods180"></a>
 ## v1.8.0 · 2027010101 · MOD 管理、界面设置、首次引导和环境检查
 
+- [v1.8.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 正式发布并设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53042660189)与[公开更新检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable180)通过。已匿名打开英文浅色、中文深色和窄屏中文版 GitHub 页面，核对下载链接、语言定位及实际 MOD 图片。
+
 - 沿用 v1.7.0 的工作区、主题资源和受管安装事务。`df9cb2b` 恢复双主题，记录已验收的旧版窗口和资源。`a2536a2` 合并界面设置，接入在线推荐和图片缓存。`cfc84e2` 分开保存安装快照、验证证据和版本备份。`56ea625` 统一三个标签的工具栏和状态，增加多包预览、逐项安装、恢复及重试。
 - [MOD 验收与限制](reports/v1.7.0-mod-manager.md#mod-library-v180)包含真实下载、临时文件系统安装、失败恢复、离线重启、切换镜像以及定时与缓存检查。使用隔离窗口与既有实测证据，未修改日常游戏环境。
 

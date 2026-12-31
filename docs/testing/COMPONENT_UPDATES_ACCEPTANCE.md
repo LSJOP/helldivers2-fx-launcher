@@ -6,6 +6,8 @@
 
 ## v1.7.0 → v1.8.0 · 2027010101
 
+- [v1.8.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 已通过[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53042660189)。GitHub 返回的 11 项资产摘要及长度均与签名阶段一致。匿名核对所有小文件全文及大文件起始片段和总长度。v1.7.0 客户端实际读取公开更新索引、清单和签名，识别同一 Core 包及五条双语摘要。v1.7.0、Beta.17 和 Beta.16 保留原发布记录、标签和资产。
+
 - [源码 c36cbeb](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b)由[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53040052226)产出。使用原有 Stable 公钥核对 Ed25519 签名、两份清单、完整包与 Core 包、DMG 及 SHA-256。核对程序入口、Bundle ID、十语言资源、麦克风说明和随包组件。RF-FEX 与 JE 模块不变。
 - 隔离环境中的 v1.7.0（2026123172）更新解析器收到五条双语摘要。测试中改动清单后，解析器在传输前拒绝。有效清单选择 45,174,103 B Core，复用原组件重建 448,659,448 B 的完整目标文件树。通过目标签名、文件树和完整包回退校验。没有覆盖个人安装或执行 Beta 升级。
 - 第一次隔离复制将 95 个目录、6 个符号链接的权限从 0755 收紧到 0700。288 项内容相同，但 RF-FEX 清单因权限不符需要额外下载 6,843,391 B。由已核对公开摘要的旧 ZIP 按原权限解压后，复用两个完整模块并完成 Core 重建。保留了首次不匹配证据，未放松权限或签名检查。
