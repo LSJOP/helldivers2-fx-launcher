@@ -71,9 +71,9 @@ final class FileDeploymentBackend: DeploymentBackend {
         try check(!GameSize(1920, 1080).fits(.init(3440, 1440)) && GameSize(1720, 720).fits(.init(3440, 1440))
             && !GameSize(3840, 2160).fits(.init(2560, 1440)), "aspect and size limits")
         let sparse = DisplayChange(scale: .native)
-        let payload = try sparse.payload(machine: String(repeating: "a", count: 32), generation: false)
+        let displayPayload = try sparse.payload(machine: String(repeating: "a", count: 32), generation: false)
         let decoded = try JSONDecoder().decode([String: JSONValue].self, from: Data(base64Encoded:
-            payload.replacingOccurrences(of: "_", with: "/").replacingOccurrences(of: "-", with: "+"))!)
+            displayPayload.replacingOccurrences(of: "_", with: "/").replacingOccurrences(of: "-", with: "+"))!)
         try check(Set(decoded.keys) == ["machine", "generation", "scale"], "scale edit preserves all other fields")
         func recover(_ state: String?, possible: Bool = true, locked: Bool = false, code: String = "CANCELLED")
             -> (requiresRecovery: Bool, error: ErrorState) {
