@@ -113,11 +113,8 @@ struct TacticalHUDBackdrop: View {
     }
 }
 
-struct InterfaceThemeCard: View {
-    enum Context: String { case dashboard, settings }
-
+struct InterfaceThemeSection: View {
     @ObservedObject var state: AppState
-    var context: Context = .dashboard
     @Environment(\.colorScheme) private var scheme
     @Environment(\.interfaceTheme) private var theme
 
@@ -132,32 +129,23 @@ struct InterfaceThemeCard: View {
                     ForEach(InterfaceTheme.allCases) { themeButton($0) }
                 }
             }
-            DashboardDivider()
-            switch context {
-            case .dashboard: effectControls
-            case .settings: SoundControls(state: state)
-            }
         }
-        .modifier(DashboardSurface(inset: 14))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("\(context.rawValue).interfaceTheme")
+        .accessibilityIdentifier("settings.interfaceTheme")
     }
+}
+
+struct VisualEffectControls: View {
+    @ObservedObject var state: AppState
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.interfaceTheme) private var theme
 
     private typealias Control = TacticalVisualEffectTuning.Control
 
-    private var effectControls: some View {
+    var body: some View {
         let colors = TacticalColors(scheme: scheme, theme: theme)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Label(state.t("ui.theme.effects.title"), systemImage: "sparkles")
-                    .font(TacticalTypography.caption.weight(.semibold))
-                    .foregroundStyle(colors.muted)
-                Spacer(minLength: 0)
-                Button(state.t("ui.theme.effects.reset"), action: state.resetVisualEffectTuning)
-                    .buttonStyle(.borderless)
-                    .disabled(state.visualEffectTuning == .defaults)
-                    .accessibilityIdentifier("settings.visualEffects.reset")
-            }
+            DashboardCardTitle(title: state.t("ui.theme.effects.title"), symbol: "sparkles")
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 6) {
                     borderFlowToggle
@@ -179,11 +167,16 @@ struct InterfaceThemeCard: View {
                 }
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             }
+            Button(state.t("ui.theme.effects.reset"), action: state.resetVisualEffectTuning)
+                .buttonStyle(.borderless)
+                .disabled(state.visualEffectTuning == .defaults)
+                .accessibilityIdentifier("settings.visualEffects.reset")
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .font(TacticalTypography.caption)
         .tint(colors.accent)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("dashboard.visualEffects")
+        .accessibilityIdentifier("settings.visualEffects")
     }
 
     private func tuningTitle(_ control: Control) -> String {
@@ -224,16 +217,18 @@ struct InterfaceThemeCard: View {
         Toggle(state.t("ui.theme.effects.border"), isOn: Binding(
             get: { state.dynamicBorderEnabled }, set: state.setDynamicBorderEnabled))
             .tacticalSwitch(size: .small)
-            .accessibilityIdentifier("dashboard.visualEffects.border")
+            .accessibilityIdentifier("settings.visualEffects.border")
     }
 
     private var particlesToggle: some View {
         Toggle(state.t("ui.theme.effects.particles"), isOn: Binding(
             get: { state.backgroundParticlesEnabled }, set: state.setBackgroundParticlesEnabled))
             .tacticalSwitch(size: .small)
-            .accessibilityIdentifier("dashboard.visualEffects.particles")
+            .accessibilityIdentifier("settings.visualEffects.particles")
     }
+}
 
+private extension InterfaceThemeSection {
     private func themeButton(_ choice: InterfaceTheme) -> some View {
         let active = theme == choice
         let colors = TacticalColors(scheme: scheme, theme: theme)
@@ -275,24 +270,27 @@ struct InterfaceThemeCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(state.t(choice.titleKey))
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : [.isButton])
-        .accessibilityIdentifier("\(context.rawValue).theme.\(choice.rawValue)")
+        .accessibilityIdentifier("settings.theme.\(choice.rawValue)")
     }
 }
 
-private struct SoundControls: View {
+struct SoundControls: View {
     @ObservedObject var state: AppState
     @Environment(\.colorScheme) private var scheme
     @Environment(\.interfaceTheme) private var theme
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
+            HStack(spacing: 12) {
+                DashboardCardTitle(title: state.t("ui.audio.enabled"), symbol: "speaker.wave.2")
+                Spacer(minLength: 0)
+                Toggle(state.t("ui.audio.enabled"), isOn: Binding(
+                    get: { state.interfaceSounds }, set: state.setInterfaceSounds))
+                    .labelsHidden()
+                    .tacticalSwitch(size: .small)
+                    .accessibilityIdentifier("settings.interfaceSounds")
+            }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
-                soundRow(state.t("ui.audio.enabled")) { title in
-                    Toggle(title, isOn: Binding(
-                        get: { state.interfaceSounds }, set: state.setInterfaceSounds))
-                        .tacticalSwitch(size: .small)
-                        .accessibilityIdentifier("settings.interfaceSounds")
-                }
                 Group {
                     soundRow(state.t("ui.sound.theme")) { title in
                         Picker(title, selection: Binding(

@@ -4,7 +4,14 @@ import AppKit
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        #if DEBUG
+        let capture = NativeLocalization.isolatedUXSmoke &&
+            ProcessInfo.processInfo.arguments.contains("--mod-browser-review") &&
+            Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true
+        if !capture { NSApp.activate(ignoringOtherApps: true) }
+        #else
         NSApp.activate(ignoringOtherApps: true)
+        #endif
         // Scene restoration can launch a process without restoring its primary window.
         scheduleMainWindow()
     }

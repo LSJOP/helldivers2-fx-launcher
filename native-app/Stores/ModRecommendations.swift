@@ -1,0 +1,147 @@
+import Foundation
+import Observation
+
+/// The root view owns the task lifetime. Changing pages does not poll the
+/// network. Game dispatch cancels even an in-flight request or a long sleep.
+@MainActor @Observable
+final class ModRecommendations {
+    private let refresh = ModRefresh(feeds: ModFeed.standard)
+    private(set) var revision: UUID?
+    private(set) var snapshot = ModFeedSnapshot()
+    private(set) var offers: [ModOffer] = []
+    private(set) var refreshing = false
+    @ObservationIgnored private var manual = false
+    @ObservationIgnored private var prepared = false
+
+    func prepare(_ catalog: ModCatalog) async {
+        guard !prepared else { return }
+        prepared = true
+        offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
+        guard !NativeLocalization.isolatedUXSmoke else {
+            #if DEBUG
+            if Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
+               Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+               ProcessInfo.processInfo.arguments.contains("--mod-browser-review") {
+                receive(await refresh.current(catalog: catalog), catalog: catalog)
+            }
+            #endif
+            return
+        }
+        receive(await refresh.current(catalog: catalog), catalog: catalog)
+        revision = UUID()
+    }
+
+    func request() -> Bool {
+        guard revision != nil, !refreshing, !manual, snapshot.manualAvailable <= Date() else { return false }
+        manual = true
+        revision = UUID()
+        return true
+    }
+
+    private func receive(_ value: ModFeedSnapshot, catalog: ModCatalog) {
+        snapshot = value
+        offers = ModOffer.collect(catalog: catalog, snapshot: value)
+    }
+
+    func schedule(_ catalog: ModCatalog?, state: AppState) async {
+        guard let catalog, let revision, !NativeLocalization.isolatedUXSmoke else { return }
+        guard state.canRequestFXAction else {
+            manual = false
+            refreshing = false
+            return
+        }
+        defer { if revision == self.revision { refreshing = false } }
+        while !Task.isCancelled && state.canRequestFXAction && revision == self.revision {
+            let wait = snapshot.nextAutomatic.timeIntervalSinceNow
+            if !manual, wait > 0 {
+                do { try await Task.sleep(for: .seconds(min(wait, ModRefresh.interval)), tolerance: .seconds(1)) }
+                catch { return }
+                continue
+            }
+            let requested = manual
+            manual = false
+            refreshing = true
+            let value = await refresh.refresh(catalog: catalog, manual: requested)
+            guard !Task.isCancelled, state.canRequestFXAction, revision == self.revision else { return }
+            receive(value, catalog: catalog)
+            refreshing = false
+            // Rapid suspend/resume may race a cancelled request winding down.
+            if value.nextAutomatic <= Date() {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+        }
+    }
+}
+
+extension ModManager {
+    var filtered: Bool { !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
+
+    var results: [ModOffer] {
+        let entries = recommendations.offers.filter { offer in
+            let entry = offer.entry
+            guard (platform == nil || platform == offer.platform), category.isEmpty || category == entry.category,
+                  matchesStatus(inventory?[entry.installID]) else { return false }
+            if !query.isEmpty {
+                let text = [entry.name, entry.author, offer.platform.brand, offer.listing?.summary.en ?? "",
+                            offer.listing?.summary.zhCN ?? "", offer.platformSummary ?? ""]
+                if !text.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
+            }
+            switch tab {
+            case .hot: return offer.rank != nil && offer.compatibility(inventory?.build) != .incompatible
+            case .recent: return offer.publishedAt != nil || offer.updatedAt != nil
+            case .featured: return true
+            case .installed, .local: return false
+            }
+        }
+        if onlineSort == .standard {
+            switch tab {
+            case .hot: return ModSort.popularity.sort(entries)
+            case .recent: return ModSort.updated.sort(entries)
+            default: return entries
+            }
+        }
+        return onlineSort.sort(entries)
+    }
+
+    func matchesStatus(_ item: ModInventory.Item?) -> Bool {
+        switch filter {
+        case .all: true
+        case .enabled: item?.enabled == true
+        case .disabled: item?.enabled == false
+        case .absent: inventory != nil && item == nil
+        case .attention: item.map { $0.changed || $0.stale || $0.dependencyIssue || !$0.managed } ?? false
+        }
+    }
+
+    func source(of item: ModInventory.Item) -> ModPlatform {
+        catalog?[item.id]?.platform ?? offer(for: item.id)?.platform ?? history.source(for: item.id) ?? .local
+    }
+
+    func canMove(_ from: ModInventory.Item, to other: ModInventory.Item) -> Bool {
+        guard from.id != other.id, from.managed, other.managed, !working,
+              inventory?.pending == false, !hasAttention,
+              catalog?[from.id]?.component != true, catalog?[other.id]?.component != true,
+              let banks = from.banks, let target = other.banks else { return false }
+        return !Set(banks).isDisjoint(with: target)
+    }
+
+    func neighbor(_ item: ModInventory.Item, above: Bool) -> ModInventory.Item? {
+        let items = managed
+        if above {
+            return items.last { $0.order < item.order && canMove(item, to: $0) }
+        }
+        return items.first { $0.order > item.order && canMove(item, to: $0) }
+    }
+
+    func allowDrag(_ item: ModInventory.Item) -> Bool {
+        !filtered && (installedSort == .priority || installedSort == .standard) &&
+            managed.contains { canMove(item, to: $0) }
+    }
+
+    @discardableResult
+    func move(_ key: String, to target: ModInventory.Item) -> Bool {
+        guard let item = inventory?[key], canMove(item, to: target) else { return false }
+        run(.move, ids: [key, target.id])
+        return true
+    }
+}

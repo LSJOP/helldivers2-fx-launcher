@@ -47,7 +47,6 @@ struct DashboardView: View {
             }
             launchControls
             fxControl
-            InterfaceThemeCard(state: state)
             ViewThatFits(in: .horizontal) {
                 cityBanner.frame(minWidth: 760)
                 Color.clear.frame(height: 0).accessibilityHidden(true)

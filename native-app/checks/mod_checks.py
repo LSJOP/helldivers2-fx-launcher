@@ -674,6 +674,79 @@ class Transaction(unittest.TestCase):
             self.call("install", upload=("C",), acceptOverlap=True)
         self.assertEqual(dest.read_bytes(), b"external")
 
+    def test_drag_edges_dates_defaults_and_overlap_winner(self):
+        a, b, c = self.asset("A", 11), self.asset("B", 12), self.asset("C", 11)
+        first = self.call("install", upload=("A", "B"))
+        self.assertTrue(all(x["installedAt"] == x["updatedAt"] for x in first["items"]))
+        self.call("install", upload=("C",), acceptOverlap=True)
+        initial = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        with self.assertRaisesRegex(self.error, "overlap"):
+            self.call("move", a, c)
+        self.assertEqual(initial, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        moved = self.call("move", a, c, acceptOverlap=True)
+        self.assertTrue(moved["canResetOrder"] and moved["canUndoOrder"])
+        self.assertEqual([x["id"] for x in moved["items"]], [b, c, a])
+        self.assertEqual((self.data / (BANK + ".patch_0")).read_bytes(), self.parts["B"][1])
+        with self.assertRaisesRegex(self.error, "overlap"):
+            self.call("resetOrder")
+        reset = self.call("resetOrder", acceptOverlap=True)
+        self.assertFalse(reset["canResetOrder"])
+        self.assertEqual(initial, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        self.asset("A", 11, "2.0")
+        changed = self.call("install", upload=("A",), acceptOverlap=True)["items"][0]
+        self.assertEqual(changed["installedAt"], first["items"][0]["installedAt"])
+        self.assertGreater(changed["updatedAt"], changed["installedAt"])
+        self.call("remove", a, b, c)
+        self.assertFalse(list(self.data.iterdir()))
+
+    def test_order_protects_prerequisites_and_preserves_legacy_receipts(self):
+        self.call("install", upload=("supplies", "session", "hudkit", "hub", "mdl3"))
+        before = self.inventory().db["order"]
+        self.assertEqual(before, ["hub", "hudkit", "supplies", "session", "mdl3"])
+        for source, target in (("session", "hudkit"), ("mdl3", "session"), ("hub", "supplies")):
+            with self.assertRaisesRegex(self.error, "order"):
+                self.call("move", source, target)
+        self.assertEqual(self.inventory().db["order"], before)
+        obj = self.inventory()
+        legacy = obj.db
+        del legacy["defaultOrder"]
+        for item in legacy["mods"].values():
+            del item["installedAt"], item["updatedAt"]
+        (obj.root / "inventory.json").write_text(self.env["encoded"](legacy))
+        moved = self.call("move", "session", "supplies")
+        self.assertTrue(moved["canResetOrder"])
+        self.assertTrue(all(x["installedAt"] is None for x in moved["items"]))
+        self.call("resetOrder")
+        self.assertEqual(self.inventory().db["order"], before)
+        self.call("remove", *before)
+
+    @unittest.skipUnless(os.getenv("MOD_ONLINE_STAGED"), "requires explicit public downloads")
+    def test_online_install(self):
+        folder = Path(os.environ["MOD_ONLINE_STAGED"]).resolve()
+        self.catalog = json.loads((RES / "mod-catalog.json").read_text())
+        packages = json.loads((folder / "packages.json").read_text())
+        with (folder / "payload.bin").open("rb") as stream:
+            for p in packages:
+                self.parts[p["id"]] = (p, stream.read(sum(f["bytes"] for f in p["files"])))
+            self.assertEqual(stream.read(), b"")
+        selection = tuple(p["id"] for p in packages)
+        self.assertEqual(set(selection), {"reminder", "hudkit", "mdl3"})
+        original = self.data / "game-original"
+        original.write_bytes(b"preserve")
+        installed = self.call("install", upload=selection)
+        self.assertEqual([x["id"] for x in installed["items"]], ["hudkit", "reminder", "mdl3"])
+        for item in installed["items"]:
+            spec = self.parts[item["id"]][0]
+            self.assertEqual(sorted(digest((self.data / name).read_bytes()) for name in item["files"]),
+                             sorted(f["sha"] for f in spec["files"]))
+        with self.assertRaisesRegex(self.error, "shared"):
+            self.call("remove", "hudkit")
+        self.call("disable", "reminder")
+        self.call("enable", "reminder")
+        self.call("remove", "reminder", includeUnused=True)
+        self.assertEqual(list(self.data.iterdir()), [original])
+        self.assertEqual(original.read_bytes(), b"preserve")
+
     def test_failure_and_restart(self):
         a = self.asset("A", 1)
         self.call("install", upload=("A",))

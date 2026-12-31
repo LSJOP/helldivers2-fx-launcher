@@ -7,21 +7,36 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             TacticalPageHeader(title: state.t("ui.308"))
             TacticalPanel(number: "1", title: state.t("ui.166"), symbol: "slider.horizontal.3") {
-                Picker(state.t("ui.170"), selection: $state.languagePreference) {
-                    Text(state.t("ui.328")).tag(NativeLocalization.systemLanguage)
-                    ForEach(NativeLocalization.languages, id: \.0) { code, title in Text(title).tag(code) }
-                }.tacticalMenuPicker().accessibilityIdentifier("settings.language")
-                Picker(state.t("ui.020"), selection: $state.appearance) {
-                    ForEach(Appearance.allCases, id: \.self) { item in Text(item.title(state.languageCode)).tag(item) }
-                }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
+                DashboardCardTitle(title: state.t("ui.theme.basic"), symbol: "globe")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { basicControls.fixedSize(horizontal: true, vertical: false) }
+                    VStack(alignment: .leading, spacing: 8) { basicControls }
+                }
+                TacticalDivider()
+                InterfaceThemeSection(state: state)
+                TacticalDivider()
+                VisualEffectControls(state: state)
+                TacticalDivider()
+                SoundControls(state: state)
             }
-            InterfaceThemeCard(state: state, context: .settings)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings.interface")
             ConnectionSettingsView(state: state, credentials: state.credentials, tasks: state.tasks)
             SoftwareUpdateView(manager: state.updates, language: state.languageCode)
             ConfigurationBackupView(state: state)
             BuildIdentityView(state: state)
 
         }
+    }
+
+    @ViewBuilder private var basicControls: some View {
+        Picker(state.t("ui.170"), selection: $state.languagePreference) {
+            Text(state.t("ui.328")).tag(NativeLocalization.systemLanguage)
+            ForEach(NativeLocalization.languages, id: \.0) { code, title in Text(title).tag(code) }
+        }.tacticalMenuPicker().accessibilityIdentifier("settings.language")
+        Picker(state.t("ui.020"), selection: $state.appearance) {
+            ForEach(Appearance.allCases, id: \.self) { item in Text(item.title(state.languageCode)).tag(item) }
+        }.tacticalMenuPicker().accessibilityIdentifier("settings.appearance")
     }
 }
 

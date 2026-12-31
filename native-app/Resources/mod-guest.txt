@@ -5,6 +5,7 @@ import copy
 import errno
 import shutil
 import struct
+import time
 import unicodedata
 
 PATCH = re.compile(r"([a-f0-9]{16})\.patch_([0-9]{1,4})(\.stream|\.gpu_resources)?")
@@ -14,6 +15,7 @@ DB = "inventory.json"
 INBOX = re.compile(r"inbox-[a-f0-9]{32}")
 CONFIG = "MDL.cfg"
 NATIVE = "mdl_core.dll"
+ORDER_OPS = {"up", "down", "move", "resetOrder", "undoOrder"}
 # Only these loader-generated files may participate in a cleanup transaction.
 # Logs and user language/option files are deliberately outside this set.
 GENERATED = {"ProgramData/MDL3/" + name for name in (
@@ -200,6 +202,18 @@ def resolve(mods, external, catalog, roots):
     return ordered
 
 
+def deployment_order(keys, mods, external, catalog):
+    # Resolve activation first, including disabled roots. MDL3 is needed by
+    # its clients but must occupy the final patch slot in the loader bank.
+    roots = sorted(keys, key=lambda k: {"hub": -2, "hudkit": -1}.get(k, 0))
+    sequence = resolve(mods, external, catalog, roots)
+    return [k for k in sequence if k in mods and k != "mdl3"] + (["mdl3"] if "mdl3" in mods else [])
+
+
+def banks_of(item):
+    return {f["key"][:16] for f in item["files"]}
+
+
 def labels(item):
     return {k: item[k] for k in ("id", "name", "version", "category", "author")}
 
@@ -243,6 +257,7 @@ class Inventory:
         check(self.db["schema"] == 1 and self.db["target"] == self.target, "target")
         check(set(self.db["order"]) == set(self.db["mods"]) and
               len(self.db["order"]) == len(self.db["mods"]) <= 256, "damaged")
+        check(sorted(self.db.get("defaultOrder", self.db["order"])) == sorted(self.db["order"]), "damaged")
         self.pending = any(os.path.lexists(self.root / key) for key in ("pending", "done", "prepare"))
         # A damaged receipt must not grant deletion rights over a different
         # installed bank, sidecar or inode. Old records stay readable for undo.
@@ -352,6 +367,7 @@ class Inventory:
             items.append(dict(labels(item), origin="managed" if key in mods else "external",
                               enabled=item["enabled"], changed=key in changed, stale=item.get("build", self.build) != self.build,
                               requires=deps, repairable=key in changed and self.repairable(key), dependencyIssue=bad,
+                              installedAt=item.get("installedAt"), updatedAt=item.get("updatedAt"), banks=sorted(banks_of(item)),
                               rollback=bool(item.get("previous")), adopted="backup" in item,
                               localized=item.get("localized", False), order=len(items), requiredBy=consumers.get(key, []),
                               content=hashlib.sha256("".join(sorted(f["sha"] for f in item["files"])).encode()).hexdigest(),
@@ -363,7 +379,9 @@ class Inventory:
                               size=self.live[name][1] if name in self.live else -1, requiredBy=[], files=[name]))
         return dict(target=self.target, build=self.build, free=shutil.disk_usage(self.data).free,
                     items=items, token=self.token, pending=self.pending or self.has_inbox(),
-                    external=bool(self.foreign or self.unknown), canUndoOrder=bool(self.db["undo"]),
+                    external=bool(self.foreign or self.unknown),
+                    canUndoOrder=bool(self.db["undo"]) and sorted(self.db["undo"]) == sorted(self.db["order"]),
+                    canResetOrder=self.db.get("defaultOrder", self.db["order"]) != self.db["order"],
                     canClean=bool(self.db["runtime"].get("configAbsent") and os.path.lexists(self.path(CONFIG))))
 
     def has_inbox(self):
@@ -436,6 +454,8 @@ class Inventory:
                         changed = True
                     continue
                 changed = True
+                now = time.time()
+                item.update(installedAt=prior.get("installedAt") if prior else now, updatedAt=now)
                 if prior:
                     item["previous"] = {k: v for k, v in prior.items() if k not in ("previous", "backup", "backupBuild")}
                     if "backup" in prior:
@@ -464,7 +484,9 @@ class Inventory:
                     self.store(f, sha, size)
                 backup[name] = sha
                 check(stamp(self.path(name)) == self.live[name], "changed", name)
-            db["mods"][key] = dict(item, build=self.build, backup=backup, backupBuild=self.build)
+            now = time.time()
+            db["mods"][key] = dict(item, build=self.build, backup=backup, backupBuild=self.build,
+                                   installedAt=now, updatedAt=now)
             db["order"].append(key)
         return list(ids)
 
@@ -473,12 +495,18 @@ class Inventory:
         mods, order = db["mods"], db["order"]
         op, ids = request["operation"], request["ids"]
         old_order = order[:]
+        # A v1.7 receipt has no installation dates. Preserve its current
+        # priority as the baseline on the first successful transaction.
+        default = db.setdefault("defaultOrder", old_order[:])
         foreign = dict(self.foreign)
         returned = {}
         roots = []
         check(len(ids) == len(set(ids)), "duplicate")
-        if op not in ("install", "adopt", "restore", "disableAll", "undoOrder", "reapply"):
+        if op not in ("install", "adopt", "restore", "disableAll", "undoOrder", "resetOrder", "reapply"):
             check(ids and set(ids) <= set(mods), "stale")
+        if op in ORDER_OPS:
+            check(not any(m.get("build") != self.build for m in mods.values()), "update")
+            check(len(ids) == (2 if op == "move" else 1 if op in ("up", "down") else 0), "invalid")
         if op in ("up", "down", "rollback", "repair"):
             check(len(ids) == 1, "invalid")
         for name, (key, before) in db["placements"].items():
@@ -548,28 +576,26 @@ class Inventory:
             backup = item.pop("backup", None)
             previous["previous"] = item
             previous["enabled"] = item["enabled"]
+            previous.update(installedAt=item.get("installedAt"), updatedAt=time.time())
             if backup:
                 previous["backup"] = backup
                 previous["backupBuild"] = item.pop("backupBuild")
             mods[ids[0]] = previous
             if previous["enabled"]:
                 roots = ids
-        elif op in ("up", "down"):
+        elif op in ("up", "down", "move"):
             i = order.index(ids[0])
-            j = i + (-1 if op == "up" else 1)
+            j = order.index(ids[1]) if op == "move" else i + (-1 if op == "up" else 1)
             check(0 <= j < len(order), "order")
-            order[i], order[j] = order[j], order[i]
-        elif op == "undoOrder":
-            check(db["undo"] and sorted(order) == sorted(db["undo"]), "order")
-            order[:] = db["undo"]
+            check(all(self.catalog.get(order[k], {}).get("role") not in COMPONENT_ROLES for k in (i, j)), "order")
+            check(banks_of(mods[order[i]]) & banks_of(mods[order[j]]), "order")
+            order.insert(j, order.pop(i))
+        elif op in ("undoOrder", "resetOrder"):
+            target = db["undo"] if op == "undoOrder" else default
+            check(order != target and sorted(order) == sorted(target), "order")
+            order[:] = target
         else:
             raise Refused("invalid")
-        if op in ("install", "adopt"):
-            order.sort(key=lambda k: {"hub": -2, "hudkit": -1, "mdl3": 1}.get(k, 0))
-        if "mdl3" in order:
-            check(order[-1] == "mdl3", "order", "MDL3")
-        if old_order != order:
-            db["undo"] = old_order if sorted(old_order) == sorted(order) else []
         for k in resolve(mods, foreign, self.catalog, roots):
             if k in mods:
                 check(mods[k]["build"] == self.build, "update", mods[k]["name"])
@@ -584,6 +610,17 @@ class Inventory:
                 check(not any(all_items.get(k, {}).get("enabled") for k in spec.get("conflicts", [])),
                       "conflict", item["name"])
         check(len(mods) <= 256, "large")
+        if op in ("install", "adopt", "rollback"):
+            order[:] = deployment_order(order, mods, foreign, self.catalog)
+        if op in ORDER_OPS:
+            check(order == deployment_order(order, mods, foreign, self.catalog), "order")
+        if "mdl3" in order:
+            check(order[-1] == "mdl3", "order", "MDL3")
+        if op in ("install", "adopt", "rollback", "release", "remove", "restore"):
+            keys = [k for k in default if k in mods] + [k for k in order if k not in default]
+            default[:] = deployment_order(keys, mods, foreign, self.catalog)
+        if old_order != order:
+            db["undo"] = old_order if op in ORDER_OPS else []
         wanted = self.destinations(db, foreign, returned, request)
         if op == "repair":
             check(wanted == {name: [owner, before[2]] for name, (owner, before)
@@ -610,6 +647,13 @@ class Inventory:
         available = set(versions.values())
         # Remember explicit approval for this exact pair across disable/enable.
         accepted = {pair for pair in known if len(pair) == 128 and pair[:64] in available and pair[64:] in available}
+        # v1.7 stored unordered fingerprints. Reversing their winner requires
+        # fresh consent, even if one of the two mods is currently disabled.
+        if accepted and self.db["order"] != db["order"]:
+            before = {versions[k]: i for i, k in enumerate(self.db["order"]) if k in versions}
+            after = {versions[k]: i for i, k in enumerate(db["order"])}
+            accepted = {p for p in accepted if p[:64] in before and p[64:] in before and
+                        (before[p[:64]] < before[p[64:]]) == (after[p[:64]] < after[p[64:]])}
         for key in db["order"]:
             item = mods[key]
             if not item["enabled"]:
@@ -668,7 +712,8 @@ class Inventory:
         for bank, last in highest.items():
             if bank in counters or any(k.startswith(bank) for k in self.db["placements"]):
                 check(all(i in busy[bank] or f"{bank}.patch_{i}" in wanted for i in range(last)), "order", bank)
-        if conflicts and not (request["operation"] == "install" and request.get("acceptOverlap") is True):
+        if conflicts and not (request["operation"] in ORDER_OPS | {"install", "enable", "rollback"} and
+                              request.get("acceptOverlap") is True):
             raise Refused("overlap:" + "\n".join(conflicts.values()))
         db["accepted"] = sorted(accepted)
         check(len(wanted) <= 768, "large")

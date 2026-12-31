@@ -34,6 +34,8 @@ check_interface_sound() {
 
 check_mods() {
   compile_core_check ModImportChecks >evidence/mod-compile.txt 2>&1
+  compile_core_check ModDirectoryChecks >evidence/mod-directory-compile.txt 2>&1
+  ./build/ModDirectoryChecks >evidence/mod-directory.txt 2>&1
   /usr/bin/python3 -I -B checks/mod_checks.py >evidence/mod-checks.txt 2>&1
 }
 

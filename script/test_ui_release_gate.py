@@ -28,7 +28,7 @@ class UIContract(unittest.TestCase):
                 "DashboardCards(", "left: $leftDetail, right: $rightDetail",
                 "DashboardDetailPanel(showFirst: leftDetail == .graphics)",
                 "DashboardDetailPanel(showFirst: rightDetail == .network)",
-                "DashboardFrameRateDetail(", "InterfaceThemeCard(state: state)",
+                "DashboardFrameRateDetail(", "launchControls", "fxControl", "cityBanner",
                 "state.selectGraphicsMode(",
                 "GraphicsMode.dx11, .dx12", "dashboard.graphics-status",
                 "DisplayControls(state: state, tasks: tasks, colors: c)",
@@ -45,7 +45,8 @@ class UIContract(unittest.TestCase):
                 'LocalThemeArtwork.image("fx_badge.png")',
                 'LocalThemeArtwork.image("super_earth_emblem.png")'),
             "Views/SettingsView.swift": (
-                "settings.language", "settings.appearance", "InterfaceThemeCard(state: state, context: .settings)",
+                "settings.language", "settings.appearance", "InterfaceThemeSection(state: state)",
+                "VisualEffectControls(state: state)", "SoundControls(state: state)",
                 "ConnectionSettingsView(", "SoftwareUpdateView(",
                 "ConfigurationBackupView(", "BuildIdentityView("),
             "App/DesignSystem/TacticalTheme.swift": (

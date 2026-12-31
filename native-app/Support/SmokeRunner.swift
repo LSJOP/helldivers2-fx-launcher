@@ -347,7 +347,7 @@ import ApplicationServices
             }
             let initialTuning = state.visualEffectTuning.preferences
             let pages: [(Page, String)] = Page.navigationPages.map { ($0, $0.rawValue) }
-            let capturePages: [(Page, String)]
+            var capturePages: [(Page, String)]
             if args.contains("--metalfx-ui-review") {
                 guard NativeLocalization.isolatedMetalFXReview, state.lastFrameRateRecord == nil, !state.metalFXRequested
                 else { throw ErrorState("METALFX_EMPTY_REVIEW_GUARD") }
@@ -371,13 +371,13 @@ import ApplicationServices
                 else { throw ErrorState("PERFORMANCE_REVIEW_GUARD") }
                 UserDefaults.standard.set(DashboardLeftDetail.frameRate.rawValue, forKey: "DashboardLeftDetail")
                 UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
-                capturePages = [(.dashboard, "dashboard-game-performance")]
+                capturePages = [(.dashboard, "dashboard-game-performance"), (.settings, "interface-settings")]
             } else if let themeValue = args.firstIndex(of: "--interface-theme-shot"), args.indices.contains(themeValue + 1) {
                 guard let theme = InterfaceTheme(rawValue: args[themeValue + 1]), theme.artworkAvailable else {
                     throw ErrorState("THEME_ARTWORK_UNAVAILABLE")
                 }
                 state.selectInterfaceTheme(theme)
-                capturePages = [(.dashboard, "dashboard-theme")]
+                capturePages = [(.dashboard, "dashboard-theme"), (.settings, "interface-settings")]
             } else if args.contains("--connection-settings-only") {
                 capturePages = pages.filter { $0.0 == .settings }
             } else if args.contains("--dashboard-graphics") {
@@ -391,6 +391,9 @@ import ApplicationServices
                 capturePages = pages.filter { $0.0 == .settings }
             } else {
                 capturePages = pages
+            }
+            if args.contains("--mod-browser-review"), !capturePages.contains(where: { $0.0 == .mods }) {
+                capturePages.append((.mods, "mods"))
             }
             if args.contains("--visual-lifecycle-review") {
                 guard NativeLocalization.isolatedUXSmoke,
@@ -423,15 +426,16 @@ import ApplicationServices
                 window.contentView?.layoutSubtreeIfNeeded()
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
-                if (args.contains("--interface-theme-shot") || args.contains("--beta-ui-review")),
+                if name == "interface-settings",
                    let root = window.contentView,
                    let scroll = scrollViews(root).filter({ $0.bounds.width > 480 }).max(by: { $0.bounds.width < $1.bounds.width }),
                    let document = scroll.documentView {
                     let maximum = max(0, document.bounds.height - scroll.contentView.bounds.height)
-                    scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? maximum : 0))
+                    let offset = min(maximum, max(0, 1_030 - scroll.contentView.bounds.height))
+                    scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? offset : maximum - offset))
                     scroll.reflectScrolledClipView(scroll.contentView)
                     try await Task.sleep(for: .milliseconds(300))
-                    let bottom = "dashboard-theme-controls.png"
+                    let bottom = "settings-theme-controls.png"
                     guard try await capture(window, name: bottom, directory: directory, external: true) else {
                         throw ErrorState("CAPTURE_FAILED")
                     }
@@ -511,7 +515,7 @@ import ApplicationServices
                     guard try await capture(window, name: detail, directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                     files.append(detail)
                 }
-                if !args.contains("--beta-ui-review"), page == .performance || page == .settings {
+                if !args.contains("--beta-ui-review"), name != "interface-settings", page == .performance || page == .settings {
                     if let root = window.contentView,
                        let scroll = scrollViews(root).filter({ $0.bounds.width > 600 }).max(by: { $0.bounds.width < $1.bounds.width }),
                        let document = scroll.documentView {
@@ -529,7 +533,7 @@ import ApplicationServices
             if interactiveBeta {
                 let ready = directory.appendingPathComponent("beta-ui-input-ready.json")
                 let done = directory.appendingPathComponent("beta-ui-input-complete")
-                guard files.contains("dashboard-theme-controls.png"),
+                guard files.contains("settings-theme-controls.png"),
                       !FileManager.default.fileExists(atPath: done.path) else { throw ErrorState("BETA_UI_CONTROL_VIEWPORT") }
                 let info: [String: Any] = [
                     "pid": ProcessInfo.processInfo.processIdentifier, "window": window.windowNumber,

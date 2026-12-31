@@ -11,9 +11,12 @@ class Beta9Interface(unittest.TestCase):
     def read(self, path):
         return (APP / path).read_text(encoding="utf-8")
 
-    def test_theme_between_fx_and_footer_and_no_runtime_calls(self):
+    def test_dashboard_compacts_after_fx_and_theme_never_touches_runtime(self):
         dash = self.read("Views/DashboardView.swift")
-        self.assertRegex(dash, r"(?s)launchControls\s+fxControl\s+InterfaceThemeCard.*?cityBanner")
+        self.assertRegex(dash, r"(?s)launchControls\s+fxControl\s+ViewThatFits.*?cityBanner")
+        for setting in ("InterfaceTheme", "VisualEffectControls", "SoundControls", "selectInterfaceTheme",
+                        "setInterfaceSounds", "setBackgroundParticlesEnabled", "setDynamicBorderEnabled"):
+            self.assertNotIn(setting, dash)
         store = self.read("Stores/AppState.swift")
         selection = store.split("func selectInterfaceTheme(", 1)[1].split("\n    }", 1)[0]
         for forbidden in ("scanFX", "startEnvironmentWorkflow", "observeFX", "refresh", "selectDXMT"):
@@ -32,19 +35,29 @@ class Beta9Interface(unittest.TestCase):
         options = ("ui.sound.theme.command", "ui.sound.theme.hologram", "ui.sound.theme.mechanical")
         for lang, strings in catalogs.items():
             with self.subTest(lang=lang):
-                for key in ("ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
+                for key in ("ui.theme.basic", "ui.theme.title", "ui.theme.superEarth", "ui.theme.annihilation",
                             "ui.audio.enabled", "ui.audio.volume", "ui.sound.theme", *options,
                             "ui.sound.preview", "ui.sound.stop", "ui.fg.official", "ui.fx.upgrade"):
                     self.assertTrue(strings.get(key))
                 self.assertEqual(len({strings[key] for key in options}), 3)
 
-    def test_audio_is_only_in_the_settings_theme_card(self):
+    def test_settings_has_one_interface_panel_in_order(self):
         settings = self.read("Views/SettingsView.swift")
-        self.assertEqual(settings.count("InterfaceThemeCard(state: state, context: .settings)"), 1)
+        panel = settings.split('state.t("ui.166")', 1)[1].split('.accessibilityIdentifier("settings.interface")', 1)[0]
+        self.assertNotIn("TacticalPanel(", panel)
+        items = ["ui.theme.basic", "InterfaceThemeSection(state: state)",
+                 "VisualEffectControls(state: state)", "SoundControls(state: state)"]
+        for item in items:
+            self.assertEqual(settings.count(item), 1)
+        self.assertEqual([panel.index(x) for x in items], sorted(panel.index(x) for x in items))
+        self.assertLess(settings.index("settings.language"), settings.index("settings.appearance"))
         theme = self.read("App/DesignSystem/TacticalTheme.swift")
-        self.assertIn("case .dashboard: effectControls", theme)
-        self.assertIn("case .settings: SoundControls(state: state)", theme)
-        self.assertEqual(theme.count("SoundControls(state: state)"), 1)
+        self.assertNotIn("dashboard.visualEffects", theme)
+        self.assertEqual(theme.count("state.resetVisualEffectTuning"), 1)
+        self.assertLess(theme.index("tuningSlider(.particleSize)"), theme.index("state.resetVisualEffectTuning"))
+        for control in ("settings.interfaceTheme", "settings.visualEffects.border", "settings.visualEffects.particles",
+                        "settings.interfaceAudio", "settings.soundPreview"):
+            self.assertEqual(theme.count(control), 1)
         for action in ("setInterfaceSounds", "setInterfaceVolume", "setInterfaceSoundTheme",
                        "toggleInterfaceSoundPreview"):
             self.assertNotIn("state." + action, settings)
@@ -71,7 +84,7 @@ class Beta9Interface(unittest.TestCase):
 
     def test_theme_preview_fits_without_cropping(self):
         view = self.read("App/DesignSystem/TacticalTheme.swift")
-        card = view.split("struct InterfaceThemeCard:", 1)[1].split("struct RedCommandInsignia:", 1)[0]
+        card = view.split("struct InterfaceThemeSection:", 1)[1].split("struct RedCommandInsignia:", 1)[0]
         self.assertIn("Image(nsImage: preview).resizable().scaledToFit()", card)
         self.assertNotIn(".scaledToFill()", card)
         self.assertIn(".frame(height: 64)", card)

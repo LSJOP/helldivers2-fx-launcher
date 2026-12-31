@@ -7,38 +7,37 @@ struct ModShelf: View {
     let available: Bool
 
     var body: some View {
-        if let catalog = manager.catalog {
-            let filtering = !manager.category.isEmpty || !manager.query.isEmpty
-            let rows = catalog.items.filter {
-                (filtering || ($0.role != "reference" && !$0.component)) &&
-                    manager.matches($0.name, author: $0.author, section: $0.category)
-            }
-            if !filtering {
-                let components = catalog.items.filter(\.component)
+        if manager.catalog != nil {
+            let all = manager.results
+            let grouped = manager.tab == .featured && !manager.filtered && manager.sort == .standard
+            let rows = grouped ? all.filter { !$0.entry.component && $0.recommended } : all
+            if grouped {
+                let components = all.filter(\.entry.component)
                 DisclosureGroup(isExpanded: $manager.showPrerequisites) {
                     if manager.showPrerequisites { cards(components).padding(.top, TacticalSpacing.small) }
                 } label: {
                     HStack(spacing: TacticalSpacing.medium) {
                         Label(copy("ui.mod.components") + " · \(components.count)", systemImage: "square.stack.3d.up")
                             .font(TacticalTypography.module)
-                        Text(components.map(\.name).joined(separator: "   ·   "))
+                        Text(components.map(\.entry.name).joined(separator: "   ·   "))
                             .font(TacticalTypography.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .accessibilityIdentifier("mods.prerequisites")
                 }
             }
             if rows.isEmpty {
-                Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
-            } else {
-                cards(rows)
-            }
-            if !filtering {
-                let references = catalog.items.filter { $0.role == "reference" }
-                DisclosureGroup(isExpanded: $manager.showReferences) {
-                    if manager.showReferences { cards(references).padding(.top, TacticalSpacing.small) }
-                } label: {
-                    Label(copy("ui.mod.moreCandidates") + " · \(references.count)", systemImage: "square.stack")
-                        .font(TacticalTypography.module)
+                if manager.recommendations.refreshing { ProgressView().controlSize(.small) }
+                else { Text(copy("ui.mod.noResults")).foregroundStyle(.secondary) }
+            } else { cards(rows) }
+            if grouped {
+                let references = all.filter { !$0.entry.component && !$0.recommended }
+                if !references.isEmpty {
+                    DisclosureGroup(isExpanded: $manager.showReferences) {
+                        if manager.showReferences { cards(references).padding(.top, TacticalSpacing.small) }
+                    } label: {
+                        Label(copy("ui.mod.moreCandidates") + " · \(references.count)", systemImage: "square.stack")
+                            .font(TacticalTypography.module)
+                    }
                 }
             }
         } else if manager.failure == nil {
@@ -46,129 +45,209 @@ struct ModShelf: View {
         }
     }
 
-    private func cards(_ entries: [ModCatalog.Entry]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+    private func cards(_ entries: [ModOffer]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2), spacing: 14) {
             ForEach(entries) { item in
-                ModCard(manager: manager, entry: item, copy: copy, blocked: blocked, available: available)
+                ModCard(manager: manager, offer: item, copy: copy, blocked: blocked, available: available)
             }
+        }
+    }
+}
+
+extension ModCopy {
+    func summary(_ offer: ModOffer) -> String {
+        if let remote = offer.listing, !remote.summary.en.isEmpty,
+           offer.entry.summary.isEmpty || language == "en" || language == "zh-CN" {
+            return remote.summary.value(language)
+        }
+        if !offer.entry.summary.isEmpty { return self(offer.entry.summary) }
+        return offer.platformSummary ?? self("ui.mod.externalInfo")
+    }
+
+    func compatibility(_ offer: ModOffer, build: String?) -> String {
+        let target = (offer.listing?.gameBuild ?? offer.entry.gameBuild).map { " · " + $0 } ?? ""
+        switch offer.compatibility(build) {
+        case .tested: return self("ui.mod.tested") + target
+        case .targeted: return self("ui.mod.target") + target
+        case .unknown: return self("ui.mod.unverified")
+        case .incompatible: return self("ui.mod.incompatible") + target
         }
     }
 }
 
 private struct ModCard: View {
     @Bindable var manager: ModManager
-    let entry: ModCatalog.Entry
+    let offer: ModOffer
     let copy: ModCopy
     let blocked: Bool
     let available: Bool
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var item: ModInventory.Item? {
-        manager.inventory?[entry.files.isEmpty ? ModManager.referenceID(entry.id) : entry.id]
-    }
+    private var c: TacticalColors { TacticalColors(scheme: scheme, theme: theme) }
+    private var entry: ModCatalog.Entry { offer.entry }
+    private var item: ModInventory.Item? { manager.inventory?[entry.installID] }
     private var expanded: Bool { manager.expanded.contains(entry.id) }
-    private var tested: Bool { entry.build != nil && (manager.inventory == nil || manager.inventory?.build == entry.build) }
-    private var direct: Bool { available && manager.canInstallDirectly(entry) }
-    private var license: String {
-        if entry.bundled { return copy("ui.mod.bundled") }
-        return copy(entry.license == "author" ? "ui.mod.authorOnly" : "ui.mod.nexus")
+    private var level: ModCompatibility { offer.compatibility(manager.inventory?.build) }
+    private var direct: Bool { available && manager.canInstallDirectly(entry, online: offer.listing) }
+    private var canDownload: Bool {
+        guard let catalog = manager.catalog else { return false }
+        return offer.canDownload(catalog, build: manager.inventory?.build)
+    }
+    private var label: String {
+        let source = entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)
+        return entry.category == "unknown" ? source : source + " · " + copy.category(entry.category)
     }
 
     var body: some View {
-        let c = TacticalColors(scheme: scheme, theme: theme)
         VStack(alignment: .leading, spacing: 0) {
-            let label = (entry.bundled ? copy("ui.mod.bundled") + " · " : "") + copy.category(entry.category)
-            ModCover(entry: entry, category: label, theme: theme)
+            ModCover(entry: entry, category: label, theme: theme,
+                     directorySymbol: offer.listing?.coverURL == nil ? offer.listing?.cover : nil)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(entry.name).font(TacticalTypography.value).textSelection(.enabled)
+                    Text(entry.name).font(TacticalTypography.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Text(verbatim: "v\(entry.version)").font(TacticalTypography.caption).monospacedDigit().foregroundStyle(c.muted)
+                    if !entry.version.isEmpty {
+                        Text(verbatim: "v\(entry.version)").font(TacticalTypography.caption).monospacedDigit().foregroundStyle(c.muted)
+                    }
                 }
-                Text(copy(entry.summary)).foregroundStyle(c.text).font(TacticalTypography.body)
+                let text = copy.summary(offer)
+                Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
                     .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 36, alignment: .topLeading).help(copy(entry.summary))
-                HStack(alignment: .firstTextBaseline) {
-                    Text(entry.author).foregroundStyle(c.muted)
-                    Spacer(minLength: 0)
-                    Text(entry.displaySize.map { (entry.listedBytes == nil ? "" : "≈ ") + copy.size($0) } ?? copy("ui.mod.sizeUnknown"))
-                        .monospacedDigit().foregroundStyle(c.muted)
-                }.font(TacticalTypography.caption)
-                TacticalActionRow {
-                    Label(copy.compatibility(entry, build: manager.inventory?.build),
-                          systemImage: tested ? "checkmark.seal" : "questionmark.circle")
-                        .font(TacticalTypography.caption).foregroundStyle(tested ? c.success : c.muted)
-                    Text(manager.inventory == nil ? copy("ui.mod.unchecked") : copy.status(item))
-                        .font(TacticalTypography.caption)
-                }
-                if !entry.requires.isEmpty {
-                    Text(copy.requirements(entry, catalog: manager.catalog))
-                        .font(TacticalTypography.caption).foregroundStyle(c.muted)
-                }
-                if direct && manager.needsDownload(entry) {
-                    Label(copy("ui.mod.firstDownload"), systemImage: "arrow.down.circle")
-                        .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
-                }
-                if expanded {
-                    TacticalDivider()
-                    Text(copy(entry.usage)).fixedSize(horizontal: false, vertical: true).font(TacticalTypography.body)
-                    if !entry.requires.isEmpty || entry.recommends != nil {
-                        ForEach((Array(entry.requires.keys).sorted() + (entry.recommends ?? [])), id: \.self) { id in
-                            if let component = manager.catalog?[id] {
-                                HStack {
-                                    TacticalLink(title: component.name + " " + (entry.requires[id] ?? component.version),
-                                                 destination: component.source)
-                                    Text(copy(entry.requires[id] == nil ? "ui.mod.optional" : "ui.mod.required"))
-                                        .font(TacticalTypography.caption)
-                                }
-                            }
-                        }
-                    }
-                    if !entry.bundled {
-                        Text(license).font(TacticalTypography.caption).foregroundStyle(c.muted)
-                    }
-                }
+                    .frame(minHeight: 36, alignment: .topLeading).help(text)
+                metadata
+                if expanded { details }
                 Spacer(minLength: 1)
                 TacticalDivider()
-                TacticalActionRow {
-                    if item != nil {
-                        TacticalButton(title: copy("ui.mod.manage"), symbol: "slider.horizontal.3") {
-                            manager.tab = .installed
-                            manager.showComponents = entry.component
-                            manager.query = ""
-                            manager.category = ""
-                            manager.filter = .all
-                        }
-                    } else if manager.canOffer(entry) {
-                        let title = entry.bundled ? (direct ? "ui.mod.install" : "ui.mod.reviewInstall") :
-                            entry.component ? "ui.mod.download" : "ui.mod.fromFile"
-                        TacticalButton(title: copy(title), symbol: direct ? "plus" : "square.and.arrow.down", primary: entry.bundled) {
-                            if entry.component || entry.bundled { manager.fetch(entry, direct: direct) }
-                            else { manager.pick(entry: entry.id) }
-                        }.disabled(blocked || manager.staged != nil).accessibilityIdentifier("mods.install." + entry.id)
-                    } else {
-                        Label(copy("ui.mod.depsBroken"), systemImage: "exclamationmark.triangle")
-                            .font(TacticalTypography.caption).help(copy(entry.usage))
-                    }
-                    Button {
-                        InterfaceSound.shared.play(.card)
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
-                            if expanded { manager.expanded.remove(entry.id) } else { manager.expanded.insert(entry.id) }
-                        }
-                    } label: {
-                        Label(copy(expanded ? "ui.mod.less" : "ui.mod.details"), systemImage: expanded ? "chevron.up" : "chevron.down")
-                    }
-                    .buttonStyle(.plain).foregroundStyle(c.text).font(TacticalTypography.body)
-                    .accessibilityIdentifier("mods.details." + entry.id)
-                    TacticalLink(title: copy(entry.bundled ? "ui.mod.project" : "ui.mod.source"), destination: entry.source)
-                }
+                actions
             }.padding(TacticalSpacing.panel)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
         .clipShape(.rect(cornerRadius: TacticalSpacing.corner))
+    }
+
+    @ViewBuilder private var metadata: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(entry.author).foregroundStyle(c.muted)
+            Spacer(minLength: 0)
+            Text(offer.size.map { (entry.listedBytes == nil ? "" : "≈ ") + copy.size($0) } ?? copy("ui.mod.sizeUnknown"))
+                .monospacedDigit().foregroundStyle(c.muted)
+        }.font(TacticalTypography.caption)
+        if offer.downloads != nil || offer.rank != nil || manager.history.totals[entry.id] != nil {
+            TacticalActionRow {
+                if let count = offer.downloads {
+                    Label(offer.platform.brand + " · " + copy("ui.mod.count") + " " + count.formatted(),
+                          systemImage: "arrow.down.circle")
+                }
+                if let rank = offer.rank {
+                    Text(copy("ui.mod.likes") + " #" + String(rank))
+                }
+                if let local = manager.history.totals[entry.id] {
+                    Text(copy("ui.mod.localCount") + " " + local.formatted())
+                }
+            }.font(TacticalTypography.caption).monospacedDigit()
+        }
+        TacticalActionRow {
+            Label(copy.compatibility(offer, build: manager.inventory?.build),
+                  systemImage: level == .tested ? "checkmark.seal" :
+                    level == .incompatible ? "exclamationmark.triangle" : "questionmark.circle")
+                .foregroundStyle(level == .tested ? c.success : level == .incompatible ? c.warning : c.muted)
+            Text(manager.inventory == nil ? copy("ui.mod.unchecked") : copy.status(item))
+        }.font(TacticalTypography.caption)
+        if let version = offer.newerVersion {
+            Text(copy("ui.mod.newVersion") + " · " + version).font(TacticalTypography.caption)
+        }
+        if !entry.requires.isEmpty {
+            Text(copy.requirements(entry, catalog: manager.catalog))
+                .font(TacticalTypography.caption).foregroundStyle(c.muted)
+        }
+        if direct && manager.needsDownload(entry) {
+            Label(copy("ui.mod.firstDownload"), systemImage: "arrow.down.circle")
+                .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        TacticalDivider()
+        if !entry.usage.isEmpty {
+            Text(copy(entry.usage)).fixedSize(horizontal: false, vertical: true).font(TacticalTypography.body)
+        }
+        if let release = offer.publishedAt {
+            Text(copy("ui.mod.releaseDate") + " · " + release.formatted(date: .abbreviated, time: .omitted))
+                .font(TacticalTypography.caption)
+        }
+        if let update = offer.updatedAt {
+            Text(copy("ui.mod.updated") + " · " + update.formatted(date: .abbreviated, time: .omitted))
+                .font(TacticalTypography.caption)
+        }
+        ForEach((Array(entry.requires.keys).sorted() + (entry.recommends ?? [])), id: \.self) { id in
+            if let component = manager.catalog?[id] {
+                TacticalActionRow {
+                    TacticalLink(title: component.name + " " + (entry.requires[id] ?? component.version),
+                                 destination: component.source)
+                    Text(copy(entry.requires[id] == nil ? "ui.mod.optional" : "ui.mod.required"))
+                        .font(TacticalTypography.caption)
+                }
+            }
+        }
+        if !entry.bundled && (entry.license == "author" || offer.platform == .nexus) {
+            Text(copy(entry.license == "author" ? "ui.mod.authorOnly" : "ui.mod.nexus"))
+                .font(TacticalTypography.caption).foregroundStyle(c.muted)
+        }
+        TacticalActionRow {
+            if let author = offer.listing?.authorURL {
+                TacticalLink(title: copy("ui.mod.authorPage"), destination: author)
+            }
+            if let cover = offer.listing?.coverURL {
+                TacticalLink(title: copy("ui.mod.previewImage"), destination: cover, symbol: "photo")
+            }
+            if item == nil && !entry.bundled && level != .incompatible && manager.canOffer(entry) {
+                TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
+                    manager.pick(entry: entry.id)
+                }.disabled(blocked || manager.staged != nil)
+            }
+        }
+    }
+
+    private var actions: some View {
+        TacticalActionRow {
+            if item != nil {
+                TacticalButton(title: copy("ui.mod.manage"), symbol: "slider.horizontal.3") {
+                    manager.tab = .installed
+                    manager.showComponents = entry.component
+                    manager.query = item?.name ?? ""
+                    manager.category = ""
+                    manager.platform = nil
+                    manager.filter = .all
+                }
+            } else if !manager.canOffer(entry) {
+                Label(copy("ui.mod.depsBroken"), systemImage: "exclamationmark.triangle").font(TacticalTypography.caption)
+            } else if entry.component || entry.bundled || canDownload {
+                let title = copy(entry.bundled ? "ui.mod.install" : "ui.mod.get")
+                TacticalButton(title: title, symbol: entry.bundled ? "plus" : "square.and.arrow.down", primary: true) {
+                    if canDownload { manager.fetch(offer, direct: direct) }
+                    else { manager.fetch(entry, direct: direct) }
+                }.disabled(blocked || manager.staged != nil || level == .incompatible)
+                    .accessibilityIdentifier("mods.install." + entry.id)
+                    .help(direct ? title : copy("ui.mod.reviewInstall"))
+            } else {
+                TacticalLink(title: copy("ui.mod.openDownload"), destination: entry.source, presentation: .secondary)
+            }
+            Button {
+                InterfaceSound.shared.play(.card)
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
+                    if expanded { manager.expanded.remove(entry.id) } else { manager.expanded.insert(entry.id) }
+                }
+            } label: {
+                Label(copy(expanded ? "ui.mod.less" : "ui.mod.details"), systemImage: expanded ? "chevron.up" : "chevron.down")
+            }
+            .buttonStyle(.plain).foregroundStyle(c.text).font(TacticalTypography.body)
+            .accessibilityIdentifier("mods.details." + entry.id)
+            if item != nil || entry.component || entry.bundled || canDownload {
+                TacticalLink(title: copy(entry.bundled ? "ui.mod.project" : "ui.mod.source"), destination: entry.source)
+            }
+        }
     }
 }
 
@@ -177,6 +256,7 @@ private struct ModCover: View {
     let entry: ModCatalog.Entry
     let category: String
     let theme: InterfaceTheme
+    let directorySymbol: String?
     private var symbol: String {
         switch entry.id {
         case "ping": "antenna.radiowaves.left.and.right"
@@ -185,7 +265,7 @@ private struct ModCover: View {
         case "camo": "scope"
         case "hudkit": "rectangle.on.rectangle.angled"
         case "hub": "cylinder.split.1x2"
-        default: "shippingbox"
+        default: directorySymbol ?? "shippingbox"
         }
     }
 

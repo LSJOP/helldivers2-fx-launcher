@@ -297,6 +297,45 @@
       "requires": {},
       "conflicts": [],
       "files": []
+    },
+    {
+      "id": "reminder",
+      "name": "FX Break Reminder",
+      "version": "1.0.0",
+      "author": "HD2FX",
+      "role": "online",
+      "category": "hud",
+      "source": "https://github.com/LSJOP/helldivers2-fx-launcher/blob/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder.lua",
+      "license": "project",
+      "summary": "ui.mod.break",
+      "usage": "ui.mod.breakUse",
+      "targetBuild": "27243501",
+      "requires": {
+        "hudkit": "1.0.0"
+      },
+      "conflicts": [],
+      "archiveBytes": 2293,
+      "packageSHA": "585ba5e63e76079d9fa72da36f8f9dca2de6b9acb8b1e2a8b0a51148668c6d88",
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "d4481bc4d725f3fca68cb4b912a2cd2d0608b8401532490da6b61df7acfb11a1",
+          "bytes": 1520
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        }
+      ]
     }
   ],
   "assetTypes": {

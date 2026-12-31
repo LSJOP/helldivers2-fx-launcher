@@ -320,6 +320,8 @@ enum LauncherUpdateHighlights {
     static func installed(_ version: String, language: String) -> [String] {
         let keys: [String]
         switch version {
+        case "1.8.0":
+            keys = ["ui.update.highlights.1.8.0.1", "ui.update.highlights.1.8.0.2", "ui.update.highlights.1.8.0.3"]
         case "1.7.0":
             keys = ["ui.update.highlights.1.7.0.1", "ui.update.highlights.1.7.0.2", "ui.update.highlights.1.7.0.3"]
         case "1.6.6":

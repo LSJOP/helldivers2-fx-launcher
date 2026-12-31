@@ -8,7 +8,12 @@ struct ModFeedback: View {
     var body: some View {
         if let phase = manager.phase {
             HStack(spacing: TacticalSpacing.small) {
-                ProgressView().controlSize(.small)
+                if phase == .downloading, let progress = manager.progress {
+                    ProgressView(value: Double(progress.received), total: Double(progress.expected))
+                        .frame(width: 106).accessibilityLabel(progress.name)
+                    Text(progress.name + " · " + copy.size(progress.received) + " / " + copy.size(progress.expected))
+                        .font(TacticalTypography.caption).monospacedDigit()
+                } else { ProgressView().controlSize(.small) }
                 Text(copy(phaseKey(phase))).font(TacticalTypography.body)
                 Spacer()
                 if phase == .reading || phase == .downloading {
@@ -23,6 +28,10 @@ struct ModFeedback: View {
                 .disabled(!available).accessibilityIdentifier("mods.recover")
         } else if let failure = manager.failure {
             TacticalWarningBanner(text: copy.message(failure), isError: true).textSelection(.enabled)
+            if let retry = manager.retry {
+                TacticalButton(title: copy("ui.graphics.session.retry"), symbol: "arrow.clockwise", primary: true) { retry() }
+                    .accessibilityIdentifier("mods.retry")
+            }
         } else if let native = manager.nativeError {
             TacticalWarningBanner(text: native.message(copy.language), isError: true)
         } else if manager.success {
@@ -59,9 +68,13 @@ struct ModFeedback: View {
         case .release, .restore: "ui.mod.restoreNote"
         default: "ui.mod.removeNote"
         }
-        return TacticalPanel(number: "", title: copy(action), symbol: "shield.lefthalf.filled") {
+        let title = copy(request.acceptOverlap ? "ui.mod.overlap" : action)
+        return TacticalPanel(number: "", title: title, symbol: "shield.lefthalf.filled") {
             if !list.isEmpty { Text(list.joined(separator: " · ")).font(TacticalTypography.module) }
-            Text(copy(note)).fixedSize(horizontal: false, vertical: true)
+            if request.acceptOverlap {
+                TacticalWarningBanner(text: copy("ui.mod.overlapNote"))
+                if let failure = manager.failure { Text(failure.detail).textSelection(.enabled) }
+            } else { Text(copy(note)).fixedSize(horizontal: false, vertical: true) }
             if request.operation == .remove {
                 if ids.contains(where: { manager.inventory?[$0]?.adopted == true }) {
                     TacticalWarningBanner(text: copy("ui.mod.adoptedRemoval"))
@@ -77,7 +90,7 @@ struct ModFeedback: View {
                 }
             }
             TacticalActionRow {
-                TacticalButton(title: copy(action), symbol: "checkmark", primary: true) { manager.confirm() }
+                TacticalButton(title: title, symbol: "checkmark", primary: true) { manager.confirm() }
                     .disabled(!available).accessibilityIdentifier("mods.confirm")
                 TacticalButton(title: copy("ui.037"), symbol: "xmark") { manager.clearDecision() }
             }
@@ -92,7 +105,7 @@ struct ModPreview: View {
     let available: Bool
 
     private var confirmOverlap: Bool {
-        manager.failure?.code == .overlap
+        manager.overlapRequest?.operation == .install && manager.overlapRequest?.token == manager.inventory?.token
     }
 
     private var required: Int {

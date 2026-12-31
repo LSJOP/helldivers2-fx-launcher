@@ -4,6 +4,9 @@ import Foundation
 /// A request can reuse a verified connection. It cannot start FX or prompt
 /// for credentials, alter Steam mappings, or execute a package installer.
 actor ModGuestService {
+    nonisolated let history: ModHistory
+    init(history: ModHistory = ModHistory()) { self.history = history }
+
     enum Phase: Sendable { case checking, downloading, transferring, applying }
 
     func catalog() throws -> ModCatalog { try ModCatalog.load() }

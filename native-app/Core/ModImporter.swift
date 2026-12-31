@@ -7,6 +7,8 @@ struct ModImport: Sendable {
     let scratch: ModScratch
     let payload: URL
     var packages: [ModPackage]
+    var downloadIDs = Set<UUID>()
+    var targets: [String: String] = [:]
     let contents: [String]
     var size: Int { packages.reduce(0) { $0 + $1.size } }
 
@@ -48,6 +50,7 @@ struct ModImport: Sendable {
             }
         }
         for (package, digest) in zip(packages, contents) {
+            if let build = targets[package.id], inventory.build != build { return .init(.update, package.name) }
             guard seen.insert(digest).inserted else { return .init(.duplicate, package.name) }
             if let same = inventory.items.first(where: { $0.content == digest }) {
                 if same.id != package.id || catalog[same.id] == nil { return .init(.duplicate, same.name) }
@@ -85,7 +88,10 @@ struct ModImport: Sendable {
             }
         }
         try handle.close()
-        return Self(scratch: scratch, payload: url, packages: packages)
+        var batch = Self(scratch: scratch, payload: url, packages: packages)
+        batch.downloadIDs = Set(imports.flatMap(\.downloadIDs))
+        for item in imports { batch.targets.merge(item.targets) { current, _ in current } }
+        return batch
     }
 }
 

@@ -1,4 +1,14 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+private struct ModPriorityDrag: Codable, Transferable {
+    let key: String
+    let session: UUID
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.lsjop.hd2fx.mod-priority"))
+            .visibility(.ownProcess)
+    }
+}
 
 struct InstalledMods: View {
     @Bindable var manager: ModManager
@@ -43,6 +53,10 @@ struct InstalledMods: View {
             } else if manager.visible.isEmpty && manager.components.isEmpty {
                 Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
             } else {
+                if available && manager.visible.contains(where: manager.allowDrag) {
+                    Label(copy("ui.mod.orderHint"), systemImage: "line.3.horizontal")
+                        .font(TacticalTypography.caption).foregroundStyle(.secondary)
+                }
                 if !manager.selected.isEmpty {
                     TacticalActionRow {
                         Text("\(copy("ui.mod.selected")) · \(manager.selected.count)").monospacedDigit()
@@ -103,6 +117,7 @@ private struct InstalledModRow: View {
     let copy: ModCopy
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @State private var dropTarget = false
     private var issue: Bool { item.changed || item.stale || item.dependencyIssue }
     private var checked: Binding<Bool> {
         .init(get: { manager.selected.contains(item.id) }, set: {
@@ -117,10 +132,36 @@ private struct InstalledModRow: View {
     }
 
     var body: some View {
+        if manager.allowDrag(item) {
+            panel
+                .overlay {
+                    if dropTarget {
+                        RoundedRectangle(cornerRadius: TacticalSpacing.corner)
+                            .strokeBorder(.tint, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: ModPriorityDrag.self) { values, _ in
+                    guard values.count == 1, let drag = values.first, drag.session == manager.dragSession,
+                          manager.allowDrag(item) else { return false }
+                    return manager.move(drag.key, to: item)
+                } isTargeted: { dropTarget = $0 }
+        } else { panel }
+    }
+
+    private var panel: some View {
         let c = TacticalColors(scheme: scheme, theme: theme)
-        VStack(alignment: .leading, spacing: TacticalSpacing.small) {
+        return VStack(alignment: .leading, spacing: TacticalSpacing.small) {
             HStack(spacing: 12) {
                 if item.managed {
+                    if manager.allowDrag(item) {
+                        Image(systemName: "line.3.horizontal")
+                            .padding(.vertical, 6).contentShape(.rect)
+                            .draggable(ModPriorityDrag(key: item.id, session: manager.dragSession)) {
+                                Text(item.name).padding(8).background(.regularMaterial, in: .rect(cornerRadius: 6))
+                            }
+                            .accessibilityLabel(copy("ui.mod.priority") + " · " + item.name)
+                            .help(copy("ui.mod.orderHint"))
+                    }
                     Toggle(item.name, isOn: checked).toggleStyle(.checkbox).labelsHidden()
                         .accessibilityIdentifier("mods.select." + item.id)
                     Text(String(format: "%02d", item.order + 1)).font(.body.monospacedDigit()).foregroundStyle(c.accent)
@@ -129,7 +170,7 @@ private struct InstalledModRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(TacticalTypography.module).textSelection(.enabled)
-                    Text([copy.category(item.category), item.author, item.version,
+                    Text([copy.source(manager.source(of: item)), copy.category(item.category), item.author, item.version,
                           item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
                         .filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
@@ -143,7 +184,14 @@ private struct InstalledModRow: View {
                     menu
                 }
             }
-            if let entry = manager.entry(for: item.id) {
+            dates
+            if let offer = manager.offer(for: item.id), offer.entry.version == item.version {
+                Text(copy.summary(offer)).font(TacticalTypography.body)
+                Text([copy.compatibility(offer, build: manager.inventory?.build),
+                      copy.requirements(item.requires ?? offer.entry.requires, catalog: manager.catalog)]
+                    .filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
+            } else if let entry = manager.catalog?[item.id], item.version == entry.version {
                 Text(copy(entry.summary)).font(TacticalTypography.body)
                 Text([copy.compatibility(entry, build: manager.inventory?.build),
                       copy.requirements(item.requires ?? entry.requires, catalog: manager.catalog)].filter { !$0.isEmpty }.joined(separator: "   ·   "))
@@ -178,13 +226,36 @@ private struct InstalledModRow: View {
         .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
     }
 
+    @ViewBuilder private var dates: some View {
+        if item.installedAt != nil || item.updatedAt != nil {
+            TacticalActionRow {
+                if let date = item.installedAt {
+                    Text(copy("ui.mod.installedOn") + " · " + Date(timeIntervalSince1970: date)
+                        .formatted(date: .abbreviated, time: .shortened))
+                }
+                if let date = item.updatedAt, date != item.installedAt {
+                    Text(copy("ui.mod.modifiedOn") + " · " + Date(timeIntervalSince1970: date)
+                        .formatted(date: .abbreviated, time: .shortened))
+                }
+            }.font(TacticalTypography.caption).monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+
     private var menu: some View {
         Menu {
-            Button(copy("ui.mod.up")) { manager.run(.up, ids: [item.id]) }.disabled(item.order == 0 || item.id == "mdl3")
-            Button(copy("ui.mod.down")) { manager.run(.down, ids: [item.id]) }
-                .disabled(item.order + 1 >= manager.managed.count || item.id == "mdl3" ||
-                          manager.inventory?["mdl3"]?.order == item.order + 1)
-            Divider()
+            if let prior = manager.neighbor(item, above: true) {
+                Button(copy("ui.mod.up")) { manager.move(item.id, to: prior) }
+            }
+            if let next = manager.neighbor(item, above: false) {
+                Button(copy("ui.mod.down")) { manager.move(item.id, to: next) }
+            }
+            if let offer = manager.offer(for: item.id), let catalog = manager.catalog,
+               offer.entry.version.compare(item.version, options: .numeric) == .orderedDescending,
+               offer.canDownload(catalog, build: manager.inventory?.build) {
+                Button(copy("ui.mod.replace") + " · " + offer.entry.version) {
+                    manager.fetch(offer, direct: false)
+                }.disabled(manager.staged != nil)
+            }
             if let entry = manager.catalog?[item.id], entry.bundled || entry.component {
                 Button(item.version == entry.version ? copy("ui.mod.current") :
                         copy("ui.mod.replace") + " · " + entry.version) {

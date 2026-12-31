@@ -82,6 +82,9 @@ struct ContentView: View {
         }
         .onChange(of: state.targetInspectionIdentity) { mods.changedTarget(state) }
         .onChange(of: state.credentialDisk) { mods.changedTarget(state) }
+        .task(id: state.canRequestFXAction ? mods.recommendations.revision : nil) {
+            await mods.recommendations.schedule(mods.catalog, state: state)
+        }
         .onChange(of: state.canRequestFXAction) {
             if !state.canRequestFXAction { mods.invalidateSnapshot() }
         }

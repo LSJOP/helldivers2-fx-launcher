@@ -97,6 +97,8 @@ struct ModInventory: Decodable, Equatable, Sendable {
         let content: String?
         let enabled, changed, stale, dependencyIssue, rollback, adopted, localized: Bool
         let order, size: Int
+        let installedAt, updatedAt: Double?
+        let banks: [String]?
         let files, requiredBy: [String]
         let requires: [String: String]?
         let repairable: Bool?
@@ -107,13 +109,15 @@ struct ModInventory: Decodable, Equatable, Sendable {
     let free: Int64
     let items: [Item]
     let pending, external, canUndoOrder, canClean: Bool
+    let canResetOrder: Bool?
     subscript(id: String) -> Item? { items.first { $0.id == id } }
 }
 
 struct ModRequest: Encodable, Sendable {
     enum Operation: String, Encodable, Sendable {
         case scan, install, enable, disable, disableAll, remove, reapply, adopt, release
-        case rollback, up, down, undoOrder, recover, restore, repair
+        case rollback, up, down, move, undoOrder, resetOrder, recover, restore, repair
+        var changesPriority: Bool { [.up, .down, .move, .undoOrder, .resetOrder].contains(self) }
     }
     var operation: Operation
     var ids: [String] = []

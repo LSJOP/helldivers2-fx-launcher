@@ -24,7 +24,7 @@ struct ModManagerView: View {
             toolbar
             ModFeedback(manager: manager, copy: copy, available: available)
             switch manager.tab {
-            case .featured:
+            case .featured, .hot, .recent:
                 ModShelf(manager: manager, copy: copy, blocked: blocked, available: available)
             case .installed:
                 InstalledMods(manager: manager, copy: copy, available: available)
@@ -56,6 +56,7 @@ struct ModManagerView: View {
             InterfaceSound.shared.play(.card)
             manager.selected = []
             if manager.confirmation != nil { manager.clearDecision() }
+            if manager.tab != .installed && manager.platform == .local { manager.platform = nil }
             if manager.tab == .installed, manager.inventory == nil { manager.scanIfConnected() }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: manager.tab)
@@ -88,13 +89,11 @@ struct ModManagerView: View {
     }
 
     @ViewBuilder private var toolbar: some View {
-        HStack(spacing: TacticalSpacing.small) {
-            Picker(copy("ui.mod.title"), selection: $manager.tab) {
-                Text(copy("ui.mod.featured")).tag(ModManager.Tab.featured)
-                Text(copy("ui.mod.installed")).tag(ModManager.Tab.installed)
-                Text(copy("ui.mod.local")).tag(ModManager.Tab.local)
+        HStack(spacing: TacticalSpacing.medium) {
+            ViewThatFits(in: .horizontal) {
+                tabs.pickerStyle(.segmented).fixedSize()
+                tabs.tacticalMenuPicker().fixedSize()
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityIdentifier("mods.tab")
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
                 websites(compact: false)
@@ -108,33 +107,15 @@ struct ModManagerView: View {
                     importButton
                 }
             }
-            Button {
-                InterfaceSound.shared.play(.click)
-                manager.run(.scan)
-            } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(TacticalButtonStyle()).disabled(!available)
-                .accessibilityLabel(copy("ui.262")).help(copy("ui.262"))
-                .accessibilityIdentifier("mods.scan")
+            ModRefreshButton(manager: manager, copy: copy, enabled: state.canRequestFXAction && !blocked)
             more
         }
+        if manager.tab != .local { filters }
         TacticalActionRow {
-            if manager.tab != .local {
-                search
-                Picker(copy("ui.mod.category"), selection: $manager.category) {
-                    Text(copy("ui.mod.categories")).tag("")
-                    ForEach(copy.categories, id: \.self) { key in
-                        Text(copy.category(key)).tag(key)
-                    }
-                }
-                .labelsHidden().tacticalMenuPicker().fixedSize()
-                .accessibilityIdentifier("mods.category")
-            }
-            if manager.tab == .installed {
-                Picker(copy("ui.mod.status"), selection: $manager.filter) {
-                    ForEach(ModManager.Filter.allCases, id: \.self) { filter in
-                        Text(copy.filter(filter)).tag(filter)
-                    }
-                }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.filter")
+            if let date = manager.recommendations.snapshot.lastSuccess {
+                Text(copy("ui.mod.lastRefresh") + " · " + date.formatted(date: .abbreviated, time: .shortened))
+                    .font(TacticalTypography.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .accessibilityIdentifier("mods.lastRefresh")
             }
             if state.gameRunningForUpdate == true {
                 Label(copy(manager.inventory == nil ? "ui.mod.running" : "ui.mod.snapshot"), systemImage: "lock")
@@ -158,10 +139,56 @@ struct ModManagerView: View {
                     .disabled(!available)
             }
         }
+        if !manager.recommendations.snapshot.failed.isEmpty {
+            Label(copy("ui.mod.feedFailure"), systemImage: "wifi.exclamationmark")
+                .font(TacticalTypography.caption).foregroundStyle(.secondary)
+        }
+        if manager.recommendations.snapshot.writeFailed || manager.history.writeFailed {
+            TacticalWarningBanner(text: copy("ui.mod.storageError"))
+        }
+        if manager.showHistory { ModHistoryView(manager: manager, copy: copy) }
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "exclamationmark.shield").accessibilityHidden(true)
             Text(copy("ui.mod.risk")).fixedSize(horizontal: false, vertical: true)
         }.font(TacticalTypography.caption).foregroundStyle(.secondary)
+    }
+
+    private var tabs: some View {
+        Picker(copy("ui.mod.title"), selection: $manager.tab) {
+            Text(copy("ui.mod.featured")).tag(ModManager.Tab.featured)
+            Text(copy("ui.mod.hot")).tag(ModManager.Tab.hot)
+            Text(copy("ui.mod.recent")).tag(ModManager.Tab.recent)
+            Text(copy("ui.mod.installed")).tag(ModManager.Tab.installed)
+            Text(copy("ui.mod.local")).tag(ModManager.Tab.local)
+        }.labelsHidden().accessibilityIdentifier("mods.tab")
+    }
+
+    private var filters: some View {
+        TacticalActionRow {
+            search
+            Picker(copy("ui.mod.category"), selection: $manager.category) {
+                Text(copy("ui.mod.categories")).tag("")
+                ForEach(copy.categories, id: \.self) { key in Text(copy.category(key)).tag(key) }
+            }
+            .labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.category")
+            Picker(copy("ui.mod.platforms"), selection: $manager.platform) {
+                Text(copy("ui.mod.platforms")).tag(nil as ModPlatform?)
+                ForEach(ModPlatform.allCases.filter { $0 != .local || manager.tab == .installed }, id: \.self) { value in
+                    Text(copy.source(value)).tag(Optional(value))
+                }
+            }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.platform")
+            Picker(copy("ui.mod.status"), selection: $manager.filter) {
+                ForEach(ModManager.Filter.allCases.filter { $0 != .absent || manager.tab != .installed }, id: \.self) { filter in
+                    Text(copy.filter(filter)).tag(filter)
+                }
+            }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.filter")
+            Picker(copy("ui.mod.sort"), selection: $manager.sort) {
+                ForEach(manager.tab == .installed ? ModSort.library : ModSort.online, id: \.self) { sort in
+                    Text(copy.sort(sort, tab: manager.tab)).tag(sort)
+                }
+            }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.sort")
+                .help(copy("ui.mod.sort") + " · " + copy("ui.mod.orderHint"))
+        }
     }
 
     /// Only user-initiated, fixed HTTPS destinations. No embedded browser,
@@ -198,12 +225,14 @@ struct ModManagerView: View {
                     .buttonStyle(.plain).accessibilityLabel(copy("ui.069"))
             }
         }
-        .frame(width: 192).padding(.horizontal, 10).frame(height: 30)
+        .frame(width: 175).padding(.horizontal, 10).frame(height: 30)
         .background(.primary.opacity(0.06), in: .rect(cornerRadius: TacticalSpacing.corner))
     }
 
     private var more: some View {
         Menu {
+            Toggle(copy("ui.mod.history"), isOn: $manager.showHistory)
+            Divider()
             Button(copy("ui.mod.disableAll")) { manager.run(.disableAll) }
                 .disabled(!available || !manager.managed.contains(where: \.enabled))
             Button(copy("ui.mod.removeAll"), role: .destructive) {
@@ -215,6 +244,8 @@ struct ModManagerView: View {
                 .disabled(!available || manager.managed.isEmpty)
             Button(copy("ui.mod.undoOrder")) { manager.run(.undoOrder) }
                 .disabled(!available || manager.inventory?.canUndoOrder != true)
+            Button(copy("ui.mod.resetOrder")) { manager.run(.resetOrder) }
+                .disabled(!available || manager.inventory?.canResetOrder != true)
             if !manager.external.isEmpty {
                 Button(copy("ui.mod.adopt")) { manager.review(.adopt, ids: manager.external.map(\.id)) }.disabled(!available)
             }
@@ -242,7 +273,7 @@ private enum ModSite: String, CaseIterable {
 
 struct ModCopy {
     let language: String
-    let categories = ["hud", "visual", "armor", "weapon", "audio", "text", "framework", "data", "unknown"]
+    let categories = ModDirectory.categories
     func callAsFunction(_ key: String) -> String { NativeStrings.text(key, language: language) }
     func size<T: BinaryInteger>(_ count: T) -> String {
         count < 0 ? self("ui.366") : ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
@@ -287,7 +318,26 @@ struct ModCopy {
         case .enabled: self("ui.mod.enabled")
         case .disabled: self("ui.mod.disabled")
         case .attention: self("ui.mod.attention")
+        case .absent: self("ui.mod.absent")
         }
+    }
+    func source(_ platform: ModPlatform) -> String {
+        platform == .local ? self("ui.mod.local") : platform.brand
+    }
+    func sort(_ sort: ModSort, tab: ModManager.Tab) -> String {
+        let key: String = switch sort {
+        case .standard: tab == .featured ? "ui.mod.recommended" : "ui.mod.defaultSort"
+        case .downloads: "ui.mod.count"
+        case .popularity: "ui.mod.popular"
+        case .published: "ui.mod.published"
+        case .updated: tab == .installed ? "ui.mod.modifiedOn" : "ui.mod.updated"
+        case .name: "ui.mod.name"
+        case .size: "ui.mod.size"
+        case .installed: "ui.mod.installedOn"
+        case .enabled: "ui.mod.byEnabled"
+        case .priority: "ui.mod.priority"
+        }
+        return self(key)
     }
     func status(_ item: ModInventory.Item?) -> String {
         guard let item else { return self("ui.mod.absent") }
