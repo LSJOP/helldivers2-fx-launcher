@@ -1,6 +1,6 @@
 # 绝地潜兵2 FX启动器接续开发交接
 
-v1.7.0 在独立的 `feature/mod-manager` 接续。参见[研发与验收记录](reports/v1.7.0-mod-manager.md)。保留 v1.6.6 的独立发布路径。后续集成前对齐最新源码、构建号和已签名的 Stable 基线，按实际差异复验。
+v1.7.0 在独立的 `feature/mod-manager` 接续。Stable 本地候选 2026123171 来自 `d642033`，回退点为 `554baed`。参见[研发与验收记录](reports/v1.7.0-mod-manager.md)和[接续事项](DEVELOPMENT_TASKS.md#mods170)。保留 v1.6.6 的独立发布路径。后续获授权集成前对齐最新源码、构建号和已签名的 Stable 基线，按实际差异复验。
 
 启动器研发统一从含 [Beta.12](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.1-beta.12)（`35c1019`）的最新 `dev/dot` 开始。按[最新状态](DEVELOPMENT_STATUS.md)和[任务台账](DEVELOPMENT_TASKS.md)接续。Beta 通用流程见 [BETA_DEVELOPMENT_RULES.md](../BETA_DEVELOPMENT_RULES.md)，统一组件交付见[专项交接](handoff/beta-metalfx-ui.md)。下文仅保留历史版本事实和当时的任务范围，不沿用旧版发布授权、分支安排或测试门槛。
 

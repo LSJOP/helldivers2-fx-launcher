@@ -2,6 +2,14 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
+<a id="mods170"></a>
+
+## v1.7.0 · 2026123171 · MOD 管理
+
+- `feature/mod-manager` 在 `554baed` 上完成管理与恢复（`e1c3d64`）及三分类和轻量工具（`d642033`）。[研发与验收报告](reports/v1.7.0-mod-manager.md)记录分发依据、实测组合、安装演示、规模、回滚和本地镜像。打包只包含两项原创 HUD。第三方项目按作者入口或固定版本下载，默认全部未安装。
+- 当前正式环境的 Ping、配置、备份和游玩盘均不属于验收范围。接管使用临时副本验证。后续如需复验，沿用[磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)，先核对游戏构建和加载器，再按变更复用现有证据。不得将离线测试或单人舰桥扩展为联机或账号安全结论。
+- 等待独立的最终集成和发布安排。检查 [MOD 已知限制](acceptance/KNOWN_ISSUES.md#mods170)与 v1.6.6 最终差异。正式签名、更新通道和发布验收沿用已有流程。
+
 ## v1.6.5 · 2026123009 · Stable
 
 - [源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 与 [Beta.17](#beta17) 共用已验证的功能。沿用独立签名、更新通道和磁盘身份保护。发布和回滚见[开发状态](DEVELOPMENT_STATUS.md)。
