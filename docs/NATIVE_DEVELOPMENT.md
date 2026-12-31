@@ -2,9 +2,9 @@
 
 ## Cloud and Mac collaboration
 
-Continue launcher work from the latest `dev/dot` under the [Beta rules](../BETA_DEVELOPMENT_RULES.md). Preserve [Stable and Beta roles](../AGENTS.md#permanent-stable-and-beta-release-roles) and the existing Stable integration process. Each Codex session uses a separate assigned worktree. Check the implementation, commits, parallel work, current status and relevant research. Coordinate GPU, DEV and build resources. Read historical reports only when needed. Protect ongoing acceptance, user edits and release artifacts.
+Continue launcher work from the latest `dev/dot` under the [Stable development rules](../BETA_DEVELOPMENT_RULES.md). Preserve [Stable and Beta roles](../AGENTS.md#permanent-stable-and-beta-release-roles) and the existing Stable integration process. Each Codex session uses a separate assigned worktree. Check the implementation, commits, parallel work, current status and relevant research. Coordinate GPU, DEV and build resources. Read historical reports only when needed. Protect ongoing acceptance, user edits and release artifacts.
 
-Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Beta isolation evidence and acceptance scope follow [Beta development rules](../BETA_DEVELOPMENT_RULES.md); preserve the existing automated installer safeguards.
+Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Acceptance scope and historical channel isolation follow [shared development rules](../BETA_DEVELOPMENT_RULES.md); preserve the existing automated installer safeguards.
 
 ## FX discovery and environment maintenance
 
@@ -39,7 +39,7 @@ The review of `2c32007` recorded duplicate branch and PR jobs and unnecessary to
 
 ## Source and build
 
-- 启动器 Beta 研发沿用最新 `dev/dot` 和分配给当前会话的工作树。Stable 的 `dev/environment`、`dev/ui`、`dev/core` 分工与 `main` 发布流程保持独立。临时分支须用户事先授权，保留其他会话的工作。
+- 启动器从最新 `dev/dot` 接续，使用已分配的工作树。正式版候选在 `dev/core` 固定输入，验收后另行授权从 `main` 发布。暂停 Beta 迭代。临时分支须用户事先授权，保留其他会话的工作。
 - 当前为 Swift Native Core，CoreSnapshot/legacy-script 保留历史，不重新引入 Python Bridge。
 - Apple Silicon / macOS 14+、完整 Xcode、Python 3 检查工具及固定 Sparkle SPM。使用 `bash native-app/script/build_and_run.sh --build-only` 仅编译。
 - Release 命令及签名流程见[更新指南](NATIVE_UPDATES.md)。

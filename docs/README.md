@@ -5,7 +5,7 @@ GitHub 仓库保存技术事实、规则和验收证据；Dashi 跟踪进度、�
 | 唯一职责 | 文档 |
 |---|---|
 | 强制执行、分工、发布门槛与产品约束 | [AGENTS.md](../AGENTS.md) · [Permanent product requirements](../PRODUCT_REQUIREMENTS.md) |
-| Beta 开发、范围验收、构建及发布通用规则 | [Beta development rules](../BETA_DEVELOPMENT_RULES.md) |
+| 正式版研发、范围验收、构建及历史通道维护 | [Stable development rules](../BETA_DEVELOPMENT_RULES.md) |
 | FX/Proton 路线、兼容矩阵、实际证据索引 | [Compatibility](COMPATIBILITY.md) · [组件来源与摘要](environment/ENVIRONMENT_COMPONENT_MANIFEST.md) |
 | 按影响验收、单人实机及历史性能数据 | [验收矩阵](../BETA_DEVELOPMENT_RULES.md#开发与验收) · [实机协议](testing/FX_BENCHMARK_PROTOCOL.md) · [性能档案](GAME_PERFORMANCE.md) |
 | 故障、成因可信度、验证及回归入口 | [Known issues](acceptance/KNOWN_ISSUES.md) |
