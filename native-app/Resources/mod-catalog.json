@@ -297,21 +297,6 @@
       "requires": {},
       "conflicts": [],
       "files": []
-    },
-    {
-      "id": "feedback",
-      "name": "Better Feedback Sounds",
-      "author": "SoaringSimurgh",
-      "version": "1.3.9",
-      "category": "audio",
-      "role": "reference",
-      "source": "https://www.nexusmods.com/helldivers2/mods/9747",
-      "license": "nexus",
-      "summary": "ui.mod.feedback",
-      "usage": "ui.mod.refUse",
-      "requires": {},
-      "conflicts": [],
-      "files": []
     }
   ],
   "assetTypes": {

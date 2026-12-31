@@ -183,7 +183,6 @@ private struct ModCover: View {
         case "session": "stopwatch"
         case "supplies": "cross.case"
         case "camo": "scope"
-        case "feedback": "waveform"
         case "hudkit": "rectangle.on.rectangle.angled"
         case "hub": "cylinder.split.1x2"
         default: "shippingbox"
@@ -205,17 +204,15 @@ private struct ModCover: View {
                 }
                 ctx.stroke(grid, with: .color(.white.opacity(0.07)), lineWidth: 0.6)
                 let center = CGPoint(x: size.width * 0.72, y: size.height / 2)
-                if entry.id == "ping" || entry.id == "feedback" {
+                if entry.id == "ping" {
                     var wave = Path()
                     for i in 0...80 {
                         let x = CGFloat(i) * size.width / 80
                         let y = sin(CGFloat(i) * 1.4) * (8 + 14 * pow(cos(CGFloat(i) * 0.29), 4))
                         let p = CGPoint(x: x, y: center.y - y)
-                        if entry.id == "feedback" {
-                            wave.move(to: p); wave.addLine(to: CGPoint(x: x, y: center.y + y))
-                        } else if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
+                        if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
                     }
-                    ctx.stroke(wave, with: .color(c.accent.opacity(0.43)), lineWidth: entry.id == "ping" ? 1.4 : 2.6)
+                    ctx.stroke(wave, with: .color(c.accent.opacity(0.43)), lineWidth: 1.4)
                 } else if entry.id == "session" {
                     for tick in 0..<60 {
                         let angle = Double(tick) * .pi / 30
