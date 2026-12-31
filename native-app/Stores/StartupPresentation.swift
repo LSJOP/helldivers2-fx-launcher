@@ -61,10 +61,15 @@ import SwiftUI
     }
 
     #if DEBUG
-    func review(previous: LauncherRun? = nil) {
+    func review(previous: LauncherRun? = nil, repeating: Bool = false) {
         guard NativeLocalization.isolatedUXSmoke, defaults == nil,
-              let run = ReleaseNotes.bundled.first?.release else { return }
-        history = StartupHistory(existing: previous != nil)
+              let version = LauncherDistribution.version,
+              let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+              let run = ReleaseNotes.bundled.first(where: {
+                  $0.release.version == version && String($0.release.build) == build
+              })?.release else { return }
+        history = StartupHistory(existing: previous != nil || repeating)
+        if repeating { _ = history.start(run, notes: []) }
         presented = history.start(run, replaced: previous, notes: ReleaseNotes.bundled, preview: true)
     }
     #endif

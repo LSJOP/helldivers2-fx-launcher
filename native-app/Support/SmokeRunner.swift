@@ -23,7 +23,7 @@ import ApplicationServices
             }
             let offset = args.contains("--news-cross-review") ? 3 : 1
             let previous = args.contains("--news-review") ? ReleaseNotes.bundled.dropFirst(offset).first?.release : nil
-            state.welcome.review(previous: previous)
+            state.welcome.review(previous: previous, repeating: args.contains("--repeat-review"))
             return
         }
         if !started, let i = args.firstIndex(of: "--takeover-smoke"), args.count > i + 1 {

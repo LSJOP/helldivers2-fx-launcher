@@ -17,23 +17,25 @@ struct DashboardView: View {
     @AppStorage(DashboardRightDetail.preferenceKey) private var rightDetail: DashboardRightDetail = .memory
     private var c: TacticalColors { TacticalColors(scheme: scheme, theme: interfaceTheme) }
     var body: some View {
-        overview
+        overview($leftDetail: tourStep?.showsGraphics == true ? .constant(.graphics) : $leftDetail)
         .foregroundStyle(c.text).font(TacticalTypography.body)
         .fileImporter(isPresented: $locatingFX, allowedContentTypes: [.applicationBundle]) { result in
             if case .success(let url) = result { state.scanFX(manualPath: url.path) }
         }
     }
-    private var overview: some View {
+    // Both the selected card and its detail use a single binding. A tour
+    // temporarily supplies a read-only choice without writing AppStorage.
+    private func overview(@Binding leftDetail: DashboardLeftDetail) -> some View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, left: tourStep?.showsGraphics == true ? .constant(.graphics) : $leftDetail, right: $rightDetail,
+                           compact: compactOverview, left: $leftDetail, right: $rightDetail,
                            graphicsStatus: state.graphicsDashboardStatus, frameRate: state.lastFrameRateRecord)
             let layout = wideOverview
                 ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
-                DashboardDetailPanel(showFirst: tourStep?.showsGraphics == true || leftDetail == .graphics) {
+                DashboardDetailPanel(showFirst: leftDetail == .graphics) {
                     graphicsDetail
                 } second: {
                     DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
