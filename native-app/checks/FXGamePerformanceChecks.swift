@@ -57,6 +57,24 @@ import Foundation
         precondition(display.spatialOutput(surface: "3840x2160") == true)
         display.observeRenderer(dxmt: nil, vkd3d: clientPID, live: [clientPID])
         precondition(display.spatialOutput(surface: "3840x2160") == nil)
+        // The balanced preset has no scaler. A 4K surface alone is
+        // insufficient, even when a DXMT client has been attributed.
+        var balanced = attempt
+        balanced.observeRenderer(dxmt: clientPID, vkd3d: nil, live: [clientPID])
+        var sample: [String: JSONValue] = [
+            "renderer": .string("dxmt_confirmed"), "renderer_process": .string(clientPID),
+            "clientWidth": .number(2560), "clientHeight": .number(1440)
+        ]
+        balanced.observeDisplay(sample, process: clientPID)
+        precondition(balanced.spatialOutput(surface: "3840x2160") == nil)
+        sample["spatialRequested"] = .bool(false)
+        balanced.observeDisplay(sample, process: clientPID)
+        precondition(balanced.spatialOutput(surface: "2560x1440") == false)
+        precondition(balanced.spatialOutput(surface: "3840x2160") == nil)
+        sample["spatialRequested"] = .bool(true)
+        balanced.observeDisplay(sample, process: clientPID)
+        precondition(balanced.spatialOutput(surface: nil) == nil)
+        precondition(balanced.spatialOutput(surface: "3840x2160") == true)
         precondition(attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:32", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: nil))
