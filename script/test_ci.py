@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 from pathlib import Path
 
 from ci_release import release_snapshot, verify_inventory, version_order
-from ci_scope import promoted_beta, ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
+from ci_scope import ACTIONS_MAINTENANCE_PATHS, beta_candidate_scope, beta_stage_only, main as route_ci, scope
 from ci_reuse_dot import artifact_ready, reporting_only, select_push, verified_macos, verified_source_only_macos
 from sync_stable_release import release_for, REPO
 
@@ -24,15 +24,25 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope([updates]), ("updates", False))
         self.assertEqual(scope([graphics, updates]), ("full", False))
 
-    @patch("ci_scope.subprocess.check_output")
-    def test_promotion_requires_matching_source_including_deletions(self, output):
-        tag = "v1.6.4-beta.17\n"
-        output.side_effect = ["v1.6.4\n", tag, b"README.md\0native-app/Config/Updates.xcconfig\0",
-                              tag, b"native-app/Core/LaunchService.swift\0", tag, b".github/workflows/native-ci.yml\0"]
-        self.assertFalse(promoted_beta())
-        self.assertTrue(promoted_beta())
-        self.assertFalse(promoted_beta())
-        self.assertFalse(promoted_beta())
+    def test_graphics_candidate_does_not_require_a_beta_ancestor(self):
+        display = ["native-app/Core/GameDisplay.swift", "native-app/Views/DisplayControls.swift",
+                   "native-app/Config/Updates.xcconfig"]
+        self.assertEqual(scope(display), ("graphics", True))
+        self.assertEqual(scope(display + ["native-app/Services/UpdateReleaseService.swift"]), ("full", True))
+        self.assertEqual(scope(display + ["script/ci_package.sh"]), ("full", True))
+
+    @patch("ci_scope.subprocess.check_output", return_value=b"native-app/Core/GameDisplay.swift\0")
+    @patch("ci_scope.subprocess.run")
+    def test_paused_beta_metadata_accepts_a_new_stable_version(self, run, output_paths):
+        config = "MARKETING_VERSION = 1.6.6\nHD2_BETA_RELEASE_VERSION = 1.6.4-beta.17\nHD2_BETA_STAGE_ONLY = YES\n"
+        with tempfile.TemporaryDirectory() as root:
+            output = Path(root) / "routing"
+            env = dict(EVENT="push", BASE="a" * 40, GITHUB_REF="refs/heads/dev/dot", GITHUB_OUTPUT=str(output))
+            run.side_effect = [Mock(returncode=0), None]
+            with patch.dict("os.environ", env, clear=True), patch("ci_scope.Path.read_text", return_value=config):
+                route_ci()
+            self.assertIn("internal=false", output.read_text().splitlines())
+            self.assertIn("beta_version=", output.read_text().splitlines())
 
     def test_beta_stage_flag_cannot_silently_allow_invalid_intent(self):
         self.assertTrue(beta_stage_only("HD2_BETA_STAGE_ONLY = YES"))

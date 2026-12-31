@@ -30,7 +30,7 @@ case "${1:-}" in
     source "$ROOT_DIR/script/run_update_checks.sh"
     exit 0 ;;
   --graphics)
-    for check in graphics_mode launch_intent steam_readiness product_requirements; do
+    for check in graphics_mode launch_intent steam_readiness product_requirements dashboard_led; do
       /usr/bin/python3 -I -B "checks/${check}_checks.py" >"evidence/$check.txt" 2>&1
     done
     for check in NativeCoreChecks NativeCoreIntegrationChecks DeploymentChecks FXIdentityChecks FXGamePerformanceChecks; do
@@ -39,6 +39,10 @@ case "${1:-}" in
       compile_core_check "$check" ${extra[@]+"${extra[@]}"} >"evidence/$check-compile.txt" 2>&1
       "./build/$check" >"evidence/$check.txt" 2>&1
     done
+    if [[ "${PREPARE_STABLE:-false}" == true ]]; then
+      source "$ROOT_DIR/script/run_update_checks.sh"
+      /usr/bin/python3 -I -B checks/update_signing_checks.py
+    fi
     exit 0 ;;
   ""|--with-updates) ;;
   *) exit 2 ;;

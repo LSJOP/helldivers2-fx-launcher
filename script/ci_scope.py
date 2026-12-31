@@ -39,11 +39,24 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
                 "native-app/Core/FXSupport.swift", "native-app/Services/FXGamePerformance.swift",
                 "native-app/Resources/graphics-mode-guest.txt", "native-app/checks/graphics_mode_checks.py",
                 "native-app/checks/FXGamePerformanceChecks.swift", "native-app/checks/launch_intent_checks.py")
+    # Graphics + Dashboard changes share the launcher and deployment fixtures.
+    # A changed updater, package script or unrelated service still expands scope.
+    display = set(graphics) | {
+        "native-app/Core/GameDisplay.swift", "native-app/Stores/DisplaySettings.swift",
+        "native-app/Views/DisplayControls.swift", "native-app/Views/DashboardView.swift",
+        "native-app/Views/SoftwareUpdateView.swift", "native-app/Resources/native-locales.json",
+        "native-app/Stores/AppState.swift", "native-app/Core/NativeCoreService.swift",
+        "native-app/HELLDIVERS 2 FX Launcher.xcodeproj/project.pbxproj",
+        "native-app/Config/Updates.xcconfig", "native-app/checks/DeploymentChecks.swift",
+        "native-app/checks/product_requirements_checks.py",
+    }
     updates = ("native-app/Services/AppUpdateManager.swift", "native-app/Services/UpdateReleaseService.swift",
                "native-app/Config/Updates.xcconfig", "native-app/UpdateHelper/", "native-app/checks/Update",
                "native-app/checks/update_", "native-app/script/run_update_checks.sh")
     native = "full" if shared or native_paths else "none"
     if native_paths and not shared:
+        if set(native_paths) <= display and "native-app/Core/GameDisplay.swift" in native_paths:
+            native = "graphics"
         for label, prefixes in [("ui", ui_only), ("graphics", graphics), ("updates", updates)]:
             if all(path.startswith(prefixes) for path in native_paths):
                 native = label
@@ -69,18 +82,6 @@ def beta_candidate_scope(native, docs, beta):
     required = {native, historical_native} - {"none"}
     combined = "full" if len(required) > 1 else next(iter(required), "none")
     return combined, docs or historical_docs
-
-
-def promoted_beta():
-    """A published ancestor can cover functional fixtures only for identical source."""
-    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD", "--sort=-version:refname"], text=True)
-    beta = next((t for t in tags.splitlines() if re.fullmatch(r"v\d+\.\d+\.\d+-beta\.[1-9]\d*", t)), None)
-    if not beta:
-        return False
-    paths = os.fsdecode(subprocess.check_output(
-        ["git", "diff", "--no-renames", "--name-only", "-z", beta, "HEAD"])).split("\0")
-    return all(p == "native-app/Config/Updates.xcconfig" or p.startswith("docs/") or
-               ("/" not in p and p.endswith(".md")) for p in paths if p)
 
 
 def beta_stage_only(config):
@@ -123,8 +124,6 @@ def main():
                     ready = bool(re.search(r"^HD2_UPDATE_DISTRIBUTION_READY = YES$", config, re.M))
                     candidate = changed_version and ready
                     internal = changed_version and not ready
-                    if candidate and promoted_beta():
-                        native, docs = "updates", True
                     break
     else:
         native, docs = "full", True
@@ -134,7 +133,11 @@ def main():
         internal = True
         config = Path("native-app/Config/Updates.xcconfig").read_text()
         beta_fields = re.findall(r"^HD2_BETA_RELEASE_VERSION = (.+)$", config, re.M)
-        if beta_fields:
+        if beta_stage_only(config):
+            # Keep the last published Beta metadata for update discovery.
+            # It need not track the next Stable marketing version.
+            internal = False
+        elif beta_fields:
             versions = re.findall(r"^MARKETING_VERSION = ([0-9]+\.[0-9]+\.[0-9]+)$", config, re.M)
             if (len(beta_fields) != 1 or len(versions) != 1
                     or not re.fullmatch(re.escape(versions[0]) + r"-beta\.[1-9][0-9]*", beta_fields[0])):
@@ -142,10 +145,7 @@ def main():
             planned = beta_fields[0]
             tagged = subprocess.run(["git", "show-ref", "--verify", "--quiet", "refs/tags/v" + planned],
                                     check=False).returncode == 0
-            if beta_stage_only(config):
-                internal = False
-                print(f"Beta {planned} is staged source only; do not package/sign a candidate.")
-            elif tagged:
+            if tagged:
                 # Validate follow-up source, but never repackage an immutable tag.
                 internal = False
                 print(f"Beta {planned} already has an immutable tag; run scoped validation only.")
