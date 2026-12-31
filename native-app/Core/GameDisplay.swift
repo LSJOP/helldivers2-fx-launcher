@@ -64,13 +64,13 @@ struct DisplayChange: Codable, Equatable, Sendable {
     }
     var guestEdit: Bool { width != nil || scale != nil || spatial != nil || restore == true }
     var valid: Bool {
-        if let revision, revision.range(of: "^[a-f0-9]{64}$", options: .regularExpression) == nil { return false }
+        if let revision, revision.utf8.count != 64 || revision.range(of: "^[a-f0-9]{64}$", options: .regularExpression) == nil { return false }
         if restore == true { return revision != nil && width == nil && height == nil && scale == nil && spatial == nil }
         return ((width == nil && height == nil) || size?.valid == true) &&
             scale != .unknown && !(spatial == true && generation == true)
     }
     func payload(machine: String, generation enabled: Bool) throws -> String {
-        guard valid, machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
+        guard valid, machine.utf8.count == 32, machine.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
               generation == nil || generation == enabled, !(enabled && spatial == true) else {
             throw CoreError("GRAPHICS_PROFILE_CONFLICT")
         }
@@ -95,7 +95,7 @@ struct GameDisplayReading: Codable, Equatable, Sendable {
         guard let value, let result = try? JSONDecoder().decode(Self.self, from: JSONEncoder().encode(value)),
               GameSize(result.width, result.height).valid, result.modes.count <= 512,
               result.modes.allSatisfy({ GameSize($0) != nil }),
-              result.revision.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              result.revision.utf8.count == 64, result.revision.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
               edit?.size == nil || edit?.size == result.selection.size,
               edit?.scale == nil || edit?.scale == result.scale,
               edit?.spatial == nil || edit?.spatial == result.spatial,

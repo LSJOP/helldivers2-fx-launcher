@@ -22,7 +22,11 @@ class UIContract(unittest.TestCase):
                 "DashboardFrameRateDetail(", "InterfaceThemeCard(state: state)",
                 "state.selectGraphicsMode(",
                 "GraphicsMode.dx11, .dx12", "dashboard.graphics-status",
-                "state.requestMetalFX(", "dashboard.metalfx-request", "dashboard.official-fx"),
+                "DisplayControls(state: state, colors: c)", "record.gameWindow", "record.spatialOutput"),
+            "Views/DisplayControls.swift": (
+                "DisplayPlan.allCases", "graphics.resolution", "graphics.render-scale", "graphics.spatial",
+                "state.editDisplay(", "set: state.requestMetalFX", "dashboard.metalfx-request",
+                "state.focusOfficialFX()", "dashboard.official-fx", "graphics.display-status"),
             "Views/SidebarView.swift": (
                 'LocalThemeArtwork.image("sidebar_battle.png")',
                 'LocalThemeArtwork.image("fx_badge.png")',

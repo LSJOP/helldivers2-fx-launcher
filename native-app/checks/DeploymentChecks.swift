@@ -66,7 +66,8 @@ final class FileDeploymentBackend: DeploymentBackend {
             try check(edit.overlay(.init(scale: .ultraQuality)).plan == nil, "custom render scale clears preset")
         }
         try check(!DisplayChange(width: 1920).valid && !DisplayChange(spatial: true, generation: true).valid &&
-                  !DisplayChange(restore: true).valid, "reject incomplete, conflicting or unbound display edits")
+                  !DisplayChange(restore: true).valid &&
+                  !DisplayChange(restore: true, revision: String(repeating: "e", count: 64) + "\n").valid, "reject incomplete, conflicting or unbound display edits")
         try check(!GameSize(1920, 1080).fits(.init(3440, 1440)) && GameSize(1720, 720).fits(.init(3440, 1440))
             && !GameSize(3840, 2160).fits(.init(2560, 1440)), "aspect and size limits")
         let sparse = DisplayChange(scale: .native)
