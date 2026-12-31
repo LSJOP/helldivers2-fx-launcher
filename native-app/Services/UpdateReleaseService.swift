@@ -37,6 +37,8 @@ enum NativeUpdateFailure: String, Error {
 
 struct NativeVersion: Comparable {
     let parts: [Int]
+    // Older Stable manifests remain verifiable for discovery and module reuse.
+    var usesProductName: Bool { !parts.lexicographicallyPrecedes([1, 6, 6]) }
     let prerelease: [String]
     init(_ value: String) throws {
         guard value.range(of: #"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$"#, options: .regularExpression) != nil else { throw NativeUpdateFailure.malformed }
@@ -351,7 +353,7 @@ final class NativeUpdateHTTP: NSObject, NativeUpdateTransport, URLSessionTaskDel
     private func request(_ url: URL) throws -> URLRequest {
         guard Self.trusted(url) else { throw NativeUpdateFailure.malformed }
         var request = URLRequest(url: url)
-        request.setValue("HD2FXNative-UpdateCheck/1", forHTTPHeaderField: "User-Agent")
+        request.setValue("HELLDIVERS2-FX-Launcher-UpdateCheck/1", forHTTPHeaderField: "User-Agent")
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         return request
     }
@@ -462,7 +464,7 @@ struct NativeReleaseService {
     static let legacyArchiveBytes: Int64 = 536_870_912
     static let bundleID = "com.lsjop.helldivers2fx.native.phase1"
     static let betaBundleID = bundleID + ".beta"
-    static let betaRoot = "HELLDIVERS 2 FX Launcher Beta.app"
+    static let betaRoot = ComponentUpdate.productName + " Beta.app"
     static let betaTagPattern = #"^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$"#
     static func isBetaVersion(_ version: String) -> Bool {
         ("v" + version).range(of: betaTagPattern, options: .regularExpression) != nil
@@ -529,11 +531,19 @@ struct NativeReleaseService {
         guard let (release,remote) = eligible.first else { return .noReleases }
         guard release.html_url.scheme == "https", release.html_url.host == "github.com", release.html_url.path == "/\(NativeUpdateHTTP.repository)/releases/tag/\(release.tag_name)", release.html_url.query == nil, release.html_url.user == nil else { throw NativeUpdateFailure.malformed }
         let legacy = release.tag_name.hasPrefix("native-v")
-        let modern = !isBeta && !legacy && release.assets.contains {
+        // 1.6.5 prefers "update-manifest-v3" whenever present and rejects a renamed
+        // executable even on its full fallback. Only its signed schema-2 path can migrate.
+        let canonical = !legacy && !isBeta && remote.usesProductName
+        let oldComponents = release.assets.contains {
             $0.name == "update-manifest-v3.json" || $0.name == "update-manifest-v3.sig"
         }
-        let manifestName = isBeta ? "beta-update-manifest.json" : legacy ? "native-update.json" : modern ? "update-manifest-v3.json" : "update-manifest.json"
-        let signatureName = isBeta ? "beta-update-manifest.sig" : legacy ? "native-update.json.sig" : modern ? "update-manifest-v3.sig" : "update-manifest.sig"
+        guard !canonical || !oldComponents else { throw NativeUpdateFailure.malformed }
+        let modern = !isBeta && !legacy && (canonical || oldComponents)
+        let stem = isBeta ? "beta-update-manifest" : legacy ? "native-update" :
+            canonical ? ComponentUpdate.componentStem : modern ? "update-manifest-v3" : "update-manifest"
+        let manifestName = stem + ".json"
+        let signatureName = stem + (legacy ? ".json.sig" : ".sig")
+        let archivePrefix = canonical ? ComponentUpdate.assetPrefix : ComponentUpdate.legacyExecutable
         guard release.assets.filter({ $0.name == manifestName }).count == 1, release.assets.filter({ $0.name == signatureName }).count == 1,
               let manifestAsset = release.assets.first(where: { $0.name == manifestName }), let signatureAsset = release.assets.first(where: { $0.name == signatureName }) else { throw NativeUpdateFailure.missingAsset }
         func assetURL(_ asset: NativeRelease.Asset) throws -> URL {
@@ -556,7 +566,7 @@ struct NativeReleaseService {
               manifest.bundleID == (isBeta ? Self.betaBundleID : isTest ? Self.testBundleID : Self.bundleID), manifest.version == String(release.tag_name.dropFirst(legacy ? 8 : 1)), manifest.build > 0,
               manifest.channel == (isBeta ? "beta" : release.prerelease ? "preview" : "stable"), manifest.sha256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
               manifest.length > 0, manifest.length <= Self.archiveLimit(manifest.schema), manifest.archive == (isBeta ? "HELLDIVERS2-FX-Launcher-v\(manifest.version)-arm64-update.zip" :
-                  legacy ? "HD2FXLauncher-\(manifest.version).zip" : "HD2FXNative-v\(manifest.version)-arm64.zip"),
+                  legacy ? "HD2FXLauncher-\(manifest.version).zip" : "\(archivePrefix)-v\(manifest.version)-arm64.zip"),
               legacy || manifest.sourceCommit?.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil else { throw NativeUpdateFailure.malformed }
         if isBeta {
             guard [2, 3].contains(manifest.schema), verified,
@@ -715,7 +725,42 @@ struct ComponentUpdate: Codable {
         "proton-je": "Contents/Resources/Deployment/Proton-JE",
         "runtime4": "Contents/Resources/Deployment/SteamLinuxRuntime_4"
     ]
-    static let rootName = "HD2FXNative.app"
+    // Independent installer allowlist. The build checks this against Updates.xcconfig.
+    static let productName = "HELLDIVERS 2 FX Launcher"
+    static let rootName = productName + ".app"
+    static let legacyExecutable = "HD2FXNative"
+    static let legacyRoot = legacyExecutable + ".app"
+    static let componentStem = "update-manifest-components"
+    static let assetPrefix = "HELLDIVERS2-FX-Launcher"
+
+    static func matchesProduct(_ bundle: Bundle) -> Bool {
+        guard let info = bundle.infoDictionary, info["HD2LegacyNameMigration"] == nil,
+              ["CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"].allSatisfy({
+                  info[$0] as? String == productName
+              }) else { return false }
+        let binaries = bundle.bundleURL.appendingPathComponent("Contents/MacOS")
+        // In the running Helper, Bundle.main.executableURL is HD2UpdateInstaller.
+        // Check the sealed launch entry independently, including during recovery.
+        let launcher = binaries.appendingPathComponent(productName)
+        var file = stat()
+        guard launcher.resolvingSymlinksInPath().path == launcher.path,
+              lstat(launcher.path, &file) == 0, file.st_mode & S_IFMT == S_IFREG,
+              FileManager.default.isExecutableFile(atPath: launcher.path) else { return false }
+        do {
+            try requireAbsent(binaries.appendingPathComponent(legacyExecutable))
+            return true
+        } catch { return false }
+    }
+
+    // A pinned module can come from an older release even with a new Core.
+    // Bind the ZIP root to its verified URL. Never retry extraction with a different root.
+    static func moduleRoot(_ artifact: Artifact, channel: String) throws -> String {
+        if channel == "beta" { return NativeReleaseService.betaRoot }
+        let tag = artifact.url.deletingLastPathComponent().lastPathComponent
+        guard tag.hasPrefix("v") else { throw NativeUpdateFailure.malformed }
+        return try NativeVersion(String(tag.dropFirst())).usesProductName ? rootName : legacyRoot
+    }
+
     static func archiveRoot(channel: String) -> String { channel == "beta" ? NativeReleaseService.betaRoot : rootName }
     let protocolVersion: Int
     let minimumBaseBuild: Int
@@ -753,7 +798,9 @@ struct ComponentUpdate: Codable {
                   !beta || NativeReleaseService.isBetaVersion(String(tag.dropFirst())) else { throw NativeUpdateFailure.malformed }
             _ = try NativeVersion(String(tag.dropFirst()))
         }
-        let coreName = beta ? "HELLDIVERS2-FX-Launcher-v\(version)-core-arm64.zip" : "HD2FXNative-v\(version)-core-arm64.zip"
+        let canonical = try NativeVersion(version).usesProductName
+        let prefix = beta || canonical ? Self.assetPrefix : Self.legacyExecutable
+        let coreName = "\(prefix)-v\(version)-core-arm64.zip"
         try validateArtifact(core, name: coreName, currentTagOnly: true)
         var bytes = core.expandedBytes
         for item in modules {
@@ -864,11 +911,12 @@ struct ComponentUpdate: Codable {
         }
         let beta = manifest.channel == "beta"
         guard beta == (manifest.bundleID == NativeReleaseService.betaBundleID) else { throw NativeUpdateFailure.integrity }
-        let expectedExecutable = beta ? "HELLDIVERS 2 FX Launcher Beta" : "HD2FXNative"
+        let expectedExecutable = beta ? Self.productName + " Beta" : Self.productName
         let versionKey = beta ? "HD2BetaReleaseVersion" : "CFBundleShortVersionString"
         let inventory = try Self.tree(app, limit: targetBytes)
         guard inventory.hash == targetTreeSHA256, inventory.bytes == targetBytes,
               let bundle = Bundle(url: app), bundle.bundleIdentifier == manifest.bundleID,
+              beta || Self.matchesProduct(bundle),
               bundle.infoDictionary?["CFBundleExecutable"] as? String == expectedExecutable,
               bundle.infoDictionary?[versionKey] as? String == manifest.version,
               !beta || Self.betaBundleMatches(bundle, version: manifest.version),
@@ -961,7 +1009,7 @@ extension NativeReleaseService {
                 }
                 try fm.createDirectory(at: workspace, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
                 var received: Int64 = 0
-                func fetch(_ artifact: ComponentUpdate.Artifact, into folder: URL) async throws {
+                func fetch(_ artifact: ComponentUpdate.Artifact, into folder: URL, root: String) async throws {
                     let offset = received, total = plan.bytes
                     let temp = try await transport.download(from: artifact.url, limit: artifact.length) { bytes, _ in
                         progress(min(offset + max(0, bytes), total), total)
@@ -977,7 +1025,7 @@ extension NativeReleaseService {
                     received += artifact.length
                     progress(received, total)
                 }
-                try await fetch(components.core, into: workspace)
+                try await fetch(components.core, into: workspace, root: root)
                 let app = workspace.appendingPathComponent(root, isDirectory: true)
                 for relative in ComponentUpdate.destinations.values {
                     let destination = app.appendingPathComponent(relative)
@@ -992,8 +1040,9 @@ extension NativeReleaseService {
                 for item in plan.downloads {
                     let stage = workspace.appendingPathComponent(item.id, isDirectory: true)
                     try fm.createDirectory(at: stage, withIntermediateDirectories: false)
-                    try await fetch(item.artifact, into: stage)
-                    let component = stage.appendingPathComponent(root).appendingPathComponent(item.path)
+                    let moduleRoot = try ComponentUpdate.moduleRoot(item.artifact, channel: manifest.channel)
+                    try await fetch(item.artifact, into: stage, root: moduleRoot)
+                    let component = stage.appendingPathComponent(moduleRoot).appendingPathComponent(item.path)
                     guard try ComponentUpdate.tree(component, limit: item.artifact.expandedBytes).hash == item.treeSHA256 else {
                         throw NativeUpdateFailure.integrity
                     }

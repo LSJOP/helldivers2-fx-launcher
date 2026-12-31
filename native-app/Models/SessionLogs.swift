@@ -67,7 +67,7 @@ extension TaskDiagnosticRecord {
                        redactor: CredentialRedactor) -> String {
         let info = Bundle.main.infoDictionary ?? [:]
         let missing = "Unverified"
-        let product = language == "zh-CN" ? "绝地潜兵2 FX启动器" : language == "zh-TW" ? "絕地潛兵 2 FX 啟動器" : "HELLDIVERS 2 FX Launcher"
+        let product = LauncherDistribution.name(NativeStrings.text("ui.brand.name", language: language))
         func elapsed(_ milliseconds: Int?) -> String { milliseconds.map { "\($0) ms" } ?? missing }
         func configuration(_ key: String) -> String { report?.metadata[key]?.text ?? missing }
         let failure = report?.failure

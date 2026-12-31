@@ -110,8 +110,8 @@ import AppKit
     static func migrateLegacyName() async {
         let bundle = Bundle.main
         let location = bundle.bundleURL.resolvingSymlinksInPath()
-        guard !LauncherDistribution.isBeta, !checkedLegacyName, location.lastPathComponent == ComponentUpdate.rootName,
-              bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
+        guard !LauncherDistribution.isBeta, !checkedLegacyName, location.lastPathComponent == ComponentUpdate.legacyRoot,
+              ComponentUpdate.matchesProduct(bundle),
               !ProcessInfo.processInfo.arguments.contains("--skip-legacy-rename") else { return }
         checkedLegacyName = true
         let token = UUID().uuidString

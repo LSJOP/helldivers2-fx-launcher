@@ -199,7 +199,8 @@ def stable_baseline(repo, tag=None):
         return {"tag": tag, "available": False, "reason": "release_identity_mismatch"}
     tag = release.get("tagName", tag)
     assets = {item["name"]: item for item in release.get("assets", [])}
-    target = "update-manifest-v3.json" if "update-manifest-v3.json" in assets else "update-manifest.json"
+    target = next((name for name in ("update-manifest-components.json", "update-manifest-v3.json")
+                   if name in assets), "update-manifest.json")
     manifest = {}
     try:
         metadata = gh_verified_json_asset(repo, tag, target, assets.get(target, {}))
@@ -300,7 +301,7 @@ def measure(app, output, baseline=None, prior_beta=None):
     current = dict(
         dmgBytes=next((value["bytes"] for path, value in artifacts_inventory.items() if path.endswith(".dmg")), None),
         fullUpdateZIPBytes=next((value["bytes"] for path, value in artifacts_inventory.items()
-                                 if path.lower().endswith("-arm64.zip") and "-core-" not in path), None),
+                                 if path.startswith("HELLDIVERS2-FX-Launcher-") and path.lower().endswith("-arm64.zip") and "-core-" not in path), None),
         # Match the signed update manifest's entry-based inventory. Bundle and
         # payload physical byte counters deduplicate filesystem hard links instead.
         appBundleLogicalBytes=sum(item[1] for item in entries),

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Release resource-integrity gate. Verifies an app bundle without launching it.
-# Usage: check_release_bundle.sh <app> [--legacy-release]
+# Usage: check_release_bundle.sh <app>
 set -u
+[[ $# == 1 ]] || { echo "Expected exactly one App to verify" >&2; exit 2; }
 APP="${1:?usage: check_release_bundle.sh <app>}"
 GVPROXY_SHA256="27136dd87a6e8c35c2607077a6303082e577751a9e31ebcaa1bd81c93cc58444"
 fail=0
@@ -40,21 +41,17 @@ has "$APP/Contents/Frameworks/Sparkle.framework" "SPARKLE EMBEDDED"
 
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 resources="$(cd "$APP/Contents/Resources" && pwd -P)"
-if [ "${2:-}" != "--legacy-release" ]; then
-  /usr/bin/python3 -I -B "$root/script/stage_featured_mods.py" "$resources" --verify \
-    && ok "BUILT-IN MODS" || bad "BUILT-IN MODS"
-  for file in mod-catalog.json mod-guest.txt graphics-mode-guest.txt; do
-    if [ -f "$resources/$file" ] && [ ! -L "$resources/$file" ] &&
-        /usr/bin/cmp -s "$root/Resources/$file" "$resources/$file"; then
-      ok "$file verified"
-    else
-      bad "$file verified"
-    fi
-  done
-fi
-if [[ "${2:-}" != --legacy-release ]]; then
-  /usr/bin/python3 -I -B "$root/checks/bundle_name_checks.py" --app "$APP" && ok "PRODUCT NAME" || bad "PRODUCT NAME"
-fi
+/usr/bin/python3 -I -B "$root/checks/bundle_name_checks.py" --app "$APP" && ok "PRODUCT NAME" || bad "PRODUCT NAME"
+/usr/bin/python3 -I -B "$root/script/stage_featured_mods.py" "$resources" --verify \
+  && ok "BUILT-IN MODS" || bad "BUILT-IN MODS"
+for file in mod-catalog.json mod-guest.txt graphics-mode-guest.txt; do
+  if [ -f "$resources/$file" ] && [ ! -L "$resources/$file" ] &&
+      /usr/bin/cmp -s "$root/Resources/$file" "$resources/$file"; then
+    ok "$file verified"
+  else
+    bad "$file verified"
+  fi
+done
 deployment="$resources/Deployment"
 if [[ -L "$deployment" || -e "$deployment/SteamLinuxRuntime_4" || -L "$deployment/SteamLinuxRuntime_4" ]]; then
   bad "STEAM-MANAGED RUNTIME EXCLUDED"
@@ -73,17 +70,15 @@ if [[ -e "$deployment/RF-FEX" || -L "$deployment/RF-FEX" || -e "$deployment/Prot
 fi
 
 # Both channels seal the same minimal Compatible installer.
-if [[ "${2:-}" != --legacy-release ]]; then
-  /usr/bin/python3 -I -B "$root/../script/stage_compatible.py" "$APP/Contents/Resources" \
+/usr/bin/python3 -I -B "$root/../script/stage_compatible.py" "$APP/Contents/Resources" \
     && ok "COMPATIBLE INSTALLER" || bad "COMPATIBLE INSTALLER"
-fi
 
 # Info.plist identity.
 plist="$APP/Contents/Info.plist"
 bid=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist" 2>/dev/null)
-product="HELLDIVERS 2 FX Launcher"
-expected_bid="com.lsjop.helldivers2fx.native.phase1"
-if [[ "${2:-}" != --legacy-release && "$(/usr/libexec/PlistBuddy -c 'Print :HD2UpdateChannel' "$plist" 2>/dev/null)" == beta ]]; then
+product="$(/usr/bin/python3 -IB "$root/script/product_identity.py")" || exit 1
+expected_bid="$(/usr/bin/python3 -IB "$root/script/product_identity.py" --bundle-id)" || exit 1
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :HD2UpdateChannel' "$plist" 2>/dev/null)" == beta ]]; then
   product+=" Beta"
   expected_bid+=".beta"
   # Check the actual product, mounted DMG installation copy and update input.
@@ -111,7 +106,7 @@ then ok "BUILD METADATA"; else bad "BUILD METADATA"; fi
 
 # Architecture and runtime dependencies.
 name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist" 2>/dev/null)
-if [[ "$name" != "$product" && ( "${2:-}" != --legacy-release || "$name" != HD2FXNative ) ]]; then
+if [[ "$name" != "$product" ]]; then
   bad "EXECUTABLE NAME"
   exit 1
 fi

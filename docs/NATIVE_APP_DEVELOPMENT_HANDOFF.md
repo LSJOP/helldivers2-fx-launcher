@@ -1,4 +1,4 @@
-# 绝地潜兵2 FX启动器接续开发交接
+# 绝地潜兵 2 FX 启动器接续开发交接
 
 v1.7.0 在独立的 `feature/mod-manager` 接续。Stable 本地候选 2026123171 来自 `d642033`，回退点为 `554baed`。参见[研发与验收记录](reports/v1.7.0-mod-manager.md)和[接续事项](DEVELOPMENT_TASKS.md#mods170)。保留 v1.6.6 的独立发布路径。后续获授权集成前对齐最新源码、构建号和已签名的 Stable 基线，按实际差异复验。
 

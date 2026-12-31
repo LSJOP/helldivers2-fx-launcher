@@ -13,8 +13,10 @@ import tempfile
 from beta_release_notes import reviewed_highlights
 from package_component_update import DESTINATIONS, MAX_BYTES, ROOT, asset, inventory, published_asset, zip_app
 
-BETA_ID = 'com.lsjop.helldivers2fx.native.phase1.beta'
-BETA_ROOT = 'HELLDIVERS 2 FX Launcher Beta.app'
+from product_identity import PRODUCT, BUNDLE_ID
+
+BETA_ID = BUNDLE_ID + '.beta'
+BETA_ROOT = PRODUCT + ' Beta.app'
 BETA_VERSION = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-beta\.[1-9][0-9]*'
 BETA_STEM = 'beta-update-manifest'
 

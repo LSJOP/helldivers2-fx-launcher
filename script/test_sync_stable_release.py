@@ -22,6 +22,11 @@ class StableReleaseChecks(unittest.TestCase):
         self.dmg = f"HELLDIVERS2-FX-Launcher-{self.tag}-arm64.dmg"
         plist = dict(CFBundleShortVersionString="9.1.0", CFBundleVersion="123",
                      CFBundleIdentifier="com.lsjop.helldivers2fx.native.phase1", SUPublicEDKey="public-key")
+        plist.update(CFBundleName=sync.PRODUCT, CFBundleDisplayName=sync.PRODUCT, CFBundleExecutable=sync.PRODUCT)
+        primary, core = sync.stable_zip(self.tag), sync.stable_zip(self.tag, core=True)
+        for name in (primary, core):
+            with zipfile.ZipFile(self.root / name, "w") as archive:
+                archive.writestr(sync.APP + "/Contents/Info.plist", plistlib.dumps(plist))
         with zipfile.ZipFile(self.root / self.archive, "w") as archive:
             archive.writestr("HD2FXNative.app/Contents/Info.plist", plistlib.dumps(plist))
         (self.root / self.dmg).write_bytes(b"test dmg")
@@ -32,10 +37,23 @@ class StableReleaseChecks(unittest.TestCase):
                         archiveEdSignature="AA==")
         (self.root / "update-manifest.json").write_text(json.dumps(manifest))
         (self.root / "update-manifest.sig").write_text("AA==")
+        stem = sync.component_stem(self.tag)
+        target = dict(manifest, schema=3, archive=primary, length=(self.root / primary).stat().st_size,
+                      sha256=sync.sha256_file(self.root / primary))
+        del target["archiveEdSignature"]
+        size = len(plistlib.dumps(plist))
+        target["components"] = dict(protocolVersion=1, minimumBaseBuild=12, targetBytes=size,
+                                    targetTreeSHA256="b" * 64, modules=[],
+                                    core=dict(url=f"{sync.BASE}/download/{self.tag}/{core}",
+                                              sha256=sync.sha256_file(self.root / core),
+                                              length=(self.root / core).stat().st_size, expandedBytes=size))
+        (self.root / (stem + ".json")).write_text(json.dumps(target))
+        (self.root / (stem + ".sig")).write_text("AA==")
         (self.root / "SHA256SUMS.txt").write_text("".join(
             hashlib.sha256((self.root / name).read_bytes()).hexdigest() + "  " + name + "\n"
-            for name in (self.archive, self.dmg)))
+            for name in (self.archive, self.dmg, primary, core)))
         names = [self.archive, self.dmg, "SHA256SUMS.txt", "update-manifest.json", "update-manifest.sig"]
+        names.extend([primary, core, stem + ".json", stem + ".sig"])
         self.release = dict(tag_name=self.tag, prerelease=False, draft=False, assets=[
             dict(name=n, state="uploaded", size=(self.root/n).stat().st_size,
                  digest="sha256:" + hashlib.sha256((self.root/n).read_bytes()).hexdigest(),
@@ -58,6 +76,18 @@ class StableReleaseChecks(unittest.TestCase):
         if args[0] == "swift":
             return ""
         raise AssertionError(args)
+
+    def test_no_old_component_selector_on_product_name_releases(self):
+        self.release["assets"].append({"name": "update-manifest-v3.sig"})
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            sync.validate_release(self.release, self.root)
+
+    def test_canonical_bundle_rejects_executable_regression_and_migration_flag(self):
+        info = dict(CFBundleName=sync.PRODUCT, CFBundleDisplayName=sync.PRODUCT, CFBundleExecutable=sync.PRODUCT)
+        for bad in ({"CFBundleExecutable": "HD2FXNative"}, {"HD2LegacyNameMigration": False},
+                    {"CFBundleName": "HD2FXNative"}, {"CFBundleDisplayName": "HD2FXNative"}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                sync.require_names(dict(info, **bad))
 
     def test_valid_release(self):
         self.assertEqual(sync.validate_release(self.release, self.root), ("9.1.0", "123", self.dmg))

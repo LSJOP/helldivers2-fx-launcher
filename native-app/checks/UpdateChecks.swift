@@ -285,6 +285,31 @@ final class ProgressRecorder: @unchecked Sendable {
         try await failure(.missingAsset, "incomplete modern signature pair fails closed") {
             _ = try await modernService.check(version: "1.0.4", build: 100, channel: "stable", osVersion: "14.0", architecture: "arm64")
         }
+        let productBase = modernBase.replacingOccurrences(of: "v1.1.0", with: "v1.6.6")
+        let productManifest = Data(String(decoding: modernManifest, as: UTF8.self)
+            .replacingOccurrences(of: "1.1.0", with: "1.6.6")
+            .replacingOccurrences(of: "HD2FXNative-v", with: "HELLDIVERS2-FX-Launcher-v").utf8)
+        let stem = ComponentUpdate.componentStem
+        let productAssets = ["update-manifest.json", "update-manifest.sig", stem + ".json", stem + ".sig",
+                             "HD2FXNative-v1.6.6-arm64.zip", "HELLDIVERS2-FX-Launcher-v1.6.6-arm64.zip"].map {
+            ["name": $0, "browser_download_url": productBase + $0, "size": 300] as [String: Any]
+        }
+        func productRelease(_ assets: [[String: Any]]) throws -> Data {
+            Data(String(decoding: try modernRelease(assets), as: UTF8.self)
+                .replacingOccurrences(of: "v1.1.0", with: "v1.6.6").utf8)
+        }
+        modernTransport.responses[URL(string: productBase + stem + ".json")!] = productManifest
+        modernTransport.responses[URL(string: productBase + stem + ".sig")!] = try modernKey.signature(for: productManifest).base64EncodedData()
+        modernTransport.responses[NativeReleaseService.api] = try productRelease(productAssets)
+        let productResult = try await modernService.check(version: "1.6.5", build: 100, channel: "stable", osVersion: "14.0", architecture: "arm64")
+        if case .available(let candidate) = productResult {
+            try check(candidate.signatureVerified && candidate.archive.name == "HELLDIVERS2-FX-Launcher-v1.6.6-arm64.zip",
+                      "use the signed canonical target while old clients see their complete migration")
+        } else { try check(false, "product-name target") }
+        modernTransport.responses[NativeReleaseService.api] = try productRelease(productAssets.filter { $0["name"] as? String != stem + ".sig" })
+        try await failure(.missingAsset, "missing product signature cannot downgrade to migration ZIP") {
+            _ = try await modernService.check(version: "1.6.5", build: 100, channel: "stable", osVersion: "14.0", architecture: "arm64")
+        }
         let transport = FixtureTransport()
         let key = Curve25519.Signing.PrivateKey() // Ephemeral test key, never written or used for publication.
         let service = NativeReleaseService(transport: transport, publicKey: key.publicKey.rawRepresentation)
@@ -562,7 +587,8 @@ final class ProgressRecorder: @unchecked Sendable {
             guard case .available(let result) = try await run() else { throw NativeUpdateFailure.malformed }
             return result
         }
-        let safeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAjAAAASEQyRlhOYXRpdmUuYXBwL0NvbnRlbnRzL0luZm8ucGxpc3RLy6woKS1KBQBQSwECFAMUAAAACADWFm5d7kDlBQkAAAAHAAAAIwAAAAAAAAAAAAAAgAEAAAAASEQyRlhOYXRpdmUuYXBwL0NvbnRlbnRzL0luZm8ucGxpc3RQSwUGAAAAAAEAAQBRAAAASgAAAAAA")!
+        // Both ZIPs use the product root. Only the second one traverses outside it.
+        let safeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAwAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC9Db250ZW50cy9JbmZvLnBsaXN0S8usKCktSgUAUEsBAhQDFAAAAAgA1hZuXe5A5QUJAAAABwAAADAAAAAAAAAAAAAAAIABAAAAAEhFTExESVZFUlMgMiBGWCBMYXVuY2hlci5hcHAvQ29udGVudHMvSW5mby5wbGlzdFBLBQYAAAAAAQABAF4AAABXAAAAAAA=")!
         let install = try await installCandidate(safeZIP)
         let installCache = try await service.download(install, to: directory)
         try service.verifyForInstallation(install, archive: installCache)
@@ -584,7 +610,7 @@ final class ProgressRecorder: @unchecked Sendable {
 
         try FileManager.default.removeItem(at: installCache)
         try check(true, "signed schema 2 archive passes digest, archive signature and path preflight")
-        let unsafeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAcAAAASEQyRlhOYXRpdmUuYXBwLy4uLy4uL2VzY2FwZUvLrCgpLUoFAFBLAQIUAxQAAAAIANYWbl3uQOUFCQAAAAcAAAAcAAAAAAAAAAAAAACAAQAAAABIRDJGWE5hdGl2ZS5hcHAvLi4vLi4vZXNjYXBlUEsFBgAAAAABAAEASgAAAEMAAAAAAA==")!
+        let unsafeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAApAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC8uLi8uLi9lc2NhcGVLy6woKS1KBQBQSwECFAMUAAAACADWFm5d7kDlBQkAAAAHAAAAKQAAAAAAAAAAAAAAgAEAAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC8uLi8uLi9lc2NhcGVQSwUGAAAAAAEAAQBXAAAAUAAAAAAA")!
         let unsafeInstall = try await installCandidate(unsafeZIP)
         do {
             _ = try await service.download(unsafeInstall, to: directory)

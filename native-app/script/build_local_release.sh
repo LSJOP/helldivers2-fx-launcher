@@ -2,6 +2,7 @@
 # Optimized local Release, ad hoc signed. No distribution/notarization claim.
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+base_product="$(/usr/bin/python3 -IB "$ROOT_DIR/script/product_identity.py")"
 OUTPUT_DIR="${1:?usage: build_local_release.sh <new-absolute-output-directory>}"
 [[ "$OUTPUT_DIR" = /* ]] || { echo 'Absolute output directory required' >&2; exit 2; }
 [[ -z "$(git -C "$ROOT_DIR" status --porcelain)" ]] || { echo 'Clean committed snapshot required' >&2; exit 2; }
@@ -11,11 +12,11 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-/usr/bin/xcodebuild -project "$ROOT_DIR/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVERS 2 FX Launcher" \
+/usr/bin/xcodebuild -project "$ROOT_DIR/$base_product.xcodeproj" -scheme "$base_product" \
   -configuration Release -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath "$OUTPUT_DIR/DerivedData" CONFIGURATION_BUILD_DIR="$OUTPUT_DIR/Products" \
   ${package_settings[@]+"${package_settings[@]}"} CODE_SIGNING_ALLOWED=NO build > "$OUTPUT_DIR/release-build.txt" 2>&1
-APP="$OUTPUT_DIR/Products/HELLDIVERS 2 FX Launcher.app"
+APP="$OUTPUT_DIR/Products/$base_product.app"
 # A Stable candidate adds its published modules before signing the complete app.
 if [[ "${2:-}" == --assemble-stable ]]; then
   shift 2
@@ -23,5 +24,5 @@ if [[ "${2:-}" == --assemble-stable ]]; then
 fi
 /usr/bin/codesign --force --deep --sign - "$APP" > "$OUTPUT_DIR/signing.txt" 2>&1
 "$ROOT_DIR/script/check_release_bundle.sh" "$APP" > "$OUTPUT_DIR/release-validation.txt" 2>&1
-/usr/bin/shasum -a 256 "$APP/Contents/MacOS/HELLDIVERS 2 FX Launcher" > "$OUTPUT_DIR/executable-sha256.txt"
+/usr/bin/shasum -a 256 "$APP/Contents/MacOS/$base_product" > "$OUTPUT_DIR/executable-sha256.txt"
 echo "$APP"

@@ -6,6 +6,8 @@ Continue launcher work from the latest `dev/dot` under the [Stable development r
 
 Update and rollback target only the initiating absolute App bundle and validated file identity, never any neighbor sharing its name or Bundle ID. Cross-channel controls open an exact installation or a standalone DMG and do not run the updater. Leave existing manual test copies intact when in-place migration cannot be proven safe. Acceptance scope and historical channel isolation follow [shared development rules](../BETA_DEVELOPMENT_RULES.md); preserve the existing automated installer safeguards.
 
+Use the signed DMG or verified, reassembled canonical target for [DEV acceptance](NATIVE_UPDATES.md#product-identity). Keep its original name and verify it with `python3 -IB native-app/checks/bundle_name_checks.py --app "$app"` before direct execution. The historical transfer ZIP is only an input to old installers.
+
 ## FX discovery and environment maintenance
 
 Follow the repository's [FX discovery, environment records and release size rules](../AGENTS.md#target-credentials-and-ui). Verify startup discovery separately from Guest maintenance. A restart fixture should cover restored rows, multiple installations with the same version, a returning installation, a partial scan and stable selection. For a configured launch, report actual discovery counts, Guest scans, full checks, deployments and SSH calls separately from FX boot and SteamOS readiness. Do not rerun multiplayer for changes limited to these paths.

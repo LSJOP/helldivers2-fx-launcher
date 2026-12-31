@@ -2,7 +2,7 @@
 # Package an isolated, update-disabled App on a hosted runner.
 set -euo pipefail
 output="${1:?Expected a new absolute output directory}"
-product="$(sed -n 's/^HD2_LAUNCHER_PRODUCT_BASE = //p' native-app/Config/Updates.xcconfig)"
+product="$(python3 -IB native-app/script/product_identity.py)"
 [[ -n "$product" ]]
 
 if [[ "${2:-internal}" == stable-candidate ]]; then
@@ -16,7 +16,7 @@ if [[ "${2:-internal}" == stable-candidate ]]; then
     trap 'rm -rf "$work"' EXIT
     mkdir "$work/previous"
     gh release download "$prior_tag" --repo LSJOP/helldivers2-fx-launcher \
-        --pattern 'update-manifest-v3.*' --dir "$work/previous"
+        --pattern "$(python3 -IB native-app/script/product_identity.py --component-stem "$prior_tag").*" --dir "$work/previous"
 
     component_args=(--manifest-dir "$work/previous" --tag "$prior_tag")
     if [[ -n "${HD2_RELEASE_COMPONENT_CACHE:-}" ]]; then component_args+=(--cache "$HD2_RELEASE_COMPONENT_CACHE"); fi

@@ -956,10 +956,8 @@ func verifySignedRFRecoveryChannels() throws {
         version: "1.6.0-beta.7", build: 7, configuredChannel: "beta", distributionReady: true, key: pinned)
     let stable = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.bundleID,
         version: "1.5.1", build: 7, configuredChannel: "stable", distributionReady: false, key: pinned)
-    check(beta.base.path.hasSuffix("/v1.6.0-beta.7") && beta.manifestName == "beta-update-manifest"
-          && beta.archiveRoot == NativeReleaseService.betaRoot, "RF FEX fallback selects its exact Beta assets and App root")
-    check(stable.base.path.hasSuffix("/v1.5.1") && stable.manifestName == "update-manifest-v3"
-          && stable.archiveRoot == ComponentUpdate.rootName, "RF FEX fallback preserves existing Stable asset and root contract")
+    check(beta.base.path.hasSuffix("/v1.6.0-beta.7") && beta.manifestName == "beta-update-manifest", "RF FEX fallback selects its exact Beta assets and App root")
+    check(stable.base.path.hasSuffix("/v1.5.1") && stable.manifestName == "update-manifest-v3", "RF FEX fallback preserves existing Stable asset and root contract")
 
     let digest = String(repeating: "b", count: 64)
     func manifest(_ channel: String, _ version: String, build: Int = 7) throws -> (Data, String) {
@@ -977,7 +975,7 @@ func verifySignedRFRecoveryChannels() throws {
             "version": version, "build": build, "channel": channel, "platform": "macOS", "architecture": "arm64",
             "minimumSystemVersion": "14.0", "archive": "unused-fixture.zip", "length": 100, "sha256": digest,
             "components": ["protocolVersion": 1, "minimumBaseBuild": 1, "targetTreeSHA256": digest,
-                           "targetBytes": 60, "core": artifact((beta ? "HELLDIVERS2-FX-Launcher-v" : "HD2FXNative-v") + version + "-core-arm64.zip", tagVersion: version),
+                           "targetBytes": 60, "core": artifact((beta || version == "1.6.6" ? "HELLDIVERS2-FX-Launcher-v" : "HD2FXNative-v") + version + "-core-arm64.zip", tagVersion: version),
                            "modules": modules]
         ])
         return (data, try key.signature(for: data).base64EncodedString())
@@ -988,6 +986,16 @@ func verifySignedRFRecoveryChannels() throws {
     let stableModule = try stable.module(manifest: s, base64Signature: ss)
     check(betaModule.id == "rf-fex" && betaModule.artifact.url.path.contains("/v1.6.0-beta.6/beta-rf-fex-"),
           "RF FEX recovery uses verified immutable Beta module references")
+    let current = try FEXWorkflow.SignedRFFallback(bundleID: NativeReleaseService.bundleID,
+        version: "1.6.6", build: 7, configuredChannel: "stable", distributionReady: true, key: pinned)
+    let (data, signature) = try manifest("stable", "1.6.6")
+    let newModule = try current.module(manifest: data, base64Signature: signature)
+    let newRoot = try current.archiveRoot(for: newModule)
+    let pinnedRoot = try current.archiveRoot(for: stableModule)
+    let betaRoot = try beta.archiveRoot(for: betaModule)
+    check(current.manifestName == ComponentUpdate.componentStem && newRoot == ComponentUpdate.rootName
+          && pinnedRoot == ComponentUpdate.legacyRoot && betaRoot == NativeReleaseService.betaRoot,
+          "RF FEX recovery uses the signed module origin independently of the installed App name")
     check(stableModule.id == "rf-fex", "RF FEX recovery accepts the exact Stable module")
     checkThrows("ARTIFACT_UNAVAILABLE", "signed Stable metadata never becomes Beta recovery input") {
         _ = try beta.module(manifest: s, base64Signature: ss)

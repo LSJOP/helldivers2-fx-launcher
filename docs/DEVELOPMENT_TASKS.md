@@ -10,6 +10,21 @@
 - 当前正式环境的 Ping、配置、备份和游玩盘均不属于验收范围。接管使用临时副本验证。后续如需复验，沿用[磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)，先核对游戏构建和加载器，再按变更复用现有证据。不得将离线测试或单人舰桥扩展为联机或账号安全结论。
 - 等待独立的最终集成和发布安排。检查 [MOD 已知限制](acceptance/KNOWN_ISSUES.md#mods170)与 v1.6.6 最终差异。正式签名、更新通道和发布验收沿用已有流程。
 
+<a id="stable166"></a>
+
+## v1.6.6 · 2026123103 · Stable 候选
+
+- [候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 沿用[启动器规则](https://github.com/LSJOP/helldivers2-fx-launcher/commit/764448a266bc1f51353b8fd69c979ff66a76e112)和 [Proton-FX 规则](https://github.com/LSJOP/Proton-FX/commit/de82fef2f9ebb5430f9190d204cdc3fb839628dc)。仅改游戏显示参数与指定游戏的图形配置。保持 macOS、FX 显示、SteamOS、Steam 全局和其他游戏设置。普通分辨率变更不重启 FX。
+- [2026123102](https://github.com/LSJOP/helldivers2-fx-launcher/commit/7019b8d8acff72ee30dc23e85f06e3ae7f9b059e) 签名界面核对三档 Native 预设、独立超分自定义及 DX12 限制。流畅优先和画质均衡分别为 1080p、1440p 加官方 2×，画质优先为原生 4K。均关闭超分。仅在能力满足时允许应用。八组历史 DX11 结果沿用原显示环境，未写入预期帧率。超分与插帧组合存在帧间隔不均，当前不开放。
+- 2026123102 的 1080p 舰桥实测与 2026123103 的同会话统计回放继续有效。两份真实配置副本配合模拟模式列表验证多档预设、超分、尺寸冲突拒写和逐字节恢复。偏好测试覆盖外部修改、中断及恢复。
+- 可枚举 4K 的隔离 DEV 盘保留了缺少前缀身份字段的旧 JE 配对记录，Steam 已使用 Compatible。比对只读参考盘、两套前缀、配置和旧标记后，仅在副本按旧版记录恢复原版 JE，保留独立 Compatible 前缀，归档旧 DX11 前缀、钩子与记录。沿用原校验，复核正式版 Compatible 0.3.3 的 54 个固定文件。
+- 2026123103 在 FX 1.14.0、游戏构建 27243501、DX11 和 DXMT 下取三段约 30 秒的单人舰桥样本。SteamOS 桌面保持 1080p，Steam 全局游戏分辨率保持 4K，无单游戏分辨率覆盖。1440p 原生、4K 原生、1440p 原生加 DXMT 1.5 倍超分的可见游戏层依次为 1440p、4K、4K，各 6 次记录一致。后两段共用同一台预启动的签名 FX，开启官方 WMTR 呈现日志。普通分辨率变更未重启 FX。
+- 候选在 FX 停止时写入单游戏插帧项。开启后 FX 与启动器有同一条原始 39、屏幕 78 FPS 快照，不代表平均值。关闭后两段分别显示 739、1,353 个原帧，生成帧及生成请求均为 0。未测运行中热关闭。客户区和超分由独立采样核验，启动器仍可能显示未获取。诊断会话的独立日志不更新上次游戏卡片。
+- 候选随附的 Guest 程序回滚至原生 4K，再恢复原有 1080p 和超高画质，清除受管超分脚本。启动器回读一致。游戏重写三个小数的文本，Float32 值一致。关闭插帧时临时 DEV 偏好从三个键变为一个，隔离偏好服务的合成测试也观察到缓存与文件不一致。未测试生产偏好域。
+- DX12 首次切换时，旧 FX 正常退出，新进程等待系统钥匙串提示，切换超时。用户取消提示后验证隔离盘并重新连接，重选 DX12，从 Compatible 切至原版 JE。第一次游戏进程 45 秒后提前退出，原因未明。同一实例复验到达舰桥，SteamOS 前台 30 秒，确认 JE、D3D12、Vulkan 和 VKD3D 队列、交换链活动，DX11 控件禁用。macOS 未持续前台，着色器仍在编译，不评估性能和长期稳定性。游戏、Wine、FX 和本次候选均正常退出。离线核对参考盘、Steam 设置、云存档与缓存未变，临时偏好已归档并恢复为原先不存在的状态。未重置钥匙串或改动凭据。
+- [音效及来源](development/THEME_AND_SOUND.md)包含三套独立主题，每套十个 48 kHz PCM16 文件。保留静音和音量，默认星舰指挥终端。选择和试听复用同一播放通道，游戏运行期间静音。十语言经自动检查，两套视觉主题用中英文签名窗口核对单组控件、禁用状态及中文试听中断。压缩包内音效净增 1,054,242 字节。
+- 本机沿用 HD2-App-Builds/Build-Work/v1.6.6-2026123103 下的 acceptance.json、Screens/DEV-3103、checks/4k/index.html 和 LocalStage。原始证据在 Proton-FX 的 .local/evidence/stable166 下，保留 acceptance-final 与 display/2026123103。等待用户试听和最终发布确认。
+
 ## v1.6.5 · 2026123009 · Stable
 
 - [源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 与 [Beta.17](#beta17) 共用已验证的功能。沿用独立签名、更新通道和磁盘身份保护。发布和回滚见[开发状态](DEVELOPMENT_STATUS.md)。
@@ -332,7 +347,7 @@ These rows retain historical version evidence and gaps. Current Beta release gat
 
 ## Appendix: original requirements (verbatim)
 
-# 绝地潜兵2 FX启动器 v1.6.0-beta.3
+# 绝地潜兵 2 FX 启动器 v1.6.0-beta.3
 
 ## FX 多版本兼容、实例记忆、共享组件、快速启动、UI 优化及长期开发规范
 
@@ -1436,14 +1451,14 @@ App 重启后如果游戏仍在运行，恢复必要的低负载监控及锁定�
 
 Stable：
 
-- 中文：绝地潜兵2 FX启动器。
+- 中文：绝地潜兵 2 FX 启动器。
 - 英文：HELLDIVERS 2 FX Launcher。
 - App 文件名：HELLDIVERS 2 FX Launcher.app。
 - 保留现有正式版 Bundle ID。
 
 Beta：
 
-- 中文：绝地潜兵2 FX启动器 Beta。
+- 中文：绝地潜兵 2 FX 启动器 Beta。
 - 英文：HELLDIVERS 2 FX Launcher Beta。
 - App 文件名：HELLDIVERS 2 FX Launcher Beta.app。
 - 独立 Bundle ID。

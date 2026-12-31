@@ -3,13 +3,14 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+base_product="$(/usr/bin/python3 -IB "$root/script/product_identity.py")"
 output="${1:?usage: package_internal_dmg.sh NEW_ABSOLUTE_OUTPUT_DIR [VERSION] [BUILD]}"
 version="${2:-1.0.0}"
 build="${3:-$(date -u +%Y%m%d%H%M%S)}"
 [[ "$output" = /* && "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
 [[ -z "$(git -C "$root" status --porcelain)" ]] || { echo 'Build from a clean Git snapshot.' >&2; exit 2; }
 
-product='HELLDIVERS 2 FX Launcher'
+product="$base_product"
 release_version="$version"
 channel_settings=(HD2_UPDATE_DISTRIBUTION_READY=NO HD2_UPDATE_ENABLED=NO)
 if [[ -n "${HD2_PACKAGE_BETA_VERSION:-}" ]]; then
@@ -55,7 +56,7 @@ package_settings=()
 if [[ -n "${HD2_PACKAGE_CACHE:-}" ]]; then
     package_settings=(-clonedSourcePackagesDirPath "$HD2_PACKAGE_CACHE" -disableAutomaticPackageResolution)
 fi
-xcodebuild -project "$root/HELLDIVERS 2 FX Launcher.xcodeproj" -scheme "HELLDIVERS 2 FX Launcher" \
+xcodebuild -project "$root/$base_product.xcodeproj" -scheme "$base_product" \
     -configuration Release -destination 'platform=macOS,arch=arm64' \
     -derivedDataPath "$output/DerivedData" CONFIGURATION_BUILD_DIR="$output/Products" \
     "MARKETING_VERSION=$version" "CURRENT_PROJECT_VERSION=$build" \

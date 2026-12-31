@@ -1246,7 +1246,7 @@
     "ui.setup.artifactUnavailable": "自动部署不可用：没有审核后的安装包。这不表示已安装组件存在故障。",
     "ui.credentials.storageIssue": "本机密码存储不可用。可手动输入继续；保存或删除操作尚未完成。",
     "ui.fex.unverified": "FX 来源未验证",
-    "ui.brand.name": "绝地潜兵2 FX启动器",
+    "ui.brand.name": "绝地潜兵 2 FX 启动器",
     "ui.dashboard.connected": "已连接",
     "ui.dashboard.process": "已发现进程",
     "ui.logs.autoScroll": "跟随最新日志",
