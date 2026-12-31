@@ -18,30 +18,81 @@ struct ModFavoriteButton: View {
     }
 }
 
+/// Only visible cards request thumbnails. The existing inline viewer fetches
+/// a single selected original, never the rest of the gallery.
 struct ModPhoto: View {
-    let listing: ModListing
-    let url: URL
+    let id: String
+    let listing: ModListing?
     let manager: ModManager
-    @Environment(\.interfaceTheme) private var theme
-    var full = false
-    var index = 0
-    @State private var image: CGImage?
+    let copy: ModCopy
+    var fullIndex: Int?
+    var showCount = false
+    @State private var loaded: ModImageCache.Photo?
     @State private var failed = false
+
     private struct Key: Hashable {
-        let url: URL
-        let revision: String
+        let candidates: [ModImageSource]
+        let fallbackKeys: [String]
         let sync: Date?
         let online: Bool
     }
+    private var candidates: [ModImageSource] {
+        guard let listing else { return [] }
+        guard let fullIndex else { return showCount ? listing.detailImages : listing.cardImages }
+        return listing.viewerImages(at: fullIndex)
+    }
+
+    @ViewBuilder private func render(_ image: CGImage, in size: CGSize) -> some View {
+        let picture = Image(decorative: image, scale: 1).resizable()
+        let aspect = CGFloat(image.width) / CGFloat(image.height)
+        if fullIndex != nil || showCount || aspect < 0.18 {
+            picture.scaledToFit().frame(width: size.width, height: size.height)
+                .background(Color(white: 0.055))
+        } else if aspect < 1.4, size.width > size.height * 2 {
+            // A portrait cropped to the entire 5:1 banner loses the subject.
+            // Keep the category plate on the left and the upper body on the right.
+            let width = min(size.width, max(size.width * 0.53, size.height * aspect * 1.6))
+            let height = width / aspect
+            picture.scaledToFill().frame(width: width, height: height)
+                .offset(y: -max(0, height - size.height) * 0.125)
+                .frame(width: width, height: size.height, alignment: .top).clipped()
+                .mask {
+                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.17)],
+                                   startPoint: .leading, endPoint: .trailing)
+                }
+                .frame(width: size.width, height: size.height, alignment: .trailing)
+        } else {
+            picture.scaledToFill().frame(width: size.width, height: size.height).clipped()
+        }
+    }
+
     var body: some View {
-        let key = Key(url: url, revision: listing.imageRevision,
+        let slot = showCount ? 0 : fullIndex
+        let key = Key(candidates: candidates, fallbackKeys: listing?.fallbackKeys(fullIndex: slot) ?? [id + "-thumb"],
                       sync: manager.recommendations.snapshot.lastSuccess, online: manager.canLoadMedia)
         GeometryReader { geometry in
             Group {
-                if let image {
-                    Image(decorative: image, scale: 1).resizable().aspectRatio(contentMode: full ? .fit : .fill)
-                } else if full {
-                    if failed { ModIconCover(id: listing.id, tokenName: listing.cover, theme: theme) }
+                if let loaded {
+                    let photo = render(loaded.image, in: geometry.size).contentShape(.rect)
+                    if fullIndex == nil, let listing, !listing.images.isEmpty {
+                        Button {
+                            manager.galleryIndex = listing.galleryIndex(for: loaded.origin)
+                            manager.gallery = listing
+                        } label: {
+                            photo.overlay(alignment: .bottomTrailing) {
+                                if showCount {
+                                    Label(copy("ui.mod.previewImage") + " · " + String(listing.images.count),
+                                          systemImage: "arrow.up.left.and.arrow.down.right")
+                                        .font(TacticalTypography.caption).padding(6)
+                                        .foregroundStyle(.white).background(.black.opacity(0.75), in: .rect(cornerRadius: 4))
+                                        .padding(6)
+                                }
+                            }
+                        }.buttonStyle(.plain).accessibilityLabel(copy("ui.mod.previewImage"))
+                            .accessibilityIdentifier((showCount ? "mods.strip." : "mods.photo.") + id)
+                    } else { photo }
+                } else if fullIndex != nil, let listing {
+                    if failed { ModIconCover(id: id, function: listing.function, tokenName: listing.cover) }
                     else { ProgressView().controlSize(.small) }
                 } else { Color.clear }
             }
@@ -50,41 +101,37 @@ struct ModPhoto: View {
         }
         .task(id: key) {
             failed = false
-            let value = await ModImageCache.shared.image(url, revision: key.revision, sync: key.sync,
-                pixels: full ? 2400 : 960, online: key.online,
-                fallbackKey: listing.id + (full ? "-full-\(index)" : "-thumb"))
+            if loaded?.origin?.platform == true && !key.candidates.contains(where: \.platform) { loaded = nil }
+            let value = await ModImageCache.shared.load(key.candidates, sync: key.sync,
+                pixels: slot == nil ? 960 : 2400, online: key.online, fallbackKeys: key.fallbackKeys)
             guard !Task.isCancelled else { return }
-            image = value
+            loaded = value
             failed = value == nil
         }
     }
 }
 
-/// Details show a lightweight preview; selecting a frame is the only way to
-/// request full-size bytes. No timer, carousel or offscreen gallery prefetch.
+private struct ModPhotoCredit: View {
+    let listing: ModListing
+    var body: some View {
+        if let license = listing.platformPreview?.license, let link = license.link {
+            TacticalLink(title: ModPlatform.gamebanana.brand + " · " + listing.author + " · " + license.title,
+                         destination: link)
+        }
+    }
+}
+
 struct ModPhotoStrip: View {
     let listing: ModListing
     let manager: ModManager
     let copy: ModCopy
-    @Environment(\.interfaceTheme) private var theme
     var body: some View {
-        if let url = listing.thumbnail {
-            Button {
-                manager.galleryIndex = 0
-                manager.gallery = listing
-            } label: {
-                ModPhoto(listing: listing, url: url, manager: manager)
-                    .frame(height: 120)
-                    .background { ModIconCover(id: listing.id, tokenName: listing.cover, theme: theme) }
-                    .clipShape(.rect(cornerRadius: 6))
-                    .overlay(alignment: .bottomTrailing) {
-                        Label(copy("ui.mod.previewImage") + " · " + String(listing.images.count),
-                              systemImage: "arrow.up.left.and.arrow.down.right")
-                            .font(TacticalTypography.caption).padding(6)
-                            .foregroundStyle(.white).background(.black.opacity(0.75), in: .rect(cornerRadius: 4))
-                            .padding(6)
-                    }
-            }.buttonStyle(.plain)
+        if listing.thumbnail != nil {
+            ModPhoto(id: listing.id, listing: listing, manager: manager, copy: copy, showCount: true)
+                .frame(height: 120)
+                .background { ModIconCover(id: listing.id, function: listing.function, tokenName: listing.cover) }
+                .clipShape(.rect(cornerRadius: 6))
+            ModPhotoCredit(listing: listing)
         }
     }
 }
@@ -107,17 +154,23 @@ struct ModGallery: View {
                         Button {
                             manager.galleryIndex = (index + images.count - 1) % images.count
                         } label: { Image(systemName: "chevron.left") }.accessibilityLabel(copy("ui.mod.previous"))
+                            .accessibilityIdentifier("mods.gallery.previous")
                         Text(verbatim: "\(index + 1) / \(images.count)").monospacedDigit()
                         Button {
                             manager.galleryIndex = (index + 1) % images.count
                         } label: { Image(systemName: "chevron.right") }.accessibilityLabel(copy("ui.mod.next"))
+                            .accessibilityIdentifier("mods.gallery.next")
                     }
                     Button { manager.gallery = nil } label: { Image(systemName: "xmark") }
                         .accessibilityLabel(copy("ui.mod.less"))
+                        .accessibilityIdentifier("mods.gallery.close")
                 }.buttonStyle(TacticalButtonStyle())
-                ModPhoto(listing: listing, url: images[index], manager: manager, full: true, index: index)
+                ModPhoto(id: listing.id, listing: listing, manager: manager, copy: copy, fullIndex: index)
                     .id(images[index]).frame(height: 398)
-                TacticalLink(title: copy("ui.mod.source"), destination: listing.originalURL)
+                TacticalActionRow {
+                    TacticalLink(title: copy("ui.mod.source"), destination: listing.originalURL)
+                    if listing.galleryImages[index].platform { ModPhotoCredit(listing: listing) }
+                }
             }.padding(TacticalSpacing.panel)
                 .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
         }

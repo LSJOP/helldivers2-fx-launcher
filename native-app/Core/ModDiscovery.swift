@@ -80,7 +80,6 @@ struct ModOffer: Identifiable, Sendable {
     var downloads, rank: Int?
     var size: Int?
     var publishedAt, updatedAt: Date?
-    var platformSummary: String?
     var newerVersion: String?
     var advisory: ModListing?
     var latest: String { newerVersion ?? entry.version }
@@ -99,10 +98,14 @@ struct ModOffer: Identifiable, Sendable {
         newerVersion == nil && listing?.canDownload(catalog: catalog, build: build) == true
     }
 
-    private mutating func attach(_ metric: ModMetric) {
+    private mutating func attach(_ metric: ModMetric, providerOnly: Bool) {
         guard metric.platform == platform else { return }
         if let rank = metric.hotRank { self.rank = rank }
         if let count = metric.downloads { downloads = count }
+        if providerOnly {
+            if metric.version == nil || metric.version == entry.version { size = metric.fileSize ?? size }
+            return
+        }
         if let v = metric.version, !v.isEmpty, !entry.version.isEmpty, v != entry.version {
             if ModVersion.newer(v, than: latest) { newerVersion = v }
             return
@@ -115,42 +118,36 @@ struct ModOffer: Identifiable, Sendable {
         publishedAt = metric.publishedAt ?? publishedAt
         updatedAt = metric.updatedAt ?? updatedAt
         size = size ?? metric.fileSize
-        platformSummary = metric.summary ?? platformSummary
     }
 
     static func collect(catalog: ModCatalog, snapshot: ModFeedSnapshot) -> [Self] {
         var offers: [Self] = [], ids = Set<String>(), sources = Set<URL>(), hashes = Set<String>()
+        let providerRows = snapshot.batches.filter { $0.catalogBuild == nil }.flatMap(\.items)
+        let banana = Dictionary(grouping: providerRows.filter { $0.platform == .gamebanana }, by: \.originalURL)
         func append(_ entry: ModCatalog.Entry, _ listing: ModListing?, fromAPI: Bool = false) {
             let digest = listing?.sha256 ?? entry.packageSHA
-            let uniqueSource = !entry.bundled && !entry.component && entry.source.pathComponents.count > 3
+            let uniqueSource = !entry.bundled && !entry.component &&
+                (entry.source.pathComponents.count > 3 || entry.platform == .gamebanana)
             guard !ids.contains(entry.id), !uniqueSource || !sources.contains(entry.source),
                   entry.component || digest.map({ !hashes.contains($0) }) != false else { return }
             ids.insert(entry.id)
             if uniqueSource { sources.insert(entry.source) }
             if let digest { hashes.insert(digest) }
+            let key = listing?.platform == .gamebanana ? "gb-" + entry.source.lastPathComponent : entry.id
+            let metrics = snapshot.batches.compactMap { $0.metrics[key] }
             var details = listing
-            if listing?.usePlatformImages == true, listing?.platform == .gamebanana,
-               let media = snapshot.batches.lazy.filter({ $0.catalogBuild == nil }).flatMap(\.items)
-                .first(where: { $0.originalURL == entry.source && $0.author == entry.author }) {
-                if details?.coverURL == nil { details?.coverURL = media.coverURL }
-                if details?.thumbnailURL == nil { details?.thumbnailURL = media.thumbnailURL }
-                if details?.previewImages == nil { details?.previewImages = media.previewImages }
+            if let listing, listing.platform == .gamebanana, let rows = banana[entry.source] {
+                details = GameBananaMods.enrich(listing, rows: rows, metrics: metrics, providerOnly: fromAPI)
             }
-            var offer = Self(entry: entry, listing: details, size: listing?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
+            let reference = fromAPI ? (details?.reference ?? entry) : entry
+            var offer = Self(entry: reference, listing: details, size: listing?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
                              publishedAt: listing?.publishedAt, updatedAt: listing?.updatedAt)
-            let key = offer.platform == .gamebanana ? "gb-" + entry.source.lastPathComponent : entry.id
+            for metric in metrics { offer.attach(metric, providerOnly: fromAPI) }
             for batch in snapshot.batches {
-                if let metric = batch.metrics[key] { offer.attach(metric) }
                 if let update = batch.advisories[entry.id], ModVersion.newer(update.version, than: offer.latest) {
                     offer.advisory = update
                     offer.newerVersion = update.version
                 }
-            }
-            if fromAPI {
-                // API URLs require an explicit opt-in by the directory maintainer.
-                offer.listing?.coverURL = nil
-                offer.listing?.thumbnailURL = nil
-                offer.listing?.previewImages = nil
             }
             offers.append(offer)
         }
@@ -163,9 +160,7 @@ struct ModOffer: Identifiable, Sendable {
             }
         }
         for entry in catalog.items where entry.role != "online" { append(entry, nil) }
-        for batch in snapshot.batches where batch.catalogBuild == nil {
-            for item in batch.items { append(item.reference, item, fromAPI: true) }
-        }
+        for item in providerRows { append(item.reference, item, fromAPI: true) }
         return offers
     }
 }

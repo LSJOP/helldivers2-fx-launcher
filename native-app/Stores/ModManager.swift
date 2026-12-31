@@ -161,7 +161,7 @@ final class ModManager {
     }
 
     func offer(for id: String) -> ModOffer? {
-        recommendations.offers.first { $0.entry.installID == id }
+        recommendations.offersByInstallID[id]
     }
 
     func canInstallDirectly(_ entry: ModCatalog.Entry, online: ModListing? = nil) -> Bool {
@@ -527,16 +527,17 @@ final class ModManager {
         if scanRequested, !working, failure == nil, nativeError == nil { scanIfConnected() }
     }
 
-    func matches(_ name: String, author: String, section: String) -> Bool {
-        (category.isEmpty || category == section) &&
-            (query.isEmpty || name.localizedCaseInsensitiveContains(query) || author.localizedCaseInsensitiveContains(query))
+    func refilterCategories() {
+        if !category.isEmpty { filterItems() }
     }
 
     private func filterItems() {
         var rows: [ModInventory.Item] = [], deps: [ModInventory.Item] = []
         for item in inventory?.items ?? [] {
             if favoritesOnly && preferences.favorites[item.sourceID ?? item.id] == nil { continue }
-            guard matches(item.name, author: item.author, section: item.category), matchesStatus(item),
+            guard category.isEmpty || category == categoryKey(for: item),
+                  query.isEmpty || item.name.localizedCaseInsensitiveContains(query) ||
+                      item.author.localizedCaseInsensitiveContains(query), matchesStatus(item),
                   platform == nil || platform == source(of: item) else { continue }
             if catalog?[item.id]?.component == true { deps.append(item) } else { rows.append(item) }
         }

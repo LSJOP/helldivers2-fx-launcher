@@ -8,6 +8,14 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
+### v1.8.1
+
+<!-- highlights-en:start -->
+- Filter mods by function. Each of the 12 categories has its own cover color and artwork in both themes.
+- Open a mod’s details without moving the cards in the other column.
+- Mod cards now show eligible GameBanana previews and keep the last good image offline. Unconfirmed versions stay hidden.
+<!-- highlights-en:end -->
+
 ## Beta releases
 
 ### v1.6.4-beta.17

@@ -6,6 +6,7 @@ import Foundation
 private actor Responses: ModFeedTransport, ModImageTransport {
     var queue: [ModResponse]
     var headers: [(String?, String?)] = []
+    var requested: [URL] = []
     private var hold = false
     private var suspended: CheckedContinuation<Void, Never>?
 
@@ -16,6 +17,7 @@ private actor Responses: ModFeedTransport, ModImageTransport {
     }
 
     func request(_ url: URL, etag: String?, modified: String?) async throws -> ModResponse {
+        requested.append(url)
         headers.append((etag, modified))
         if hold { await withCheckedContinuation { suspended = $0 } }
         guard !queue.isEmpty else { throw URLError(.notConnectedToInternet) }
@@ -68,8 +70,10 @@ private func expect(_ ok: Bool, _ name: String) throws {
         try await scheduling(catalog, data, temp.directory)
         try await archive(catalog, data, temp.directory)
         try platforms(catalog, data)
+        try presentation(catalog, data)
         try await lifecycle(catalog, data, temp.directory)
         try await images(catalog, data, temp.directory)
+        try await directoryImages(catalog, data, temp.directory)
         print("PASS directory, trust boundaries, priorities, rankings, 12h/60s, rate limit, offline, deduplication, local receipts")
     }
 
@@ -250,6 +254,88 @@ private func expect(_ ok: Bool, _ name: String) throws {
             try expect(sort.sort(rows).first?.id == key, "installed \(sort)")
         }
         try expect(rows.map(\.order) == [1, 0, 2], "display sort preserves load order")
+    }
+
+    private static func presentation(_ catalog: ModCatalog, _ data: Data) throws {
+        let original = try ModFeedBatch.curated(data, catalog)
+        let cards = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [original]))
+        for (id, category) in ["ping": ModFunction.network, "session": .time, "supplies": .hud,
+                               "reminder": .utility, "hub": .data, "mdl3": .framework, "camo": .weapon] {
+            try expect(cards.first { $0.id == id }?.function == category, "schema 1 classification \(id)")
+        }
+        try expect(ModFunction.allCases.count == 12 && ModFunction.variant("ping") == 375255177 &&
+                   ModFunction.variant("session") == 3277802743, "deterministic artwork across processes")
+        try expect(ModFunction.resolve(id: "ping", category: "hud", explicit: "data") == .data &&
+                   ModFunction.resolve(id: "test", category: "hud", explicit: "future") == .other,
+                   "editor override, unknown display type falls back")
+        let index = #"""
+        {"_aRecords":[{"_idRow":22,"_sModelName":"Mod","_sName":"Example","_aGame":{"_idRow":20276},
+          "_sProfileUrl":"https://gamebanana.com/mods/22","_sVersion":"v1.3.0","_nLikeCount":7,
+          "_aSubmitter":{"_sName":"Author","_sProfileUrl":"https://gamebanana.com/members/33"},
+          "_bHasFiles":true,"_bHasContentRatings":false,"_sInitialVisibility":"show","_bIsObsolete":false,
+          "_aPreviewMedia":{"_aImages":[
+            {"_sType":"video","_sBaseUrl":"https://images.gamebanana.com/img/ss/mods","_sFile":"bad.png"},
+            {"_sType":"screenshot","_sBaseUrl":"https://images.gamebanana.com/img/ss/mods","_sFile":"full.jpg",
+             "_sFile530":"../other.jpg","_sFile220":"thumb.jpg"}]}}]}
+        """#
+        let stats = #"""
+        [{"_idRow":22,"_aGame":{"_idRow":20276},"_sVersion":"1.3.0","_nDownloadCount":256,
+          "_aFiles":[{"_sVersion":"1.3.0","_bIsArchived":false},{"_sVersion":"1.2.0","_bIsArchived":true}],
+          "_sLicense":"<a rel=\"license\" href=\"http://creativecommons.org/licenses/by-nc-nd/4.0/\">",
+          "_sText":"Replace armor AB-12 or CD-34 to Example.<br>Credits"}]
+        """#
+        let feed = try GameBananaMods.parseIndex(Data(index.utf8), ranked: true)
+        let detail = try GameBananaMods.parseDetails(Data(stats.utf8))
+        func offer(_ detail: ModFeedBatch, _ directory: ModFeedBatch? = nil) throws -> ModOffer {
+            let batches = [directory, feed, detail].compactMap { $0 }
+            let results = ModOffer.collect(catalog: catalog, snapshot: .init(batches: batches))
+                .filter { $0.platform == .gamebanana }
+            guard results.count == 1, let first = results.first else { throw Check.failed("post deduplication") }
+            return first
+        }
+        let dynamic = try offer(detail)
+        try expect(dynamic.rank == 1 && dynamic.downloads == 256 && dynamic.displayVersion == "v1.3.0" &&
+                   dynamic.function == .armor && dynamic.listing?.summary.zhCN.contains("AB-12、CD-34") == true &&
+                   dynamic.listing?.thumbnail?.lastPathComponent == "thumb.jpg" &&
+                   dynamic.listing?.images.map(\.lastPathComponent) == ["full.jpg"] &&
+                   dynamic.listing?.platformPreview?.license == .byNCND, "public media, credit, version and description")
+        let conflict = stats.replacingOccurrences(of: #""_sVersion":"1.3.0","_bIsArchived""#,
+                                                    with: #""_sVersion":"4","_bIsArchived""#)
+        let conflicted = try offer(GameBananaMods.parseDetails(Data(conflict.utf8)))
+        try expect(conflicted.displayVersion == nil && conflicted.newerVersion == nil &&
+                   ModVersion.label("n/a") == nil && ModVersion.label("") == nil, "unknown or ambiguous version")
+        let restricted = try GameBananaMods.parseDetails(Data(stats.replacingOccurrences(
+            of: "creativecommons.org", with: "unrecognized.invalid").utf8))
+        try expect(try offer(restricted).listing?.thumbnail == nil, "source with unknown rights")
+        let malformed = index.replacingOccurrences(of: #""_aImages":["#, with: #""_aImages":false,"ignored":["#)
+        let noImage = try GameBananaMods.parseIndex(Data(malformed.utf8), ranked: true)
+        try expect(noImage.items.count == 1 && noImage.metrics["gb-22"]?.preview == nil,
+                   "bad image metadata does not suppress a safe result")
+        let mature = index.replacingOccurrences(of: #""_bHasContentRatings":false"#, with: #""_bHasContentRatings":true"#)
+        try expect(try GameBananaMods.parseIndex(Data(mature.utf8), ranked: false).items.isEmpty, "visibility gate")
+        var edited = ModListing(id: "curated", platform: .gamebanana, name: "Example", summary: .init(en: "A", zhCN: "说明"),
+            author: "Author", authorURL: dynamic.listing?.authorURL, cover: "scope", category: "visual", recommended: true,
+            version: "1.3.0", fileSize: nil, originalURL: dynamic.entry.source, downloadURL: nil, dependencies: [:],
+            gameBuild: nil, compatibility: .unknown, sha256: nil, publishedAt: nil, updatedAt: nil,
+            coverURL: "catalog/images/curated.webp", functionalCategory: "character")
+        func curated() throws -> ModOffer {
+            try offer(detail, .init(items: [edited], catalogBuild: "27243501"))
+        }
+        let merged = try curated()
+        try expect(merged.id == "curated" && merged.function == .character && merged.downloads == 256 &&
+                   merged.listing?.cardImages.map(\.url.lastPathComponent) == ["curated.webp", "thumb.jpg"] &&
+                   merged.listing?.summary.zhCN == "说明" && merged.entry.category == "visual" &&
+                   !merged.canDownload(catalog, build: nil), "curated identity and art before API, unchanged policy")
+        edited.usePlatformImages = false
+        try expect(try curated().listing?.images.map(\.lastPathComponent) == ["curated.webp"], "explicit opt-out")
+        edited.usePlatformImages = true
+        let unconfirmed = try offer(restricted, .init(items: [edited], catalogBuild: "27243501"))
+        try expect(unconfirmed.listing?.platformPreview != nil, "catalog permission with matching author and post")
+        let other = index.replacingOccurrences(of: "members/33", with: "members/44")
+        let foreign = try GameBananaMods.parseIndex(Data(other.utf8), ranked: true)
+        try expect(GameBananaMods.enrich(edited, rows: foreign.items, metrics: Array(foreign.metrics.values),
+                                        providerOnly: false).platformPreview == nil, "author mismatch prevents media use")
+        print("PASS display taxonomy, IDs, source deduplication, GameBanana consent, descriptions, version conflicts")
     }
 
     private static func transfer(_ catalog: ModCatalog) async throws {
@@ -487,5 +573,84 @@ private extension ModDirectoryChecks {
         try expect(fallback?.width == 64, "new URL offline can reuse last approved cover")
         try expect(await client.headers.count == 4, "no fetch during game")
         print("PASS images, conditional refresh, memory/disk cache, coalescing, failed replacement, game suspension")
+    }
+
+    static func directoryImages(_ catalog: ModCatalog, _ data: Data, _ root: URL) async throws {
+        let base = "https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/refs/heads/dev/dot/catalog/images/"
+        let thumb = "catalog/images/ping/thumb.webp"
+        let absolute = base + "ping/thumb.webp"
+        try expect([thumb, "./" + thumb, "/" + thumb, "images/ping/thumb.webp", absolute].allSatisfy {
+            ModImages.approved($0)?.absoluteString == absolute
+        }, "canonical Raw URL for repository and catalog relative images")
+        for invalid in ["catalog/images/../test.webp", "images/%2e%2e/p.webp", "images/a.png?key=x",
+                        "catalog/images//bad.jpg", "//host/images/test.jpg", "assets/test.png",
+                        "catalog/images/x.svg", "file:///tmp/item.png"] {
+            try expect(ModImages.approved(invalid) == nil, "unsafe image path \(invalid)")
+        }
+        guard var json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var rows = json["items"] as? [[String: Any]], let n = rows.firstIndex(where: { $0["id"] as? String == "ping" }),
+              let previous = try ModDirectory.parse(data, catalog: catalog).items.first(where: { $0.id == "ping" })
+        else { throw Check.failed("catalog picture fixture") }
+        rows[n]["thumbnailURL"] = thumb
+        rows[n]["coverURL"] = base + "ping/cover.webp"
+        rows[n]["previewImages"] = ["images/ping/cover.webp", "images/ping/view.webp"]
+        rows[n]["thumbnailVersion"] = "thumb-1"
+        rows[n]["coverVersion"] = "cover-1"
+        rows[n]["previewVersions"] = ["cover-1", "view-1"]
+        rows[n]["functionalCategory"] = "network"
+        json["items"] = rows
+        let modified = try JSONSerialization.data(withJSONObject: json)
+        let parsed = try ModFeedBatch.curated(modified, catalog)
+        guard var listing = parsed.items.first(where: { $0.id == "ping" }) else { throw Check.failed("missing listing") }
+        try expect(listing.key == previous.key && listing.sha256 == previous.sha256 &&
+                   listing.version == previous.version && listing.dependencies == previous.dependencies &&
+                   listing.compatibility == previous.compatibility && listing.category == previous.category,
+                   "display metadata independent of package, identity and verification")
+        let binary = try JSONEncoder().encode(listing)
+        let restored = try JSONDecoder().decode(ModListing.self, from: binary)
+        try expect(restored.cardImages.map(\.revision) == ["thumb-1"] &&
+                   restored.galleryImages.map(\.revision) == ["cover-1","view-1"], "independent asset revisions and dedup")
+        // One transparent WebP pixel exercises the platform codec without shipping an author's artwork.
+        guard let webp = Data(base64Encoded: "UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA="),
+              ModImages.decode(webp, pixels: 32)?.width == 1 else { throw Check.failed("ImageIO WebP") }
+        let icon = try Data(contentsOf: URL(fileURLWithPath: "Assets.xcassets/AppIcon.appiconset/icon-32.png"))
+        let client = Responses([.init(status: 200, body: webp), .init(status: 200, body: icon),
+                                .init(status: 200, body: webp), .init(status: 200, body: icon),
+                                .init(status: 404, body: Data()), .init(status: 200, body: webp)])
+        let folder = root.appending(path: "Raw")
+        let cache = ModImageCache(root: folder, client: client)
+        let now = Date()
+        let keys = listing.fallbackKeys(fullIndex: nil)
+        let small = await cache.image(listing.cardImages, sync: now, pixels: 128, online: true, fallbackKeys: keys)
+        try expect(small?.width == 1, "WebP thumbnail loaded")
+        let restarted = ModImageCache(root: folder, client: client)
+        _ = await restarted.image(listing.cardImages, sync: now, pixels: 128, online: true, fallbackKeys: keys)
+        try expect(await client.requested.map(\.absoluteString) == [absolute], "no original or duplicate on launch")
+        let full = await restarted.image(listing.detailImages, sync: now, pixels: 128, online: true,
+                                         fallbackKeys: listing.fallbackKeys(fullIndex: 0))
+        try expect(full?.width == 32, "details load full cover")
+        _ = await restarted.image(listing.viewerImages(at: 0), sync: now, pixels: 128, online: true, fallbackKeys: [])
+        try expect(await client.requested.count == 2, "one shared cover and no gallery prefetch")
+        _ = await restarted.image(listing.viewerImages(at: 1), sync: now, pixels: 128, online: true, fallbackKeys: [])
+        listing.thumbnailVersion = "thumb-2"
+        let fresh = await restarted.image(listing.cardImages, sync: now, pixels: 128, online: true, fallbackKeys: keys)
+        try expect(fresh?.width == 32 && listing.galleryImages == restored.galleryImages, "same URL thumbnail update")
+        _ = await restarted.image(listing.detailImages, sync: now, pixels: 128, online: true, fallbackKeys: [])
+        try expect(await client.requested.map(\.lastPathComponent) == ["thumb.webp","cover.webp","view.webp","thumb.webp"],
+                   "unchanged full and gallery assets not reloaded")
+        let missing = await restarted.image([], sync: now, pixels: 128, online: false, fallbackKeys: keys)
+        try expect(missing?.width == 32, "cache when directory temporarily lacks a URL")
+        listing.thumbnailURL = "images/changed/missing.webp"
+        listing.platformPreview = .init(thumbnail: "https://images.gamebanana.com/img/ss/mods/t.jpg",
+                                       originals: ["https://images.gamebanana.com/img/ss/mods/x.jpg"])
+        let response = await restarted.load(listing.cardImages, sync: now, pixels: 128, online: true,
+                                            fallbackKeys: listing.fallbackKeys(fullIndex: nil))
+        try expect(response?.image.width == 1 && response?.origin?.platform == true &&
+                   listing.galleryIndex(for: response?.origin) == 2, "provider before stale cache, correct gallery position")
+        listing.usePlatformImages = false
+        let fallback = await restarted.image(listing.cardImages, sync: now, pixels: 128, online: false,
+                                              fallbackKeys: listing.fallbackKeys(fullIndex: nil))
+        try expect(fallback?.width == 32, "permission veto cannot reuse the platform fallback")
+        print("PASS Raw relative URLs, WebP, 3 lazy image sizes, selective refresh, fallback priority, receipt isolation")
     }
 }

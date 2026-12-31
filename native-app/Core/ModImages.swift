@@ -5,11 +5,29 @@ import UniformTypeIdentifiers
 /// Untrusted media metadata is optional. A bad URL never invalidates the MOD,
 /// the install inventory or any of the compatibility observations.
 enum ModImages {
+    /// Repository-relative media always follows the catalog's existing ref,
+    /// including branch names containing slashes. Absolute URLs keep their ref.
+    private static let catalogURL = URL(string: ModDirectory.endpoint)?.deletingLastPathComponent()
+
+    private static func resolve(_ value: String) -> URL? {
+        if value.hasPrefix("https://") { return URL(string: value, encodingInvalidCharacters: false) }
+        var relative = value[...]
+        if relative.hasPrefix("./") { relative = relative.dropFirst(2) }
+        else if relative.hasPrefix("/") { relative = relative.dropFirst() }
+        if relative.hasPrefix("catalog/") { relative = relative.dropFirst("catalog/".count) }
+        guard let catalogURL, relative.hasPrefix("images/"),
+              !relative.contains(where: { "\\%?#:".contains($0) || $0.isNewline }),
+              !relative.split(separator: "/", omittingEmptySubsequences: false)
+                .contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        return catalogURL.appending(path: String(relative), directoryHint: .notDirectory)
+    }
+
     static func approved(_ value: String?) -> URL? {
-        guard let value, let url = URL(string: value, encodingInvalidCharacters: false),
+        guard let value, value.utf8.count <= 1024, let url = resolve(value),
               ModDirectory.safe(url), url.fragment == nil, url.query == nil,
               ["jpg", "jpeg", "webp", "png"].contains(url.pathExtension.lowercased()),
               !url.path(percentEncoded: true).lowercased().contains("%2f"),
+              !url.path(percentEncoded: true).lowercased().contains("%5c"),
               !url.path(percentEncoded: true).lowercased().contains("%2e") else { return nil }
         switch url.host {
         case "raw.githubusercontent.com":
@@ -42,19 +60,114 @@ enum ModImages {
     }
 }
 
+/// Platform images are references to original screenshots. A license link
+/// authorizes no installation or redistribution of the MOD package.
+struct ModPlatformPreview: Codable, Sendable {
+    enum License: String, Codable, Sendable {
+        case by, byND = "by-nd", byNC = "by-nc", byNCND = "by-nc-nd", bySA = "by-sa", byNCSA = "by-nc-sa"
+        init?(declaration: String?) {
+            guard let declaration, let anchor = declaration.prefix(256).prefixMatch(
+                of: #/<a rel="license" href="https?:\/\/creativecommons\.org\/licenses\/([a-z-]+)\/4\.0\/">/#
+            ) else { return nil }
+            self.init(rawValue: String(anchor.1))
+        }
+        var title: String { "CC " + rawValue.uppercased() + " 4.0" }
+        var link: URL? { URL(string: "https://creativecommons.org/licenses/\(rawValue)/4.0/") }
+    }
+    let thumbnail: String?
+    let originals: [String]
+    var license: License?
+}
+
+struct ModImageSource: Hashable, Sendable {
+    let url: URL
+    let revision: String
+    var platform = false
+}
+
 extension ModListing {
-    var thumbnail: URL? {
-        ModImages.approved(thumbnailURL) ?? ModImages.approved(coverURL) ?? ModImages.approved(cover)
-            ?? (previewImages ?? []).lazy.compactMap(ModImages.approved).first
-    }
-    var images: [URL] {
+    var thumbnail: URL? { cardImages.first?.url }
+    var images: [URL] { galleryImages.map(\.url) }
+
+    private func sources(card: Bool) -> [ModImageSource] {
+        let shared = [imageVersion, imageUpdatedAt].compactMap { $0 }.joined(separator: "|")
+        var result: [ModImageSource] = []
         var seen = Set<URL>()
-        let gallery = ([coverURL] + (previewImages ?? []).prefix(10).map(Optional.some))
-            .compactMap(ModImages.approved).filter { seen.insert($0).inserted }
-        return gallery.isEmpty ? [thumbnail].compactMap { $0 } : gallery
+        func add(_ value: String?, _ revision: String?, platform: Bool = false) {
+            guard let url = ModImages.approved(value), seen.insert(url).inserted else { return }
+            let tag = revision.flatMap { $0.utf8.count <= 80 && !$0.isEmpty ? $0 : nil }
+            result.append(.init(url: url, revision: tag ?? shared, platform: platform))
+        }
+        // Once a thumbnail is known, do not issue original-size requests
+        // on behalf of the card, even when its CDN is temporarily down.
+        if card { add(thumbnailURL, thumbnailVersion) }
+        if result.isEmpty {
+            add(coverURL, coverVersion)
+            if result.isEmpty { add(cover, coverVersion) }
+        }
+        if !card || result.isEmpty {
+            for (i, value) in (previewImages ?? []).prefix(16).enumerated() {
+                let tag = previewVersions.flatMap { $0.indices.contains(i) ? $0[i] : nil }
+                add(value, tag)
+                if card && !result.isEmpty { break }
+            }
+        }
+        if result.isEmpty { add(thumbnailURL, thumbnailVersion) }
+
+        if let preview = platformPreview, usePlatformImages != false {
+            // GameBanana uses content-specific filenames. Do not re-fetch a
+            // platform thumbnail just because the catalog image changed.
+            func addPlatform(_ value: String?) {
+                guard let value, ModImages.approved(value)?.host == "images.gamebanana.com" else { return }
+                add(value, "gb", platform: true)
+            }
+            let before = result.count
+            if card { addPlatform(preview.thumbnail) }
+            if result.count == before {
+                for value in preview.originals.prefix(card ? 1 : 16) { addPlatform(value) }
+            }
+        }
+        return result
     }
-    var imageRevision: String {
-        [imageVersion, imageUpdatedAt].compactMap { $0 }.joined(separator: "|")
+
+    var cardImages: [ModImageSource] { sources(card: true) }
+    var galleryImages: [ModImageSource] { sources(card: false) }
+
+    var detailImages: [ModImageSource] {
+        let gallery = galleryImages
+        var result = viewerImages(at: 0)
+        if gallery.first?.platform == false, let second = gallery.firstIndex(where: \.platform) {
+            result.append(contentsOf: viewerImages(at: second))
+        }
+        return result
+    }
+
+    func galleryIndex(for origin: ModImageSource?) -> Int {
+        guard let origin else { return 0 }
+        let gallery = galleryImages
+        return gallery.firstIndex { $0.url == origin.url } ??
+            gallery.firstIndex { $0.platform == origin.platform } ?? 0
+    }
+
+    func viewerImages(at index: Int) -> [ModImageSource] {
+        let gallery = galleryImages
+        guard gallery.indices.contains(index) else { return [] }
+        let selected = gallery[index]
+        // Only the first image in a set has a corresponding thumbnail.
+        // It can still open offline when the original has never been viewed.
+        if gallery.firstIndex(where: { $0.platform == selected.platform }) == index,
+           let thumb = cardImages.first(where: { $0.platform == selected.platform }), thumb.url != selected.url {
+            return [selected, thumb]
+        }
+        return [selected]
+    }
+
+    // Legacy keys continue to work for catalog images. Keep third-party
+    // fallbacks separate so an opt-out or a changed author takes effect at once.
+    func fallbackKeys(fullIndex: Int?) -> [String] {
+        let key = id + (fullIndex.map { "-full-\($0)" } ?? "-thumb")
+        guard platformPreview != nil, usePlatformImages != false else { return [key] }
+        return [key, key + "|" + originalURL.absoluteString + "|" + (authorURL?.absoluteString ?? author)]
     }
 }
 
@@ -81,10 +194,15 @@ private final class ModImageHTTP: NSObject, URLSessionTaskDelegate, ModImageTran
         guard http.statusCode == 200 else {
             return ModResponse(status: http.statusCode, body: Data(), retryAt: ModHTTP.limit(http, now: Date()))
         }
-        guard ["image/jpeg", "image/png", "image/webp"].contains(http.mimeType),
+        // Raw may serve a binary MIME type for WebP. Still require an allowed
+        // extension and a complete, bounded, single-frame ImageIO decode.
+        let binaryWebP = url.host == "raw.githubusercontent.com" &&
+            url.pathExtension.lowercased() == "webp" && http.mimeType == "application/octet-stream"
+        guard binaryWebP || ["image/jpeg", "image/png", "image/webp"].contains(http.mimeType),
               http.expectedContentLength <= ModImageCache.limit else { throw ModFailure(.invalid) }
         var body = Data()
         for try await byte in bytes {
+            if body.count.isMultiple(of: 8192) { try Task.checkCancellation() }
             guard body.count < ModImageCache.limit else { throw ModFailure(.large) }
             body.append(byte)
         }
@@ -96,6 +214,10 @@ private final class ModImageHTTP: NSObject, URLSessionTaskDelegate, ModImageTran
 /// One flight per URL and one atomic record per validated image. A directory
 /// revision revalidates visible images only. Full-size images are requested by the viewer.
 actor ModImageCache {
+    struct Photo: Sendable {
+        let image: CGImage
+        let origin: ModImageSource?
+    }
     static let shared = ModImageCache()
     static let limit = 8 << 20
     private struct Cached: Codable {
@@ -143,39 +265,65 @@ actor ModImageCache {
 
     func image(_ url: URL, revision: String, sync: Date?, pixels: Int, online: Bool,
                fallbackKey: String? = nil) async -> CGImage? {
-        guard ModImages.approved(url.absoluteString) == url else { return nil }
-        let key = CoreHash.sha256(Data(url.absoluteString.utf8))
-        let fallback = fallbackKey.map { "last-" + CoreHash.sha256(Data($0.utf8)) }
-        let previous = read(key)
-        let changed = previous?.revision != revision
-        // A versioned, immutable CDN object without HTTP validators can
-        // reuse its bytes until its URL, imageVersion or imageUpdatedAt changes.
-        let canRevalidate = previous?.etag != nil || previous?.modified != nil || revision.isEmpty
-        let stale = canRevalidate && (previous?.checked ?? .distantPast) < (sync ?? .distantPast)
-        let now = Date()
-        var best = previous
-        if online, !blocked, !Task.isCancelled, changed || stale || previous == nil,
-           (hold[url.host ?? ""] ?? .distantPast) < now,
-           (attempted[url] ?? .distantPast) < now || requests[url] != nil {
-            if let task = requests[url] { best = await task.value ?? previous }
-            else {
-                let task = Task { await self.fetch(url, previous: previous, revision: revision, now: now, key: key) }
-                requests[url] = task
-                best = await task.value ?? previous
-                requests[url] = nil
+        await image([ModImageSource(url: url, revision: revision)], sync: sync, pixels: pixels, online: online,
+                    fallbackKeys: fallbackKey.map { [$0] } ?? [])
+    }
+
+    func image(_ candidates: [ModImageSource], sync: Date?, pixels: Int, online: Bool,
+               fallbackKeys: [String]) async -> CGImage? {
+        await load(candidates, sync: sync, pixels: pixels, online: online, fallbackKeys: fallbackKeys)?.image
+    }
+
+    /// Try current catalog images, then an approved provider. Only after
+    /// exhausting them use bytes from a failed refresh or an earlier URL.
+    func load(_ candidates: [ModImageSource], sync: Date?, pixels: Int, online: Bool,
+              fallbackKeys: [String]) async -> Photo? {
+        let links = fallbackKeys.map { root.appending(path: "last-" + CoreHash.sha256(Data($0.utf8))) }
+        var staleCopy: (Cached, ModImageSource)?
+        for candidate in candidates {
+            guard !Task.isCancelled else { return nil }
+            let url = candidate.url
+            guard ModImages.approved(url.absoluteString) == url else { continue }
+            let key = CoreHash.sha256(Data(url.absoluteString.utf8))
+            let previous = read(key)
+            let canRevalidate = previous?.etag != nil || previous?.modified != nil || candidate.revision.isEmpty
+            let stale = canRevalidate && (previous?.checked ?? .distantPast) < (sync ?? .distantPast)
+            let changed = previous?.revision != candidate.revision
+            var best = previous
+            if online, !blocked, changed || stale || previous == nil {
+                best = await current(candidate, previous: previous, key: key)
+                if best == nil, staleCopy == nil, let previous { staleCopy = (previous, candidate) }
             }
+            guard let best, !Task.isCancelled, let decoded = ModImages.decode(best.data, pixels: pixels) else { continue }
+            let slot = candidate.platform ? 1 : 0
+            if links.indices.contains(slot),
+               (try? ModLocalStore.read(links[slot], limit: 256, as: String.self)) != key {
+                try? ModLocalStore.save(key, to: links[slot])
+            }
+            return Photo(image: decoded, origin: candidate)
         }
-        if let fallback {
-            if best != nil {
-                let link = root.appending(path: fallback)
-                if (try? ModLocalStore.read(link, limit: 256, as: String.self)) != key {
-                    try? ModLocalStore.save(key, to: link)
-                }
-            } else if let oldKey = try? ModLocalStore.read(root.appending(path: fallback), limit: 256, as: String.self),
-                      ModDirectory.validSHA(oldKey) { best = read(oldKey) }
+        guard !Task.isCancelled else { return nil }
+        if let (copy, origin) = staleCopy, let image = ModImages.decode(copy.data, pixels: pixels) {
+            return Photo(image: image, origin: origin)
         }
-        guard let best, !Task.isCancelled else { return nil }
-        return ModImages.decode(best.data, pixels: pixels)
+        for link in links {
+            if let oldKey = try? ModLocalStore.read(link, limit: 256, as: String.self),
+               ModDirectory.validSHA(oldKey), let cached = read(oldKey),
+               let image = ModImages.decode(cached.data, pixels: pixels) { return Photo(image: image, origin: nil) }
+        }
+        return nil
+    }
+
+    private func current(_ source: ModImageSource, previous: Cached?, key: String) async -> Cached? {
+        let url = source.url
+        if let request = requests[url] { return await request.value }
+        let now = Date()
+        guard (hold[url.host ?? ""] ?? .distantPast) < now,
+              (attempted[url] ?? .distantPast) < now else { return nil }
+        let task = Task { await self.fetch(url, previous: previous, revision: source.revision, now: now, key: key) }
+        requests[url] = task
+        defer { requests[url] = nil }
+        return await task.value
     }
 
     private func fetch(_ url: URL, previous: Cached?, revision: String, now: Date, key: String) async -> Cached? {

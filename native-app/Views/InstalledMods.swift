@@ -191,7 +191,7 @@ private struct InstalledModRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(TacticalTypography.module).textSelection(.enabled)
-                    Text([copy.source(manager.source(of: item)), copy.category(item.category), item.author, item.version,
+                    Text([copy.source(manager.source(of: item)), copy.category(manager.categoryKey(for: item)), item.author, item.version,
                           item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
                         .filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
@@ -254,7 +254,7 @@ private struct InstalledModRow: View {
             VStack(alignment: .leading, spacing: 7) {
                 dates
                 if let offer, offer.latest == item.version { Text(copy("ui.mod.current")) }
-                if let offer, offer.entry.version == item.version { Text(copy.summary(offer)) }
+                if let offer, offer.entry.version == item.version, !copy.summary(offer).isEmpty { Text(copy.summary(offer)) }
                 else if let listing { Text(listing.summary.value(copy.language)) }
                 ModEvidenceDetails(manager: manager, copy: copy, id: item.sourceID ?? item.id, item: item,
                                    target: listing?.gameBuild ?? offer?.entry.gameBuild)

@@ -60,7 +60,8 @@ enum GameBananaMods {
         try parseIndex(data, ranked: false)
     }
     static let details = ModFeed(key: "gb-details", address: base +
-        "Multi?_csvProperties=_idRow,_sVersion,_nDownloadCount,_sDescription,_aFiles,_aGame&_csvRowIds=",
+        "Multi?_csvProperties=_idRow,_sVersion,_nDownloadCount,_sDescription,_aFiles,_aGame," +
+        "_aCategory,_sText,_aPreviewMedia,_sLicense&_csvRowIds=",
         batchQuery: { records in
             let ids = Set(records.flatMap(\.items).compactMap { item -> Int? in
                 guard item.platform == .gamebanana, let id = Int(item.originalURL.lastPathComponent),
@@ -71,20 +72,35 @@ enum GameBananaMods {
         }) { data, _ in try parseDetails(data) }
 
     private struct Game: Decodable { let _idRow: Int }
+    private struct Category: Decodable { let _sName: String? }
     private struct Page: Decodable {
         struct User: Decodable { let _sName, _sProfileUrl: String? }
         struct Media: Decodable {
+            private struct Group: Decodable { let _aImages: [Preview]? }
+            init(from decoder: Decoder) {
+                // Missing or malformed optional artwork must not discard
+                // the rest of an otherwise valid public index.
+                _aImages = (try? Group(from: decoder))?._aImages
+            }
             struct Preview: Decodable {
-                let _sBaseUrl, _sFile220, _sFile530, _sFile, _sType: String?
+                let _sBaseUrl, _sFile220, _sFile530, _sFile800, _sFile, _sType: String?
                 func link(_ file: String?) -> String? {
                     guard _sType == "screenshot", _sBaseUrl == "https://images.gamebanana.com/img/ss/mods",
-                          let file else { return nil }
+                          let file, !file.contains("/"), !file.contains("%") else { return nil }
                     return ModImages.approved("https://images.gamebanana.com/img/ss/mods/" + file)?.absoluteString
                 }
             }
             let _aImages: [Preview]?
-            var originals: [String] { (_aImages ?? []).prefix(10).compactMap { $0.link($0._sFile) } }
-            var thumbnail: String? { _aImages?.lazy.compactMap { $0.link($0._sFile530 ?? $0._sFile220) }.first }
+            var preview: ModPlatformPreview? {
+                let images = (_aImages ?? []).prefix(16).compactMap { picture -> (String, String?)? in
+                    let small = picture.link(picture._sFile530) ?? picture.link(picture._sFile220)
+                    guard let original = picture.link(picture._sFile) ?? picture.link(picture._sFile800) ?? small
+                    else { return nil }
+                    return (original, small)
+                }
+                guard let first = images.first else { return nil }
+                return ModPlatformPreview(thumbnail: first.1, originals: images.map(\.0))
+            }
         }
         struct Row: Decodable {
             let _idRow: Int
@@ -94,6 +110,7 @@ enum GameBananaMods {
             let _aSubmitter: User?
             let _tsDateAdded, _tsDateModified, _tsDateUpdated, _nLikeCount: Int?
             let _aPreviewMedia: Media?
+            let _aRootCategory: Category?
         }
         let _aRecords: [Row]
     }
@@ -106,7 +123,9 @@ enum GameBananaMods {
         let _idRow: Int
         let _aGame: Game?
         let _nDownloadCount: Int?
-        let _sVersion, _sDescription: String?
+        let _sVersion, _sDescription, _sText, _sLicense: String?
+        let _aCategory: Category?
+        let _aPreviewMedia: Page.Media?
         let _aFiles: [File]?
     }
 
@@ -116,6 +135,20 @@ enum GameBananaMods {
         guard !text.unicodeScalars.contains(where: { $0.properties.isBidiControl ||
             CharacterSet.controlCharacters.contains($0) }), !text.contains("<") else { return "" }
         return String(text.prefix(length))
+    }
+
+    // Never render or follow the HTML returned by Multi. Retain at most the
+    // first plain paragraph, without embedded links, scripts or credit blocks.
+    private static func firstLine(_ value: String?) -> String {
+        guard let value else { return "" }
+        let line = String(value.prefix(1024))
+            .replacing(#/(?i)<br\s*\/?>|<\/p>/#, with: "\n")
+            .replacing(#/(?i)<\/?(?:p|strong|b|i|em)>/#, with: "")
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .split(whereSeparator: \.isNewline).first
+        guard let line, !line.contains("://"), !line.contains(">") else { return "" }
+        return clean(String(line), length: 360)
     }
 
     static func parseIndex(_ data: Data, ranked: Bool) throws -> ModFeedBatch {
@@ -142,17 +175,17 @@ enum GameBananaMods {
             }
             let published = date(row._tsDateAdded)
             let updated = date(max(row._tsDateModified ?? 0, row._tsDateUpdated ?? 0)) ?? published
-            let version = clean(row._sVersion, length: 48)
+            let version = ModVersion.label(row._sVersion) ?? ""
+            let function = GameBananaDescription.function(row._aRootCategory?._sName, text: "")
             batch.items.append(ModListing(id: id, platform: .gamebanana, name: name,
                 summary: .init(en: "", zhCN: ""), author: author, authorURL: user,
                 cover: "shippingbox", category: "unknown", recommended: false,
                 version: version, fileSize: nil, originalURL: url, downloadURL: nil, dependencies: [:],
                 gameBuild: nil, compatibility: .unknown, sha256: nil, publishedAt: published, updatedAt: updated,
-                coverURL: row._aPreviewMedia?.originals.first, thumbnailURL: row._aPreviewMedia?.thumbnail,
-                previewImages: row._aPreviewMedia?.originals, usePlatformImages: false))
-            if ranked, (row._nLikeCount ?? 0) > 0 {
-                batch.metrics[id] = ModMetric(platform: .gamebanana, hotRank: offset + 1, version: version)
-            }
+                functionalCategory: function?.rawValue))
+            let rank = ranked && (row._nLikeCount ?? 0) > 0 ? offset + 1 : nil
+            batch.metrics[id] = ModMetric(platform: .gamebanana, hotRank: rank,
+                                          version: version.isEmpty ? nil : version, preview: row._aPreviewMedia?.preview)
         }
         return batch
     }
@@ -163,20 +196,56 @@ enum GameBananaMods {
         var batch = ModFeedBatch()
         for row in rows {
             let files = (row._aFiles ?? []).filter { $0._bIsArchived == false }
-            let version = clean(row._sVersion, length: 48)
+            let versions = Set(([row._sVersion] + files.map(\._sVersion)).compactMap(ModVersion.label))
+            let version = versions.count == 1 ? versions.first : nil
             var size: Int?, url: URL?
-            if files.count == 1, let file = files.first,
+            if versions.count <= 1, files.count == 1, let file = files.first,
                let count = file._nFilesize, count > 0, let address = file._sDownloadUrl,
-               address.wholeMatch(of: #/https:\/\/gamebanana\.com\/dl\/[1-9][0-9]*/#) != nil,
-               clean(file._sVersion) == version || clean(file._sVersion).isEmpty {
+               address.wholeMatch(of: #/https:\/\/gamebanana\.com\/dl\/[1-9][0-9]*/#) != nil {
                 size = count
                 url = URL(string: address)
             }
             let count = row._nDownloadCount.flatMap { $0 >= 0 ? $0 : nil }
-            let summary = clean(row._sDescription, length: 360)
+            let short = firstLine(row._sDescription)
+            let line = firstLine(row._sText)
+            let function = GameBananaDescription.function(row._aCategory?._sName, text: short + " " + line)
+            let summary = GameBananaDescription.describe(short: short, firstLine: line, category: function)
             batch.metrics["gb-\(row._idRow)"] = ModMetric(platform: .gamebanana, downloads: count,
-                version: version, fileSize: size, summary: summary.isEmpty ? nil : summary, assetURL: url)
+                version: version, fileSize: size, summary: summary, assetURL: url, inferredFunction: function,
+                versionConflict: versions.count > 1, preview: row._aPreviewMedia?.preview,
+                previewLicense: ModPlatformPreview.License(declaration: row._sLicense), isDetail: true)
         }
         return batch
+    }
+}
+
+extension GameBananaMods {
+    /// The two public indexes may straddle a release. Show a version only
+    /// when the post, active files and both indexes agree where populated.
+    static func enrich(_ item: ModListing, rows: [ModListing], metrics: [ModMetric], providerOnly: Bool) -> ModListing {
+        let detail = metrics.first { $0.platform == .gamebanana && $0.isDetail }
+        var result = item
+        if providerOnly {
+            let versions = Set((rows.map(\.version) + [detail?.version ?? ""]).compactMap(ModVersion.label))
+            result.version = versions.count == 1 && detail?.versionConflict != true ? (versions.first ?? "") : ""
+            if let summary = detail?.summary { result.summary = summary }
+            if result.functionalCategory == nil { result.functionalCategory = detail?.inferredFunction?.rawValue }
+        }
+        guard let profile = item.authorURL, !rows.isEmpty, rows.allSatisfy({
+            $0.author == item.author && $0.authorURL == profile && $0.originalURL == item.originalURL
+        }) else { return result }
+        if result.functionalCategory == nil, result.category == "unknown" {
+            result.functionalCategory = detail?.inferredFunction?.rawValue ?? rows.first?.functionalCategory
+        }
+        // Directory veto always wins. For API-only rows the author, source,
+        // attribution and an understood public license are all required.
+        guard item.usePlatformImages != false,
+              item.usePlatformImages == true || detail?.previewLicense != nil,
+              var preview = detail?.preview ?? metrics.first(where: { $0.preview != nil })?.preview else {
+            return result
+        }
+        preview.license = detail?.previewLicense
+        result.platformPreview = preview
+        return result
     }
 }

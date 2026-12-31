@@ -29,7 +29,8 @@ struct ModHTTP: ModFeedTransport {
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.timeoutIntervalForRequest = 10
         config.timeoutIntervalForResource = 22
-        config.httpAdditionalHeaders = ["User-Agent": "HELLDIVERS2-FX-Launcher/1.8.0 (+https://github.com/LSJOP/helldivers2-fx-launcher)"]
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.8.1"
+        config.httpAdditionalHeaders = ["User-Agent": "HELLDIVERS2-FX-Launcher/\(version) (+https://github.com/LSJOP/helldivers2-fx-launcher)"]
         return config
     }
 

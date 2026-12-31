@@ -29,19 +29,19 @@ enum ModCompatibility: String, Codable, Sendable {
 struct ModListing: Codable, Sendable, Identifiable {
     struct Summary: Codable, Sendable {
         let en, zhCN: String
-        func value(_ language: String) -> String { language.hasPrefix("zh") ? zhCN : en }
+        func value(_ language: String) -> String { language.hasPrefix("zh") && !zhCN.isEmpty ? zhCN : en }
     }
 
     let id: String
     let platform: ModPlatform
     let name: String
-    let summary: Summary
+    var summary: Summary
     let author: String
     let authorURL: URL?
     let cover: String
     let category: String
     let recommended: Bool
-    let version: String
+    var version: String
     let fileSize: Int?
     let originalURL: URL
     let downloadURL: URL?
@@ -60,6 +60,13 @@ struct ModListing: Codable, Sendable, Identifiable {
     var discontinued: Bool?
     var unavailable: Bool?
     var usePlatformImages: Bool?
+    // Schema 1 keeps category for installation policy. These fields describe presentation only.
+    var functionalCategory: String?
+    var thumbnailVersion, coverVersion: String?
+    var previewVersions: [String]?
+    // Obtained from the platform adapter. May persist with a local inventory,
+    // but the remote directory cannot assert platform attribution or a license.
+    var platformPreview: ModPlatformPreview?
 
     var key: String { "asset-" + CoreHash.sha256(Data(("reference|" + id).utf8)) }
 
@@ -136,7 +143,8 @@ private extension ModListing {
             !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.utf8.count <= limit &&
                 !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl }
         }
-        guard id.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil, !id.hasPrefix("asset-"),
+        guard platformPreview == nil,
+              id.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil, !id.hasPrefix("asset-"),
               text(name), text(version), text(author), text(summary.en, 1024), text(summary.zhCN, 1024),
               ModDirectory.categories.contains(category), let authorURL, ModDirectory.safe(authorURL),
               ModDirectory.safe(originalURL), updatedAt != nil,
@@ -183,10 +191,14 @@ struct ModMetric: Sendable {
     var updatedAt: Date?
     var version: String?
     var fileSize: Int?
-    var cover: URL?
-    var summary: String?
+    var summary: ModListing.Summary?
     var digest: String?
     var assetURL: URL?
+    var inferredFunction: ModFunction?
+    var versionConflict = false
+    var preview: ModPlatformPreview?
+    var previewLicense: ModPlatformPreview.License?
+    var isDetail = false
 }
 
 struct ModFeedBatch: Sendable {

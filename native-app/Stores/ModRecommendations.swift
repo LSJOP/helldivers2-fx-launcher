@@ -8,7 +8,12 @@ final class ModRecommendations {
     private let refresh = ModRefresh(feeds: ModFeed.standard)
     private(set) var revision: UUID?
     private(set) var snapshot = ModFeedSnapshot()
-    private(set) var offers: [ModOffer] = []
+    private(set) var offers: [ModOffer] = [] {
+        didSet {
+            offersByInstallID = Dictionary(offers.map { ($0.entry.installID, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+    private(set) var offersByInstallID: [String: ModOffer] = [:]
     private let verification = ModVerificationStore()
     private(set) var evidence = ModEvidence()
     private(set) var refreshing = false
@@ -101,11 +106,11 @@ extension ModManager {
         let entries = recommendations.offers.filter { offer in
             let entry = offer.entry
             if favoritesOnly && preferences.favorites[entry.id] == nil { return false }
-            guard (platform == nil || platform == offer.platform), category.isEmpty || category == entry.category,
+            guard (platform == nil || platform == offer.platform), category.isEmpty || category == offer.categoryKey,
                   matchesStatus(inventory?[entry.installID]) else { return false }
             if !query.isEmpty {
                 let text = [entry.name, entry.author, offer.platform.brand, offer.listing?.summary.en ?? "",
-                            offer.listing?.summary.zhCN ?? "", offer.platformSummary ?? ""]
+                            offer.listing?.summary.zhCN ?? ""]
                 if !text.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             }
             switch feed {
@@ -137,6 +142,14 @@ extension ModManager {
     func source(of item: ModInventory.Item) -> ModPlatform {
         savedListings[item.id]?.platform ?? catalog?[item.id]?.platform ?? offer(for: item.id)?.platform
             ?? history.source(for: item.id) ?? .local
+    }
+
+    func categoryKey(for item: ModInventory.Item) -> String {
+        if let current = offer(for: item.id) { return current.categoryKey }
+        let saved = savedListings[item.id]
+        if item.category == "text", saved?.functionalCategory == nil { return "text" }
+        return saved?.function.rawValue ??
+            ModFunction.resolve(id: item.sourceID ?? item.id, category: item.category).rawValue
     }
 
     func canMove(_ from: ModInventory.Item, to other: ModInventory.Item) -> Bool {

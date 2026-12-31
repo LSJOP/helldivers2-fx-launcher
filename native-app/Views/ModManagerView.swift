@@ -74,6 +74,7 @@ struct ModManagerView: View {
             if manager.tab == .installed, !manager.live && !manager.working { manager.scanIfConnected() }
         }
         .onChange(of: manager.feed) { manager.gallery = nil }
+        .onChange(of: manager.recommendations.snapshot.lastSuccess) { manager.refilterCategories() }
     }
 
     private func dropArea(_ colors: TacticalColors) -> some View {
@@ -344,7 +345,7 @@ private enum ModSite: String, CaseIterable {
 
 struct ModCopy {
     let language: String
-    let categories = ModDirectory.categories
+    var categories: [String] { ModFunction.allCases.map(\.rawValue) + ["text"] }
     func callAsFunction(_ key: String) -> String { NativeStrings.text(key, language: language) }
     func size<T: BinaryInteger>(_ count: T) -> String {
         count < 0 ? self("ui.366") : ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
@@ -365,6 +366,11 @@ struct ModCopy {
     }
     private func switchCategory(_ value: String) -> String {
         switch value {
+        case "network": "ui.mod.network"
+        case "time": "ui.mod.time"
+        case "character": "ui.mod.character"
+        case "utility": "ui.mod.utility"
+        case "other": "ui.mod.other"
         case "hud": "ui.mod.hud"
         case "visual": "ui.mod.visual"
         case "armor": "ui.mod.armor"

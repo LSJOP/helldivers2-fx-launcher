@@ -46,9 +46,16 @@ struct ModShelf: View {
     }
 
     private func cards(_ entries: [ModOffer]) -> some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: 2), spacing: 14) {
-            ForEach(entries) { item in
-                ModCard(manager: manager, offer: item, copy: copy, blocked: blocked, available: available)
+        // Interleave the sorted list once. Expansion reflows only the cards
+        // below it in that column, without re-sorting or replacing its peers.
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(0..<2, id: \.self) { column in
+                let items = stride(from: column, to: entries.count, by: 2).map { entries[$0] }
+                LazyVStack(spacing: 14) {
+                    ForEach(items) { item in
+                        ModCard(manager: manager, offer: item, copy: copy, blocked: blocked, available: available)
+                    }
+                }.frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
             }
         }
     }
@@ -61,7 +68,7 @@ extension ModCopy {
             return remote.summary.value(language)
         }
         if !offer.entry.summary.isEmpty { return self(offer.entry.summary) }
-        return offer.platformSummary ?? self("ui.mod.externalInfo")
+        return ""
     }
 
     func compatibility(_ level: ModCompatibility) -> String {
@@ -96,44 +103,49 @@ private struct ModCard: View {
     }
     private var label: String {
         let source = entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)
-        return entry.category == "unknown" ? source : source + " · " + copy.category(entry.category)
+        return source + " · " + copy.category(offer.categoryKey)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ModCover(entry: entry, category: label, theme: theme, listing: offer.listing,
-                     manager: manager, copy: copy)
-            VStack(alignment: .leading, spacing: 9) {
+            ModCover(offer: offer, category: label, manager: manager, copy: copy)
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.name).font(TacticalTypography.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     ModFavoriteButton(entry: entry, manager: manager, copy: copy)
-                    if !entry.version.isEmpty {
-                        Text(verbatim: "v\(entry.version)").font(TacticalTypography.caption).monospacedDigit().foregroundStyle(c.muted)
+                    if let version = offer.displayVersion {
+                        Text(verbatim: version).font(TacticalTypography.caption).monospacedDigit()
+                            .foregroundStyle(c.muted).lineLimit(1).help(version)
                     }
                 }
                 let text = copy.summary(offer)
-                Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
-                    .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 36, alignment: .topLeading).help(text)
+                if !text.isEmpty {
+                    Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
+                        .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: 32, alignment: .topLeading).help(text)
+                }
                 metadata
                 if expanded { details }
-                Spacer(minLength: 1)
-                TacticalDivider()
+                TacticalDivider().padding(.top, 2)
                 actions
             }.padding(TacticalSpacing.panel)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
         .clipShape(.rect(cornerRadius: TacticalSpacing.corner))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("mods.card." + entry.id)
     }
 
     @ViewBuilder private var metadata: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(entry.author).foregroundStyle(c.muted)
             Spacer(minLength: 0)
-            Text(offer.size.map { (entry.listedBytes == nil ? "" : "≈ ") + copy.size($0) } ?? copy("ui.mod.sizeUnknown"))
-                .monospacedDigit().foregroundStyle(c.muted)
+            if let size = offer.size {
+                Text((entry.listedBytes == nil ? "" : "≈ ") + copy.size(size))
+                    .monospacedDigit().foregroundStyle(c.muted)
+            }
         }.font(TacticalTypography.caption)
         if offer.downloads != nil || offer.rank != nil || manager.history.totals[entry.id] != nil {
             TacticalActionRow {
@@ -142,7 +154,7 @@ private struct ModCard: View {
                           systemImage: "arrow.down.circle")
                 }
                 if let rank = offer.rank {
-                    Text(copy("ui.mod.likes") + " #" + String(rank))
+                    Label(copy("ui.mod.likes") + " #" + String(rank), systemImage: "heart")
                 }
                 if let local = manager.history.totals[entry.id] {
                     Text(copy("ui.mod.localCount") + " " + local.formatted())
@@ -154,7 +166,7 @@ private struct ModCard: View {
                   systemImage: level == .tested ? "checkmark.seal" :
                     level == .incompatible ? "exclamationmark.triangle" : "questionmark.circle")
                 .foregroundStyle(level == .tested ? c.success : level == .incompatible ? c.warning : c.muted)
-            Text(manager.inventory == nil ? copy("ui.mod.syncPending") : copy.status(item))
+            if manager.inventory != nil { Text(copy.status(item)) }
         }.font(TacticalTypography.caption)
         if offer.listing?.unavailable == true || offer.listing?.discontinued == true {
             Text(copy(offer.listing?.unavailable == true ? "ui.mod.unavailable" : "ui.mod.discontinued"))
@@ -224,7 +236,7 @@ private struct ModCard: View {
     @ViewBuilder private var related: some View {
         let similar = manager.recommendations.offers.filter {
             $0.id != entry.id && !$0.entry.component && $0.listing?.unavailable != true &&
-            ($0.entry.author == entry.author || ($0.entry.category == entry.category && entry.category != "unknown"))
+            ($0.entry.author == entry.author || ($0.function == offer.function && offer.function != .other))
         }
         ForEach(similar.prefix(3)) { other in
             Button {
@@ -236,9 +248,10 @@ private struct ModCard: View {
                 manager.filter = .all
                 manager.favoritesOnly = false
             } label: {
-                Text((other.entry.author == entry.author ? entry.author : copy.category(entry.category)) +
+                Text((other.entry.author == entry.author ? entry.author : copy.category(offer.categoryKey)) +
                      " · " + other.entry.name)
-            }.buttonStyle(.link).font(TacticalTypography.caption)
+                    .underline()
+            }.buttonStyle(.plain).font(TacticalTypography.caption).foregroundStyle(c.accent)
         }
     }
 
@@ -277,135 +290,39 @@ private struct ModCard: View {
                 }
             } label: {
                 Label(copy(expanded ? "ui.mod.less" : "ui.mod.details"), systemImage: expanded ? "chevron.up" : "chevron.down")
+                    .frame(minHeight: TacticalControlMetrics.buttonHeight).contentShape(.rect)
             }
-            .buttonStyle(.plain).foregroundStyle(c.text).font(TacticalTypography.body)
+            .buttonStyle(.plain).foregroundStyle(c.accent).font(TacticalTypography.body)
             .accessibilityIdentifier("mods.details." + entry.id)
             if item != nil || entry.component || entry.bundled || canDownload {
                 TacticalLink(title: copy(entry.bundled ? "ui.mod.project" : "ui.mod.source"), destination: entry.source)
+                    .frame(minHeight: TacticalControlMetrics.buttonHeight)
             }
         }
     }
 }
 
-/// Original static vector thumbnails. The graph is a motif, not live telemetry.
 private struct ModCover: View {
-    let entry: ModCatalog.Entry
+    let offer: ModOffer
     let category: String
-    let theme: InterfaceTheme
-    let listing: ModListing?
     let manager: ModManager
     let copy: ModCopy
 
     var body: some View {
-        let c = TacticalColors(scheme: .dark, theme: theme)
-        ModIconCover(id: entry.id, tokenName: listing?.cover, theme: theme)
+        ModIconCover(id: offer.id, function: offer.function, tokenName: offer.listing?.cover)
+            .equatable()
             .overlay {
-                if let listing, let url = listing.thumbnail {
-                    Button {
-                        manager.galleryIndex = 0
-                        manager.gallery = listing
-                    } label: {
-                        ModPhoto(listing: listing, url: url, manager: manager).contentShape(.rect)
-                    }.buttonStyle(.plain).accessibilityLabel(copy("ui.mod.previewImage"))
-                }
+                ModPhoto(id: offer.id, listing: offer.listing, manager: manager, copy: copy)
             }
             .overlay(alignment: .leading) {
                 Text(category.uppercased()).font(TacticalTypography.caption.weight(.bold)).tracking(1.1)
                     .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(.black.opacity(0.68)).overlay(alignment: .leading) { Rectangle().fill(c.accent).frame(width: 2) }
-                    .padding(.leading, 16).allowsHitTesting(false)
+                    .background(.black.opacity(0.68))
+                    .overlay(alignment: .leading) { Rectangle().fill(offer.function.tint).frame(width: 2) }
+                    .padding(.leading, 16).padding(.trailing, 66).allowsHitTesting(false)
             }
-            .frame(height: 86).clipped().background(c.sidebarShadow)
+            .frame(height: 86).clipped()
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("mods.cover." + entry.id)
-    }
-}
-
-/// Preserve the same approved drawing in the card, detail and gallery fallback.
-struct ModIconCover: View {
-    let id: String
-    let tokenName: String?
-    let theme: InterfaceTheme
-    private var directorySymbol: String? {
-        guard let token = tokenName, !token.contains("/") else { return nil }
-        return token
-    }
-    private var symbol: String {
-        switch id {
-        case "ping": "antenna.radiowaves.left.and.right"
-        case "session": "stopwatch"
-        case "supplies": "cross.case"
-        case "camo": "scope"
-        case "hudkit": "rectangle.on.rectangle.angled"
-        case "hub": "cylinder.split.1x2"
-        default: directorySymbol ?? "shippingbox"
-        }
-    }
-
-    var body: some View {
-        let c = TacticalColors(scheme: .dark, theme: theme)
-        ZStack {
-            LinearGradient(colors: [c.sidebarShadow, c.sidebarHighlight, c.hud.opacity(0.45)],
-                           startPoint: .leading, endPoint: .trailing)
-            Canvas { ctx, size in
-                var grid = Path()
-                for x in stride(from: 0, to: size.width + 1, by: 15) {
-                    grid.move(to: CGPoint(x: x, y: 0)); grid.addLine(to: CGPoint(x: x, y: size.height))
-                }
-                for y in stride(from: 0, to: size.height, by: 15) {
-                    grid.move(to: CGPoint(x: 0, y: y)); grid.addLine(to: CGPoint(x: size.width, y: y))
-                }
-                ctx.stroke(grid, with: .color(.white.opacity(0.07)), lineWidth: 0.6)
-                let center = CGPoint(x: size.width * 0.72, y: size.height / 2)
-                if id == "ping" {
-                    var wave = Path()
-                    for i in 0...80 {
-                        let x = CGFloat(i) * size.width / 80
-                        let y = sin(CGFloat(i) * 1.4) * (8 + 14 * pow(cos(CGFloat(i) * 0.29), 4))
-                        let p = CGPoint(x: x, y: center.y - y)
-                        if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
-                    }
-                    ctx.stroke(wave, with: .color(c.accent.opacity(0.43)), lineWidth: 1.4)
-                } else if id == "session" {
-                    for tick in 0..<60 {
-                        let angle = Double(tick) * .pi / 30
-                        let outer: CGFloat = 86
-                        let inner: CGFloat = tick.isMultiple(of: 5) ? 62 : 76
-                        var marks = Path()
-                        marks.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
-                        marks.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
-                        ctx.stroke(marks, with: .color(c.accent.opacity(0.5)), lineWidth: tick.isMultiple(of: 5) ? 3 : 1)
-                    }
-                } else if id == "supplies" {
-                    for row in 0..<3 {
-                        for index in 0..<(8 - row * 2) {
-                            let box = CGRect(x: center.x - 67 - CGFloat(index * 11),
-                                             y: center.y - 23 + CGFloat(row * 18), width: 8, height: 11)
-                            ctx.fill(Path(box), with: .color(c.accent.opacity(0.54 - Double(row) * 0.12)))
-                        }
-                    }
-                } else {
-                    for i in 0..<8 {
-                        let x = center.x - 112 + CGFloat(i * 27)
-                        var stripe = Path()
-                        stripe.move(to: CGPoint(x: x - 24, y: size.height))
-                        stripe.addLine(to: CGPoint(x: x + 24, y: 0))
-                        ctx.stroke(stripe, with: .color(c.hud.opacity(0.19)), lineWidth: CGFloat(4 + i * 2))
-                    }
-                }
-                for radius: CGFloat in [32, 39, 58] {
-                    let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius,
-                                                       width: radius * 2, height: radius * 2))
-                    if radius == 32 { ctx.fill(ring, with: .color(c.sidebarShadow)) }
-                    ctx.stroke(ring, with: .color(c.accent.opacity(radius == 32 ? 0.8 : 0.46)),
-                               style: StrokeStyle(lineWidth: 1, dash: radius == 39 ? [1, 3] : []))
-                }
-                if let icon = ctx.resolveSymbol(id: 1) { ctx.draw(icon, at: center) }
-            } symbols: {
-                Image(systemName: symbol).font(.system(size: 29, weight: .medium)).foregroundStyle(c.accent).tag(1)
-            }
-            .accessibilityHidden(true)
-        }
-        .clipped()
+            .accessibilityIdentifier("mods.cover." + offer.id)
     }
 }
