@@ -881,7 +881,6 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
     struct SignedRFFallback {
         let base: URL
         let manifestName: String
-        let archiveRoot: String
         private let version: String
         private let build: Int
         private let bundleID: String
@@ -908,13 +907,17 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
             guard let base = URL(string: "https://github.com/" + NativeUpdateHTTP.repository + "/releases/download/v" + version + "/")
                 else { throw CoreError("ARTIFACT_UNAVAILABLE") }
             self.base = base
-            self.manifestName = channel == "beta" ? "beta-update-manifest" : "update-manifest-v3"
-            self.archiveRoot = ComponentUpdate.archiveRoot(channel: channel)
+            self.manifestName = channel == "beta" ? "beta-update-manifest" :
+                parsed.usesProductName ? ComponentUpdate.componentStem : "update-manifest-v3"
             self.version = version
             self.build = build
             self.bundleID = bundleID
             self.channel = channel
             self.publicKey = publicKey
+        }
+
+        func archiveRoot(for module: ComponentUpdate.Module) throws -> String {
+            try ComponentUpdate.moduleRoot(module.artifact, channel: channel)
         }
 
         func module(manifest: Data, base64Signature: String) throws -> ComponentUpdate.Module {
@@ -1042,8 +1045,9 @@ except Exception:print(json.dumps({'reason':'FEX_INTEGRITY_FAILED'}))
         guard try ComponentUpdate.fileDigest(archive, length: module.artifact.length) == module.artifact.sha256 else {
             throw CoreError("ARTIFACT_HASH")
         }
-        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes, root: release.archiveRoot)
-        let root = workspace.appendingPathComponent(release.archiveRoot).appendingPathComponent(module.path)
+        let archiveRoot = try release.archiveRoot(for: module)
+        try ComponentUpdate.extract(archive, at: workspace, expectedBytes: module.artifact.expandedBytes, root: archiveRoot)
+        let root = workspace.appendingPathComponent(archiveRoot).appendingPathComponent(module.path)
         guard try ComponentUpdate.tree(root, limit: module.artifact.expandedBytes).hash == module.treeSHA256 else {
             throw CoreError("ARTIFACT_HASH")
         }

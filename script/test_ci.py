@@ -24,6 +24,15 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope([updates]), ("updates", False))
         self.assertEqual(scope([graphics, updates]), ("full", False))
 
+    def test_name_migration_uses_update_checks_and_keeps_unrelated_changes_out(self):
+        files = ["native-app/checks/bundle_name_checks.py", "native-app/Services/UpdateReleaseService.swift",
+                 "native-app/script/product_identity.py", "native-app/UpdateHelper/UpdateInstaller.swift",
+                 "script/ci_package.sh", "native-app/Resources/native-locales.json"]
+        self.assertEqual(scope(files), ("updates", True))
+        for other in ("native-app/Core/FXSupport.swift", "native-app/Views/DashboardView.swift",
+                      ".github/workflows/native-ci.yml", "script/stage_compatible.py"):
+            self.assertEqual(scope(files + [other])[0], "full")
+
     def test_stable_dashboard_sound_scope(self):
         dashboard = ["native-app/App/DesignSystem/InterfaceSound.swift", "native-app/Stores/AppState.swift",
                      "native-app/Resources/InterfaceSounds/command/card.wav", "native-app/Views/SettingsView.swift",

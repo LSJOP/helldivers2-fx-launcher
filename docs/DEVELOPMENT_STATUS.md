@@ -1,8 +1,8 @@
-# 绝地潜兵2 FX启动器开发状态
+# 绝地潜兵 2 FX 启动器开发状态
 
 ## v1.6.6 · 2026123103 · Stable 候选，未发布
 
-[候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 已完成 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52954569779)、[更新与恢复检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。[图形配置和音效验收](DEVELOPMENT_TASKS.md#stable166)包含一次隔离 DEV 舰桥实测和退出统计修订后的回放。高分辨率、独立超分和启动器写入的官方插帧配置仍缺同一条实机链路的确认。等待用户试听及最终发布确认。当前 Stable 与回退基点均为 v1.6.5，保留 Beta.17 资产和历史通道，暂停后续 Beta。
+[候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 已完成 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52954569779)、[更新与恢复检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。[图形配置和音效验收](DEVELOPMENT_TASKS.md#stable166)已补齐隔离 DEV 中的 JE 配对修复、1440p 和 4K 原生、DXMT 独立超分、启动器控制官方插帧和关闭后的原帧呈现。DX12 首次切换超时，重新确认隔离实例后完成切换。首次游戏进程提前退出，同一实例复验到达舰桥并确认 VKD3D 活动。保留隔离偏好缓存差异记录。等待用户试听及最终发布确认。当前 Stable 与回退基点均为 v1.6.5，保留 Beta.17 资产和历史通道，暂停后续 Beta。
 
 ## v1.6.5 · 2026123009 · Stable 已发布
 

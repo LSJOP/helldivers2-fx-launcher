@@ -9,12 +9,16 @@ from pathlib import Path
 import plistlib
 import re
 import subprocess
+import sys
 import tempfile
 import zipfile
 import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "native-app/script"))
+from product_identity import (APP, ASSET, LEGACY_ROOT, PRODUCT, canonical, component_stem,
+                              require_names, stable_zip)
 REPO = "LSJOP/helldivers2-fx-launcher"
 BASE = f"https://github.com/{REPO}/releases"
 TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
@@ -28,7 +32,7 @@ def branded_disk_image(tag):
 
 def dmg_name(tag):
     if branded_disk_image(tag):
-        return f"HELLDIVERS2-FX-Launcher-{tag}-arm64.dmg"
+        return f"{ASSET}-{tag}-arm64.dmg"
     return f"HD2FXNative-{tag}-macOS-arm64.dmg"
 
 
@@ -57,9 +61,9 @@ def sha256_file(path):
 
 
 def reject_steam_runtime_in_zip(zipped):
-    retired = "hd2fxnative.app/contents/resources/deployment/steamlinuxruntime_4"
+    retired = "contents/resources/deployment/steamlinuxruntime_4"
     for member in zipped.infolist():
-        path = member.filename.rstrip("/").casefold()
+        path = member.filename.rstrip("/").partition("/")[2].casefold()
         if path == retired or path.startswith(retired + "/"):
             raise ValueError("Steam-managed Runtime is present in a public ZIP")
 
@@ -76,7 +80,7 @@ def verify_component_assets(manifest, release, directory):
         raise ValueError("Invalid component manifest")
     core = components["core"]
     expanded = core["expandedBytes"]
-    archive_names = [(core, f"HD2FXNative-v{manifest['version']}-core-arm64.zip", True)]
+    archive_names = [(core, stable_zip("v" + manifest["version"], core=True), True)]
     for item in modules:
         tree = item["treeSHA256"]
         if (item["path"] != "Contents/Resources/Deployment/" + destinations[item["id"]]
@@ -118,12 +122,20 @@ def validate_release(release, assets_dir):
         raise ValueError("A stable vMAJOR.MINOR.PATCH release is required")
     version = tag[1:]
     dmg = dmg_name(tag)
-    archive = f"HD2FXNative-{tag}-arm64.zip"
+    branded = canonical(tag)
+    archive = stable_zip(tag, migration=True)
+    primary = stable_zip(tag)
+    stem = component_stem(tag)
     names = [dmg, archive, "SHA256SUMS.txt", "update-manifest.json", "update-manifest.sig"]
     assets = release["assets"]
-    modern = any(item["name"] in ("update-manifest-v3.json", "update-manifest-v3.sig") for item in assets)
+    old_pair = any(item["name"] in ("update-manifest-v3.json", "update-manifest-v3.sig") for item in assets)
+    if branded:
+        if old_pair:
+            raise ValueError("Old clients would select an incompatible component manifest")
+        names.append(primary)
+    modern = branded or old_pair
     if modern:
-        names += ["update-manifest-v3.json", "update-manifest-v3.sig"]
+        names += [stem + ".json", stem + ".sig"]
     for name in names:
         matches = [item for item in assets if item["name"] == name]
         if (len(matches) != 1 or matches[0]["state"] != "uploaded" or matches[0]["size"] <= 0
@@ -134,7 +146,7 @@ def validate_release(release, assets_dir):
         if file.stat().st_size != matches[0]["size"] or matches[0].get("digest") != "sha256:" + digest:
             raise ValueError(f"Release asset checksum mismatch: {name}")
     sums = (assets_dir / "SHA256SUMS.txt").read_text()
-    for name in (dmg, archive):
+    for name in {dmg, archive, primary}:
         expected = sha256_file(assets_dir / name)
         if not re.search(r"(?m)^" + expected + r"\s+\*?(?:\./)?" + re.escape(name) + r"$", sums):
             raise ValueError(f"Checksum file does not match {name}")
@@ -161,7 +173,14 @@ def validate_release(release, assets_dir):
         raise ValueError("Update manifest does not match the tag and archive")
     with zipfile.ZipFile(assets_dir / archive) as zipped:
         reject_steam_runtime_in_zip(zipped)
-        plist = plistlib.loads(zipped.read("HD2FXNative.app/Contents/Info.plist"))
+        plist = plistlib.loads(zipped.read(LEGACY_ROOT + "/Contents/Info.plist"))
+    if branded:
+        if manifest["schema"] != 2 or "components" in manifest or require_names(plist) != PRODUCT:
+            raise ValueError("Published Stable clients require a schema-2 migration to the canonical App")
+        with zipfile.ZipFile(assets_dir / primary) as zipped:
+            reject_steam_runtime_in_zip(zipped)
+            if plistlib.loads(zipped.read(APP + "/Contents/Info.plist")) != plist:
+                raise ValueError("Migration and full ZIP identities differ")
     if (plist.get("CFBundleShortVersionString") != version
             or plist.get("CFBundleVersion") != str(manifest["build"])
             or plist.get("CFBundleIdentifier") != manifest["bundleID"]):
@@ -176,10 +195,14 @@ def validate_release(release, assets_dir):
     if manifest["schema"] == 3:
         verify_component_assets(manifest, release, assets_dir)
     if modern:
-        run("swift", str(ROOT / "script/verify_stable_signatures.swift"), str(assets_dir), key_match.group(1), archive, "update-manifest-v3")
-        alternate = json.loads((assets_dir / "update-manifest-v3.json").read_bytes())
+        run("swift", str(ROOT / "script/verify_stable_signatures.swift"), str(assets_dir), key_match.group(1), primary, stem)
+        alternate = json.loads((assets_dir / (stem + ".json")).read_bytes())
         binding = ("version", "build", "platform", "architecture", "channel", "bundleID", "sourceCommit",
-                   "minimumSystemVersion", "archive", "length", "sha256")
+                   "minimumSystemVersion")
+        if (alternate.get("archive") != primary or alternate.get("sha256") != sha256_file(assets_dir / primary)
+                or alternate.get("length") != (assets_dir / primary).stat().st_size
+                or not 0 < alternate["length"] <= 2_147_483_648):
+            raise ValueError("Component manifest does not bind the complete ZIP")
         if alternate.get("schema") != 3 or any(alternate.get(key) != manifest.get(key) for key in binding):
             raise ValueError("The two signed manifests disagree on release identity")
         verify_component_assets(alternate, release, assets_dir)
@@ -228,7 +251,7 @@ def updated_readme(text, version, build, dmg, commit):
 
 
 def verify_public_asset(url):
-    request = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "HD2FXNative-release-check"})
+    request = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "HELLDIVERS2-FX-Launcher-release-check"})
     with urllib.request.urlopen(request, timeout=30) as response:
         destination = urllib.parse.urlparse(response.geturl())
         if (response.status not in (200, 206) or destination.scheme != "https"

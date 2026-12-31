@@ -3,7 +3,7 @@ import Foundation
 @main struct UpdateArchivePathChecks {
     static func main() throws {
         typealias Entry = UpdateArchiveEntry
-        let root = "HD2FXNative.app"
+        let root = "HELLDIVERS 2 FX Launcher.app"
         func e(_ p: String, _ kind: Entry.Kind) -> Entry { Entry(path: root + "/" + p, kind: kind) }
         func rejects(_ entries: [Entry]) -> Bool { do { try UpdateArchivePathPolicy.validate(entries, expectedRoot: root); return false } catch { return true } }
         let valid: [Entry] = [e("Contents/Frameworks/Sparkle.framework/Versions/A/Sparkle", .file),

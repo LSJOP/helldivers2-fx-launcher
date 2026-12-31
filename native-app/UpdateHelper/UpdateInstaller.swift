@@ -37,6 +37,9 @@ enum UpdateInstaller {
         var new: BundleIdentity?
         var newVersion: String?
         var newBuild: String?
+        // The 1.6.5 Helper may have exchanged the bundles just before it exited.
+        // Its journal has no layout marker and the backup still has its wire name.
+        var productLayout: Bool?
     }
 
     private static var installedBundle: URL {
@@ -89,12 +92,14 @@ enum UpdateInstaller {
               bundle.infoDictionary?["SUPublicEDKey"] as? String == state.key
         else { throw NativeUpdateFailure.integrity }
         let name = installed.lastPathComponent
-        let staged = directory.appendingPathComponent(identifier == NativeReleaseService.betaBundleID ? NativeReleaseService.betaRoot : ComponentUpdate.rootName)
+        let backupName = identifier == NativeReleaseService.betaBundleID ? NativeReleaseService.betaRoot :
+            state.productLayout == true ? ComponentUpdate.rootName : ComponentUpdate.legacyRoot
+        let staged = directory.appendingPathComponent(backupName)
         let installedIdentity = try identity(parentFD, name)
         if BundleIdentity(installedIdentity) == state.old {
             _ = try validate(installed, version: state.oldVersion, build: state.oldBuild, key: state.key, identifier: identifier)
             guard state.phase != .confirmed else { throw NativeUpdateFailure.integrity }
-            try archiveTransaction(directory, parent: parent, message: "interrupted transaction recovered with original bundle")
+            try archiveTransaction(directory, parent: parent, backupName: backupName, message: "interrupted transaction recovered with original bundle")
             return
         }
 
@@ -104,7 +109,7 @@ enum UpdateInstaller {
         _ = try validate(installed, version: version, build: build, key: state.key, identifier: identifier)
         let oldExecutable = try validate(staged, version: state.oldVersion, build: state.oldBuild, key: state.key, identifier: identifier)
         if state.phase == .confirmed {
-            try archiveTransaction(directory, parent: parent, message: "confirmed transaction cleaned up")
+            try archiveTransaction(directory, parent: parent, backupName: backupName, message: "confirmed transaction cleaned up")
             return
         }
         let oldIdentity = try identity(fd, staged.lastPathComponent)
@@ -117,7 +122,7 @@ enum UpdateInstaller {
         try? persist(state, in: directory, fd: fd)
         try exchange(parentFD, name, fd, staged.lastPathComponent, installedIdentity, oldIdentity)
         try launchAndConfirm(installed.appendingPathComponent(oldExecutable), directory: directory)
-        try archiveTransaction(directory, parent: parent, message: "interrupted exchange rolled back and original confirmed")
+        try archiveTransaction(directory, parent: parent, backupName: backupName, message: "interrupted exchange rolled back and original confirmed")
     }
 
     private static func renameLegacy() throws {
@@ -126,10 +131,10 @@ enum UpdateInstaller {
               let token = UUID(uuidString: args[3]), let running = NSRunningApplication(processIdentifier: pid)
         else { throw NativeUpdateFailure.integrity }
         let original = installedBundle
-        guard original.lastPathComponent == ComponentUpdate.rootName,
+        guard original.lastPathComponent == ComponentUpdate.legacyRoot,
               running.bundleURL?.resolvingSymlinksInPath() == original,
               let bundle = Bundle(url: original),
-              bundle.infoDictionary?["HD2LegacyNameMigration"] as? Bool == true,
+              ComponentUpdate.matchesProduct(bundle),
               let identifier = bundle.bundleIdentifier,
               [NativeReleaseService.bundleID, NativeReleaseService.testBundleID].contains(identifier),
               let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String,
@@ -138,7 +143,7 @@ enum UpdateInstaller {
         else { throw NativeUpdateFailure.integrity }
         let relativeExecutable = try validate(original, version: version, build: build, key: key, identifier: identifier)
         let parent = original.deletingLastPathComponent()
-        let destination = parent.appendingPathComponent("HELLDIVERS 2 FX Launcher.app")
+        let destination = parent.appendingPathComponent(ComponentUpdate.rootName)
         let from = original.lastPathComponent
         let to = destination.lastPathComponent
         let parentFD = open(parent.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
@@ -154,7 +159,7 @@ enum UpdateInstaller {
 
         // Keep the old update journal authoritative until the installed helper
         // has confirmed the target and finished its exchange transaction.
-        let transaction = parent.appendingPathComponent(".HD2FXNative-update")
+        let transaction = parent.appendingPathComponent(NativeReleaseService.transactionName(identifier))
         guard wait(seconds: 30, until: { !FileManager.default.fileExists(atPath: transaction.path) }),
               try identity(parentFD, from) == originalIdentity else { throw NativeUpdateFailure.integrity }
         try Data().write(to: directory.appendingPathComponent("prepared"), options: .withoutOverwriting)
@@ -184,7 +189,7 @@ enum UpdateInstaller {
         }
     }
 
-    private static func archiveTransaction(_ directory: URL, parent: URL, message: String) throws {
+    private static func archiveTransaction(_ directory: URL, parent: URL, backupName: String, message: String) throws {
         let log = try FileHandle(forWritingTo: directory.appendingPathComponent("journal.log"))
         defer { try? log.close() }
         try log.seekToEnd()
@@ -192,9 +197,7 @@ enum UpdateInstaller {
         try log.synchronize()
         let history = parent.appendingPathComponent(directory.lastPathComponent + "-" + UUID().uuidString)
         try FileManager.default.moveItem(at: directory, to: history)
-        let appRoot = directory.lastPathComponent == NativeReleaseService.transactionName(NativeReleaseService.betaBundleID)
-            ? NativeReleaseService.betaRoot : ComponentUpdate.rootName
-        for name in ["archive.zip", appRoot] {
+        for name in ["archive.zip", backupName] {
             try? FileManager.default.removeItem(at: history.appendingPathComponent(name))
         }
     }
@@ -262,7 +265,7 @@ enum UpdateInstaller {
         _ = try validate(installed, version: currentVersion, build: currentBuild, key: encoded, identifier: identifier)
         let old = try identity(parentFD, installed.lastPathComponent)
         var state = Transaction(phase: .preparing, target: installed.path, old: BundleIdentity(old),
-                                oldVersion: currentVersion, oldBuild: currentBuild, key: encoded)
+                                oldVersion: currentVersion, oldBuild: currentBuild, key: encoded, productLayout: true)
         try persist(state, in: transaction, fd: transactionFD)
         defer { if !finished { try? record("transaction ended with error") } }
         let request = URL(fileURLWithPath: arguments[1], isDirectory: true).standardizedFileURL
@@ -360,6 +363,13 @@ enum UpdateInstaller {
             try componentUpdate.verifyTarget(staged, manifest: manifest, publicKey: publicBytes)
         }
         try record("verified")
+        // Compatibility is strictly one-way. Only the original / rollback bundle
+        // may still contain the pre-migration executable.
+        if !beta {
+            guard let target = Bundle(url: staged), ComponentUpdate.matchesProduct(target) else {
+                throw NativeUpdateFailure.integrity
+            }
+        }
         let newExecutable = try validate(staged, version: manifest.version, build: String(manifest.build), key: encoded, identifier: identifier)
         let oldExecutable = try validate(installed, version: currentVersion, build: currentBuild, key: encoded, identifier: identifier)
         let installedIdentity = try identity(parentFD, installed.lastPathComponent)
@@ -476,11 +486,11 @@ enum UpdateInstaller {
         }
         if identifier == NativeReleaseService.betaBundleID {
             guard betaReady(bundle), bundle.infoDictionary?["HD2BetaReleaseVersion"] as? String == version,
-                  executable == "HELLDIVERS 2 FX Launcher Beta" else { throw NativeUpdateFailure.integrity }
+                  executable == ComponentUpdate.productName + " Beta" else { throw NativeUpdateFailure.integrity }
         } else {
             guard (bundle.infoDictionary?["HD2UpdateChannel"] as? String)?.lowercased() != "beta",
                   bundle.infoDictionary?["CFBundleShortVersionString"] as? String == version,
-                  ["HD2FXNative", "HELLDIVERS 2 FX Launcher"].contains(executable) else { throw NativeUpdateFailure.integrity }
+                  executable == ComponentUpdate.legacyExecutable || ComponentUpdate.matchesProduct(bundle) else { throw NativeUpdateFailure.integrity }
         }
         return "Contents/MacOS/" + executable
     }

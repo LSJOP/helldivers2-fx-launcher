@@ -92,7 +92,7 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 ## 简体中文
 
-绝地潜兵2 FX启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
+绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
 ### v1.6.6 正式版候选 · 尚未发布
 
@@ -137,7 +137,7 @@ DXMT 超分作用于游戏层，FX 设置页的超分作用于 Guest 桌面。�
 ### 安装或更新
 
 1. 使用运行 macOS 14 或更新系统的 Apple Silicon Mac。安装 [FX Steam Launcher] 1.14.0 或更新版本，并在 FX 内的 Steam 安装正版《绝地潜兵 2》。
-2. 打开 DMG，将绝地潜兵2 FX启动器拖入「应用程序」。已安装 Stable 的用户可在「设置 → 软件更新」检查更新。
+2. 打开 DMG，将绝地潜兵 2 FX 启动器拖入「应用程序」。已安装 Stable 的用户可在「设置 → 软件更新」检查更新。
 3. 在总览选择 FX 实例，点击「启动 HELLDIVERS 2」。「检查环境」可在游戏未运行时验证或修复环境。无法自动认证时，可在设置中输入凭据。
 
 下载后请核对 DMG 的 SHA-256。App 使用临时签名（ad-hoc）。如果 macOS 拦截了已核验的下载，可在「系统设置 → 隐私与安全性 → 仍要打开」继续。 [SHA256SUMS.txt](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest/download/SHA256SUMS.txt)

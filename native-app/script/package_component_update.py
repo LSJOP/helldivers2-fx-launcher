@@ -15,7 +15,9 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE_ID = "com.lsjop.helldivers2fx.native.phase1"
+sys.path.insert(0, str(ROOT / "script"))
+from product_identity import (APP, ASSET, BUNDLE_ID, COMPONENT_STEM, LEGACY_ROOT, PRODUCT,
+                              canonical, require_names, stable_zip)
 REPOSITORY = "https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/"
 MAX_BYTES = 2_147_483_648
 DESTINATIONS = {
@@ -78,10 +80,11 @@ def asset(path, tag):
                 sha256=digest(path), expandedBytes=expanded)
 
 
-def reusable_assets(previous, info):
+def reusable_assets(previous, info, stem=None):
     if previous is None:
         return {}
-    stem = "update-manifest-v3" if (previous / "update-manifest-v3.json").is_file() else "update-manifest"
+    stem = stem or next((item for item in (COMPONENT_STEM, "update-manifest-v3") if
+                 (previous / (item + ".json")).exists() or (previous / (item + ".sig")).exists()), "update-manifest")
     manifest_path = previous / (stem + ".json")
     if manifest_path.stat().st_size > 65_536:
         raise ValueError("Previous manifest exceeds the protocol limit")
@@ -121,13 +124,16 @@ def sign(output, stem, key, info, archive):
                     str(output), public_key, archive.name, stem], check=True)
 
 
-def sign_manifests(directory, manifest, info, key, legacy=True):
+def sign_manifests(directory, manifest, info, key, migration=True):
     full = directory / manifest["archive"]
-    stem = "update-manifest-v3" if legacy else "update-manifest"
+    stem = COMPONENT_STEM if migration else "update-manifest"
     sign(directory, stem, key, info, full)
-    if legacy and manifest["channel"] == "stable" and manifest["length"] <= 536_870_912:
+    if migration:
+        full = directory / stable_zip("v" + manifest["version"], migration=True)
+        if not 0 < full.stat().st_size <= 536_870_912:
+            raise ValueError("Migration ZIP exceeds the published client's limit")
         old = {name: value for name, value in manifest.items() if name != "components"}
-        old["schema"] = 2
+        old.update(schema=2, archive=full.name, length=full.stat().st_size, sha256=digest(full))
         old["archiveEdSignature"] = subprocess.check_output(
             ["/usr/bin/swift", str(ROOT / "script/update_signing.swift"), "sign", str(key), str(full)],
             text=True).strip()
@@ -135,13 +141,74 @@ def sign_manifests(directory, manifest, info, key, legacy=True):
         sign(directory, "update-manifest", key, info, full)
 
 
+def archive_contents(path, root):
+    """Only compare preflighted archives. Bind path, kind, mode and every byte."""
+    records = {}
+    with zipfile.ZipFile(path) as packed:
+        for item in packed.infolist():
+            name, sep, relative = item.filename.partition("/")
+            if name != root or not sep or relative in records:
+                raise ValueError("Unexpected ZIP root or duplicate entry")
+            sha = hashlib.sha256()
+            with packed.open(item) as stream:
+                for chunk in iter(lambda: stream.read(1_048_576), b""):
+                    sha.update(chunk)
+            if relative:
+                records[relative] = (item.external_attr >> 16, item.file_size, sha.hexdigest())
+        info = plistlib.loads(packed.read(root + "/Contents/Info.plist"))
+        if require_names(info) != PRODUCT or info.get("CFBundleIdentifier") != BUNDLE_ID:
+            raise ValueError("Unexpected archive identity")
+    return records
+
+
+def verify_delivery(directory, extracted, mounted, tag, commit):
+    manifest = json.loads((directory / (COMPONENT_STEM + ".json")).read_bytes())
+    target = manifest["components"]
+    core = target["core"]
+    full = directory / stable_zip(tag)
+    delta = directory / stable_zip(tag, core=True)
+    migration = directory / stable_zip(tag, migration=True)
+    for parent in (mounted, extracted):
+        if list(parent.glob("*.app")) != [parent / APP]:
+            raise ValueError("Expected exactly one canonical App")
+        app = parent / APP
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        metadata = json.loads((app / "Contents/Resources/BuildMetadata.json").read_bytes())
+        if (require_names(info) != PRODUCT or info["CFBundleIdentifier"] != manifest["bundleID"]
+                or info["CFBundleShortVersionString"] != tag[1:] or info["CFBundleVersion"] != str(manifest["build"])
+                or info["SUPublicEDKey"] != re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY = (.+)$",
+                                                       (ROOT / "Config/Updates.xcconfig").read_text())[1]
+                or metadata["commit"] != commit or inventory(app) != (target["targetTreeSHA256"], target["targetBytes"])):
+            raise ValueError("DMG or full ZIP differs from the exact signed target")
+    if (manifest["archive"] != full.name or manifest["sha256"] != digest(full)
+            or manifest["length"] != full.stat().st_size or manifest["sourceCommit"] != commit
+            or manifest["version"] != tag[1:] or core != asset(delta, tag)
+            or {m["id"]: m["path"] for m in target["modules"]} != DESTINATIONS
+            or len(target["modules"]) != len(DESTINATIONS)):
+        raise ValueError("Inconsistent target or Core manifest")
+    for module in target["modules"]:
+        tree, size = inventory(extracted / APP / module["path"])
+        if tree != module["treeSHA256"] or size != module["artifact"]["expandedBytes"]:
+            raise ValueError("Component does not belong to the signed target")
+    files = archive_contents(full, APP)
+    if files != archive_contents(migration, LEGACY_ROOT):
+        raise ValueError("The migration ZIP changed signed contents")
+    expected = {key: value for key, value in files.items()
+                if not any(key == part or key.startswith(part + "/") for part in DESTINATIONS.values())}
+    if expected != archive_contents(delta, APP):
+        raise ValueError("Core must contain the same product minus only signed deployment modules")
+    print("PASS: one signed product across DMG, complete, Core and migration ZIPs")
+
+
 def finalize(directory, key):
-    versioned = directory / "update-manifest-v3.json"
+    versioned = directory / (COMPONENT_STEM + ".json")
     manifest = json.loads(versioned.read_bytes())
     commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     if (manifest["schema"] != 3 or manifest["bundleID"] != BUNDLE_ID or manifest["sourceCommit"] != commit
             or manifest["channel"] != "stable" or not re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
-            or manifest["archive"] != f'HD2FXNative-v{manifest["version"]}-arm64.zip'):
+            or not canonical("v" + manifest["version"])
+            or manifest["archive"] != stable_zip("v" + manifest["version"])
+            or any(directory.glob("update-manifest-v3.*"))):
         raise ValueError("Unsigned preparation must match the exact Stable source checkout")
     full = directory / manifest["archive"]
     if full.stat().st_size != manifest["length"] or digest(full) != manifest["sha256"]:
@@ -156,108 +223,40 @@ def finalize(directory, key):
 
 
 def create_dmg(app, output, tag):
-    image = output / f"HELLDIVERS2-FX-Launcher-{tag}-arm64.dmg"
+    image = output / f"{ASSET}-{tag}-arm64.dmg"
     with tempfile.TemporaryDirectory(dir=output) as staging:
         folder = Path(staging)
-        subprocess.run(["/usr/bin/ditto", str(app), str(folder / "HELLDIVERS 2 FX Launcher.app")], check=True)
+        subprocess.run(["/usr/bin/ditto", str(app), str(folder / APP)], check=True)
         (folder / "Applications").symlink_to("/Applications")
         subprocess.run(["/usr/bin/hdiutil", "create", "-srcfolder", str(folder), "-format", "UDZO",
-                        "-volname", "HELLDIVERS 2 FX Launcher", str(image)], check=True)
+                        "-volname", PRODUCT, str(image)], check=True)
     return image
 
 
-def bridge(app, output, minimum, signing_key, make_dmg):
-    with (app / "Contents/Info.plist").open("rb") as stream:
-        info = plistlib.load(stream)
-    version = info["CFBundleShortVersionString"]
-    build = int(info["CFBundleVersion"])
-    if (app.resolve() != app or app.name != "HD2FXNative.app" or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
-            or not 0 < minimum < build or info.get("CFBundleIdentifier") != BUNDLE_ID or not signing_key):
-        raise ValueError("A signed stable transition App and the pinned signing key are required")
-    subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
-    resources = app / "Contents/Resources"
-    retired = resources / "Deployment/SteamLinuxRuntime_4"
-    if retired.exists() or retired.is_symlink():
-        raise ValueError("Steam-managed Runtime cannot be packaged as an App update")
-    with (resources / "BuildMetadata.json").open() as f:
-        meta = json.load(f)
-    commit = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
-    if (meta["commit"] != commit or meta["version"] != version or str(meta["build"]) != str(build)
-            or meta["configuration"] != "Release" or meta["source_dirty"]):
-        raise ValueError("App build does not match the clean release source")
-    tag = "v" + version
-    output.mkdir(mode=0o700)
-    try:
-        archive = output / f"HD2FXNative-{tag}-arm64.zip"
-        subprocess.run([str(ROOT / "script/package_update_zip.sh"), str(app), str(archive)], check=True)
-        archive_asset = asset(archive, tag)
-        if archive_asset["length"] > 536_870_912:
-            raise ValueError("Transition archive exceeds the legacy client limit")
-        core = output / f"HD2FXNative-{tag}-core-arm64.zip"
-        shutil.copyfile(archive, core)
-        tree, size = inventory(app)
-        with tempfile.TemporaryDirectory(dir=output) as tmp:
-            subprocess.run(["/usr/bin/ditto", "-x", "-k", str(core), tmp], check=True)
-            assembled = Path(tmp) / app.name
-            if inventory(assembled) != (tree, size):
-                raise ValueError("Core round trip does not match the target")
-            subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(assembled)], check=True)
-        if archive_asset["expandedBytes"] != size:
-            raise ValueError("Transition archive expansion differs from the target")
-        manifest = dict(schema=2, bundleID=BUNDLE_ID, version=version, build=build, channel="stable",
-                        platform="macOS", architecture="arm64", minimumSystemVersion=info["LSMinimumSystemVersion"],
-                        archive=archive.name, length=archive_asset["length"], sha256=archive_asset["sha256"],
-                        sourceCommit=commit)
-        signature = subprocess.check_output(["/usr/bin/swift", str(ROOT / "script/update_signing.swift"),
-                                             "sign", str(signing_key), str(archive)], text=True).strip()
-        (output / "update-manifest.json").write_text(json.dumps(dict(manifest, archiveEdSignature=signature),
-                                                                sort_keys=True, separators=(",", ":")) + "\n")
-        sign(output, "update-manifest", signing_key, info, archive)
-        manifest.update(schema=3, components=dict(protocolVersion=1, minimumBaseBuild=minimum,
-                        targetTreeSHA256=tree, targetBytes=size, core=asset(core, tag), modules=[]))
-        (output / "update-manifest-v3.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
-        sign(output, "update-manifest-v3", signing_key, info, archive)
-        if make_dmg:
-            create_dmg(app, output, tag)
-        artifacts = sorted(path for path in output.iterdir() if path.is_file())
-        (output / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))
-        for path in artifacts:
-            print(path.name, path.stat().st_size)
-    except BaseException:
-        shutil.rmtree(output)
-        raise
+def migration_zip(full, destination):
+    """The 1.6.5 preflight requires an old ZIP prefix. Never create a second App."""
+    with zipfile.ZipFile(full) as source, zipfile.ZipFile(destination, "x", allowZip64=False) as archive:
+        for item in source.infolist():
+            root, sep, relative = item.filename.partition("/")
+            if root != APP or not sep:
+                raise ValueError("Unexpected full archive root")
+            # Preserve signed bytes, symlinks and POSIX modes. Do not copy path extra fields.
+            alias = zipfile.ZipInfo(LEGACY_ROOT + "/" + relative, item.date_time)
+            alias.external_attr = item.external_attr
+            alias.compress_type = item.compress_type
+            with source.open(item) as reader, archive.open(alias, "w") as writer:
+                shutil.copyfileobj(reader, writer, 1_048_576)
+    if not 0 < destination.stat().st_size <= 536_870_912:
+        raise ValueError("Migration ZIP exceeds the published client's limit")
 
 
 def run(app, output, minimum, local_test, previous=None, dmg=False, signing_key=None, prepare_only=False):
-    if local_test:
-        return package(app, output, minimum, True, previous, app if dmg else None, signing_key, prepare_only)
-    if app.name != "HELLDIVERS 2 FX Launcher.app" or app.resolve() != app or output.exists():
-        raise ValueError("A canonical signed App and a new output directory are required")
-    subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
-    with tempfile.TemporaryDirectory() as stage:
-        legacy = Path(stage).resolve() / "HD2FXNative.app"
-        make_legacy_variant(app, legacy)
-        return package(legacy, output, minimum, False, previous, app if dmg else None, signing_key, prepare_only)
-
-
-def make_legacy_variant(app, legacy):
-    subprocess.run(["/usr/bin/ditto", str(app), str(legacy)], check=True)
-    plist = legacy / "Contents/Info.plist"
-    info = plistlib.loads(plist.read_bytes())
-    if info["CFBundleExecutable"] != "HELLDIVERS 2 FX Launcher" or "HD2LegacyNameMigration" in info:
-        raise ValueError("Unexpected canonical bundle identity")
-    executable = legacy / "Contents/MacOS" / info["CFBundleExecutable"]
-    executable.rename(executable.with_name("HD2FXNative"))
-    info.update(CFBundleExecutable="HD2FXNative", HD2LegacyNameMigration=True)
-    plist.write_bytes(plistlib.dumps(info, fmt=plistlib.FMT_BINARY))
-    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(legacy)], check=True)
-
-
-def package(app, output, minimum, local_test, previous, dmg_app, signing_key, prepare_only):
-    if app.name != "HD2FXNative.app" or app.resolve() != app or output.exists():
+    if app.name != APP or app.resolve() != app or output.exists():
         raise ValueError("An absolute signed App path and a new output directory are required")
     with (app / "Contents/Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
+    if require_names(info) != PRODUCT:
+        raise ValueError("Expected a canonical Stable product")
     resources = app / "Contents/Resources"
     retired = resources / "Deployment/SteamLinuxRuntime_4"
     if retired.exists() or retired.is_symlink():
@@ -269,11 +268,11 @@ def package(app, output, minimum, local_test, previous, dmg_app, signing_key, pr
             or any(os.environ.get(name) for name in ("CI", "GITHUB_ACTIONS"))):
             raise ValueError("Private fixtures require the isolated local test identity and ignored build directory")
     else:
-        subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app), "--legacy-release"], check=True)
+        subprocess.run([str(ROOT / "script/check_release_bundle.sh"), str(app)], check=True)
         if not signing_key and not prepare_only:
             raise ValueError("Public component updates require the pinned signing key")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app)], check=True)
-    arch = subprocess.check_output(["/usr/bin/lipo", "-archs", str(app / "Contents/MacOS/HD2FXNative")], text=True).strip()
+    arch = subprocess.check_output(["/usr/bin/lipo", "-archs", str(app / "Contents/MacOS" / PRODUCT)], text=True).strip()
     if arch != "arm64":
         raise ValueError("Expected an arm64 target")
     version = info["CFBundleShortVersionString"]
@@ -283,6 +282,8 @@ def package(app, output, minimum, local_test, previous, dmg_app, signing_key, pr
     if not 0 < minimum < build:
         raise ValueError("Invalid minimum base build")
     tag = "v" + version
+    if not local_test and not canonical(tag):
+        raise ValueError("Stable packaging requires a product-name release")
     target_hash, target_size = inventory(app)
     catalogue = json.loads((resources / "deployment-components-v1.json").read_text())
     versions = {item["name"]: item["version"] for item in catalogue["bundleArchives"]}
@@ -297,11 +298,11 @@ def package(app, output, minimum, local_test, previous, dmg_app, signing_key, pr
     previous_modules = reusable_assets(previous, info)
     output.mkdir(mode=0o700)
     try:
-        full = output / f"HD2FXNative-{tag}-arm64.zip"
+        full = output / f"{ASSET}-{tag}-arm64.zip"
         zip_app(app, full)
         full_asset = asset(full, tag)
-        if not local_test and full_asset["length"] > 536_870_912:
-            raise ValueError("Full update ZIP exceeds the legacy client limit")
+        if not local_test:
+            migration_zip(full, output / stable_zip(tag, migration=True))
         if full_asset["expandedBytes"] != target_size:
             raise ValueError("Full ZIP inventory does not match the signed target")
         with tempfile.TemporaryDirectory(dir=output) as temporary:
@@ -326,7 +327,7 @@ def package(app, output, minimum, local_test, previous, dmg_app, signing_key, pr
                     raise ValueError("Component ZIP inventory does not match the signed target")
                 modules.append(dict(id=identifier, version=versions[identifier], path=relative,
                                     treeSHA256=tree, artifact=packed))
-            core_zip = output / f"HD2FXNative-{tag}-core-arm64.zip"
+            core_zip = output / f"{ASSET}-{tag}-core-arm64.zip"
             zip_app(core, core_zip)
         core_asset = asset(core_zip, tag)
         if core_asset["expandedBytes"] + sum(item["artifact"]["expandedBytes"] for item in modules) != target_size:
@@ -358,13 +359,13 @@ def package(app, output, minimum, local_test, previous, dmg_app, signing_key, pr
                         length=full_asset["length"], sha256=full_asset["sha256"], sourceCommit=commit,
                         components=dict(protocolVersion=1, minimumBaseBuild=minimum, targetTreeSHA256=target_hash,
                                         targetBytes=target_size, core=core_asset, modules=modules))
-        stem = "update-manifest-v3" if not local_test else "update-manifest"
+        stem = COMPONENT_STEM if not local_test else "update-manifest"
         (output / (stem + ".json")).write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
         if signing_key:
-            sign_manifests(output, manifest, info, signing_key, legacy=not local_test)
+            sign_manifests(output, manifest, info, signing_key, migration=not local_test)
         print(f"App {target_size} bytes, Full ZIP {full.stat().st_size} bytes, Core ZIP {core_zip.stat().st_size} bytes")
-        if dmg_app:
-            image = create_dmg(dmg_app, output, tag)
+        if dmg:
+            image = create_dmg(app, output, tag)
             print(f"DMG {image.stat().st_size} bytes")
         artifacts = sorted(path for path in output.iterdir() if path.is_file())
         (output / "SHA256SUMS.txt").write_text("".join(f"{digest(path)}  {path.name}\n" for path in artifacts))
@@ -386,14 +387,8 @@ if __name__ == "__main__":
     parser.add_argument("--dmg", action="store_true")
     parser.add_argument("--signing-key", type=Path, help="Reviewed existing operator key matching the App trust root")
     parser.add_argument("--prepare-only", action="store_true", help="Prepare unsigned assets for the operator signer")
-    parser.add_argument("--bridge", action="store_true", help="Publish two signed manifest schemas without private modules")
     args = parser.parse_args()
-    if args.prepare_only and (args.local_test or args.bridge or args.signing_key):
+    if args.prepare_only and (args.local_test or args.signing_key):
         parser.error("Unsigned preparation is a separate production packaging step")
-    if args.bridge:
-        if args.local_test or args.previous:
-            parser.error("A release bridge cannot use local test or previous component inputs")
-        bridge(args.app.absolute(), args.output.absolute(), args.minimum_base_build, args.signing_key, args.dmg)
-        raise SystemExit(0)
     run(args.app.absolute(), args.output.absolute(), args.minimum_base_build, args.local_test,
         args.previous, args.dmg, args.signing_key, args.prepare_only)

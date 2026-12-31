@@ -9,7 +9,7 @@ import tempfile
 
 from sync_stable_release import (
     BASE, REPO, ROOT, TAG, dmg_name, release_for, run, sha256_file, updated_readme,
-    validate_release, verify_public_asset,
+    validate_release, verify_public_asset, canonical, component_stem, stable_zip,
 )
 
 
@@ -54,6 +54,13 @@ def readme_changes(version, build, commit):
     }
 
 
+def update_assets(tag):
+    names = [stable_zip(tag), stable_zip(tag, core=True), dmg_name(tag)]
+    if canonical(tag):
+        names.append(stable_zip(tag, migration=True))
+    return names
+
+
 def stage_hosted_artifacts(tag, commit, release, latest, run_id):
     """Resume a signed draft with bytes from the tested build and approved prior source."""
     if not re.fullmatch(r"[1-9][0-9]*", run_id) or not release["draft"]:
@@ -65,8 +72,8 @@ def stage_hosted_artifacts(tag, commit, release, latest, run_id):
             or build["head_repository"]["full_name"] != REPO):
         raise ValueError("Hosted artifacts must come from successful Native CI at the exact tag commit")
 
-    base = f"HD2FXNative-{tag}"
-    binary_names = [f"{base}-arm64.zip", f"{base}-core-arm64.zip", dmg_name(tag)]
+    binary_names = update_assets(tag)
+    stem = component_stem(tag)
     approvals = json.loads(run("git", "show", f"{commit}:native-app/Resources/distribution-approvals-v1.json"))
     proton = next(item for item in approvals["components"] if item["id"] == "proton-je")
     source = proton["correspondingSourceArchive"]
@@ -76,13 +83,16 @@ def stage_hosted_artifacts(tag, commit, release, latest, run_id):
         signed = stage / "signed"
         binary = stage / "binary"
         signed.mkdir()
-        for name in ["SHA256SUMS.txt", "update-manifest-v3.json", "update-manifest-v3.sig"]:
+        metadata = ["SHA256SUMS.txt", stem + ".json", stem + ".sig"]
+        if canonical(tag):
+            metadata += ["update-manifest.json", "update-manifest.sig"]
+        for name in metadata:
             run("gh", "release", "download", tag, "--repo", REPO, "--pattern", name, "--dir", str(signed))
         config = run("git", "show", f"{commit}:native-app/Config/Updates.xcconfig")
         key = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$", config)[1]
         run("swift", str(ROOT / "script/verify_stable_signatures.swift"), str(signed), key,
-            binary_names[0], "update-manifest-v3")
-        manifest = json.loads((signed / "update-manifest-v3.json").read_bytes())
+            binary_names[0], stem)
+        manifest = json.loads((signed / (stem + ".json")).read_bytes())
         if manifest["sourceCommit"] != commit or manifest["version"] != tag[1:]:
             raise ValueError("Signed manifest does not identify the requested build")
         sums = {}
@@ -95,6 +105,12 @@ def stage_hosted_artifacts(tag, commit, release, latest, run_id):
                 or sums.get(binary_names[1]) != manifest["components"]["core"]["sha256"]
                 or sums.get(source) != proton["correspondingSourceSHA256"]):
             raise ValueError("Draft checksums differ from approved sources or signed manifest")
+        if canonical(tag):
+            migration = json.loads((signed / "update-manifest.json").read_bytes())
+            if (migration.get("schema") != 2 or migration.get("archive") != binary_names[3]
+                    or sums.get(binary_names[3]) != migration.get("sha256")
+                    or any(migration[k] != manifest[k] for k in ("sourceCommit", "version", "build", "bundleID"))):
+                raise ValueError("Incorrect migration payload in draft")
         missing = []
         for name in [*binary_names, source]:
             asset = existing.get(name)
@@ -148,8 +164,7 @@ def verify_release():
             run(sys.executable, str(ROOT / "script/check_proton_fx_release.py"))
         candidate_run = os.environ.get("CANDIDATE_RUN")
         names = {asset["name"] for asset in release["assets"]}
-        binary_names = {f"HD2FXNative-{tag}-arm64.zip", f"HD2FXNative-{tag}-core-arm64.zip",
-                        dmg_name(tag)}
+        binary_names = set(update_assets(tag))
         if not candidate_run and (not binary_names.issubset(names)
                                   or not any(name.endswith("-corresponding-source.tar.xz") for name in names)):
             endpoint = f"repos/{REPO}/actions/workflows/native-ci.yml/runs"
@@ -190,7 +205,7 @@ def verify_release():
             old = published_manifest(latest, prior)
             if int(build) <= int(old["build"]):
                 raise ValueError("Stable build number must increase")
-        component_manifest = directory / "update-manifest-v3.json"
+        component_manifest = directory / (component_stem(tag) + ".json")
         if not component_manifest.exists():
             component_manifest = directory / "update-manifest.json"
         components = json.loads(component_manifest.read_bytes()).get("components", {})
@@ -242,7 +257,8 @@ def verify_inventory(release, directory, commit, strict):
 
 
 def verify_distribution(tag, directory, assets, approvals, commit):
-    required = {"update-manifest-v3.json", "update-manifest-v3.sig", "THIRD_PARTY_NOTICES.md"}
+    stem = component_stem(tag)
+    required = {stem + ".json", stem + ".sig", "THIRD_PARTY_NOTICES.md"}
     proton = next(item for item in approvals["components"] if item["id"] == "proton-je")
     source = proton["correspondingSourceArchive"]
     required.add(source)

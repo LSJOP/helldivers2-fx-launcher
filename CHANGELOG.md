@@ -16,6 +16,8 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 - Preview three sound themes in Settings. Your volume and mute preferences are preserved.
 <!-- highlights-en:end -->
 
+The launcher keeps its product name after an update. Upgrading from v1.6.5 requires one full download. Your settings stay in place.
+
 Game Performance shows the last verified FX snapshot. Missing measurements stay unknown.
 
 DX11 presets use Native 100%. Performance and Balanced request 1080p and 1440p with 2× respectively. Quality requests 2160p without generation. Available modes depend on the display and Guest. DXMT upscaling cannot be combined with 2× here. DX12 keeps its existing launch path.

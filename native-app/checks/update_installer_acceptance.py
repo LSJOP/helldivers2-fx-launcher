@@ -5,6 +5,7 @@ from pathlib import Path
 repo = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(repo / 'native-app/script'))
 from package_component_update import inventory, DESTINATIONS
+from product_identity import APP, PRODUCT, LEGACY, ASSET
 root = Path(tempfile.mkdtemp(prefix='hd2-helper-acceptance-', dir='/private/tmp'))
 # Use the helper's actual test-ID-only cache location, never Stable's.
 cache_root = (Path.home() / 'Library/Caches/HD2FXNativeUpdateTest/VerifiedUpdates').resolve()
@@ -102,10 +103,10 @@ app.run()
 ''')
 binary=root/'fixture'
 swift(src,binary)
-def app(path, version, build, failure, *, identifier=test_id, channel='stable', marker='fixture'):
+def app(path, version, build, failure, *, identifier=test_id, channel='stable', marker='fixture', product=False):
     files=path/'Contents/MacOS'
     files.mkdir(parents=True)
-    executable = 'HELLDIVERS 2 FX Launcher Beta' if identifier == beta_id else 'HD2FXNative'
+    executable = 'HELLDIVERS 2 FX Launcher Beta' if identifier == beta_id else (PRODUCT if product else LEGACY)
     shutil.copy2(binary, files/executable)
     shutil.copy2(helper, files/'HD2UpdateInstaller')
     resources=path/'Contents/Resources'
@@ -113,7 +114,7 @@ def app(path, version, build, failure, *, identifier=test_id, channel='stable', 
     (resources/'signed-marker').write_text(marker)
     (path/'Contents/Info.plist').write_bytes(plistlib.dumps(dict(
         CFBundleIdentifier=identifier,
-        CFBundleExecutable=executable, CFBundlePackageType='APPL',
+        LSUIElement=True, CFBundleExecutable=executable, CFBundleName=executable, CFBundleDisplayName=executable, CFBundlePackageType='APPL',
         CFBundleVersion=str(build), CFBundleShortVersionString=version.split('-beta.')[0] if identifier == beta_id else version,
         HD2UpdateChannel=channel, SUPublicEDKey=public, FixtureFailure=failure,
         HD2BetaReleaseVersion=version if identifier == beta_id else '',
@@ -123,9 +124,9 @@ def app(path, version, build, failure, *, identifier=test_id, channel='stable', 
     run('codesign','--force','--deep','--sign','-',path,stderr=subprocess.STDOUT)
 
 def make_request(location, failure='success', *, version='1.0.2', channel='stable',
-                 payload_id=test_id, payload_channel='stable'):
-    package=location/'package/HD2FXNative.app'
-    app(package,version,2,failure,identifier=payload_id,channel=payload_channel)
+                 payload_id=test_id, payload_channel='stable', product=True):
+    package=location/'package'/APP
+    app(package,version,2,failure,identifier=payload_id,channel=payload_channel,product=product)
     request=cache_root/str(uuid.uuid4())
     request.mkdir(mode=0o700)
     created_requests.append(request)
@@ -134,7 +135,7 @@ def make_request(location, failure='success', *, version='1.0.2', channel='stabl
     manifest=request/'manifest.json'
     manifest.write_text(json.dumps(dict(schema=2,bundleID=test_id,
         version=version,build=2,channel=channel,platform='macOS',architecture='arm64',
-        minimumSystemVersion='14.0',archive=f'HD2FXNative-v{version}-arm64.zip',
+        minimumSystemVersion='14.0',archive=f'{ASSET}-v{version}-arm64.zip',
         length=archive.stat().st_size,sha256=hashlib.sha256(archive.read_bytes()).hexdigest(),
         archiveEdSignature=run(signer,'sign',key,archive).decode().strip())))
     (request/'manifest.sig').write_bytes(base64.b64decode(run(signer,'sign',key,manifest).strip()))
@@ -160,7 +161,7 @@ def validate_peers(peers):
 
 for mode in ('success', 'crash', 'receipt-crash', 'timeout'):
     location=root/mode
-    installed=location/'Installed Launcher.app'
+    installed=location/APP
     app(installed,'1.0.1',1,'success')
     request=make_request(location,mode)
     peers=peer_apps(location)
@@ -182,6 +183,9 @@ for mode in ('success', 'crash', 'receipt-crash', 'timeout'):
                 old.wait(timeout=5)
         print(mode, logs[0].read_text(),flush=True)
         assert plistlib.loads((installed/'Contents/Info.plist').read_bytes())['CFBundleVersion']==('2' if mode=='success' else '1')
+        info = plistlib.loads((installed/'Contents/Info.plist').read_bytes())
+        assert info['CFBundleExecutable'] == (PRODUCT if mode=='success' else LEGACY)
+        assert not (installed/'Contents/MacOS'/(LEGACY if mode=='success' else PRODUCT)).exists()
         expected='old version restored and confirmed' if mode!='success' else ': confirmed'
         assert expected in logs[0].read_text()
         assert peer.poll() is None, 'non-target same-ID process exited'
@@ -192,13 +196,14 @@ for mode in ('success', 'crash', 'receipt-crash', 'timeout'):
 
 # Correct fixture signatures do not authorize an isolated Beta into the updater.
 for mode, kwargs, reason in (
+    ('legacy-executable', dict(product=False), b'integrity'),
     ('beta-channel', dict(channel='beta'), b'incompatible'),
     ('beta-version', dict(channel='preview', version='1.6.0-beta.1'), b'incompatible'),
     ('beta-bundle', dict(payload_id=beta_id, payload_channel='beta'), b'integrity'),
     ('beta-metadata', dict(payload_channel='beta'), b'integrity'),
 ):
     location = root / mode
-    installed = location / 'Installed Launcher.app'
+    installed = location / APP
     app(installed, '1.0.1', 1, 'success')
     before = identity_and_contents(installed)
     request = make_request(location, **kwargs)
@@ -292,7 +297,7 @@ for mode in ('success', 'crash', 'stable', 'modular-assembled', 'modular-full'):
 
 # Deny writes to the real installation parent while leaving the old bundle runnable.
 location = root / 'unwritable-install'
-installed = location / 'Installed Launcher.app'
+installed = location / APP
 app(installed, '1.0.1', 1, 'success')
 request = make_request(location)
 executable = installed / 'Contents/MacOS/HD2FXNative'
@@ -308,68 +313,75 @@ try:
 finally:
     location.chmod(0o700)
 
-# Force the installing helper to exit after the atomic exchange, while the
-# new process is still unconfirmed. Relaunching that bundle takes over.
-location = root / 'interrupted-after-exchange'
-installed = location / 'Installed Launcher.app'
-app(installed, '1.0.1', 1, 'success')
-request = make_request(location, 'timeout')
-peers = peer_apps(location)
-competing_request = make_request(location / 'peer-install')
-transaction = location / '.HD2FXNative-update'
-old = subprocess.Popen([installed/'Contents/MacOS/HD2FXNative', str(request)])
-try:
-    for _ in range(700):
-        old.poll()  # Reap the exited parent so the helper can observe ESRCH.
-        state = transaction / 'state.json'
-        if state.exists() and json.loads(state.read_text())['phase'] == 'awaitingStartup' and list(transaction.glob('startup-*')):
-            helper_pid = int((request/'helper-pid').read_text())
-            break
-        time.sleep(.05)
-    else:
-        raise RuntimeError('No exchange before interrupt')
-    old.wait(timeout=5)
-    # Both stable-test copies have the same identifier and publish key, but the
-    # selected transaction is exclusive to its original installation path.
-    pending = identity_and_contents(transaction)
-    target = identity_and_contents(installed)
-    competing = subprocess.run([peers[0][0]/'Contents/MacOS/HD2FXNative', competing_request],
-                               capture_output=True, timeout=10)
-    assert competing.returncode == 19 and (b'17' in competing.stderr or b'File exists' in competing.stderr), competing.stderr
-    assert identity_and_contents(transaction) == pending
-    assert identity_and_contents(installed) == target
-    validate_peers(peers)
-    os.kill(helper_pid, signal.SIGKILL)
-    # The unconfirmed process is a fixture on this exact installation.
-    # Capture its PID from ps by exact executable and fixture startup flag.
-    executable = str(installed/'Contents/MacOS/HD2FXNative')
-    for line in run('ps','-axo','pid=,command=').decode().splitlines():
-        pid, _, command = line.strip().partition(' ')
-        if command.startswith(tuple(path + ' --confirm-update-startup ' for path in (executable, executable.replace('/private/tmp/', '/tmp/', 1)))):
-            os.kill(int(pid), signal.SIGTERM)
-    # Force a recovery attempt from the other same-ID local copy, then Beta.
-    # Neither may consume this installation's journal or touch either bundle.
-    pending = identity_and_contents(transaction)
-    target = identity_and_contents(installed)
-    for path, _ in peers:
-        info = plistlib.loads((path/'Contents/Info.plist').read_bytes())
-        subprocess.run([path/'Contents/MacOS'/info['CFBundleExecutable'], '--recover-fixture'],
-                       capture_output=True, timeout=10, check=True)
+for old_layout in (False, True):
+    # Force the installing helper to exit after the atomic exchange, while the
+    # new process is still unconfirmed. Relaunching that bundle takes over.
+    location = root / ('interrupted-old-layout' if old_layout else 'interrupted-after-exchange')
+    installed = location / APP
+    app(installed, '1.0.1', 1, 'success')
+    request = make_request(location, 'timeout')
+    peers = peer_apps(location)
+    competing_request = make_request(location / 'peer-install')
+    transaction = location / '.HD2FXNative-update'
+    old = subprocess.Popen([installed/'Contents/MacOS/HD2FXNative', str(request)])
+    try:
+        for _ in range(700):
+            old.poll()  # Reap the exited parent so the helper can observe ESRCH.
+            state = transaction / 'state.json'
+            if state.exists() and json.loads(state.read_text())['phase'] == 'awaitingStartup' and list(transaction.glob('startup-*')):
+                helper_pid = int((request/'helper-pid').read_text())
+                break
+            time.sleep(.05)
+        else:
+            raise RuntimeError('No exchange before interrupt')
+        old.wait(timeout=5)
+        # Both stable-test copies have the same identifier and publish key, but the
+        # selected transaction is exclusive to its original installation path.
+        pending = identity_and_contents(transaction)
+        target = identity_and_contents(installed)
+        competing = subprocess.run([peers[0][0]/'Contents/MacOS/HD2FXNative', competing_request],
+                                   capture_output=True, timeout=10)
+        assert competing.returncode == 19 and (b'17' in competing.stderr or b'File exists' in competing.stderr), competing.stderr
         assert identity_and_contents(transaction) == pending
         assert identity_and_contents(installed) == target
         validate_peers(peers)
-    recovery = subprocess.Popen([executable, '--recover-fixture'])
-    recovery.wait(timeout=10)
-    for _ in range(200):
-        logs = list(location.glob('.HD2FXNative-update-*/journal.log'))
-        if logs:
-            assert 'interrupted exchange rolled back and original confirmed' in logs[0].read_text()
-            break
-        time.sleep(.05)
-    else:
-        raise RuntimeError('Recovery did not finalize')
-    assert plistlib.loads((installed/'Contents/Info.plist').read_bytes())['CFBundleVersion'] == '1'
-    validate_peers(peers)
-    print('PASS interrupted exchange recovery protects same-ID and Beta neighbors', flush=True)
-finally:
-    if old.poll() is None: old.terminate()
+        os.kill(helper_pid, signal.SIGKILL)
+        # The unconfirmed process is a fixture on this exact installation.
+        # Capture its PID from ps by exact executable and fixture startup flag.
+        executable = str(installed/'Contents/MacOS'/PRODUCT)
+        for line in run('ps','-axo','pid=,command=').decode().splitlines():
+            pid, _, command = line.strip().partition(' ')
+            if command.startswith(tuple(path + ' --confirm-update-startup ' for path in (executable, executable.replace('/private/tmp/', '/tmp/', 1)))):
+                os.kill(int(pid), signal.SIGTERM)
+        # Force a recovery attempt from the other same-ID local copy, then Beta.
+        # Neither may consume this installation's journal or touch either bundle.
+        pending = identity_and_contents(transaction)
+        target = identity_and_contents(installed)
+        for path, _ in peers:
+            info = plistlib.loads((path/'Contents/Info.plist').read_bytes())
+            subprocess.run([path/'Contents/MacOS'/info['CFBundleExecutable'], '--recover-fixture'],
+                           capture_output=True, timeout=10, check=True)
+            assert identity_and_contents(transaction) == pending
+            assert identity_and_contents(installed) == target
+            validate_peers(peers)
+        if old_layout:
+            # Emulate the on-disk journal left by the immutable 1.6.5 helper.
+            record = json.loads(state.read_bytes())
+            assert record.pop('productLayout') and record['phase'] == 'awaitingStartup'
+            (transaction/APP).rename(transaction/(LEGACY+'.app'))
+            state.write_text(json.dumps(record))
+        recovery = subprocess.Popen([executable, '--recover-fixture'])
+        recovery.wait(timeout=10)
+        for _ in range(200):
+            logs = list(location.glob('.HD2FXNative-update-*/journal.log'))
+            if logs:
+                assert 'interrupted exchange rolled back and original confirmed' in logs[0].read_text()
+                break
+            time.sleep(.05)
+        else:
+            raise RuntimeError('Recovery did not finalize')
+        assert plistlib.loads((installed/'Contents/Info.plist').read_bytes())['CFBundleVersion'] == '1'
+        validate_peers(peers)
+        print('PASS interrupted exchange recovery protects same-ID and Beta neighbors', location.name, flush=True)
+    finally:
+        if old.poll() is None: old.terminate()

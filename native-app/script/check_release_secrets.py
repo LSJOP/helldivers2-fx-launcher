@@ -18,7 +18,10 @@ MAX_TOTAL=512*1024*1024
 # a skip for large files. Limits and secret rules for all other files stay intact.
 PINNED_VENDOR=("Contents/Resources/Deployment/Proton-JE/proton-je-11.0-20261014-3.tar.xz",
                348245820, "aa5430696ca39451299e2f007ef652bc030e6419242776343d48947e21827485")
-APP_ROOTS={"HELLDIVERS 2 FX Launcher.app", "HELLDIVERS 2 FX Launcher Beta.app", "HD2FXNative.app"}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from product_identity import APP, LEGACY_ROOT, PRODUCT
+
+APP_ROOTS={APP, PRODUCT + " Beta.app", LEGACY_ROOT}
 PRIVATE=re.compile(rb'-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\s+[A-Za-z0-9+/=\r\n]{64,}-----END [A-Z0-9 ]*PRIVATE KEY-----')
 TOKEN=re.compile(rb'(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16})')
 AUTH=re.compile(rb'(?i)authorization["\x27]?\s*[:=]\s*["\x27]?(?:bearer|basic)\s+[A-Za-z0-9_./+=-]{12,}')

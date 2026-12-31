@@ -20,7 +20,7 @@ enum NativeUpdateFailure: Error { case integrity }
 @main struct Check {
     static func main() {
         do {
-            try UpdateZIPPreflight.validate(URL(fileURLWithPath: CommandLine.arguments[1]))
+            try UpdateZIPPreflight.validate(URL(fileURLWithPath: CommandLine.arguments[1]), expectedRoot: "HELLDIVERS 2 FX Launcher.app")
         } catch { exit(1) }
     }
 }
@@ -45,32 +45,37 @@ enum NativeUpdateFailure: Error { case integrity }
         return subprocess.run([str(self.executable), str(archive)], timeout=15).returncode == 0
 
     def test_valid_compressed_app(self):
-        self.assertTrue(self.accepted(self.archive([("HD2FXNative.app/Contents/Info.plist", "plist")])))
+        self.assertTrue(self.accepted(self.archive([("HELLDIVERS 2 FX Launcher.app/Contents/Info.plist", "plist")])))
+
+    def test_noncanonical_or_mixed_root(self):
+        old = ("HD2FXNative.app/Contents/Info.plist", "plist")
+        self.assertFalse(self.accepted(self.archive([old])))
+        self.assertFalse(self.accepted(self.archive([old, ("HELLDIVERS 2 FX Launcher.app/A", "a")])))
 
     def test_traversal(self):
-        self.assertFalse(self.accepted(self.archive([("HD2FXNative.app/../../escape", "bad")])))
+        self.assertFalse(self.accepted(self.archive([("HELLDIVERS 2 FX Launcher.app/../../escape", "bad")])))
 
     def test_case_collision(self):
-        self.assertFalse(self.accepted(self.archive([("HD2FXNative.app/A", "a"), ("HD2FXNative.app/a", "b")])))
+        self.assertFalse(self.accepted(self.archive([("HELLDIVERS 2 FX Launcher.app/A", "a"), ("HELLDIVERS 2 FX Launcher.app/a", "b")])))
 
     def test_local_directory_name_disagreement(self):
-        archive = self.archive([("HD2FXNative.app/A", "data")])
+        archive = self.archive([("HELLDIVERS 2 FX Launcher.app/A", "data")])
         data = bytearray(archive.read_bytes())
         data[30] = ord("X")
         archive.write_bytes(data)
         self.assertFalse(self.accepted(archive))
 
     def test_framework_symlinks(self):
-        link = zipfile.ZipInfo("HD2FXNative.app/Contents/Frameworks/F.framework/Versions/Current")
+        link = zipfile.ZipInfo("HELLDIVERS 2 FX Launcher.app/Contents/Frameworks/F.framework/Versions/Current")
         link.create_system = 3
         link.external_attr = 0o120777 << 16
         self.assertTrue(self.accepted(self.archive([
-            ("HD2FXNative.app/Contents/Frameworks/F.framework/Versions/A/F", "binary"),
+            ("HELLDIVERS 2 FX Launcher.app/Contents/Frameworks/F.framework/Versions/A/F", "binary"),
             (link, "A"),
         ])))
 
     def test_escaping_symlink(self):
-        link = zipfile.ZipInfo("HD2FXNative.app/link")
+        link = zipfile.ZipInfo("HELLDIVERS 2 FX Launcher.app/link")
         link.create_system = 3
         link.external_attr = 0o120777 << 16
         self.assertFalse(self.accepted(self.archive([(link, "../../escape")])))
@@ -82,7 +87,7 @@ enum NativeUpdateFailure: Error { case integrity }
         self.assertFalse(self.accepted(archive))
 
     def test_truncated_directory(self):
-        archive = self.archive([("HD2FXNative.app/file", "data")])
+        archive = self.archive([("HELLDIVERS 2 FX Launcher.app/file", "data")])
         archive.write_bytes(archive.read_bytes()[:-6])
         self.assertFalse(self.accepted(archive))
 

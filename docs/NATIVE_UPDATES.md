@@ -1,19 +1,21 @@
 # Launcher updates / 启动器更新
 
-From v1.4.0, the separate DMG uses `HELLDIVERS2-FX-Launcher-vVERSION-arm64.dmg` and contains `HELLDIVERS 2 FX Launcher.app`. Signed update ZIPs retain their established archive root and executable names so the v1.3.1 installer can update the installed bundle in place. The existing bundle identifier, trust root and data domains apply to both paths.
+<a id="product-identity"></a>
 
-For the v1.4.1 candidate, production packaging derives the compatibility ZIP from the canonical signed App. The update copy uses the historical executable and opts in to an atomic bundle-directory rename after the old updater confirms startup and releases its journal. If the branded name already exists, the installed copy stays at its current path. If the renamed App fails to launch, the helper restores its previous path. The branded DMG uses the canonical executable.
+## v1.6.6 产品名称与旧版迁移
+
+`native-app/Config/Updates.xcconfig` 定义产品名。开发验收、DMG、完整更新和 Core 交付同一个签名目标 `HELLDIVERS 2 FX Launcher.app`，可执行文件、未本地化名称及显示名均为 `HELLDIVERS 2 FX Launcher`。简体和繁体显示名分别为「绝地潜兵 2 FX 启动器」「絕地潛兵 2 FX 啟動器」。十种语言的 `InfoPlist.strings` 与界面语言目录一并核对。保留原 Bundle ID、数据目录、钥匙串标识、麦克风描述和各通道更新密钥。任何新包都不得写入 `HD2LegacyNameMigration`。
+
+- 新客户端读取 `update-manifest-components.json` 和对应签名。正式完整包和 Core 使用 `HELLDIVERS2-FX-Launcher-vVERSION-arm64.zip` 与 `HELLDIVERS2-FX-Launcher-vVERSION-core-arm64.zip`，内部根目录为正式 App 名称。未改变的模块可继续使用签名清单中绑定的历史版本和目录。拒绝混用根目录，拒绝缺失签名或包含旧版首选清单的新版发布。
+- 已发布 v1.6.5 的组件校验把旧可执行文件写死，即便回退完整包也会要求旧名。它只在缺少 `update-manifest-v3.json` 和 `.sig` 时选用独立签名的 schema 2。为此仅保留旧客户端协议要求的 `update-manifest.json`、`update-manifest.sig` 和 `HD2FXNative-vVERSION-arm64.zip`。此传输包只转换 ZIP 顶层目录名，逐项验证同一签名目标。旧客户端需要一次完整下载。不可将该传输包解压为研发验收副本。不要向旧客户端提供同版本的 `update-manifest-v3.*`。
+- 安装助手按原安装位置交换，确认重启后再结束事务。只有路径恰为历史应用名且内部为已验证的正式产品时，才尝试无覆盖迁移。目标已存在时保留两份安装。拒绝新目标回到旧可执行文件。恢复时按旧事务或新事务的实际备份名验证 inode、版本、签名和原路径。比 v1.4.1 更早、只接受旧可执行文件的助手无法直接消费新版目标，保留原发布物供分步升级或回退。
+- `script/verify_release_bundle.sh` 对只读 DMG、完整包、Core 和迁移包校验名称、实际可执行文件、路径、内容、权限及签名。签名后不再更改包内容。实测范围见[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。
 
 From Beta.17 and Stable v1.6.5, the signed app supplies the pinned Compatible installer. DX11 uses the verified FX graphics layer. The launcher no longer queries a separate Proton-FX update channel. The Stable and Beta update keys remain independent.
 
-
-## v1.4.1 候选的旧名迁移
-
-v1.3.1 与 v1.4.0 的已发布更新助手要求 ZIP 内部使用 `HD2FXNative.app`，校验 App 的 `CFBundleExecutable` 必须为 `HD2FXNative`，并原位交换用户现有安装路径。单纯更换 ZIP 根目录、文件名或更新清单无法迁移这两个版本。正式 DMG 使用产品名称，兼容更新 ZIP 保留旧入口，由更新助手在成功启动后完成迁移。更新资源沿用既有签名及 SHA-256 检查。隔离迁移、回滚及生产服务的证据分别记在开发状态。
-
 ## Component update schema 3
 
-Schema 3 extends the Ed25519-signed `update-manifest.json`. Sign the exact bytes with the existing update key. The signed manifest authorizes the full ZIP by exact length and SHA-256. Keep the independent whole-ZIP Ed25519 signature and 512 MiB limit for schema 2. Schema 3 caps signed, transport and installer ZIP sizes at 2 GiB. ZIP preflight also caps expansion at 2 GiB and fewer than 20,000 entries.
+Schema 3 uses the Ed25519-signed component manifest. Sign the exact bytes with the existing update key. The signed manifest authorizes the full ZIP by exact length and SHA-256. Keep the independent whole-ZIP Ed25519 signature and 512 MiB limit for schema 2. Schema 3 caps signed, transport and installer ZIP sizes at 2 GiB. ZIP preflight also caps expansion at 2 GiB and fewer than 20,000 entries.
 
 The inherited manifest fields carry channel, target version, increasing build number, minimum macOS version, bundle ID, architecture, source commit and full archive identity. The new `components` object carries:
 

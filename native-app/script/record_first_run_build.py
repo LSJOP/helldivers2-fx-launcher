@@ -12,6 +12,8 @@ import sys
 app = Path(sys.argv[1]).resolve()
 output = Path(sys.argv[2]).resolve()
 root = Path(__file__).resolve().parents[2]
+subprocess.run([sys.executable, "-IB", str(root / "native-app/checks/bundle_name_checks.py"),
+                "--app", str(app)], check=True, stdout=sys.stderr)
 metadata = json.loads((app / 'Contents/Resources/BuildMetadata.json').read_text())
 entries = []
 for directory, folders, files in os.walk(app, followlinks=False):
@@ -43,7 +45,7 @@ if '15/15 documentation checks PASS' not in (evidence / 'docs-checks.txt').read_
 record = {
     'app': str(app), 'metadata': metadata,
     'git_head': subprocess.check_output(['git', '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip(),
-    'executable_sha256': hashlib.sha256((app / 'Contents/MacOS/HELLDIVERS 2 FX Launcher').read_bytes()).hexdigest(),
+    'executable_sha256': hashlib.sha256((app / 'Contents/MacOS' / app.stem).read_bytes()).hexdigest(),
     'bundle_manifest_sha256': hashlib.sha256(json.dumps(sorted(entries), separators=(',', ':')).encode()).hexdigest(),
     'source_manifest_sha256': hashlib.sha256(json.dumps(sources, sort_keys=True, separators=(',', ':')).encode()).hexdigest(),
     'bundle_files': len(entries), 'source_files': len(sources),

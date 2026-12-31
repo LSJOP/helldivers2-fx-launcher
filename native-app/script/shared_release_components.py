@@ -21,7 +21,7 @@ from package_component_update import (BUNDLE_ID, DESTINATIONS, MAX_BYTES, REPOSI
 REPO = "LSJOP/helldivers2-fx-launcher"
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 HASH = re.compile(r"[0-9a-f]{64}")
-STEM = "update-manifest-v3"
+from product_identity import APP, LEGACY_ROOT, canonical, component_stem, stable_zip
 NATIVE = HERE.parent
 RESOURCES = NATIVE / "Resources"
 
@@ -92,27 +92,28 @@ def archive_path(cache, temporary, url, length, sha, offline):
 
 
 def signed_modules(previous, tag):
-    for path, limit in ((previous / (STEM + ".json"), 65536), (previous / (STEM + ".sig"), 128)):
+    stem = component_stem(tag)
+    for path, limit in ((previous / (stem + ".json"), 65536), (previous / (stem + ".sig"), 128)):
         if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= limit:
             raise ValueError("Stable signed catalogue is incomplete")
-    manifest_path = previous / (STEM + ".json")
+    manifest_path = previous / (stem + ".json")
     public = re.search(r"(?m)^HD2_UPDATE_PUBLIC_KEY\s*=\s*(\S+)\s*$",
                        (NATIVE / "Config/Updates.xcconfig").read_text())[1]
     # Read only the checked-in Stable public trust root; never the target's Beta
     # identity/key or an environment override. Uses the existing Ed25519 verifier.
-    modules = reusable_assets(previous, {"CFBundleIdentifier": BUNDLE_ID, "SUPublicEDKey": public})
+    modules = reusable_assets(previous, {"CFBundleIdentifier": BUNDLE_ID, "SUPublicEDKey": public}, stem)
     value = json.loads(manifest_path.read_bytes())
     if (value.get("channel") != "stable" or value.get("architecture") != "arm64"
-            or value.get("version") != tag[1:] or value.get("archive") != f"HD2FXNative-{tag}-arm64.zip"
+            or value.get("version") != tag[1:] or value.get("archive") != stable_zip(tag)
             or len(value["components"]["modules"]) != len(DESTINATIONS) or set(modules) != set(DESTINATIONS)):
         raise ValueError("Both signed Stable arm64 deployment modules are required")
     return modules
 
 
-def preflight(path, relative, maximum):
+def preflight(path, relative, maximum, *, root=APP):
     if not 0 < maximum <= MAX_BYTES:
         raise ValueError("Invalid declared module expansion")
-    prefix = "HD2FXNative.app/" + relative
+    prefix = root + "/" + relative
     ancestors = {str(parent) for parent in Path(prefix).parents} - {"."}
     seen = set()
     total = 0
@@ -190,7 +191,7 @@ def assemble(args):
             with tempfile.TemporaryDirectory(prefix=".signed-metadata-", dir=cache) as folder:
                 incoming = Path(folder)
                 for ext in (".json", ".sig"):
-                    dl(tag, STEM + ext, incoming)
+                    dl(tag, component_stem(tag) + ext, incoming)
                 parsed = signed_modules(incoming, tag)
                 try:
                     incoming.rename(previous)
@@ -220,11 +221,12 @@ def assemble(args):
                     donors[url_match[1]] = release(url_match[1])
                 expect_public_asset(donors[url_match[1]], name, item["length"], item["sha256"])
             archive, source = archive_path(downloads, work, item["url"], item["length"], item["sha256"], args.offline)
-            preflight(archive, dest, item["expandedBytes"])
+            root = APP if canonical(url_match[1]) else LEGACY_ROOT
+            preflight(archive, dest, item["expandedBytes"], root=root)
             extract = work / key
             extract.mkdir()
             subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(extract)], check=True)
-            raw = extract / "HD2FXNative.app" / dest
+            raw = extract / root / dest
             if not raw.is_dir() or raw.is_symlink() or inventory(raw) != (module["treeSHA256"], item["expandedBytes"]):
                 raise ValueError("Stable module extracted tree does not match its signed identity")
             target = stage / Path(dest).relative_to("Contents/Resources")

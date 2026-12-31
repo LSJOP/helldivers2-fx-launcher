@@ -30,9 +30,10 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
         return "none", True
     native_paths = [p for p in paths if p.startswith("native-app/") and not p.endswith(".md")]
     release_only = {"script/ci_release.py", ".github/workflows/native-release-check.yml"}
-    shared = any(p.startswith(("script/ci_", ".github/workflows/"))
-                 or p in ("script/stage_compatible.py", "script/proton-fx-release-signers", ".gitattributes", ".gitmodules")
-                 for p in paths if p not in release_only)
+    shared_inputs = {p for p in paths if p not in release_only and (
+        p.startswith(("script/ci_", ".github/workflows/")) or p in (
+            "script/stage_compatible.py", "script/proton-fx-release-signers", ".gitattributes", ".gitmodules"))}
+    shared = bool(shared_inputs)
     ui_only = ("native-app/Views/", "native-app/Assets.xcassets/",
                "native-app/Localization/", "native-app/Resources/native-locales.json")
     graphics = ("native-app/Core/GraphicsModeService.swift", "native-app/Core/CompatibleInstaller.swift",
@@ -63,8 +64,32 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
     updates = ("native-app/Services/AppUpdateManager.swift", "native-app/Services/UpdateReleaseService.swift",
                "native-app/Config/Updates.xcconfig", "native-app/UpdateHelper/", "native-app/checks/Update",
                "native-app/checks/update_", "native-app/script/run_update_checks.sh")
+    # Product-identity migrations span the App, Helper, and both packagers.
+    # Never classify unrelated Core services or workflow edits as updater changes.
+    naming = {
+        "native-app/App/Helldivers2FXLauncherApp.swift", "native-app/Models/SessionLogs.swift",
+        "native-app/Core/ComponentDeploymentAdapters.swift", "native-app/checks/NativeCoreChecks.swift",
+        "native-app/Resources/native-locales.json", "native-app/checks/bundle_name_checks.py",
+        "native-app/script/product_identity.py", "native-app/script/prepare_beta_bundle.py",
+        "native-app/script/package_beta_components.py", "native-app/script/check_release_secrets.py",
+        "native-app/script/build_and_run.sh", "native-app/script/build_local_release.sh",
+        "native-app/script/prepare_native_release.sh", "native-app/script/package_internal_dmg.sh",
+        "native-app/script/package_update_zip.sh", "native-app/script/package_component_update.py",
+        "native-app/script/check_release_bundle.sh", "native-app/script/record_first_run_build.py",
+        "native-app/script/shared_release_components.py",
+        "native-app/script/assemble_component_release_candidate.sh",
+        "native-app/script/package_component_release_candidate.sh",
+    }
+    identity_update = (
+        "native-app/checks/bundle_name_checks.py" in paths
+        and "native-app/Services/UpdateReleaseService.swift" in paths
+        and all(p in naming or p.startswith((*updates, "native-app/Localization/")) for p in native_paths)
+        and shared_inputs <= {"script/ci_package.sh", "script/ci_scope.py"}
+    )
     native = "full" if shared or native_paths else "none"
-    if native_paths and not shared:
+    if identity_update:
+        native = "updates"
+    elif native_paths and not shared:
         if (set(native_paths) <= display and "native-app/Core/GameDisplay.swift" in native_paths) or (
                 "native-app/App/DesignSystem/InterfaceSound.swift" in native_paths and
                 all(p in display or p in feedback or p.startswith(("native-app/Resources/InterfaceSounds/",

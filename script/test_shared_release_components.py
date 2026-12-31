@@ -18,7 +18,7 @@ class SharedReleaseComponentsTests(TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.zip"
             relative = shared.DESTINATIONS["rf-fex"]
-            prefix = "HD2FXNative.app/" + relative
+            prefix = shared.APP + "/" + relative
             for extra, kind in (("another.app/exec", stat.S_IFREG),
                                 (prefix + "/../outside", stat.S_IFREG),
                                 (prefix + "/symlink", stat.S_IFLNK),
@@ -29,11 +29,18 @@ class SharedReleaseComponentsTests(TestCase):
                 with self.assertRaises(ValueError):
                     shared.preflight(path, relative, 13)
             with zipfile.ZipFile(path, "w") as packed:
-                self.add(packed, "HD2FXNative.app/", stat.S_IFDIR, b"")
+                self.add(packed, shared.APP + "/", stat.S_IFDIR, b"")
                 self.add(packed, prefix + "/fex", stat.S_IFREG, b"trusted")
             shared.preflight(path, relative, 7)
             with self.assertRaises(ValueError):
-                shared.preflight(path, relative, 6)
+                shared.preflight(path, relative, 7, root=shared.LEGACY_ROOT)
+            with zipfile.ZipFile(path, "w") as packed:
+                self.add(packed, shared.LEGACY_ROOT + "/" + relative + "/fex", stat.S_IFREG, b"trusted")
+            shared.preflight(path, relative, 7, root=shared.LEGACY_ROOT)
+            with self.assertRaises(ValueError):
+                shared.preflight(path, relative, 7)
+            with self.assertRaises(ValueError):
+                shared.preflight(path, relative, 6, root=shared.LEGACY_ROOT)
 
     @staticmethod
     def add(packed, name, kind, data):
