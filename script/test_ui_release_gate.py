@@ -51,7 +51,10 @@ class UIContract(unittest.TestCase):
             "Views/ContentView.swift": ("case .mods: ModManagerView(",),
             "Views/ModManagerView.swift": (
                 ".dropDestination(for: URL.self)", "manager.pick()", "ModShelf(", "InstalledMods(",
-                "mods.category", "mods.filter", "mods.import", "mods.search", "mods.sites"),
+                "mods.category", "mods.filter", "mods.import", "mods.search", "mods.sites",
+                "mods.toolbar", "mods.tab", "mods.more", "mods.environment", "mods.dropArea", "ModBatchPreview("),
+            "Views/ModBatchPreview.swift": (
+                "mods.selectAll", "mods.selectNone", "mods.apply", "manager.installBatch(", "manager.chooseVariant("),
             "Views/ModBrowserControls.swift": ("mods.scan",),
             "Views/ModShelf.swift": ("mods.prerequisites", "manager.needsDownload(entry)"),
             "Views/InstalledMods.swift": (

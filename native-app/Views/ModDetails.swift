@@ -258,7 +258,7 @@ struct ModUpdateRow: View {
                             .disabled(!manager.canLoadMedia || manager.working)
                     } else if update.canStage {
                         Button(copy("ui.mod.update")) { manager.stageUpdates([update.id]) }
-                            .disabled(!available || manager.staged != nil)
+                            .disabled(!available || manager.hasImport)
                     } else {
                         TacticalLink(title: copy("ui.mod.source"), destination: offer.advisory?.originalURL ?? offer.entry.source)
                     }

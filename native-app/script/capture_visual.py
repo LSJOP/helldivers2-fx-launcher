@@ -78,7 +78,7 @@ def launch(app, home, theme, log):
     return sp.Popen(args, cwd=home, env=env, stdout=log, stderr=log)
 
 
-def capture(app, meta, output, helper, theme, pages):
+def capture(app, meta, output, helper, theme, pages, mod_tabs=False):
     def control(action, arg="none"):
         require(child.poll() is None, "Capture App exited")
         return sp.check_output([str(helper), str(child.pid), str(app / "Contents/MacOS" / PRODUCT), action, str(arg)],
@@ -121,6 +121,27 @@ def capture(app, meta, output, helper, theme, pages):
                     control("logs")
                     time.sleep(0.4)
                 records.append(take(page))
+                if mod_tabs and page == "mods":
+                    # Additional shots are evidence only. Keep them separate
+                    # from the approved five-page reference and its manifest.
+                    reference = records[-1]["frames"]
+                    keys = ("toolbar", "tab", "sites", "scan", "more", "environment")
+                    extra = []
+                    for tab in ("installed", "local"):
+                        control("mod-tab", tab)
+                        time.sleep(0.55)
+                        shot = take("mods-" + tab)
+                        frames = shot["frames"]
+                        for suffix in keys:
+                            key = "mods." + suffix
+                            require(key in reference and key in frames and
+                                    all(abs(x-y) < 0.5 for x, y in zip(reference[key], frames[key])),
+                                    f"{theme} {tab} moved {key}")
+                        require(("mods.dropArea" in frames) == (tab == "local") and
+                                ("mods.category" in frames) == (tab == "installed"),
+                                f"Unexpected MOD content in {tab}")
+                        extra.append(shot)
+                    (output / (theme + "-mod-tabs.json")).write_text(json.dumps(extra, indent=2) + "\n")
         finally:
             # Only the private child of this invocation.
             if child.poll() is None:
@@ -135,6 +156,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--themes", nargs="+", choices=THEMES, default=THEMES)
     parser.add_argument("--pages", nargs="+", choices=PAGES, default=PAGES)
+    parser.add_argument("--mod-tabs", action="store_true", help="Also capture and compare the three MOD toolbar layouts")
     args = parser.parse_args()
     os.umask(0o077)
     app = args.app.absolute()
@@ -151,7 +173,7 @@ def main():
     for theme in args.themes:
         require(sp.run(["/usr/bin/pgrep", "-x", "steamac-vm"], stdout=sp.DEVNULL).returncode == 1,
                 "Postpone window capture while FX is active")
-        results = capture(app, meta, output, helper, theme, args.pages)
+        results = capture(app, meta, output, helper, theme, args.pages, args.mod_tabs)
         manifest["captures"].extend(results)
         (output / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         print(theme, [item["page"] for item in results])

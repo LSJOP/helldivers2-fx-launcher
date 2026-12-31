@@ -94,15 +94,14 @@ extension ModManager {
                             offer.listing?.summary.zhCN ?? "", offer.platformSummary ?? ""]
                 if !text.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             }
-            switch tab {
+            switch feed {
             case .hot: return offer.rank != nil && compatibility(of: offer) != .incompatible
             case .recent: return offer.publishedAt != nil || offer.updatedAt != nil
             case .featured: return true
-            case .installed, .local: return false
             }
         }
         if onlineSort == .standard {
-            switch tab {
+            switch feed {
             case .hot: return ModSort.popularity.sort(entries)
             case .recent: return ModSort.updated.sort(entries)
             default: return entries

@@ -78,6 +78,15 @@ def write_zip(path, entries):
             z.writestr(key, data)
 
 
+def review_batch(paths, variant=None):
+    env = dict(os.environ, MOD_FIXTURE_BATCH="1")
+    if variant is not None:
+        env["MOD_FIXTURE_VARIANT"] = str(variant)
+    result = subprocess.run([INSPECT, *paths], env=env, cwd=APP, capture_output=True, text=True, timeout=35)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    return json.loads(result.stdout)
+
+
 def rar_stored(name, data):
     # One uncompressed RAR4 member, generated locally for the system reader.
     def header(kind, flags, body):
@@ -96,6 +105,94 @@ class Import(unittest.TestCase):
         self.root = Path(folder.name).resolve()
         self.zip = self.root / "Model v1.2.zip"
         self.name = BANK + ".patch_2"
+
+    def test_mixed_batch(self):
+        folder = self.root / "collection"
+        folder.mkdir()
+        for i, name in enumerate(["Red", "Gold"]):
+            sub = folder / name / "data"
+            sub.mkdir(parents=True)
+            (sub / self.name).write_bytes(patch(52 + i))
+            (sub.parent / "manifest.json").write_text(json.dumps({"Name": name, "ModVersion": "1.0",
+                                                                   "Dependencies": ["hudkit"]}))
+        write_zip(folder / "White.zip", [(self.name, patch(54))])
+        write_zip(self.zip, [(self.name, patch(55))])
+        files = [(self.name, patch(56, stream=2, gpu=2)), (self.name + ".stream", b"12"),
+                 (self.name + ".gpu_resources", b"34")]
+        for name, data in files:
+            (self.root / name).write_bytes(data)
+        broken = self.root / "incorrect.zip"
+        write_zip(broken, [(self.name, patch(88)), ("run.exe", b"ignored")])
+        unknown = self.root / "unsupported.bin"
+        unknown.write_bytes(b"unknown")
+        review = review_batch([self.zip, folder, broken, unknown, *[self.root / k for k, _ in files[::-1]]])
+        rows = {row["name"] for row in review["rows"] if row["selected"]}
+        self.assertEqual(rows, {"Model", "Red", "Gold", "White", self.name})
+        self.assertEqual(sorted(review["dependencies"]), ["hudkit", "mdl3"])
+        self.assertEqual(review["queue"], 5)
+        self.assertCountEqual([r["invalid"] for r in review["rows"] if r["invalid"]], ["unsupported", "script"])
+        self.assertEqual(next(r["files"] for r in review["rows"] if r["name"] == self.name),
+                         [self.name, self.name + ".gpu_resources", self.name + ".stream"])
+        broken.unlink()
+        unknown.unlink()
+        # Selecting a loose main patch must not implicitly open either sibling.
+        self.assertEqual(review_batch([self.root / self.name])["rows"][0]["invalid"], "incomplete")
+
+    def test_batch_variants_and_confirmation(self):
+        write_zip(self.zip, [("Blue/" + self.name, patch(1)), ("Gold/" + self.name, patch(2)),
+                             ("manifest.json", json.dumps({"Name": "Set", "Options": ["Blue", "Gold"]}))])
+        review = review_batch([self.zip])
+        self.assertEqual(review["queue"], 0)
+        self.assertEqual(review["rows"][0]["options"], ["Blue", "Gold"])
+        selected = [review_batch([self.zip], i)["rows"][0] for i in (0, 1)]
+        self.assertTrue(all(r["selected"] for r in selected))
+        self.assertEqual(selected[0]["id"], selected[1]["id"])
+        self.assertNotEqual(selected[0]["digest"], selected[1]["digest"])
+        # Multiple manifests with the same GUID are one choice, not two installs.
+        meta = json.dumps({"Name": "Alternative", "Guid": str(uuid.uuid4())})
+        write_zip(self.zip, [("A/" + self.name, patch(3)), ("A/manifest.json", meta),
+                             ("B/" + self.name, patch(4)), ("B/manifest.json", meta)])
+        review = review_batch([self.zip])
+        self.assertEqual([x["options"] for x in review["rows"]], [["A", "B"]])
+        loose = [self.root / (BANK + ".patch_" + str(i)) for i in range(2)]
+        for index, path in enumerate(loose):
+            path.write_bytes(patch(index))
+        review = review_batch(loose)
+        self.assertEqual(review["queue"], 0)
+        self.assertTrue(all(row["review"] and not row["selected"] for row in review["rows"]))
+
+    def test_batch_declared_files(self):
+        second = BANK + ".patch_3"
+        options = [{"Name": "Ocean", "Files": [self.name]}, {"Name": "Sun", "Files": [second]}]
+        def build():
+            data = {"Name": "Mixed", "Options": options}
+            write_zip(self.zip, [("Bundle/manifest.json", json.dumps(data)),
+                                 ("Bundle/" + self.name, patch(15, gpu=1)),
+                                 ("Bundle/" + self.name + ".gpu_resources", b"x"),
+                                 ("Bundle/" + second, patch(16))])
+        build()
+        row = review_batch([self.zip])["rows"][0]
+        self.assertEqual(row["options"], ["Ocean", "Sun"])
+        self.assertFalse(row["selected"])
+        self.assertEqual(review_batch([self.zip], 0)["rows"][0]["files"], [self.name, self.name + ".gpu_resources"])
+        self.assertEqual(review_batch([self.zip], 1)["rows"][0]["files"], [second])
+        for ambiguous in ["../" + second, self.name]:
+            options[1]["Files"] = [ambiguous]
+            build()
+            self.assertEqual(review_batch([self.zip])["rows"][0]["invalid"], "options")
+
+    def test_batch_internal_conflicts(self):
+        inputs = []
+        for name, data in [("Red", patch(1)), ("Copy", patch(1)), ("Blue", patch(1, content=b"other")),
+                           ("Green v1.0", patch(2)), ("Green v2.0", patch(3))]:
+            target = self.root / (name + ".zip")
+            write_zip(target, [(self.name, data)])
+            inputs.append(target)
+        rows = review_batch(inputs)["rows"]
+        self.assertEqual(rows[1]["duplicate"], "Red")
+        self.assertEqual(rows[0]["overlap"], ["Blue"])
+        self.assertEqual(rows[2]["overlap"], ["Red"])
+        self.assertEqual([r["conflict"] for r in rows[-2:]], ["version", "version"])
 
     def test_nested_and_paired(self):
         parts = [(self.name, patch(stream=2, gpu=3)), (self.name + ".stream", b"12"),
@@ -296,6 +393,87 @@ class Transaction(unittest.TestCase):
         package = run_import([z], out)[0]
         self.parts[label] = (package, out.read_bytes())
         return package["id"]
+
+    def install_queue(self, inputs, *, fail_once=None, stop_after=None):
+        # Drive the same Swift queue and per-item worker used in the App. Only
+        # this temporary directory stands in for the verified Guest target.
+        env = dict(os.environ, MOD_FIXTURE_BATCH="1", MOD_FIXTURE_QUEUE="1", MOD_FIXTURE_RETRY="1")
+        if stop_after is not None:
+            env["MOD_FIXTURE_STOP"] = str(stop_after)
+        inv = self.inventory().report()
+        messages, operations = [], []
+        with subprocess.Popen([INSPECT, *inputs], env=env, cwd=APP, text=True, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                print(json.dumps(inv), file=process.stdin, flush=True)
+                for line in process.stdout:
+                    entry = json.loads(line)
+                    if "install" not in entry:
+                        messages.append(entry)
+                        continue
+                    self.assertEqual(entry["token"], self.inventory().token)
+                    self.assertFalse(entry["approve"])
+                    item, path = entry["install"], Path(entry["payload"])
+                    self.assertTrue(path.parent.name.startswith("HD2Mod-") and path.is_file() and not path.is_symlink())
+                    name = item["name"]
+                    operations.append(name)
+                    self.parts[name] = (item, path.read_bytes())
+                    if name == fail_once:
+                        fail_once = None
+                        before = {p.name: p.read_bytes() for p in self.data.iterdir()}
+                        cls = self.env["Inventory"]
+                        exchange = cls.exchange
+                        injected = False
+                        def fail(obj, step, slot):
+                            nonlocal injected
+                            exchange(obj, step, slot)
+                            if not injected:
+                                injected = True
+                                raise OSError("injected single-item failure")
+                        with mock.object(cls, "exchange", fail), self.assertRaisesRegex(self.error, "restored"):
+                            self.call("install", upload=(name,))
+                        self.assertEqual(before, {p.name: p.read_bytes() for p in self.data.iterdir()})
+                        print("error=restored", file=process.stdin, flush=True)
+                    else:
+                        result = self.call("install", upload=(name,))
+                        print(json.dumps(result), file=process.stdin, flush=True)
+            finally:
+                process.stdin.close()
+            self.assertEqual(process.wait(timeout=15), 0, process.stderr.read()[:280])
+        self.assertEqual(len(messages), 3)
+        return messages, operations
+
+    def test_independent_batch_transactions(self):
+        prior = self.asset("Prior", 12)
+        self.call("install", upload=("Prior",))
+        paths = []
+        for index, name in enumerate(["A", "B", "C"]):
+            archive = self.home / (name + ".zip")
+            write_zip(archive, [(BANK + ".patch_0", patch(20 + index))])
+            paths.append(archive)
+        paths.append(self.home / "Prior v1.0.zip")
+        (plan, first, retry), operations = self.install_queue(paths, fail_once="B")
+        self.assertEqual(operations, ["A", "B", "C", "B"])
+        self.assertEqual(plan["rows"][-1]["duplicate"], "Prior")
+        self.assertEqual((first["success"], first["failed"], first["skipped"]), (2, 1, 1))
+        self.assertEqual((retry["success"], retry["failed"]), (1, 0))
+        installed = self.inventory().report()["items"]
+        self.assertEqual([i["name"] for i in installed], ["Prior", "A", "C", "B"])
+        self.assertEqual(len(installed[1]["resourceKeys"]), 1)
+        self.call("remove", *[i["id"] for i in installed if i["id"] != prior])
+        self.assertEqual((self.data / (BANK + ".patch_0")).read_bytes(), self.parts["Prior"][1])
+
+    def test_batch_stop_and_resume(self):
+        paths = []
+        for index, name in enumerate(["First", "Second", "Third"]):
+            archive = self.home / (name + ".zip")
+            write_zip(archive, [(BANK + ".patch_0", patch(41 + index))])
+            paths.append(archive)
+        (_, first, resumed), operations = self.install_queue(paths, stop_after=1)
+        self.assertEqual((first["success"], first["skipped"], first["cancelled"]), (1, 2, True))
+        self.assertEqual((resumed["success"], resumed["cancelled"]), (2, False))
+        self.assertEqual(operations, ["First", "Second", "Third"])
+        self.assertTrue(all(item["filesOK"] for item in self.inventory().report()["items"]))
 
     def test_author_lifecycle_and_config(self):
         self.p0()

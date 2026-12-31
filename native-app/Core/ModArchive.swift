@@ -37,6 +37,7 @@ struct ModArchive {
     }
 
     let files: [File]
+    let isFolder: Bool
     private static let chunk = 128 * 1024
     private static let maximum = 1 << 30
 
@@ -48,6 +49,10 @@ struct ModArchive {
     }
 
     private static let extensions = ["tar.gz", "tar.bz2", "tar.xz", "tgz", "tar", "7z", "rar", "zip"]
+
+    static func containerSuffix(_ path: String) -> String? {
+        extensions.first(where: { path.lowercased().hasSuffix("." + $0) })
+    }
 
     static func baseName(_ url: URL) -> String {
         let name = url.lastPathComponent
@@ -62,6 +67,7 @@ struct ModArchive {
 
     /// File selection is explicit. Never open unselected siblings.
     init(loose: [URL]) throws {
+        isFolder = false
         let parent = loose.first?.deletingLastPathComponent().path
         var entries: [UpdateArchiveEntry] = [], bytes = 0
         files = try loose.map { url in
@@ -85,9 +91,12 @@ struct ModArchive {
         catch { throw ModFailure(.unsafe) }
     }
 
-    init(url: URL, scratch: ModScratch) throws {
+    init(url: URL, scratch: ModScratch, member: File? = nil) throws {
         guard url.isFileURL else { throw ModFailure(.unsafe) }
-        let dir = open(Self.physical(url), O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_DIRECTORY)
+        // A member is a validated file in an explicitly selected folder.
+        // Its name is descriptive only. Never reopen it by a relative path.
+        let dir = member == nil ? open(Self.physical(url), O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_DIRECTORY) : -1
+        isFolder = dir >= 0
         if dir >= 0 {
             var list: [UpdateArchiveEntry] = [], result: [File] = [], bytes = 0
             try Self.walk(dir, url: url, prefix: "", entries: &list, files: &result, bytes: &bytes)
@@ -95,13 +104,19 @@ struct ModArchive {
             catch { throw ModFailure(.unsafe) }
             files = result
         } else {
-            guard let suffix = Self.extensions.first(where: { url.lastPathComponent.lowercased().hasSuffix("." + $0) })
+            guard let suffix = Self.containerSuffix(url.lastPathComponent)
             else { throw ModFailure(.unsupported) }
             // Freeze untrusted input before mapping to avoid a truncation race.
             let copy = try scratch.makeFile()
             let handle = try FileHandle(forWritingTo: copy)
-            try Self.read(url, limit: 512 << 20, scratch: scratch) { data in
-                try handle.write(contentsOf: data)
+            if let member {
+                guard member.size <= 512 << 20 else { throw ModFailure(.large) }
+                try scratch.checkSpace(Int64(member.size))
+                try member.stream { try handle.write(contentsOf: $0) }
+            } else {
+                try Self.read(url, limit: 512 << 20, scratch: scratch) { data in
+                    try handle.write(contentsOf: data)
+                }
             }
             try handle.close()
             let data = try Data(contentsOf: copy, options: .alwaysMapped)

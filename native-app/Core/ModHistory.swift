@@ -20,6 +20,20 @@ actor ModHistory {
         let packages: [String]
         var installation: Install = .notRequested
         var installedOn: Date?
+        // Older receipts describe one atomic installation for the archive.
+        // With independent rows, one archive can have mixed outcomes.
+        var packageResults: [String: Install]?
+
+        mutating func finish(_ keys: Set<String>, result: Install, now: Date) {
+            if packages.count > 1 {
+                var results = packageResults ?? [:]
+                for key in keys { results[key] = result }
+                packageResults = results
+                installation = results.values.contains(.failed) ? .failed :
+                    results.values.contains(.cancelled) ? .cancelled : result
+            } else { installation = result }
+            installedOn = now
+        }
     }
 
     struct Snapshot: Codable, Sendable {
@@ -28,7 +42,10 @@ actor ModHistory {
         var writeFailed = false
 
         func source(for key: String) -> ModPlatform? {
-            events.first { $0.installation == .succeeded && $0.packages.contains(key) }?.source
+            events.first {
+                if let results = $0.packageResults { return results[key] == .succeeded }
+                return $0.installation == .succeeded && $0.packages.contains(key)
+            }?.source
         }
     }
 
@@ -80,10 +97,12 @@ actor ModHistory {
     func finish(_ batch: ModImport, result: Install, catalog: ModCatalog, now: Date = Date()) {
         _ = current()
         var handled = Set<String>()
+        let applied = Set(batch.packages.map(\.id))
         for index in state.events.indices where batch.downloadIDs.contains(state.events[index].id) {
-            state.events[index].installation = result
-            state.events[index].installedOn = now
-            handled.formUnion(state.events[index].packages)
+            let keys = applied.intersection(state.events[index].packages)
+            guard !keys.isEmpty else { continue }
+            state.events[index].finish(keys, result: result, now: now)
+            handled.formUnion(keys)
         }
         for package in batch.packages where !handled.contains(package.id) {
             let source = catalog[package.id]?.bundled == true ? ModPlatform.launcher : .local

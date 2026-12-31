@@ -9,7 +9,7 @@ struct ModShelf: View {
     var body: some View {
         if manager.catalog != nil {
             let all = manager.results
-            let grouped = manager.tab == .featured && !manager.filtered && manager.sort == .standard
+            let grouped = manager.feed == .featured && !manager.filtered && manager.sort == .standard
             let rows = grouped ? all.filter { !$0.entry.component && $0.recommended } : all
             if grouped {
                 let components = all.filter(\.entry.component)
@@ -216,7 +216,7 @@ private struct ModCard: View {
             if item == nil && !entry.bundled && level != .incompatible && manager.canOffer(entry) {
                 TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
                     manager.pick(entry: entry.id)
-                }.disabled(blocked || manager.staged != nil)
+                }.disabled(blocked || manager.hasImport)
             }
         }
     }
@@ -262,7 +262,7 @@ private struct ModCard: View {
                     if !manager.live { manager.cacheOnly(offer) }
                     else if canDownload { manager.fetch(offer, direct: direct) }
                     else { manager.fetch(entry, direct: direct) }
-                }.disabled(blocked || manager.staged != nil || level == .incompatible ||
+                }.disabled(blocked || manager.hasImport || level == .incompatible ||
                            (entry.bundled && !available) || offer.listing?.unavailable == true)
                     .accessibilityIdentifier("mods.install." + entry.id)
                     .help(!manager.live && entry.bundled ? copy("ui.mod.offline") :

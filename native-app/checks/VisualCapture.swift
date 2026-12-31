@@ -49,7 +49,9 @@ let ids = Set(nav + ["settings.theme.superEarth", "settings.theme.annihilation",
                      "settings.visualEffects", "settings.interfaceAudio", "settings.soundPreview",
                      "sidebar.version", "page.title", "settings.language", "settings.appearance",
                      "mods.cover.ping", "mods.cover.session", "mods.sort", "mods.platform",
-                     "mods.category", "mods.filter", "mods.import", "guide.skip", "news.close"])
+                     "mods.category", "mods.filter", "mods.import", "guide.skip", "news.close",
+                     "mods.toolbar", "mods.tab", "mods.sites", "mods.scan", "mods.more", "mods.environment",
+                     "mods.dropArea"])
 var elements: [String: AXUIElement] = [:], fields: [AXUIElement] = [], visited = 0
 func walk(_ item: AXUIElement, depth: Int) {
     guard depth < 34, visited < 1800 else { return }
@@ -75,6 +77,17 @@ case "navigate":
     guard nav.contains("nav." + page), let button = elements["nav." + page],
           value(button, "AXRole") as? String == "AXButton",
           AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { fail("Missing page \(page)") }
+case "mod-tab":
+    let names = ["installed": "已安装", "local": "本地导入"]
+    guard let name = names[page], let group = elements["mods.tab"],
+          value(group, "AXRole") as? String == "AXRadioGroup",
+          let buttons = value(group, "AXChildren") as? [AXUIElement], buttons.count == 3 else { fail("Missing MOD tabs") }
+    let hits = buttons.filter { button in
+        value(button, "AXRole") as? String == "AXRadioButton" &&
+            ["AXTitle", "AXDescription", "AXValue"].contains { value(button, $0) as? String == name }
+    }
+    guard hits.count == 1, AXUIElementPerformAction(hits[0], kAXPressAction as CFString) == .success
+    else { fail("Missing MOD tab \(page)") }
 case "logs":
     guard let title = elements["page.title"],
           ["AXTitle", "AXDescription", "AXValue"].contains(where: { value(title, $0) as? String == "运行日志" }),

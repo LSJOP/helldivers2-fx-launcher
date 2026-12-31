@@ -19,12 +19,6 @@ actor ModGuestService {
         try ModImporter.bundled(id, catalog: catalog)
     }
 
-    func analyze(_ urls: [URL], adding: ModImport?, catalog: ModCatalog) throws -> ModImport {
-        let batch = try ModImporter.analyze(urls, catalog: catalog)
-        guard let adding else { return batch }
-        return try ModImport.join([adding, batch])
-    }
-
     func execute(_ action: ModRequest, target: [String: JSONValue], payload: ModImport?,
                  progress: @escaping @Sendable (Phase) -> Void) async throws -> ModInventory {
         let context = CoreContext(timeout: 420)

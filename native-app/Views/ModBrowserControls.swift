@@ -13,11 +13,12 @@ struct ModRefreshButton: View {
             InterfaceSound.shared.play(.click)
             manager.refresh()
         } label: {
-            HStack(spacing: 5) {
+            HStack(spacing: 3) {
                 if feeds.refreshing { ProgressView().controlSize(.small) }
                 else { Image(systemName: "arrow.clockwise") }
-                if remaining > 0 { Text(verbatim: "\(remaining)s").monospacedDigit() }
+                if remaining > 0 { Text(verbatim: "\(remaining)s").font(.caption.monospacedDigit()) }
             }
+            .frame(width: 40, height: 16)
         }
         .buttonStyle(TacticalButtonStyle())
         .disabled(!enabled || remaining > 0 || feeds.refreshing || feeds.revision == nil)

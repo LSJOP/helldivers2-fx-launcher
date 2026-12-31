@@ -49,7 +49,7 @@ struct InstalledMods: View {
                 TacticalButton(title: copy("ui.mod.updateAll") + " · " + String(updates.count),
                                symbol: "arrow.down.circle") {
                     manager.stageUpdates(updates.map(\.id))
-                }.disabled(!available || inventory.pending || manager.staged != nil)
+                }.disabled(!available || inventory.pending || manager.hasImport)
             }
             if !manager.managed.isEmpty && manager.selected.isEmpty && manager.confirmation == nil {
                 TacticalActionRow {
@@ -67,7 +67,7 @@ struct InstalledMods: View {
                 }.disabled(!available || inventory.pending)
             }
             if inventory.items.isEmpty {
-                ModEmpty(copy: copy, message: copy("ui.mod.empty"))
+                ModEmpty(message: copy("ui.mod.empty"))
             } else if manager.visible.isEmpty && manager.components.isEmpty {
                 Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
             } else {
@@ -103,8 +103,8 @@ struct InstalledMods: View {
                     }
                 }
             }
-        } else if !manager.working && manager.failure == nil {
-            ModEmpty(copy: copy, message: copy("ui.mod.checkFirst"))
+        } else if !manager.working && !manager.scanFailed && manager.failure == nil {
+            ModEmpty(message: copy("ui.mod.checkFirst"))
         }
     }
 
@@ -116,17 +116,15 @@ struct InstalledMods: View {
 }
 
 private struct ModEmpty: View {
-    let copy: ModCopy
     let message: String
     var body: some View {
-        VStack(spacing: TacticalSpacing.medium) {
-            Image(systemName: "shippingbox").font(.largeTitle).accessibilityHidden(true)
-            Text(message).font(TacticalTypography.module)
-            Text(copy("ui.mod.drop")).foregroundStyle(.secondary)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity, minHeight: 165)
-        .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+        Label(message, systemImage: "shippingbox")
+            .font(TacticalTypography.body).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(TacticalSpacing.panel)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+            .accessibilityIdentifier("mods.empty")
     }
 }
 
@@ -308,13 +306,13 @@ private struct InstalledModRow: View {
             }
             if let entry = manager.catalog?[item.id], entry.bundled || entry.component {
                 if !entry.bundled {
-                    Button(copy("ui.mod.fromFile")) { manager.pick(entry: item.id) }.disabled(manager.staged != nil)
+                    Button(copy("ui.mod.fromFile")) { manager.pick(entry: item.id) }.disabled(manager.hasImport)
                 }
             } else {
                 Button(copy("ui.mod.replace")) {
                     if item.id.hasPrefix("asset-") { manager.pick(replacing: item.id) }
                     else { manager.pick(entry: item.id) }
-                }.disabled(manager.staged != nil)
+                }.disabled(manager.hasImport)
             }
             if item.enabled && !item.version.isEmpty && item.filesOK == true && !item.dependencyIssue && !item.stale {
                 Button(copy("ui.mod.recordPass")) { manager.record(.compatible, item: item) }

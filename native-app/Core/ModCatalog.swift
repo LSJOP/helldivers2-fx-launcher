@@ -112,6 +112,7 @@ struct ModInventory: Codable, Equatable, Sendable {
         let requires: [String: String]?
         let repairable: Bool?
         var fileSHA256: [String]?
+        var resourceKeys: [String]?
         var filesOK: Bool?
         var backups: [Backup]?
         var sourceID: String?

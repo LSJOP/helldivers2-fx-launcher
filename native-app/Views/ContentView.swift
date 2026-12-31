@@ -153,6 +153,9 @@ private struct TacticalPageViewport<Content: View>: View {
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
             }
             .coordinateSpace(name: scrollSpace)
+            // In "Always show scroll bars", .hidden reserves a gutter only
+            // on long tabs. Keep the MOD header at the same width on all three.
+            .scrollIndicators(page == .mods ? .never : .hidden, axes: .vertical)
             .tacticalHiddenScrollIndicators()
             .mask(alignment: .top) {
                 VStack(spacing: 0) {

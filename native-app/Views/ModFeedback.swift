@@ -6,6 +6,22 @@ struct ModFeedback: View {
     let available: Bool
 
     var body: some View {
+        if let batch = manager.batchProgress, manager.working {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: "\(batch.current) / \(batch.total) · " + batch.name)
+                    .lineLimit(1).font(TacticalTypography.caption.monospacedDigit())
+                ProgressView(value: Double(batch.current - 1), total: Double(max(1, batch.total)))
+            }
+        } else if let summary = manager.batchSummary {
+            TacticalActionRow {
+                if summary.cancelled { Text(copy("ui.039")) }
+                Label(copy("ui.326") + " · \(summary.successful)", systemImage: "checkmark.circle")
+                Label(copy("ui.125") + " · \(summary.failed)", systemImage: "exclamationmark.circle")
+                Label(copy("ui.mod.skipCount") + " · \(summary.skipped)", systemImage: "forward.end")
+            }
+            .font(TacticalTypography.body.monospacedDigit()).accessibilityIdentifier("mods.batchSummary")
+            if manager.firstSetup { Text(copy("ui.mod.mdl3Use")).font(TacticalTypography.body) }
+        }
         if let phase = manager.phase {
             HStack(spacing: TacticalSpacing.small) {
                 if phase == .downloading, let progress = manager.progress {
@@ -14,10 +30,11 @@ struct ModFeedback: View {
                     Text(progress.name + " · " + copy.size(progress.received) + " / " + copy.size(progress.expected))
                         .font(TacticalTypography.caption).monospacedDigit()
                 } else { ProgressView().controlSize(.small) }
-                Text(copy(phaseKey(phase))).font(TacticalTypography.body)
+                Text(copy(manager.stopBatch ? "ui.mod.finishing" : phaseKey(phase))).font(TacticalTypography.body)
                 Spacer()
-                if phase == .reading || phase == .downloading {
+                if manager.batchProgress != nil || phase == .reading || phase == .downloading {
                     Button(copy("ui.037")) { manager.cancel() }.buttonStyle(TacticalButtonStyle())
+                        .disabled(manager.stopBatch)
                 }
             }
         } else if let request = manager.confirmation {

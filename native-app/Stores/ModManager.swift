@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class ModManager {
-    enum Tab { case featured, hot, recent, installed, local }
+    enum Tab { case featured, installed, local }
+    enum Feed { case featured, hot, recent }
     enum Filter: CaseIterable { case all, enabled, disabled, attention, absent }
     enum Phase { case reading, checking, downloading, transferring, applying }
 
@@ -22,6 +23,7 @@ final class ModManager {
     private var targetRoot = ""
     private var connection = UUID()
     private(set) var lastSync: Date?
+    private(set) var scanFailed = false
     private(set) var savedListings: [String: ModListing] = [:]
     private(set) var storageError = false
     private(set) var preferences = ModPreferences()
@@ -54,6 +56,11 @@ final class ModManager {
     private(set) var visible: [ModInventory.Item] = []
     private(set) var components: [ModInventory.Item] = []
     private(set) var staged: ModImport?
+    private(set) var localImport: ModBatch?
+    private(set) var batchSummary: ModBatch.Summary?
+    private(set) var batchProgress: (current: Int, total: Int, name: String)?
+    private(set) var stopBatch = false
+    var hasImport: Bool { staged != nil || localImport != nil }
     private(set) var phase: Phase?
     private(set) var failure: ModFailure?
     private(set) var nativeError: ErrorState?
@@ -65,6 +72,7 @@ final class ModManager {
     var tab: Tab = .featured {
         didSet { if tab == .installed && filter == .absent { filter = .all } }
     }
+    var feed: Feed = .featured
     var filter: Filter = .all { didSet { filterItems() } }
     var query = "" { didSet { filterItems() } }
     var category = "" { didSet { filterItems() } }
@@ -166,7 +174,7 @@ final class ModManager {
         else { return false }
         let permitted = entry.bundled || online?.canDownload(catalog: catalog, build: inventory.build) == true
         return permitted && inventory.build == entry.gameBuild && inventory[entry.installID] == nil &&
-            !inventory.pending && !inventory.external && !hasAttention && staged == nil
+            !inventory.pending && !inventory.external && !hasAttention && !hasImport
     }
 
     func unusedComponents(removing ids: [String]) -> [ModInventory.Item] {
@@ -215,6 +223,15 @@ final class ModManager {
                 await loadLocal()
                 showComponents = true
                 tab = .installed
+                if ProcessInfo.processInfo.arguments.contains("--mod-batch-review"), let catalog {
+                    // Reuse the production reader on explicitly staged local
+                    // packages. This path is confined to the private Debug copy.
+                    let folder = ModLocalStore.file("Review", cache: true)
+                    do {
+                        localImport = try await service.analyzeBatch([folder], catalog: catalog, adding: nil, staged: nil)
+                        tab = .local
+                    } catch { failure = .init(.invalid) }
+                }
             }
             #endif
             return
@@ -243,11 +260,17 @@ final class ModManager {
             targetRoot = state.runtimeRoot
             inventory = nil
             lastSync = nil
+            scanFailed = false
             savedListings = [:]
             preferences.profiles = []
             preferences.ignored = [:]
             expanded = []
-            if !resolvingFirstImage { clearImport() }
+            if !resolvingFirstImage {
+                // Locally parsed bytes carry no authority to deploy. Preserve
+                // them when the first FX connection resolves a different root.
+                staged = nil
+                clearDecision()
+            }
         }
     }
 
@@ -294,6 +317,7 @@ final class ModManager {
     }
 
     private func synchronize(_ result: ModInventory, scope boundScope: String) async {
+        scanFailed = false
         var metadata = [String: ModListing]()
         for offer in recommendations.offers { metadata[offer.entry.installID] = offer.listing }
         do {
@@ -383,7 +407,7 @@ final class ModManager {
 
     func stageUpdates(_ ids: [String]) {
         let choices = updates.filter { ids.contains($0.id) }
-        guard live, let inventory, let catalog, staged == nil, choices.count == ids.count,
+        guard live, let inventory, let catalog, !hasImport, choices.count == ids.count,
               choices.allSatisfy(\.canStage), !inventory.pending else { failure = .init(.version); return }
         tab = .local
         start(.downloading, retrying: { [weak self] in self?.stageUpdates(ids) }) { [self] in
@@ -410,7 +434,7 @@ final class ModManager {
     }
 
     func fetch(_ offer: ModOffer, direct: Bool) {
-        guard let catalog, let listing = offer.listing, staged == nil,
+        guard let catalog, let listing = offer.listing, !hasImport,
               offer.canDownload(catalog, build: inventory?.build) else { failure = .init(.version); return }
         if direct && canInstallDirectly(offer.entry, online: listing) {
             run(.install, online: listing)
@@ -431,7 +455,7 @@ final class ModManager {
     }
 
     func fetch(_ entry: ModCatalog.Entry, direct: Bool) {
-        guard entry.component || entry.bundled, let catalog, staged == nil else { return }
+        guard entry.component || entry.bundled, let catalog, !hasImport else { return }
         if direct && canInstallDirectly(entry) {
             run(.install, builtin: entry.id)
             return
@@ -483,7 +507,7 @@ final class ModManager {
     }
 
     func pick(entry: String? = nil, replacing: String? = nil) {
-        guard !working, staged == nil || (entry == nil && replacing == nil) else { return }
+        guard !working, !hasImport || (entry == nil && replacing == nil) else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
@@ -498,38 +522,22 @@ final class ModManager {
     }
 
     func analyze(_ urls: [URL], entry: String? = nil, replacing: String? = nil) {
-        guard !urls.isEmpty, !working, let catalog else { return }
+        guard !urls.isEmpty, !working, let catalog, !hasImport || (entry == nil && replacing == nil) else { return }
         tab = .local
         start(.reading) { [self] in
-            var imported = try await service.analyze(urls, adding: entry == nil && replacing == nil ? staged : nil,
-                                                     catalog: catalog)
+            var result = try await service.analyzeBatch(urls, catalog: catalog, adding: localImport, staged: staged)
+            try Task.checkCancellation()
             if let entry {
                 guard let spec = catalog[entry] ?? recommendations.offers.first(where: { $0.id == entry })?.entry
                 else { throw ModFailure(.stale) }
                 guard canOffer(spec) else { throw ModFailure(.version, spec.name) }
-                if !spec.files.isEmpty {
-                    guard imported.packages.contains(where: { $0.id == entry }) else { throw ModFailure(.version, spec.name) }
-                } else {
-                    guard imported.packages.count == 1, imported.packages[0].id.hasPrefix("asset-") else {
-                        throw ModFailure(.unsupported)
-                    }
-                    // A user-selected association is not a verified author hash.
-                    imported.packages[0].id = spec.installID
-                    if spec.category != "unknown" { imported.packages[0].category = spec.category }
-                    if !spec.requires.isEmpty {
-                        imported.packages[0].requires = spec.requires.merging(imported.packages[0].requires ?? [:]) { _, declared in declared }
-                    }
-                }
+                try result.associate(spec, replacing: nil)
+            } else if let replacing {
+                try result.associate(nil, replacing: replacing)
             }
-            if let replacing {
-                guard replacing.hasPrefix("asset-"), imported.packages.count == 1,
-                      imported.packages[0].id.hasPrefix("asset-") else { throw ModFailure(.version) }
-                imported.packages[0].id = replacing
-            }
-            try Task.checkCancellation()
-            staged = imported
+            staged = nil
+            localImport = result
             scanRequested = !live
-            success = false
         }
     }
 
@@ -543,9 +551,19 @@ final class ModManager {
         }
     }
 
-    func cancel() { if working { app?.tasks.cancel() } }
+    func cancel() {
+        guard working else { return }
+        if batchProgress != nil {
+            stopBatch = true
+            // Once a protected transfer starts, let its transaction finish.
+            // Never interrupt the Guest between file exchange and rollback.
+            if phase != .downloading && phase != .reading { return }
+        }
+        app?.tasks.cancel()
+    }
 
     func clearDecision() {
+        batchSummary = nil
         cachedName = nil
         confirmation = nil
         overlapRequest = nil
@@ -560,6 +578,7 @@ final class ModManager {
 
     func clearImport() {
         scanRequested = false
+        localImport = nil
         staged = nil
         clearDecision()
     }
@@ -606,75 +625,10 @@ final class ModManager {
             else if let builtin, self.staged == nil { self.run(.install, builtin: builtin) }
             else if self.staged != nil { self.run(.install) }
         }) { [self] in
-            let bound = try await app.bindFXAction(captured).parameters
-            guard let boundScope = ModSnapshot.key(root: root, stamp: bound["expected_disk_stamp"]?.text),
-                  op == .scan || (generation == connection && scope == boundScope) else { throw ModFailure(.target) }
-            // Binding may resolve the previously unknown disk. Only responses
-            // from this connection can become live, even after a rapid reconnect.
-            if op == .scan { changedTarget(app) }
-            let boundGeneration = connection
-            var prepared = op == .install ? staged : nil
-            if let online {
-                guard let catalog, let offer = recommendations.offers.first(where: { $0.id == online.id }),
-                      offer.listing?.sha256 == online.sha256, canInstallDirectly(offer.entry, online: online)
-                else { throw ModFailure(.stale) }
-                phase = .downloading
-                prepared = try await service.online(online, catalog: catalog, build: inventory?.build, progress: reporter)
-            }
-            if let builtin {
-                guard let catalog, let entry = catalog[builtin], canInstallDirectly(entry) else { throw ModFailure(.stale) }
-                prepared = try await service.bundled(builtin, catalog: catalog)
-            }
-            if let payload = prepared, let catalog, let inventory {
-                applying = payload
-                if let issue = blockedInstall(payload) ?? payload.previewIssue(in: inventory, catalog: catalog) { throw issue }
-                let missing = catalog.missing(for: payload.packages, installed: present)
-                if !missing.isEmpty {
-                    phase = missing.contains(where: { catalog[$0]?.bundled == false }) ? .downloading : .reading
-                    progress = nil
-                    prepared = try await service.addingDependency(to: payload, catalog: catalog, wanted: missing,
-                                                                  progress: reporter)
-                    applying = prepared
-                }
-            }
-            try Task.checkCancellation()
-            guard root == app.runtimeRoot, app.canRequestFXAction, app.credentialConnectionStatus == "connected",
-                  app.selectedFXRunning == true, boundGeneration == connection, Self.displayScope(app) == boundScope,
-                  op == .scan || request.token == inventory?.token
-            else { throw ModFailure(.target) }
-            phase = .checking
-            var result = try await service.execute(request, target: bound, payload: prepared) { [weak self] stage in
-                Task { @MainActor in
-                    guard let self, self.working else { return }
-                    switch stage {
-                    case .checking: self.phase = .checking
-                    case .downloading: self.phase = .downloading
-                    case .transferring: self.phase = .transferring
-                    case .applying: self.phase = .applying
-                    }
-                }
-            }
-            guard root == app.runtimeRoot, app.credentialConnectionStatus == "connected",
-                  app.selectedFXRunning == true, app.canRequestFXAction,
-                  Self.displayScope(app) == boundScope, boundGeneration == connection
-            else { throw ModFailure(.target) }
-            scope = boundScope
-            scanRequested = false
-            let loaderAdded = op == .install && inventory?["mdl3"] == nil && result["mdl3"]?.enabled == true
-            for index in result.items.indices {
-                let item = result.items[index]
-                let listing = offer(for: item.id)?.listing ?? savedListings[item.id]
-                if let listing, listing.key == item.id { result.items[index].sourceID = listing.id }
-                if let entry = catalog?[item.id], entry.version == item.version,
-                   entry.files.map(\.sha).sorted() == item.fileSHA256 {
-                    result.items[index].archiveSHA256 = entry.packageSHA
-                }
-            }
-            inventory = result
-            await synchronize(result, scope: boundScope)
-            selected = []
+            let loaderAdded = try await transact(request, app: app, root: root, generation: generation,
+                                                   captured: captured, input: staged, online: online, builtin: builtin)
             if op == .install {
-                showComponents = prepared?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
+                showComponents = applying?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
                 clearImport()
                 query = ""
                 category = ""
@@ -685,6 +639,154 @@ final class ModManager {
             }
             if op != .scan { success = true }
         }
+    }
+
+    func selectBatchRow(_ id: UUID? = nil, enabled: Bool) {
+        guard !working else { return }
+        localImport?.select(id, enabled: enabled)
+        batchSummary = nil
+    }
+
+    func chooseVariant(_ id: UUID, index: Int?) {
+        guard !working else { return }
+        localImport?.pick(id, index: index)
+        batchSummary = nil
+    }
+
+    private func finishStep(_ outcome: ModHistory.Install, catalog: ModCatalog) async {
+        if let applying {
+            await service.history.finish(applying, result: outcome, catalog: catalog)
+            self.applying = nil
+        }
+        history = await service.history.current()
+        filterItems()
+    }
+
+    func installBatch(approving: UUID? = nil) {
+        guard let localImport, let app, let initial = inventory, live, canInspect,
+              let catalog, !initial.pending, !localImport.selected.isEmpty else { return }
+        let root = app.runtimeRoot
+        let generation = connection
+        let captured = app.capturedFXAction(root: root)
+        scanRequested = false
+        start(.checking, request: .init(operation: .install, token: initial.token)) { [self] in
+            let (completed, totals) = try await localImport.install(in: initial, catalog: catalog, approving: approving,
+                cancelled: { self.stopBatch },
+                progress: { batch, counts, number, total, name in
+                    self.localImport = batch
+                    self.batchSummary = counts
+                    self.batchProgress = (number, total, name)
+                    self.progress = nil
+                    self.phase = .checking
+                },
+                apply: { choice, previous, approval in
+                    guard generation == self.connection, let current = self.inventory,
+                          current.target == previous.target, current.token == previous.token,
+                          current.build == initial.build, current.fxVersion == initial.fxVersion else {
+                        throw ModFailure(.target)
+                    }
+                    let request = ModRequest(operation: .install, token: current.token, acceptOverlap: approval)
+                    do {
+                        let added = try await self.transact(request, app: app, root: root, generation: generation,
+                                                           captured: captured, input: choice.payload)
+                        guard let receipt = self.inventory, self.live else { throw ModFailure(.stale) }
+                        self.firstSetup = self.firstSetup || added
+                        await self.finishStep(.succeeded, catalog: catalog)
+                        return receipt
+                    } catch {
+                        let cancelled = Task.isCancelled || error is CancellationError
+                        await self.finishStep(cancelled ? .cancelled : .failed, catalog: catalog)
+                        if cancelled { throw CancellationError() }
+                        throw error
+                    }
+                })
+            batchSummary = totals
+            let remaining = completed.rows.contains { $0.invalid != nil || ($0.canSelect && !$0.selected) ||
+                $0.failure != nil || (!$0.installed && $0.choice == nil) }
+            self.localImport = remaining || totals.cancelled ? completed : nil
+            if let id = operationID, !totals.cancelled {
+                InterfaceSound.shared.finish(taskID: id, succeeded: totals.failed == 0)
+            }
+        }
+    }
+
+    private func transact(_ request: ModRequest, app: AppState, root: String, generation: UUID,
+                          captured: [String: JSONValue], input: ModImport?, online: ModListing? = nil,
+                          builtin: String? = nil) async throws -> Bool {
+        let op = request.operation
+        let bound = try await app.bindFXAction(captured).parameters
+        guard let boundScope = ModSnapshot.key(root: root, stamp: bound["expected_disk_stamp"]?.text),
+              op == .scan || (generation == connection && scope == boundScope) else { throw ModFailure(.target) }
+        // Binding may resolve the previously unknown disk. Only responses
+        // from this connection can become live, even after a rapid reconnect.
+        if op == .scan { changedTarget(app) }
+        let boundGeneration = connection
+        var prepared = op == .install ? input : nil
+        if let online {
+            guard let catalog, let offer = recommendations.offers.first(where: { $0.id == online.id }),
+                  offer.listing?.sha256 == online.sha256, canInstallDirectly(offer.entry, online: online)
+            else { throw ModFailure(.stale) }
+            phase = .downloading
+            prepared = try await service.online(online, catalog: catalog, build: inventory?.build, progress: reporter)
+        }
+        if let builtin {
+            guard let catalog, let entry = catalog[builtin], canInstallDirectly(entry) else { throw ModFailure(.stale) }
+            prepared = try await service.bundled(builtin, catalog: catalog)
+        }
+        if let payload = prepared, let catalog, let inventory {
+            applying = payload
+            if let issue = blockedInstall(payload) ?? payload.previewIssue(in: inventory, catalog: catalog) { throw issue }
+            let missing = catalog.missing(for: payload.packages, installed: present)
+            if !missing.isEmpty {
+                phase = missing.contains(where: { catalog[$0]?.bundled == false }) ? .downloading : .reading
+                progress = nil
+                prepared = try await service.addingDependency(to: payload, catalog: catalog, wanted: missing,
+                                                              progress: reporter)
+                applying = prepared
+            }
+        }
+        try Task.checkCancellation()
+        if stopBatch { throw CancellationError() }
+        guard root == app.runtimeRoot, app.canRequestFXAction, app.credentialConnectionStatus == "connected",
+              app.selectedFXRunning == true, boundGeneration == connection, Self.displayScope(app) == boundScope,
+              op == .scan || request.token == inventory?.token
+        else { throw ModFailure(.target) }
+        phase = .checking
+        let step = batchProgress?.current
+        var result = try await service.execute(request, target: bound, payload: prepared) { [weak self] stage in
+            Task { @MainActor in
+                guard let self, self.working, self.batchProgress?.current == step else { return }
+                switch stage {
+                case .checking: self.phase = .checking
+                case .downloading: self.phase = .downloading
+                case .transferring: self.phase = .transferring
+                case .applying: self.phase = .applying
+                }
+            }
+        }
+        guard root == app.runtimeRoot, app.credentialConnectionStatus == "connected",
+              app.selectedFXRunning == true, app.canRequestFXAction,
+              Self.displayScope(app) == boundScope, boundGeneration == connection
+        else { throw ModFailure(.target) }
+        if op != .scan, let current = inventory {
+            guard result.target == current.target, result.build == current.build else { throw ModFailure(.stale) }
+        }
+        scope = boundScope
+        scanRequested = false
+        let loaderAdded = op == .install && inventory?["mdl3"] == nil && result["mdl3"]?.enabled == true
+        for index in result.items.indices {
+            let item = result.items[index]
+            let listing = offer(for: item.id)?.listing ?? savedListings[item.id]
+            if let listing, listing.key == item.id { result.items[index].sourceID = listing.id }
+            if let entry = catalog?[item.id], entry.version == item.version,
+               entry.files.map(\.sha).sorted() == item.fileSHA256 {
+                result.items[index].archiveSHA256 = entry.packageSHA
+            }
+        }
+        inventory = result
+        await synchronize(result, scope: boundScope)
+        selected = []
+        return loaderAdded
     }
 
     private func start(_ initial: Phase, audible: Bool = false, request: ModRequest? = nil,
@@ -700,7 +802,14 @@ final class ModManager {
         clearDecision()
         phase = initial
         app.tasks.start { [self] in
-            defer { phase = nil; progress = nil; applying = nil; operationID = nil }
+            defer {
+                phase = nil
+                progress = nil
+                applying = nil
+                operationID = nil
+                batchProgress = nil
+                stopBatch = false
+            }
             var result = ModHistory.Install.succeeded
             do {
                 try await operation()
@@ -731,6 +840,7 @@ final class ModManager {
                 if audible && !Task.isCancelled { InterfaceSound.shared.finish(taskID: id, succeeded: false) }
             }
             if let applying, let catalog { await service.history.finish(applying, result: result, catalog: catalog) }
+            if request?.operation == .scan, result != .cancelled { scanFailed = result == .failed }
             if request?.operation == .install || initial == .downloading {
                 history = await service.history.current()
                 filterItems()

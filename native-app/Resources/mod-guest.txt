@@ -386,6 +386,9 @@ class Inventory:
             for dep in requirements(key, item, self.catalog):
                 consumers.setdefault(dep, []).append(item["name"])
         changed = {owner for name, (owner, before) in self.db["placements"].items() if self.live.get(name) != before}
+        # Bound the optional host preview index. The final transaction checks
+        # every resource again, including larger sets and older inventories.
+        remaining_keys = 4096
         for key in self.db["order"] + sorted(self.foreign):
             item = all_items[key]
             deps = requirements(key, item, self.catalog)
@@ -403,6 +406,20 @@ class Inventory:
             else:
                 intact = all((stamp(self.object(f["sha"])) or [])[1:] == [f["bytes"], f["sha"]]
                              for f in item["files"])
+            keys = None
+            if remaining_keys and key in mods and key not in self.catalog and intact:
+                try:
+                    found = set()
+                    for member in item["files"]:
+                        if PATCH.fullmatch(member["key"])[3] is None:
+                            found.update(asset_ids(self.object(member["sha"]), self.types))
+                            if len(found) > remaining_keys:
+                                break
+                    if len(found) <= remaining_keys:
+                        keys = sorted(found)
+                        remaining_keys -= len(keys)
+                except (Refused, OSError):
+                    pass
             backups = [dict(id=version_id(v), version=v["version"], build=v["build"],
                             updatedAt=v.get("updatedAt"), size=sum(f["bytes"] for f in v["files"]),
                             restorable=self.may_restore(key, v)) for v in versions(item)]
@@ -412,7 +429,7 @@ class Inventory:
                               installedAt=item.get("installedAt"), updatedAt=item.get("updatedAt"), banks=sorted(banks_of(item)),
                               rollback=bool(item.get("previous")), adopted="backup" in item,
                               localized=item.get("localized", False), order=len(items), requiredBy=consumers.get(key, []),
-                              filesOK=intact, fileSHA256=hashes, backups=backups,
+                              filesOK=intact, fileSHA256=hashes, backups=backups, resourceKeys=keys,
                               content=hashlib.sha256("".join(hashes).encode()).hexdigest(),
                               size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
         for name in self.unknown:

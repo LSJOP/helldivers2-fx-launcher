@@ -26,13 +26,13 @@
 
 ![独立环境中的精选 MOD、前置组件和 MOD 网站入口](docs/images/zh-CN/v1.7.0/mods.jpg)
 
-1. **找 MOD**。在「精选推荐」「热门 MOD」「最新 MOD」按平台筛选、搜索或排序。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
-2. **预览并安装**。拖入 ZIP、7z、RAR、TAR、文件夹或补丁和配套文件，检查依赖与冲突。退出游戏，启动并连接 FX。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
+1. **找 MOD**。打开「精选 MOD」，切换精选推荐、热门 MOD 或最新 MOD，再按平台筛选、搜索或排序。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
+2. **预览并安装**。在「本地导入」拖入或多选压缩包、文件夹、补丁及配套文件。离线也能预览。遇到互斥方案时选定一项，核对依赖和冲突，再勾选要安装的 MOD。退出游戏，启动并连接 FX 后批量安装。已安装的相同文件会跳过，失败项可单独重试。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
 3. **管理与卸载**。在「已安装」切换配置方案，修复缺失文件，逐个或批量更新，忽略指定版本，或回滚到保留的版本。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
 
 目录在首次打开后按 12 小时周期检查，手动刷新间隔 60 秒，游戏期间暂停。刷新不会改变安装内容。平台下载量和本机下载次数分开显示。本机历史与实测记录保存在 Mac 上。详见[离线使用、版本恢复与验证范围](docs/reports/v1.7.0-mod-manager.md#mod-library-v180)。
 
-**第三方 MOD 可能导致崩溃或账号封禁。** 已在游戏构建 27243501 验证安装流程，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
+**第三方 MOD 可能导致游戏崩溃或账号封禁，请仅安装可信来源的文件。** 已在游戏构建 27243501 验证安装流程，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
 
 ### 图形模式与插帧
 

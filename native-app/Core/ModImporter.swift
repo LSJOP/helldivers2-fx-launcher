@@ -9,6 +9,8 @@ struct ModImport: Sendable {
     var packages: [ModPackage]
     var downloadIDs = Set<UUID>()
     var targets: [String: String] = [:]
+    // Preview only. No additional fields are sent in a package manifest.
+    var resources: [String: Set<String>] = [:]
     let contents: [String]
     var size: Int { packages.reduce(0) { $0 + $1.size } }
 
@@ -90,7 +92,10 @@ struct ModImport: Sendable {
         try handle.close()
         var batch = Self(scratch: scratch, payload: url, packages: packages)
         batch.downloadIDs = Set(imports.flatMap(\.downloadIDs))
-        for item in imports { batch.targets.merge(item.targets) { current, _ in current } }
+        for item in imports {
+            batch.targets.merge(item.targets) { current, _ in current }
+            batch.resources.merge(item.resources) { current, _ in current }
+        }
         return batch
     }
 }
@@ -114,7 +119,7 @@ enum ModImporter {
         var sha = ""
     }
 
-    private struct Manifest: Decodable {
+    struct Manifest: Decodable {
         let Name, Author, ModVersion, Guid: String?
         let Options: [JSONValue]?
         let Dependencies: JSONValue?
@@ -181,10 +186,26 @@ enum ModImporter {
                                 loose: [URL] = []) throws -> ModImport {
         let scratch = try ModScratch()
         let archive = try loose.isEmpty ? ModArchive(url: url, scratch: scratch) : ModArchive(loose: loose)
+        return try withExtendedLifetime(scratch) {
+            try analyze(archive.files, named: url, catalog: catalog, limit: limit, excluding: excluding)
+        }
+    }
+
+    static func manifest(_ file: ModArchive.File) throws -> Manifest {
+        guard file.size <= 256 << 10 else { throw ModFailure(.large) }
+        var raw = Data()
+        try file.stream { raw.append($0) }
+        guard let info = try? JSONDecoder().decode(Manifest.self, from: raw) else { throw ModFailure(.invalid) }
+        return info
+    }
+
+    static func analyze(_ files: [ModArchive.File], named url: URL, catalog: ModCatalog, limit: Int,
+                        excluding: Set<String> = [], resolvedOption: Bool = false) throws -> ModImport {
+        let scratch = try ModScratch()
         var parts: [Part] = [], manifests: [ModArchive.File] = []
         let pinned = catalog.items.filter { !$0.files.isEmpty }
         let excluded = pinned.flatMap { Array(($0.excluded ?? [:])) }
-        for file in archive.files {
+        for file in files {
             try Task.checkCancellation()
             let name = (file.path as NSString).lastPathComponent.lowercased()
             if name == "manifest.json" {
@@ -212,18 +233,13 @@ enum ModImporter {
         try scratch.checkSpace(Int64(size))
         var manifest: Manifest?
         if manifests.count > 1 { throw ModFailure(.options) }
-        if let file = manifests.first {
-            guard file.size <= 256 << 10 else { throw ModFailure(.large) }
-            var raw = Data()
-            try file.stream { raw.append($0) }
-            guard let info = try? JSONDecoder().decode(Manifest.self, from: raw) else { throw ModFailure(.invalid) }
-            manifest = info
-        }
+        if let file = manifests.first { manifest = try Self.manifest(file) }
         // Match each exact package member by digest, including the zero-byte
         // sidecars. A manifest or a filename cannot confer trusted status.
         let payload = try scratch.makeFile()
         let handle = try FileHandle(forWritingTo: payload)
         var packages: [ModPackage] = []
+        var resources = Set<String>()
         var remaining = Set(parts.indices)
         for entry in pinned {
             let candidates = entry.files.map { expected in
@@ -254,14 +270,17 @@ enum ModImporter {
         if !packages.isEmpty {
             guard remaining.isEmpty else { throw ModFailure(.invalid) }
         } else {
-            guard (manifest?.Options?.count ?? 0) <= 1 else { throw ModFailure(.options) }
+            guard resolvedOption || (manifest?.Options?.count ?? 0) <= 1 else { throw ModFailure(.options) }
             let declared = try manifest?.requirements(catalog)
-            var item = try assetPackage(parts: parts, manifest: manifest, url: url, catalog: catalog, handle: handle)
+            var item = try assetPackage(parts: parts, manifest: manifest, url: url, catalog: catalog,
+                                        handle: handle, resources: &resources)
             item.requires = declared
             packages.append(item)
         }
         try handle.close()
-        return ModImport(scratch: scratch, payload: payload, packages: packages)
+        var result = ModImport(scratch: scratch, payload: payload, packages: packages)
+        if let only = packages.first, !resources.isEmpty { result.resources[only.id] = resources }
+        return result
     }
 
     private static func digest(_ file: ModArchive.File, to handle: FileHandle? = nil) throws -> String {
@@ -274,8 +293,8 @@ enum ModImporter {
     }
 
     private static func assetPackage(parts: [Part], manifest: Manifest?, url: URL, catalog: ModCatalog,
-                                     handle: FileHandle) throws -> ModPackage {
-        var kinds = Set<String>(), resources = Set<String>(), files: [ModFile] = []
+                                     handle: FileHandle, resources: inout Set<String>) throws -> ModPackage {
+        var kinds = Set<String>(), files: [ModFile] = []
         let groups = Dictionary(grouping: parts, by: \.stem)
         for stem in groups.keys.sorted(by: { $0.compare($1, options: .numeric) == .orderedAscending }) {
             let group = groups[stem] ?? []

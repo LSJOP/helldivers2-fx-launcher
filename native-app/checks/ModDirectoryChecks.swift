@@ -180,6 +180,20 @@ private func expect(_ ok: Bool, _ name: String) throws {
         let cachedState = await history.current()
         try expect(cachedState.totals[row.id] == 1 && cachedState.events.first?.download == .cached &&
                    cachedState.events.first?.installation == .succeeded, "cached install never increments network total")
+        let another = UUID()
+        await history.record(.init(id: another, modID: "mdl3", name: "MDL3", version: "3.6.0-dev.1", source: .github,
+                                   bytes: 1, date: Date(), download: .cached, packages: ["mdl3", "hub"]))
+        var picked = batch
+        picked.downloadIDs.insert(another)
+        picked.packages[0].id = "hub"
+        await history.finish(picked, result: .failed, catalog: catalog)
+        picked.packages[0].id = "mdl3"
+        await history.finish(picked, result: .succeeded, catalog: catalog)
+        let split = await ModHistory(file: ledger).current()
+        try expect(split.source(for: "hub") == nil && split.source(for: "mdl3") == .github &&
+                   split.events.first?.installation == .failed && split.totals == cachedState.totals &&
+                   split.events.first(where: { $0.id == token })?.installation == .succeeded,
+                   "split receipts preserve sibling failure, unrelated success and verified count")
         let unknown = downloads.root.appending(path: "unmanaged.zip")
         try raw.write(to: unknown)
         try raw.write(to: downloads.hit(transfer)!)

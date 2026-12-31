@@ -25,19 +25,21 @@ struct ModManagerView: View {
         let c = TacticalColors(scheme: scheme, theme: theme)
         VStack(alignment: .leading, spacing: TacticalSpacing.medium) {
             TacticalPageHeader(title: copy("ui.mod.title"))
+            toolbar
             if let listing = manager.gallery {
                 let latest = manager.recommendations.offers.first { $0.id == listing.id }?.listing
                 ModGallery(listing: latest ?? listing, manager: manager, copy: copy)
             }
-            toolbar
             ModFeedback(manager: manager, copy: copy, available: available)
             switch manager.tab {
-            case .featured, .hot, .recent:
+            case .featured:
                 ModShelf(manager: manager, copy: copy, blocked: blocked, available: available)
             case .installed:
                 InstalledMods(manager: manager, copy: copy, available: available)
             case .local:
-                if let staged = manager.staged {
+                if let batch = manager.localImport {
+                    ModBatchPreview(manager: manager, copy: copy, batch: batch, available: available)
+                } else if let staged = manager.staged {
                     ModPreview(manager: manager, copy: copy, batch: staged, available: available)
                 } else {
                     dropArea(c)
@@ -47,7 +49,7 @@ struct ModManagerView: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)
         .overlay {
-            if targeted {
+            if targeted && (manager.tab != .local || manager.hasImport) {
                 RoundedRectangle(cornerRadius: TacticalSpacing.corner).strokeBorder(c.accent, style: .init(lineWidth: 2, dash: [8, 5]))
                     .background(c.accent.opacity(0.06)).allowsHitTesting(false)
             }
@@ -70,7 +72,7 @@ struct ModManagerView: View {
             if manager.tab != .installed && manager.platform == .local { manager.platform = nil }
             if manager.tab == .installed, !manager.live && !manager.working { manager.scanIfConnected() }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: manager.tab)
+        .onChange(of: manager.feed) { manager.gallery = nil }
     }
 
     private func dropArea(_ colors: TacticalColors) -> some View {
@@ -78,7 +80,7 @@ struct ModManagerView: View {
             Image(systemName: "tray.and.arrow.down").font(.largeTitle)
                 .foregroundStyle(colors.accent).accessibilityHidden(true)
             Text(copy("ui.mod.drop")).font(TacticalTypography.module)
-            Text(copy("ui.mod.formats")).font(TacticalTypography.body).foregroundStyle(colors.muted)
+            Text(copy("ui.mod.dropDetail")).font(TacticalTypography.body).foregroundStyle(colors.muted)
                 .fixedSize(horizontal: false, vertical: true)
             importButton
         }
@@ -88,9 +90,17 @@ struct ModManagerView: View {
         .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
         .overlay {
             RoundedRectangle(cornerRadius: TacticalSpacing.corner)
-                .strokeBorder(colors.accent.opacity(targeted ? 1 : 0.45), style: .init(lineWidth: 1, dash: [7, 6]))
+                .strokeBorder(colors.accent.opacity(targeted ? 1 : 0.45),
+                              style: .init(lineWidth: targeted ? 2 : 1, dash: [7, 6]))
+                .background {
+                    RoundedRectangle(cornerRadius: TacticalSpacing.corner)
+                        .fill(colors.accent.opacity(targeted ? 0.09 : 0))
+                }
                 .allowsHitTesting(false)
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: targeted)
+        .help(copy("ui.mod.formats"))
+        .accessibilityIdentifier("mods.dropArea")
     }
 
     private var importButton: some View {
@@ -103,59 +113,24 @@ struct ModManagerView: View {
         HStack(spacing: TacticalSpacing.medium) {
             ViewThatFits(in: .horizontal) {
                 tabs.pickerStyle(.segmented).fixedSize()
-                tabs.tacticalMenuPicker().fixedSize()
+                tabs.tacticalMenuPicker().frame(width: 178)
             }
             Spacer(minLength: 0)
-            ViewThatFits(in: .horizontal) {
-                websites(compact: false)
-                websites(compact: true)
-            }
-            if manager.tab != .local {
-                if manager.staged != nil {
-                    TacticalButton(title: copy("ui.mod.preview"), symbol: "shippingbox") { manager.tab = .local }
-                        .keyboardShortcut("o", modifiers: .command)
-                } else {
-                    importButton
+            HStack(spacing: TacticalSpacing.small) {
+                ViewThatFits(in: .horizontal) {
+                    websites(compact: false)
+                    websites(compact: true)
                 }
+                ModRefreshButton(manager: manager, copy: copy, enabled: state.canRequestFXAction && !blocked)
+                more
             }
-            ModRefreshButton(manager: manager, copy: copy, enabled: state.canRequestFXAction && !blocked)
-            more
+            .controlSize(.regular)
+            .fixedSize()
         }
+        .frame(minHeight: 32)
+        .accessibilityElement(children: .contain).accessibilityIdentifier("mods.toolbar")
+        environment
         if manager.tab != .local { filters }
-        TacticalActionRow {
-            if let date = manager.lastSync, !manager.live {
-                Label(copy(state.selectedFXRunning == true ? "ui.mod.lastSync" : "ui.mod.offlineSnapshot")
-                    + " · " + date.formatted(date: .abbreviated, time: .shortened), systemImage: "clock")
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary)
-                    .help(copy("ui.mod.offline")).accessibilityIdentifier("mods.lastSync")
-            }
-            if let date = manager.recommendations.snapshot.lastSuccess {
-                Text(copy("ui.mod.lastRefresh") + " · " + date.formatted(date: .abbreviated, time: .shortened))
-                    .font(TacticalTypography.caption).foregroundStyle(.secondary).monospacedDigit()
-                    .accessibilityIdentifier("mods.lastRefresh")
-            }
-            if state.gameRunningForUpdate == true {
-                Label(copy(manager.inventory == nil ? "ui.mod.running" : "ui.mod.snapshot"), systemImage: "lock")
-                    .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
-            } else if !connected {
-                if state.selectedFXRunning == true {
-                    TacticalButton(title: copy("ui.mod.connect"), symbol: "link") {
-                        state.connectCredential("", keyPassphrase: "")
-                    }.disabled(tasks.busy)
-                } else if manager.lastSync == nil {
-                    Label(copy("ui.mod.offline"), systemImage: "power").font(TacticalTypography.caption)
-                }
-            } else if !state.canRequestFXAction {
-                Label(copy("ui.mod.running"), systemImage: "lock").font(TacticalTypography.caption)
-            } else if let inventory = manager.inventory, manager.live {
-                Text(verbatim: "553850 · \(inventory.build) · \(copy.size(inventory.free))")
-                    .font(TacticalTypography.caption).monospacedDigit().foregroundStyle(.secondary)
-                    .help(copy("ui.mod.free"))
-            } else if !manager.working && manager.staged == nil {
-                TacticalButton(title: copy("ui.mod.inspect"), symbol: "shippingbox") { manager.run(.scan) }
-                    .disabled(!connected || !state.canRequestFXAction || tasks.busy)
-            }
-        }
         if !manager.recommendations.snapshot.failed.isEmpty {
             Label(copy("ui.mod.feedFailure"), systemImage: "wifi.exclamationmark")
                 .font(TacticalTypography.caption).foregroundStyle(.secondary)
@@ -183,11 +158,51 @@ struct ModManagerView: View {
         }.font(TacticalTypography.caption).foregroundStyle(.secondary)
     }
 
+    private var environment: some View {
+        TacticalActionRow {
+            Group {
+                if state.gameRunningForUpdate == true || !state.canRequestFXAction {
+                    Label(copy(manager.inventory == nil ? "ui.mod.running" : "ui.mod.snapshot"), systemImage: "lock")
+                } else if state.selectedFXRunning != true {
+                    Label(copy(manager.lastSync == nil ? "ui.mod.fxStopped" : "ui.mod.offlineSnapshot"), systemImage: "power")
+                } else if !connected {
+                    TacticalButton(title: copy("ui.mod.connect"), symbol: "link") {
+                        state.connectCredential("", keyPassphrase: "")
+                    }.disabled(tasks.busy)
+                } else if manager.live {
+                    Label(copy("ui.mod.connected"), systemImage: "checkmark.circle")
+                } else if manager.working {
+                    Label(copy("ui.mod.checking"), systemImage: "arrow.triangle.2.circlepath")
+                } else {
+                    TacticalButton(title: copy("ui.mod.inspect"), symbol: "arrow.clockwise") { manager.run(.scan) }
+                        .disabled(!manager.canInspect)
+                }
+                if let date = manager.lastSync, !manager.live {
+                    Text((state.selectedFXRunning == true ? copy("ui.mod.lastSync") + " · " : "") +
+                         date.formatted(date: .abbreviated, time: .shortened)).monospacedDigit()
+                        .accessibilityLabel(copy("ui.mod.lastSync") + " · " + date.formatted())
+                        .accessibilityIdentifier("mods.lastSync")
+                }
+                if state.selectedFXRunning != true {
+                    Text(copy("ui.mod.offline"))
+                }
+                if manager.scanFailed {
+                    Label(copy("ui.mod.syncFailed"), systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange).accessibilityIdentifier("mods.syncFailed")
+                }
+                if let date = manager.recommendations.snapshot.lastSuccess {
+                    Text(copy("ui.mod.lastRefresh") + " · " + date.formatted(date: .abbreviated, time: .shortened))
+                        .monospacedDigit().accessibilityIdentifier("mods.lastRefresh")
+                }
+            }
+            .font(TacticalTypography.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("mods.environment")
+    }
+
     private var tabs: some View {
         Picker(copy("ui.mod.title"), selection: $manager.tab) {
-            Text(copy("ui.mod.featured")).tag(ModManager.Tab.featured)
-            Text(copy("ui.mod.hot")).tag(ModManager.Tab.hot)
-            Text(copy("ui.mod.recent")).tag(ModManager.Tab.recent)
+            Text(copy("ui.mod.featuredTab")).tag(ModManager.Tab.featured)
             Text(copy("ui.mod.installed")).tag(ModManager.Tab.installed)
             Text(copy("ui.mod.local")).tag(ModManager.Tab.local)
         }.labelsHidden().accessibilityIdentifier("mods.tab")
@@ -195,6 +210,17 @@ struct ModManagerView: View {
 
     private var filters: some View {
         TacticalActionRow {
+            if manager.tab == .featured {
+                Picker(copy("ui.mod.featuredTab"), selection: $manager.feed) {
+                    Text(copy("ui.mod.featured")).tag(ModManager.Feed.featured)
+                    Text(copy("ui.mod.hot")).tag(ModManager.Feed.hot)
+                    Text(copy("ui.mod.recent")).tag(ModManager.Feed.recent)
+                }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.feed")
+            } else if let inventory = manager.inventory {
+                let count = inventory.items.filter { $0.origin != "unknown" && manager.catalog?[$0.id]?.component != true }.count
+                Text(copy("ui.mod.installed") + " · " + String(count)).font(TacticalTypography.module)
+                    .monospacedDigit().fixedSize().accessibilityIdentifier("mods.count")
+            }
             search
             Picker(copy("ui.mod.category"), selection: $manager.category) {
                 Text(copy("ui.mod.categories")).tag("")
@@ -240,7 +266,7 @@ struct ModManagerView: View {
                 if !compact { Text(copy("ui.mod.sites")) }
             }
         }
-        .menuStyle(.borderlessButton).fixedSize()
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(TacticalButtonStyle()).fixedSize()
         .accessibilityLabel(copy("ui.mod.sites")).help(copy("ui.mod.sites"))
         .accessibilityIdentifier("mods.sites")
     }
@@ -269,9 +295,13 @@ struct ModManagerView: View {
             }
             Toggle(copy("ui.mod.history"), isOn: $manager.showHistory)
             Divider()
-            if manager.live {
-                Button(copy("ui.mod.inspect")) { manager.run(.scan) }.disabled(!available)
+            if let inventory = manager.inventory {
+                Text(copy("ui.mod.steamGame") + " · 553850")
+                Text(copy("ui.mod.gameBuild") + " · " + inventory.build)
+                Text(copy("ui.mod.free") + " · " + copy.size(inventory.free))
+                Divider()
             }
+            Button(copy("ui.mod.inspect")) { manager.run(.scan) }.disabled(!manager.canInspect)
             Button(copy("ui.mod.disableAll")) { manager.run(.disableAll) }
                 .disabled(!available || !manager.managed.contains(where: \.enabled))
             Button(copy("ui.mod.removeAll"), role: .destructive) {
@@ -288,8 +318,8 @@ struct ModManagerView: View {
             if !manager.external.isEmpty {
                 Button(copy("ui.mod.adopt")) { manager.review(.adopt, ids: manager.external.map(\.id)) }.disabled(!available)
             }
-        } label: { Image(systemName: "ellipsis.circle") }
-        .menuStyle(.borderlessButton).fixedSize()
+        } label: { Image(systemName: "ellipsis.circle").frame(width: 16, height: 16) }
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(TacticalButtonStyle()).fixedSize()
         .accessibilityLabel(copy("ui.mod.more")).help(copy("ui.mod.more")).accessibilityIdentifier("mods.more")
     }
 }

@@ -242,7 +242,9 @@ extension ModImporter {
             guard package.id.hasPrefix("asset-"), (package.requires ?? [:]).allSatisfy({
                 listing.dependencies[$0.key] == $0.value
             }) else { throw ModFailure(.version) }
+            let resources = batch.resources.removeValue(forKey: package.id)
             package.id = listing.key
+            batch.resources[package.id] = resources
             package.name = listing.name
             package.author = listing.author
             package.version = listing.version
