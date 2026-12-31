@@ -10,6 +10,8 @@ import hashlib
 import os
 import runpy
 import tempfile
+import textwrap
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -595,6 +597,85 @@ class DisplayChecks(unittest.TestCase):
         payload = {"machine": self.machine, "generation": False, **fields}
         encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
         return MODULE["main"]("display", self.boot, MODULE["mapping_id"](self.mapping), encoded)
+
+    def test_diagnostic_inspects_dx11_without_staging_a_display_change(self):
+        steam = self.conf.parent.parent
+        (steam / "steamapps/libraryfolders.vdf").write_text("fixture")
+        helpers = dict(mappings=json.loads, vdf_entries=lambda _: ({},))
+        _, title = SCOPE["layer_helpers"]()
+        def files():
+            return {p: (p.stat().st_ino, p.read_bytes()) for p in steam.rglob("*") if p.is_file()}
+        original = files()
+        with mock.patch.dict(SCOPE, {"layer_helpers": lambda: (helpers, title)}):
+            result = MODULE["main"]("review-dx11", self.boot)
+        self.assertEqual(result["display"]["width"], 1920)
+        self.assertEqual(result["tool"], MODULE["COMPATIBLE"])
+        self.assertEqual(result["game_manifest_hash"], hashlib.sha256(
+            (steam / "steamapps/appmanifest_553850.acf").read_bytes()).hexdigest())
+        self.assertEqual(files(), original)
+
+    def test_diagnostic_dx12_validates_inputs_and_never_creates_a_prefix(self):
+        steam = self.conf.parent.parent
+        (steam / "steamapps/libraryfolders.vdf").write_text("fixture")
+        root = steam / "compatibilitytools.d" / MODULE["BASE"]
+        wine = root / "files/lib/wine"
+        libraries = ["dxvk/x86_64-windows/dxgi.dll", "vkd3d-proton/x86_64-windows/d3d12.dll",
+                     "vkd3d-proton/x86_64-windows/d3d12core.dll"]
+        for name in libraries:
+            (wine / name).parent.mkdir(parents=True, exist_ok=True)
+            (wine / name).write_bytes(name.encode())
+        title = ("steam", "apps", "553850")
+        options = "FEX_DISKCACHE=0 FEX_NEEDSSECCOMP=1 PROTON_USE_XALIA=0 VKD3D_CONFIG=single_queue %command% --use-d3d11"
+        def parse(_):
+            return {(*title, "launchoptions"): (options,)}, {title: 0}, {}
+        helpers = dict(mappings=json.loads, vdf_entries=lambda _: ({},))
+        data = steam / "steamapps/compatdata/553850"
+        with mock.patch.dict(SCOPE, {"layer_helpers": lambda: (helpers, dict(vdf_entries=parse)),
+                                     "verify_stock_je": mock.Mock(), "tool_source": lambda _: root}):
+            result = MODULE["main"]("review-dx12", self.boot)
+            self.assertEqual((result["options"], result["prefix"], result["vkd3d"]), ("repair", "pending", True))
+            self.assertFalse(data.exists())
+            self.assertEqual(self.local.read_text(), "3840x2160")
+            system = data / "pfx/drive_c/windows/system32"
+            system.mkdir(parents=True)
+            for name in libraries:
+                (system / Path(name).name).symlink_to(wine / name)
+            self.assertEqual(MODULE["main"]("review-dx12", self.boot)["prefix"], "ready")
+            (wine / libraries[-1]).unlink()
+            self.assertFalse(MODULE["main"]("review-dx12", self.boot)["vkd3d"])
+
+    def test_diagnostic_compatible_validation_never_dispatches_an_install(self):
+        source = (Path(__file__).parents[1] / "Core/CompatibleInstaller.swift").read_text()
+        script = source.split("/usr/bin/python3 -I -B -c '\n", 1)[1].split("\n    '\n", 1)[0]
+        self.assertNotIn("'", script)
+        compile(textwrap.dedent(script), "pinned bootstrap", "exec")
+        probe = script.split('if action == "review":\n', 1)[1].split("        try:\n            installer.main", 1)[0]
+        probe = compile(textwrap.dedent(probe), "compatible review", "exec")
+        steam = self.conf.parent.parent
+        def require(ok):
+            if not ok:
+                raise ValueError("refused")
+        root = steam / "compatibilitytools.d" / MODULE["COMPATIBLE"]
+        recorded = [1, json.dumps(dict(version="installed"))]
+        installer = SimpleNamespace(require=require, TOOL=MODULE["COMPATIBLE"], TITLE_DATA=self.data.relative_to(steam),
+            signed_layer_payload=lambda: root, manifest=lambda: {"fx": {"dxmt_source_sha256": {}}},
+            snapshot=mock.Mock(return_value=recorded), version=lambda: "installed", PRIOR={},
+            tool_files=mock.Mock(return_value={}), title_directory=lambda *_: True,
+            prefix_repairs=mock.Mock(return_value=[]), BOOT=Path("/proc/sys/kernel/random/boot_id"))
+        def review():
+            output = []
+            with mock.patch("os.uname", return_value=SimpleNamespace(machine="aarch64")), \
+                    mock.patch("os.geteuid", return_value=1000), self.assertRaises(SystemExit) as stopped:
+                exec(probe, dict(os=os, Path=Path, sys=sys, installer=installer, boot=self.boot, print=output.append))
+            self.assertEqual(stopped.exception.code, 0)
+            return json.loads(output[0])
+        self.assertEqual(review()["prefix"], "ready")
+        installer.prefix_repairs.return_value = ["dxgi.dll"]
+        self.assertEqual(review()["prefix"], "repair")
+        installer.tool_files.side_effect = ValueError("fixture digest mismatch")
+        self.assertEqual(review()["compatible"], "damaged")
+        installer.snapshot.return_value = None
+        self.assertEqual(review()["compatible"], "missing")
 
     def test_display_presets_restore_and_noop(self):
         for width, height in [(1920, 1080), (2560, 1440), (3840, 2160)]:

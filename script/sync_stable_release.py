@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "native-app/script"))
 from product_identity import (APP, ASSET, LEGACY_ROOT, PRODUCT, canonical, component_stem,
                               require_names, stable_zip)
+import beta_release_notes as notes
 REPO = "LSJOP/helldivers2-fx-launcher"
 BASE = f"https://github.com/{REPO}/releases"
 TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
@@ -114,6 +115,26 @@ def verify_component_assets(manifest, release, directory):
                 raise ValueError("Component downloaded bytes differ from the signed release")
             with zipfile.ZipFile(local) as zipped:
                 reject_steam_runtime_in_zip(zipped)
+
+
+def verify_release_notes(release, commit, build, archives):
+    tag = release["tag_name"]
+    if not notes.indexed(tag):
+        return
+    # The workflow checks out main. A later language edit on main must never
+    # invalidate the offline bytes from an already tagged build.
+    with tempfile.TemporaryDirectory() as directory:
+        source = Path(directory)
+        for name in (notes.INDEX, notes.LOCALES):
+            path = source / "native-app/Resources" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(subprocess.check_output(
+                ["git", "show", f"{commit}:native-app/Resources/{name}"], cwd=ROOT))
+        date, text = notes.indexed_highlights(source, tag, build)
+        if notes.read_highlights(ROOT, tag, date) != text:
+            raise ValueError("Changelog differs from tagged release notes")
+        notes.verify_body(release.get("body"), text)
+        notes.verify_packaged(source, tag, build, archives)
 
 
 def validate_release(release, assets_dir):
@@ -214,6 +235,9 @@ def validate_release(release, assets_dir):
         dates.append(match.group(1))
     if dates[0] != dates[1]:
         raise ValueError("English and Chinese changelog release dates differ")
+    verify_release_notes(release, commit, manifest["build"], [
+        (assets_dir / archive, LEGACY_ROOT), (assets_dir / primary, APP),
+        (assets_dir / stable_zip(tag, core=True), APP)])
     return version, str(manifest["build"]), dmg
 
 def replace_block(text, name, transform):

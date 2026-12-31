@@ -20,15 +20,30 @@ class StableReleaseChecks(unittest.TestCase):
         self.commit = "a" * 40
         self.archive = f"HD2FXNative-{self.tag}-arm64.zip"
         self.dmg = f"HELLDIVERS2-FX-Launcher-{self.tag}-arm64.dmg"
-        plist = dict(CFBundleShortVersionString="9.1.0", CFBundleVersion="123",
+        plist = dict(CFBundleShortVersionString="9.1.0", CFBundleVersion="123", HD2UpdateChannel="stable",
                      CFBundleIdentifier="com.lsjop.helldivers2fx.native.phase1", SUPublicEDKey="public-key")
+        self.text = {"en": ["New.", "Improved.", "Fixed."], "zh-CN": ["新增。", "优化。", "修复。"]}
+        keys = [f"ui.update.highlights.9.1.0.{i}" for i in range(1, 4)]
+        self.entry = dict(release=dict(version="9.1.0", channel="stable", build=123), date="2026-11-15",
+                          url=sync.notes.RELEASE_URL + self.tag,
+                          changes=[dict(key=k, kind=t, highlight=True)
+                                   for k, t in zip(keys, ("new", "improved", "fixed"))])
+        self.resources = {
+            sync.notes.INDEX: json.dumps([self.entry]).encode(),
+            sync.notes.LOCALES: json.dumps({k: dict(zip(keys, v)) for k, v in self.text.items()}).encode()
+        }
+        tagged = patch.object(sync.subprocess, "check_output",
+                              side_effect=lambda args, **_: self.resources[Path(args[-1]).name])
+        tagged.start()
+        self.addCleanup(tagged.stop)
         plist.update(CFBundleName=sync.PRODUCT, CFBundleDisplayName=sync.PRODUCT, CFBundleExecutable=sync.PRODUCT)
         primary, core = sync.stable_zip(self.tag), sync.stable_zip(self.tag, core=True)
-        for name in (primary, core):
+        for name in (primary, core, self.archive):
+            app = sync.LEGACY_ROOT if name == self.archive else sync.APP
             with zipfile.ZipFile(self.root / name, "w") as archive:
-                archive.writestr(sync.APP + "/Contents/Info.plist", plistlib.dumps(plist))
-        with zipfile.ZipFile(self.root / self.archive, "w") as archive:
-            archive.writestr("HD2FXNative.app/Contents/Info.plist", plistlib.dumps(plist))
+                archive.writestr(app + "/Contents/Info.plist", plistlib.dumps(plist))
+                for key, data in self.resources.items():
+                    archive.writestr(app + "/Contents/Resources/" + key, data)
         (self.root / self.dmg).write_bytes(b"test dmg")
         manifest = dict(schema=2, platform="macOS", architecture="arm64", version="9.1.0", build=123, sourceCommit=self.commit, channel="stable",
                         bundleID=plist["CFBundleIdentifier"], archive=self.archive,
@@ -41,7 +56,7 @@ class StableReleaseChecks(unittest.TestCase):
         target = dict(manifest, schema=3, archive=primary, length=(self.root / primary).stat().st_size,
                       sha256=sync.sha256_file(self.root / primary))
         del target["archiveEdSignature"]
-        size = len(plistlib.dumps(plist))
+        size = len(plistlib.dumps(plist)) + sum(map(len, self.resources.values()))
         target["components"] = dict(protocolVersion=1, minimumBaseBuild=12, targetBytes=size,
                                     targetTreeSHA256="b" * 64, modules=[],
                                     core=dict(url=f"{sync.BASE}/download/{self.tag}/{core}",
@@ -60,6 +75,8 @@ class StableReleaseChecks(unittest.TestCase):
                  browser_download_url=f"{sync.BASE}/download/{self.tag}/{n}") for n in names])
         for name in ("CHANGELOG.md", "CHANGELOG.zh-CN.md"):
             (self.root / name).write_text("### v9.1.0 — 2026-11-15\n")
+        sync.notes.sync_changelogs(self.root, self.tag, self.entry["date"], self.text)
+        self.release["body"] = sync.notes.render_release_notes(self.text) + "\n## More details\n\nBuild notes"
         self.root_patch = patch.object(sync, "ROOT", self.root)
         self.root_patch.start()
         self.addCleanup(self.root_patch.stop)
@@ -91,6 +108,23 @@ class StableReleaseChecks(unittest.TestCase):
 
     def test_valid_release(self):
         self.assertEqual(sync.validate_release(self.release, self.root), ("9.1.0", "123", self.dmg))
+
+    def test_public_body_must_match_even_if_hidden_compatibility_summary_is_right(self):
+        self.release["body"] = self.release["body"].replace("- New.", "- Wrong.", 1)
+        with self.assertRaisesRegex(ValueError, "GitHub"):
+            sync.validate_release(self.release, self.root)
+
+    def test_different_offline_bytes_from_tag_are_rejected(self):
+        self.resources[sync.notes.LOCALES] += b"\n"
+        with self.assertRaisesRegex(ValueError, "stale"):
+            sync.validate_release(self.release, self.root)
+
+    def test_public_release_cannot_use_an_internal_or_other_channel_record(self):
+        for change in ({"channel": "beta"}, {"build": 124}, {"version": "9.1.1"}):
+            note = dict(self.entry, release=dict(self.entry["release"], **change))
+            self.resources[sync.notes.INDEX] = json.dumps([note]).encode()
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                sync.validate_release(self.release, self.root)
 
     def test_draft_placeholder_urls_are_only_allowed_before_publication(self):
         self.release["assets"][0]["browser_download_url"] = f"{sync.BASE}/download/untagged-fixture/{self.archive}"

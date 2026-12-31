@@ -22,6 +22,7 @@ class LocalizationChecks(unittest.TestCase):
         self.path = self.root / 'native-app/Resources/native-locales.json'
         self.path.parent.mkdir()
         shutil.copyfile(ROOT / 'native-app/Resources/native-locales.json', self.path)
+        shutil.copyfile(ROOT / 'native-app/Resources/release-notes-v1.json', self.path.with_name('release-notes-v1.json'))
         shutil.copyfile(ROOT / 'native-app/Resources/mod-catalog.json', self.path.with_name('mod-catalog.json'))
         shutil.copytree(ROOT / 'native-app/Localization', self.root / 'native-app/Localization')
         for name in ['README.md', 'README.zh-CN.md']:

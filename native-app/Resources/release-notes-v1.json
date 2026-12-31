@@ -1,0 +1,168 @@
+[
+  {
+    "release": {
+      "version": "1.8.0",
+      "build": 2027010101,
+      "channel": "stable"
+    },
+    "date": null,
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.8.0.1",
+        "kind": "new",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.8.0.2",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.8.0.3",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.8.0.4",
+        "kind": "new",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.8.0.5",
+        "kind": "improved",
+        "highlight": true
+      }
+    ]
+  },
+  {
+    "release": {
+      "version": "1.7.0",
+      "build": 2026123172,
+      "channel": "stable"
+    },
+    "date": "2026-12-31",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.7.0.1",
+        "kind": "new",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.7.0.2",
+        "kind": "new",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.7.0.3",
+        "kind": "improved",
+        "highlight": true
+      }
+    ]
+  },
+  {
+    "release": {
+      "version": "1.6.6",
+      "build": 2026123104,
+      "channel": "stable"
+    },
+    "date": "2026-12-31",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.6.6.1",
+        "kind": "new",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.6.6.2",
+        "kind": "improved",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.6.6.3",
+        "kind": "new",
+        "highlight": false
+      }
+    ]
+  },
+  {
+    "release": {
+      "version": "1.6.5",
+      "build": 2026123009,
+      "channel": "stable"
+    },
+    "date": "2026-12-30",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.6.5.1",
+        "kind": "important",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.6.5.2",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.6.5.3",
+        "kind": "new",
+        "highlight": true
+      }
+    ]
+  },
+  {
+    "release": {
+      "version": "1.6.4-beta.17",
+      "build": 2026123008,
+      "channel": "beta"
+    },
+    "date": "2026-12-30",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4-beta.17",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.6.4-beta.17.1",
+        "kind": "important",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.6.4-beta.17.2",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.6.4-beta.17.3",
+        "kind": "new",
+        "highlight": true
+      }
+    ]
+  },
+  {
+    "release": {
+      "version": "1.6.4",
+      "build": 2026123001,
+      "channel": "stable"
+    },
+    "date": "2026-12-30",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.4",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.6.4.1",
+        "kind": "fixed",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.6.4.2",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.6.4.3",
+        "kind": "compatibility",
+        "highlight": false
+      }
+    ]
+  }
+]

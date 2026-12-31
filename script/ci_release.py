@@ -1,4 +1,5 @@
 """Verify Stable assets on macOS, then publish only the verified draft."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -31,6 +32,7 @@ def release_snapshot(release):
     return {
         "id": release["id"], "tag": release["tag_name"], "draft": release["draft"],
         "updated": release["updated_at"],
+        "bodySHA256": hashlib.sha256((release.get("body") or "").encode()).hexdigest(),
         "assets": sorted([asset[key] for key in fields] + [asset.get("label") or ""] for asset in release["assets"]),
     }
 
@@ -317,8 +319,9 @@ def apply_release():
         release_id = snapshot["id"]
         release = json.loads(run("gh", "api", "--method", "PATCH", f"repos/{REPO}/releases/{release_id}",
                                  "-F", "draft=false", "-f", "make_latest=true"))
-        if release["draft"] or release_snapshot(release)["assets"] != snapshot["assets"]:
-            raise ValueError("Published assets differ from verified draft")
+        published = release_snapshot(release)
+        if release["draft"] or any(published[key] != snapshot[key] for key in ("assets", "bodySHA256")):
+            raise ValueError("Published assets or release notes differ from verified draft")
     if release_for(None)["tag_name"] != tag:
         raise ValueError("README sync requires the verified release to be Latest")
     check_urls(release)

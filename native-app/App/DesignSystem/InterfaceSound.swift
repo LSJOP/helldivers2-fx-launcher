@@ -181,17 +181,22 @@ final class InterfaceSound {
     /// The helper waits one second after readiness, writes its final phase
     /// and moves the transaction to history. Hold the original directory,
     /// then read its receipt once. A missed receipt is deliberately silent.
-    nonisolated static func confirmedUpdate(in directory: URL, app: URL, build: String) async -> Bool {
+    struct ConfirmedUpdate: Sendable {
+        let version: String?
+        let build: String?
+    }
+
+    nonisolated static func confirmedUpdateReceipt(in directory: URL, app: URL, build: String) async -> ConfirmedUpdate? {
         let fd = open(directory.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { return false }
+        guard fd >= 0 else { return nil }
         defer { close(fd) }
         var workspace = stat()
         guard fstat(fd, &workspace) == 0, workspace.st_uid == getuid(), workspace.st_mode & 0o777 == 0o700 else {
-            return false
+            return nil
         }
-        do { try await Task.sleep(for: .milliseconds(1600)) } catch { return false }
+        do { try await Task.sleep(for: .milliseconds(1600)) } catch { return nil }
         let file = openat(fd, "state.json", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-        guard file >= 0 else { return false }
+        guard file >= 0 else { return nil }
         let input = FileHandle(fileDescriptor: file, closeOnDealloc: true)
         var receipt = stat(), installed = stat()
         guard fstat(file, &receipt) == 0, receipt.st_mode & S_IFMT == S_IFREG,
@@ -200,8 +205,9 @@ final class InterfaceSound {
               let state = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
               state["phase"] as? String == "confirmed", state["newBuild"] as? String == build,
               state["target"] as? String == app.path, let new = state["new"] as? [String: NSNumber],
-              lstat(app.path, &installed) == 0, installed.st_mode & S_IFMT == S_IFDIR else { return false }
-        return new["device"]?.int32Value == installed.st_dev && new["inode"]?.uint64Value == installed.st_ino
+              lstat(app.path, &installed) == 0, installed.st_mode & S_IFMT == S_IFDIR else { return nil }
+        guard new["device"]?.int32Value == installed.st_dev, new["inode"]?.uint64Value == installed.st_ino else { return nil }
+        return ConfirmedUpdate(version: state["oldVersion"] as? String, build: state["oldBuild"] as? String)
     }
 
     /// AVAudioPlayer creation, preparation and hardware release can all block.

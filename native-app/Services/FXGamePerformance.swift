@@ -156,8 +156,12 @@ enum FXGamePerformance {
     /// resets silently on manual disable. Preserve only the last attributed
     /// event; never use it as a switch, a session mean, or a generated count.
     struct OfficialSample: Codable, Equatable, Sendable {
+        enum Fallback: String, Codable, Sendable {
+            case tooFast, tooSlow, format, initialization, vr
+        }
         let enabled: Bool
         let game, screen, limit: Int
+        var fallback: Fallback? = nil
 
         var valid: Bool {
             [game, screen, limit].allSatisfy { (0...10_000).contains($0) }
@@ -170,9 +174,14 @@ enum FXGamePerformance {
             let parts = String(line.dropFirst(prefix.count)).components(separatedBy: ", ")
             guard parts.count >= 4 else { return nil }
             let state = parts.dropLast(3).joined(separator: ", ")
+            let fallback: Fallback?
             switch state {
-            case "on", "off, the game is too fast", "off, the game is too slow",
-                 "off, picture format not supported", "off, MetalFX failed", "off in VR": break
+            case "on": fallback = nil
+            case "off, the game is too fast": fallback = .tooFast
+            case "off, the game is too slow": fallback = .tooSlow
+            case "off, picture format not supported": fallback = .format
+            case "off, MetalFX failed": fallback = .initialization
+            case "off in VR": fallback = .vr
             default: return nil
             }
             func rate(_ item: String, _ name: String) -> Int? {
@@ -184,7 +193,7 @@ enum FXGamePerformance {
             guard let game = rate(parts[parts.count - 3], "game "),
                   let screen = rate(parts[parts.count - 2], "screen "),
                   let limit = rate(parts[parts.count - 1], "limit ") else { return nil }
-            let sample = Self(enabled: state == "on", game: game, screen: screen, limit: limit)
+            let sample = Self(enabled: state == "on", game: game, screen: screen, limit: limit, fallback: fallback)
             return sample.valid ? sample : nil
         }
     }
@@ -206,6 +215,11 @@ enum FXGamePerformance {
         var gameWindow: String? = nil
         var gameLayer: String? = nil
         var spatialOutput: Bool? = nil
+        var environment: String? = nil
+
+        static func environment(fxPath: String, version: String, disk: String) -> String {
+            CoreHash.sha256(Data([fxPath, version, disk].joined(separator: "\u{0}").utf8))
+        }
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
@@ -218,6 +232,7 @@ enum FXGamePerformance {
                   [record.median, record.low1].compactMap({ $0 }).allSatisfy({ (0.1...100_000).contains($0) }),
                   record.runSeconds.map({ (0...31_536_000).contains($0) }) != false,
                   record.generation?.valid != false,
+                  record.environment.map({ $0.range(of: #"^[a-f0-9]{64}$"#, options: .regularExpression) != nil }) != false,
                   record.focusedSurface == safeSurface(record.focusedSurface),
                   record.gameWindow == safeSurface(record.gameWindow),
                   record.gameWindow == nil || record.renderer == .dxmt,
@@ -406,7 +421,8 @@ enum FXGamePerformance {
                       hitchCountOver50ms: validHitchStats ? windows.reduce(0) { $0 + $1.hitchesOver50ms } : nil,
                       longestFrameMs: validHitchStats ? longest : nil,
                       generation: FXSupport.accepts(attempt.fxVersion) ? completed.generation : nil,
-                      gameWindow: attempt.gameWindow, gameLayer: layer, spatialOutput: attempt.spatialOutput(surface: layer))
+                      gameWindow: attempt.gameWindow, gameLayer: layer, spatialOutput: attempt.spatialOutput(surface: layer),
+                      environment: Record.environment(fxPath: attempt.fxPath, version: attempt.fxVersion, disk: attempt.diskIdentity))
     }
 
     private struct CompletedLog {

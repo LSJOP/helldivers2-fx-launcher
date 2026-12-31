@@ -127,6 +127,7 @@ struct ModInventory: Codable, Equatable, Sendable {
     var items: [Item]
     let pending, external, canUndoOrder, canClean: Bool
     let canResetOrder: Bool?
+    var canReturnToVanilla: Bool { !external && !items.contains { $0.managed && $0.changed } }
     subscript(id: String) -> Item? { items.first { $0.id == id } }
 }
 

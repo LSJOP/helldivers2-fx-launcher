@@ -7,8 +7,14 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "native-app/script"))
+import beta_release_notes as notes
+from product_identity import PRODUCT
 
 REPO = "LSJOP/helldivers2-fx-launcher"
 SEMVER = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-beta\.([1-9][0-9]*)")
@@ -113,6 +119,11 @@ def verify(signed, package, key, tag, commit, build):
     require(core_tag == tag and core_name == f"HELLDIVERS2-FX-Launcher-{tag}-core-arm64.zip",
             "Core archive not bound to this Beta")
     checked(signed/core_name,core["length"],core["sha256"])
+    if notes.indexed(tag):
+        require(m.get("releaseHighlights") == notes.reviewed_highlights(tag, build=build),
+                "Signed Beta release summary differs from bundled notes")
+        notes.verify_packaged(ROOT, tag, build, [(signed / name, PRODUCT + " Beta.app")
+                                                 for name in (full, core_name)])
     expected.add(core_name)
     require(len(data["modules"]) == 2 and {item["id"] for item in data["modules"]} == set(DEST),
             "Signed Beta missing required modules")

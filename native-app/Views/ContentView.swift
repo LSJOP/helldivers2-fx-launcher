@@ -6,11 +6,17 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
-    @State private var mods = ModManager()
+    private var mods: ModManager { state.review.mods }
     @State private var compactSidebar = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
-    private var page: Page { state.selection ?? .dashboard }
+    @State private var windowID = UUID()
+    private var presenting: Bool { state.welcome.windows.first == windowID && state.welcome.presented != nil }
+    private var step: TourStep? { presenting ? state.welcome.step : nil }
+    private var page: Page { step?.page ?? state.selection ?? .dashboard }
     private var sidebarWidth: CGFloat { compactSidebar ? 64 : 240 }
+    private var managesRecommendations: Bool {
+        state.welcome.windows.first == windowID && state.welcome.step == nil && state.canRequestFXAction
+    }
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(selection: page, language: state.languageCode, compact: compactSidebar, theme: interfaceTheme) {
@@ -66,6 +72,17 @@ struct ContentView: View {
             .tint(TacticalColors(scheme: scheme, theme: interfaceTheme).accent)
 
         }
+        .onAppear { state.welcome.register(windowID) }
+        .onDisappear { state.welcome.unregister(windowID) }
+        .environment(\.tourStep, step)
+        .allowsHitTesting(!presenting)
+        .accessibilityHidden(presenting)
+        .overlayPreferenceValue(TourAnchors.self) { anchors in
+            if presenting {
+                StartupOverlay(welcome: state.welcome, language: state.languageCode,
+                               needsFXUpdate: state.needsFXUpdate, anchors: anchors)
+            }
+        }
         .tacticalVisualEffects(borderEnabled: state.dynamicBorderEnabled, particlesEnabled: state.backgroundParticlesEnabled,
                                gameplayBlocked: state.visualEffectsGameplayBlocked, tuning: state.visualEffectTuning)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: interfaceTheme)
@@ -74,7 +91,7 @@ struct ContentView: View {
         }
         .background {
             UpdateReminderPresenter(manager: state.updates, language: state.languageCode,
-                                    blocked: state.updateReminderBlocked ||
+                                    blocked: state.welcome.deciding || state.welcome.presented != nil || state.updateReminderBlocked ||
                                              state.operationSelection != nil)
         }
         .sheet(item: $state.operationSelection) { item in
@@ -88,7 +105,8 @@ struct ContentView: View {
         .onChange(of: state.selectedFXRunning) {
             if state.selectedFXRunning != true { mods.invalidateSnapshot() }
         }
-        .task(id: state.canRequestFXAction ? mods.recommendations.revision : nil) {
+        .task(id: managesRecommendations ? mods.recommendations.revision : nil) {
+            guard managesRecommendations else { return }
             await mods.recommendations.schedule(mods.catalog, state: state)
         }
         .onChange(of: state.canRequestFXAction) {
@@ -100,8 +118,10 @@ struct ContentView: View {
     }
 
     private var pageScrollView: some View {
-        TacticalPageViewport(page: page, reduceMotion: reduceMotion, revealFeedback: page == .mods &&
-                             (mods.working || mods.confirmation != nil || mods.gallery != nil)) { currentPage }
+        TacticalPageViewport(page: page, reduceMotion: reduceMotion,
+            revealFeedback: page == .mods && (mods.working || mods.confirmation != nil || mods.gallery != nil),
+            diagnosis: page == .dashboard && !state.checkingFXEnvironment && state.review.report?.needsAttention == true
+                ? state.review.report?.date : nil) { currentPage }
     }
 
     @ViewBuilder private var currentPage: some View {
@@ -129,7 +149,9 @@ private struct TacticalPageViewport<Content: View>: View {
     let page: Page
     let reduceMotion: Bool
     let revealFeedback: Bool
+    let diagnosis: Date?
     @ViewBuilder let content: () -> Content
+    @Environment(\.tourStep) private var tourStep
     @Namespace private var scrollSpace
     @State private var scrolled = false
 
@@ -150,6 +172,12 @@ private struct TacticalPageViewport<Content: View>: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom)
+                // The dashboard switches from paired to stacked cards one
+                // layout pass after the window resizes. Follow its final height
+                // as well as the viewport, without observing the scroll offset.
+                .onGeometryChange(for: CGSize.self) { tourStep == nil ? .zero : $0.size } action: { size in
+                    if let tourStep, size.height > 0 { reveal(tourStep, in: scroll) }
+                }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: page)
             }
             .coordinateSpace(name: scrollSpace)
@@ -166,11 +194,34 @@ private struct TacticalPageViewport<Content: View>: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: scrolled)
+            .onChange(of: tourStep, initial: true) { before, after in
+                if before != nil || after != nil { reveal(after, in: scroll) }
+            }
+            .onGeometryChange(for: CGSize.self) { tourStep == nil ? .zero : $0.size } action: { _ in
+                if let tourStep { reveal(tourStep, in: scroll) }
+            }
             .onChange(of: revealFeedback) { if revealFeedback { scroll.scrollTo("page-top", anchor: .top) } }
+            .onChange(of: diagnosis) {
+                if diagnosis != nil && tourStep == nil { scroll.scrollTo("environment-feedback", anchor: .center) }
+            }
             .onChange(of: page) {
+                guard tourStep == nil else { return }
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { scroll.scrollTo("page-top", anchor: .top) }
+            }
+        }
+    }
+
+    private func reveal(_ step: TourStep?, in scroll: ScrollViewProxy) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            if let step {
+                scroll.scrollTo(step == .environment ? TourStep.fx : step,
+                                anchor: UnitPoint(x: 0.5, y: step == .fx || step == .environment ? 0.72 : 0.25))
+            } else {
+                scroll.scrollTo("page-top", anchor: .top)
             }
         }
     }

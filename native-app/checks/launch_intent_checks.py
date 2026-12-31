@@ -13,6 +13,21 @@ GUEST = (ROOT / "Core/GuestService.swift").read_text()
 
 
 class LaunchIntentChecks(unittest.TestCase):
+    def test_confirmed_repair_uses_guest_evidence_and_cannot_rebind_or_boot(self):
+        body = APP.split("func startEnvironmentWorkflow(", 1)[1].split("private func prepareComponents", 1)[0]
+        warmup = CORE.split("func launchCredentialTarget(", 1)[1].split("return binding", 1)[0]
+        self.assertIn("includeGuest: false", warmup)
+        # Warm-up proves a listener, never a Guest boot. Reusing it during
+        # confirmation would make the same-boot guard reject every repair.
+        self.assertIn('if approval == nil { credentialQuery["await_launch_ssh"] = .bool(true) }', body)
+        self.assertRegex(body, r'if approval == nil \{\s*let fx = try await self.core.request\("start_fx"')
+        repair = APP.split("func checkBoundEnvironment(", 1)[1]
+        self.assertIn('boot: connection.binding["guest_boot"]?.text', repair)
+        self.assertLess(repair.index('try approval.validate'), repair.index('switch approval.action'))
+        self.assertIn('guard params["approved_environment_generation"] == nil,', APP)
+        self.assertIn('current["review_id"]?.text == approvedReview', GRAPHICS)
+        self.assertIn('session.boot == compatibleBoot', GRAPHICS)
+
     def test_captured_disk_and_session_precede_mutation(self):
         body = APP.split("func startEnvironmentWorkflow(", 1)[1].split("private func prepareComponents", 1)[0]
         ordered = ["self.bindFXAction(captured)", "let capturedScope = self.graphicsChoiceScope",

@@ -28,6 +28,7 @@ struct DisplayControls: View {
             HStack(spacing: 6) {
                 ForEach(DisplayPlan.allCases, id: \.self) { plan in planButton(plan) }
             }
+            .tourTarget(.performance).id(TourStep.performance)
             setting("ui.display.resolution") {
                 Menu {
                     Section(t("ui.display.modes")) {
@@ -42,6 +43,7 @@ struct DisplayControls: View {
                 .fixedSize().disabled(!enabled || choices.isEmpty)
                 .accessibilityIdentifier("graphics.resolution")
             }
+            .tourTarget(.performance)
             setting("ui.display.scale") {
                 Menu {
                     Button(t("ui.display.native")) { state.editDisplay(.init(scale: .native)) }
@@ -51,6 +53,7 @@ struct DisplayControls: View {
                 .fixedSize().disabled(!enabled || row.reading?.scale == .unknown)
                 .accessibilityIdentifier("graphics.render-scale")
             }
+            .tourTarget(.performance)
             setting("ui.display.spatial") {
                 if dx11 && value.spatial == nil {
                     Text(t("ui.display.unknown")).foregroundStyle(colors.muted).font(TacticalTypography.caption)
@@ -63,6 +66,7 @@ struct DisplayControls: View {
                           (row.reading != nil && row.reading?.spatial == nil))))
                 .accessibilityIdentifier("graphics.spatial")
             }
+            .tourTarget(.metalFX).id(TourStep.metalFX)
             setting("ui.fg.official") {
                 if usingFX {
                     Button(t("ui.fg.focus")) { state.focusOfficialFX() }
@@ -74,6 +78,7 @@ struct DisplayControls: View {
                         (row.reading != nil && row.reading?.spatial == nil))))
                     .accessibilityIdentifier("dashboard.metalfx-request")
             }
+            .tourTarget(.metalFX)
             Divider().overlay(colors.line.opacity(0.45))
             HStack(spacing: 6) {
                 Circle().fill(state.dashboardRenderer == nil ? colors.muted : colors.accent)

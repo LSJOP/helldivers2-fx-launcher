@@ -140,7 +140,13 @@ import Foundation
         let unverified = try layerSnapshot(layer, confirmed: false)
         precondition(unverified?.gameLayer == nil)
         let reset = try snapshot(events + focus + off)
-        precondition(reset?.generation == .init(enabled: false, game: 84, screen: 83, limit: 60))
+        precondition(reset?.generation == .init(enabled: false, game: 84, screen: 83, limit: 60, fallback: .tooFast))
+        for (why, reason) in [("off, the game is too slow", "tooSlow"), ("off, picture format not supported", "format"),
+                              ("off, MetalFX failed", "initialization"), ("off in VR", "vr")] {
+            let line = "[steamac-vm] frame generation: \(why), game 10 FPS, screen 20 FPS, limit 60 FPS"
+            precondition(FXGamePerformance.OfficialSample.parse(line[...])?.fallback?.rawValue == reason)
+        }
+        precondition(measured?.environment != nil && reset?.environment == measured?.environment)
         let partial = try snapshot(focus + start + on + on.replacingOccurrences(of: "119", with: "68"))
         precondition(partial?.generation?.screen == 68)
         let reboot = try snapshot(events + "[steamac-vm] ---- FX Steam Launcher started ----\n")

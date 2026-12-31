@@ -44,7 +44,8 @@ python3 script/verify_beta_acceptance.py files "$package/$dmg" "$BETA_ACCEPTED_D
 python3 script/verify_beta_publication.py "$signed" "$package" native-app/Config/BetaUpdatePublicKey.txt   "$tag" "$GITHUB_SHA" "$build" >"$tmp/signed-asset-names.txt"
 [[ -s "$package/beta-update-boundary.txt" ]]
 # Use the one reviewed bilingual summary already bound to the verified manifest.
-python3 native-app/script/beta_release_notes.py "$tag" "$signed/beta-update-manifest.json" "$tmp/changes.md"
+notes_tool="$PWD/native-app/script/beta_release_notes.py"
+python3 "$notes_tool" "$tag" "$signed/beta-update-manifest.json" "$tmp/changes.md"
 publish="$tmp/publish"
 mkdir "$publish"
 cp "$package/$dmg" "$package/SOURCE-COMMIT.txt" "$package/component-size-report.json"    "$package/THIRD_PARTY_NOTICES.md" "$package/proton-je-11.0-20261014-3-corresponding-source.tar.xz"    "$package/component-input-provenance.json" "$publish/"
@@ -122,6 +123,8 @@ gh api --method POST "repos/$repo/git/refs" -f "ref=refs/tags/$tag" -f "sha=$GIT
 # Upload while draft to avoid exposing a partial public release.
 gh release create "$tag" "${files[@]}" SHA256SUMS.txt \
     --repo "$repo" --verify-tag --draft --prerelease --latest=false --title "$tag Beta" --notes-file notes.md
+gh release view "$tag" --repo "$repo" --json body --jq .body >"$tmp/draft.md"
+python3 "$notes_tool" "$tag" --check-body "$tmp/draft.md"
 gh release edit "$tag" --repo "$repo" --draft=false --prerelease=true --latest=false
 gh release view "$tag" --repo "$repo" --json isPrerelease,isDraft,url \
     --jq 'if .isPrerelease and (.isDraft|not) then .url else error("Beta release status mismatch") end'

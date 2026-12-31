@@ -60,8 +60,31 @@ import AppKit
 }
 
 @MainActor enum NativeLifecycle {
+    private static var handlingStartup = false
+    static func prepareStartup(_ welcome: StartupPresentation) async {
+        guard welcome.deciding, !handlingStartup else { return }
+        handlingStartup = true
+        defer { handlingStartup = false }
+        let handshake = ProcessInfo.processInfo.arguments.contains("--confirm-update-startup")
+        // The installer also starts rollback and rename targets with the
+        // handshake flag. Acknowledging readiness is not an upgrade receipt.
+        if handshake {
+            await confirmUpdateStartup(welcome: welcome)
+        } else if !NativeLocalization.isolatedUXSmoke {
+            await recoverInterruptedUpdate()
+        }
+        guard !Task.isCancelled else { return }
+        await migrateLegacyName()
+        guard !Task.isCancelled else { return }
+        let bundle = Bundle.main
+        let directory = bundle.bundleURL.resolvingSymlinksInPath().deletingLastPathComponent()
+            .appendingPathComponent(NativeReleaseService.transactionName(bundle.bundleIdentifier ?? ""))
+        let pending = FileManager.default.fileExists(atPath: directory.appendingPathComponent("state.json").path)
+        welcome.start(successful: welcome.replaced != nil || (!handshake && !pending))
+    }
+
     private static var didConfirmUpdate = false
-    static func confirmUpdateStartup() async {
+    static func confirmUpdateStartup(welcome: StartupPresentation) async {
         let arguments = ProcessInfo.processInfo.arguments
         guard (!LauncherDistribution.isBeta || UpdateConfiguration(info: Bundle.main.infoDictionary ?? [:]).betaSigningReady),
               !didConfirmUpdate, let index = arguments.firstIndex(of: "--confirm-update-startup"),
@@ -78,11 +101,12 @@ import AppKit
               let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String else { return }
         let app = Bundle.main.bundleURL.resolvingSymlinksInPath()
         let directory = app.deletingLastPathComponent().appendingPathComponent(NativeReleaseService.transactionName(identifier))
-        Task {
-            let confirmed = await Task.detached(priority: .utility) {
-                await InterfaceSound.confirmedUpdate(in: directory, app: app, build: build)
-            }.value
-            if confirmed { InterfaceSound.shared.play(.update) }
+        let receipt = await Task.detached(priority: .utility) {
+            await InterfaceSound.confirmedUpdateReceipt(in: directory, app: app, build: build)
+        }.value
+        if let receipt {
+            InterfaceSound.shared.play(.update)
+            welcome.replaced = receipt
         }
     }
     private static var checkedInterruptedUpdate = false
@@ -206,7 +230,6 @@ struct Helldivers2FXLauncherApp: App {
             .onChange(of: state.selection) { _, page in state.hostMemory.showDashboard(page == nil || page == .dashboard) }
             .task {
                 state.hostMemory.start(dashboard: state.selection == nil || state.selection == .dashboard)
-                if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(true, forKey: "NativeHasOpenedMainWindow") }
                 NativeLifecycle.cancel = { state.endSession() }
                 if !NativeLocalization.isolatedUXSmoke {
                     state.hostNetwork.start()
@@ -215,9 +238,7 @@ struct Helldivers2FXLauncherApp: App {
                 state.startInitialFXDiscovery()
                 if !state.hasLoaded { state.refresh() }
                 if !NativeLocalization.isolatedUXSmoke { state.updates.start() }
-                Task { await NativeLifecycle.recoverInterruptedUpdate() }
-                await NativeLifecycle.confirmUpdateStartup()
-                await NativeLifecycle.migrateLegacyName()
+                await NativeLifecycle.prepareStartup(state.welcome)
                 #if DEBUG
                 await SmokeRunner.runIfRequested(state: state)
                 #endif
@@ -292,17 +313,18 @@ struct NavigationCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button(state.t("ui.brand.name")) { openWindow(id: "main") }
                 .keyboardShortcut("n", modifiers: .command)
+                .disabled(state.welcome.presented != nil)
         }
         CommandMenu(state.t("ui.193")) {
             ForEach(Array(Page.navigationPages.enumerated()), id: \.element.id) { index, page in
                 Button(state.pageTitle(page)) { state.navigateToPage(page) }
                     .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
-                    .disabled(NativeLocalization.artworkPreviewRequested)
+                    .disabled(NativeLocalization.artworkPreviewRequested || state.welcome.presented != nil)
             }
             .id(state.languageCode)
             Divider()
             Button(state.t("ui.262")) { state.refresh() }.keyboardShortcut("r", modifiers: .command)
-                .disabled(NativeLocalization.artworkPreviewRequested)
+                .disabled(NativeLocalization.artworkPreviewRequested || state.welcome.presented != nil)
                 .id(state.languageCode)
         }
     }

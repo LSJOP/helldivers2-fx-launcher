@@ -525,7 +525,7 @@ enum GraphicsModeService {
 
     private static func worker(_ operation: String, boot: String, expected: String, payload: String? = nil,
                                transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
-        guard ["inspect", "dx11", "dx12", "retire", "runtime", "idle", "display"].contains(operation),
+        guard ["inspect", "review-dx11", "review-dx12", "dx11", "dx12", "retire", "runtime", "idle", "display"].contains(operation),
               (operation == "display") == (payload != nil),
               payload.map({ $0.range(of: "^[A-Za-z0-9_-]{1,1024}={0,2}$", options: .regularExpression) != nil }) ?? true,
               UUID(uuidString: boot)?.uuidString.lowercased() == boot,
@@ -555,6 +555,32 @@ enum GraphicsModeService {
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
         return state
+    }
+
+    /// Runs only for an explicit Check Environment or to revalidate the exact
+    /// repair shown to the player. The caller holds the physical image lease.
+    static func review(_ mode: GraphicsMode, fx: URL, boot: String, machine: String, disk: String,
+                       generation: String, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
+        try capability(fx, context: context)
+        let rows = try LaunchService.processTable(context: context)
+        let path = try observedDisk(fx, rows: rows, context: context, requireSignedLayer: true)
+        guard try id(ofDisk: path) == disk, context.verifiedSSHDiskFile == disk else {
+            throw CoreError("TARGET_CHANGED")
+        }
+        var facts = try worker("review-" + mode.rawValue, boot: boot, expected: "-", transport: transport, context: context)
+        guard facts["machine"]?.text == machine, facts["mapping"]?.text != nil else { throw CoreError("TARGET_CHANGED") }
+        if mode == .dx11 {
+            let compatible = try CompatibleInstaller.review(boot: boot, transport: transport, context: context)
+            facts.merge(compatible) { _, value in value }
+        }
+        let stamp = facts.keys.sorted().compactMap { key -> String? in
+            if key == "display" { return nil }
+            guard let value = facts[key] else { return nil }
+            return key + "=" + CoreJSON.encode(value)
+        }
+        let identity = [mode.rawValue, disk, generation] + stamp
+        facts["review_id"] = .string(CoreHash.sha256(Data(identity.joined(separator: "\n").utf8)))
+        return facts
     }
 
     /// Preserve both causal boundaries without serializing guest paths, command
@@ -592,6 +618,7 @@ enum GraphicsModeService {
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL,
                     display: DisplayChange? = nil, compatibleBoot: String? = nil, requestedLaunchTools: [String]? = nil,
+                    approvedReview: String? = nil,
                     beforeDispatch: (inout [String: JSONValue]) -> Void = { _ in }) throws -> [String: JSONValue] {
         guard FXSupport.accepts(LaunchService.fxVersion(fx)) else { throw CoreError("FX_UPDATE_REQUIRED") }
         guard requestedLaunchTools?.contains(mode.tool) != false else { throw CoreError("INVALID_ARGUMENT") }
@@ -605,6 +632,9 @@ enum GraphicsModeService {
         defer { fxLock.release() }
         let rows = try LaunchService.checkFXEntry(request: request, fx: fx, requireRunning: false)
         let running = LaunchService.hasFXProcess(fx, rows: rows)
+        if approvedReview != nil && (!running || launch || display != nil || compatibleBoot == nil) {
+            throw CoreError("TARGET_CHANGED")
+        }
         let disk = running ? try observedDisk(fx, rows: rows, context: request.context, requireSignedLayer: true)
             : NativeCoreService.configuredCredentialDisk(fx, preferences: NativeCoreService.fxPreferences(fx), context: request.context)
         let source = try transaction(fx: fx, disk: disk)
@@ -713,6 +743,7 @@ enum GraphicsModeService {
         // lifecycle entry point. Only the raw disk identity chooses this lease.
         let mutation = try GuestMutationCoordinator.acquire(forDiskFileIdentity: mutationDisk)
         defer { mutation.release() }
+        if approvedReview != nil && !vmRunning { throw CoreError("TARGET_CHANGED") }
         if !vmRunning {
             guard let record else { throw CoreError("FX_NOT_RUNNING") }
             let target: GraphicsMode = mode == .dx11 && record.stage == .armed ? .dx11 : .dx12
@@ -786,6 +817,13 @@ enum GraphicsModeService {
         stage("CheckingComponents")
         var observed = try confirm("inspect")
         let needsMigration = observed["migration"]?.boolean == true
+        if let approvedReview {
+            let current = try review(mode, fx: fx, boot: session.boot, machine: machine, disk: mutationDisk,
+                                     generation: mutation.generation(), transport: transport, context: request.context)
+            guard !needsMigration, current["display_pending"]?.boolean != true,
+                  current["review_id"]?.text == approvedReview, current["mapping"] == observed["mapping"],
+                  session.boot == compatibleBoot else { throw CoreError("CONFIG_CHANGED") }
+        }
         if needsMigration {
             let historical = try record ?? historicalRecoveryBaseline(fx: fx, disk: path, diskID: mutationDisk, machine: machine)
             try verifyRetirement(historical ?? stored, running: runningMode, tool: observed["tool"]?.text,
@@ -885,7 +923,12 @@ enum GraphicsModeService {
         }
         guard launch else {
             // Missing game settings on first use must not fail environment setup.
-            if mode == .dx11 { try? applyDisplay(nil) }
+            if approvedReview != nil {
+                let checked = try review(mode, fx: fx, boot: session.boot, machine: machine, disk: mutationDisk,
+                                         generation: mutation.generation(), transport: transport, context: request.context)
+                value["graphics_review"] = .object(checked)
+                value["display"] = checked["display"]
+            } else if mode == .dx11 { try? applyDisplay(nil) }
             return try scopedResult(value)
         }
         try waitForSteam(session)

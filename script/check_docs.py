@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from sync_stable_release import BASE, TAG, dmg_name, updated_readme
+from sync_stable_release import BASE, TAG, dmg_name, notes, updated_readme
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -212,6 +212,11 @@ def main():
         check("Released dates match", en_rel == zh_rel, f"en={en_rel} zh={zh_rel}")
         if en_ver:
             version = en_ver[0]
+            if notes.indexed("v" + version):
+                try:
+                    notes.reviewed_highlights("v" + version, root=ROOT)
+                except (ValueError, TypeError, KeyError, OSError) as error:
+                    check("Published offline release notes", False, str(error))
             catalog = json.loads((ROOT / "native-app/Resources/native-locales.json").read_text())
             prefix = f"ui.update.highlights.{version}."
             for language, path in (("en", CHANGELOG_EN), ("zh-CN", CHANGELOG_ZH)):

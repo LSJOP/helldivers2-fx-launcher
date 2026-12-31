@@ -15,6 +15,20 @@ final class ModRecommendations {
     @ObservationIgnored private var manual = false
     @ObservationIgnored private var prepared = false
 
+    func previewBundled(_ catalog: ModCatalog) {
+        guard !prepared else { return }
+        offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
+    }
+
+    /// A diagnostic scan may consult saved evidence, but only opening the
+    /// regular MOD view starts the existing optional refresh schedule.
+    func loadForInspection(_ catalog: ModCatalog) async {
+        guard !prepared, !NativeLocalization.isolatedUXSmoke else { return }
+        let cached = await refresh.current(catalog: catalog)
+        guard !prepared else { return }
+        await receive(cached, catalog: catalog)
+    }
+
     func prepare(_ catalog: ModCatalog) async {
         guard !prepared else { return }
         prepared = true

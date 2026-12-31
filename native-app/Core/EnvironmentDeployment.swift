@@ -73,6 +73,13 @@ struct DeploymentSnapshot: Codable, Equatable {
     var steamRunning: Bool, gameRunning: Bool, freeBytes: Int64
     var facts: [String: String]
     var values: [String: String]
+
+    func matchesGame(in prior: Self) -> Bool {
+        guard prior.facts["game_build_state"] != nil else { return true }
+        return ["game_build_state", "game_build", "game_library", "game_library_count"].allSatisfy {
+            facts[$0] == prior.facts[$0]
+        }
+    }
 }
 enum DeploymentObservation { case advisory, passed, found, unverified, blocked, unchanged, change }
 struct DeploymentOperation: Codable, Identifiable, Equatable {
@@ -113,6 +120,21 @@ struct DeploymentPlan: Codable {
     }
 
     var executable: [DeploymentOperation] { operations.filter { !$0.advisory && $0.blocked == nil && !$0.changes.isEmpty && !(snapshot.steamRunning && $0.requiresStoppedSteam) } }
+    /// The graphics transaction owns the title mapping, including a missing
+    /// mapping. A DX11 repair must not install or select the unused DX12 tool.
+    func forEnvironmentRepair(_ mode: GraphicsMode) -> Self {
+        Self(id: id, profileID: profileID, profileVersion: profileVersion, snapshot: snapshot,
+             operations: operations.filter { $0.component != "tool" && !(mode == .dx11 && $0.component == "proton") })
+    }
+    /// A launch-options-only change does not replace any DX11 files. A reboot,
+    /// title update or changed mapping invalidates the earlier component check.
+    func preservesDX11Files(after next: DeploymentSnapshot) -> Bool {
+        executable.map(\.component) == ["launch"] && !executable.contains(where: \.needsRestart) &&
+            !next.gameRunning && EnvironmentDeploymentService.identity(next, snapshot) &&
+            next.facts["game_manifest_hash"] != nil && next.facts["game_manifest_hash"] == snapshot.facts["game_manifest_hash"] &&
+            next.matchesGame(in: snapshot) && next.values["tool"] == snapshot.values["tool"] &&
+            next.facts["graphics_backend"] == snapshot.facts["graphics_backend"]
+    }
     func setupObservationVerified(_ operation: DeploymentOperation) -> Bool {
         guard operation.blocked == nil, operation.changes.isEmpty else { return false }
         if operation.component == "fex" {
@@ -301,6 +323,21 @@ protocol DeploymentBackend: AnyObject {
 }
 struct DeploymentReceipt: Codable, Identifiable {
     var id: UUID, plan: DeploymentPlan, state: DeploymentState, applied: [String], pending: String?, failure: String?
+    var restored: Bool? = nil
+}
+
+/// A preview contains only step identifiers and a fingerprint of the existing
+/// private backup. It can never supply original values to a recovery write.
+struct DeploymentRecovery: Equatable, Codable {
+    let id: UUID?
+    let steps: [String]
+    let fingerprint: String
+    static let blocked = Self(id: nil, steps: [], fingerprint: "")
+
+    static func decode(_ value: JSONValue?) -> Self? {
+        guard let value else { return nil }
+        return (try? JSONDecoder().decode(Self.self, from: JSONEncoder().encode(value))) ?? .blocked
+    }
 }
 struct DeploymentReceiptEnvelope: Codable { let version: Int; let sha256: String; let receipt: DeploymentReceipt }
 final class DeploymentReceiptStore {
@@ -357,13 +394,59 @@ final class EnvironmentDeploymentService {
         guard !live.gameRunning else { throw CoreError("GAME_RUNNING") }
         guard !requiresStoppedSteam || !live.steamRunning else { throw CoreError("STEAM_RUNNING") }
     }
+    func recoveryCandidate(for live: DeploymentSnapshot) throws -> DeploymentRecovery? {
+        let pending = try receipts.list().filter { [.Deploying, .Verifying, .RecoveryRequired].contains($0.state) }
+        guard !pending.isEmpty else { return nil }
+        guard pending.count == 1, let receipt = pending.first, !live.gameRunning else { return .blocked }
+        let original = receipt.plan.snapshot
+        guard Self.identity(live, original), live.matchesGame(in: original),
+              ["machine_id", "fx_path", "fx_executable_sha256", "ssh_connection"].allSatisfy({
+                  original.facts[$0]?.isEmpty == false && live.facts[$0] == original.facts[$0]
+              }) else { return .blocked }
+        let steps = Set(receipt.applied + [receipt.pending].compactMap { $0 })
+        let affected = receipt.plan.executable.filter { steps.contains($0.id) }
+        guard !steps.isEmpty, steps.count == affected.count,
+              affected.allSatisfy({ op in
+                  let allowed: Set<String>
+                  switch op.component {
+                  case "launch": allowed = ["launch", "launch_present"]
+                  case "tool": allowed = ["tool", "tool_present"]
+                  case "proton": allowed = ["proton_package"]
+                  default: return false
+                  }
+                  guard op.component == op.id, Set(op.changes.keys).isSubset(of: allowed),
+                        !op.requiresStoppedSteam || !live.steamRunning,
+                        !(op.component == "tool" && live.steamRunning && receipt.failure == "STEAM_TOOL_UNCONFIRMED")
+                  else { return false }
+                  return op.changes.allSatisfy { key, desired in
+                      guard let prior = original.values[key], let now = live.values[key] else { return false }
+                      return now == prior || now == desired
+                  }
+              }) else { return .blocked }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return .init(id: receipt.id, steps: steps.sorted(), fingerprint: CoreHash.sha256(try encoder.encode(receipt)))
+    }
+
+    func recoverReviewed(_ preview: DeploymentRecovery, expected: DeploymentSnapshot,
+                         beforeWrite: () throws -> Void) throws -> DeploymentReceipt {
+        let lock = try CoreFileLock.acquire(receipts.writeLock)
+        defer { lock.release() }
+        let live = try backend.snapshot()
+        guard let id = preview.id, Self.identity(live, expected), live.matchesGame(in: expected),
+              live.revision == expected.revision, live.values == expected.values,
+              try recoveryCandidate(for: live) == preview else { throw CoreError("CONFIG_CHANGED") }
+        try beforeWrite()
+        return try recover(id, selected: Set(preview.steps), locked: true)
+    }
     func execute(_ plan: DeploymentPlan, approved: Set<String>, context: CoreContext,
                  componentProgress: (String, String) -> Void = { _, _ in },
                  progress: (DeploymentState) -> Void = { _ in }) throws -> DeploymentReceipt {
         guard !plan.executable.isEmpty, approved == Set(plan.executable.map(\.id)) else { throw CoreError("CONFIRMATION_REQUIRED") }
         let lock = try CoreFileLock.acquire(receipts.writeLock); defer { lock.release() }
         let live = try backend.snapshot()
-        guard Self.identity(live, plan.snapshot), live.revision == plan.snapshot.revision, live.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
+        guard Self.identity(live, plan.snapshot), live.matchesGame(in: plan.snapshot),
+              live.revision == plan.snapshot.revision, live.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
         try Self.idle(live, requiresStoppedSteam: plan.executable.contains { $0.requiresStoppedSteam || (["launch", "tool"].contains($0.component) && plan.snapshot.facts["steam_api"] != "available") })
         guard live.freeBytes >= plan.executable.reduce(0, { $0 + $1.estimatedBytes }) + 1_048_576 else { throw CoreError("INSUFFICIENT_SPACE") }
         for var old in try receipts.list() where old.state == .RecoveryRequired {
@@ -396,7 +479,8 @@ final class EnvironmentDeploymentService {
                 componentProgress(operation.component, "running")
                 try context.check()
                 let current = try backend.snapshot()
-                guard Self.identity(current, expected), current.revision == expected.revision, current.values == expected.values else { throw CoreError("CONFIG_CHANGED") }
+                guard Self.identity(current, expected), current.matchesGame(in: plan.snapshot),
+                      current.revision == expected.revision, current.values == expected.values else { throw CoreError("CONFIG_CHANGED") }
                 try Self.idle(current, requiresStoppedSteam: operation.requiresStoppedSteam)
                 if operation.component == "tool", current.steamRunning, operation.needsRestart {
                     componentProgress(operation.component, "deferred")
@@ -455,6 +539,7 @@ final class EnvironmentDeploymentService {
                 try receipts.save(receipt)
             }
             receipt.state = receipt.applied.isEmpty && receipt.pending == nil ? (receipt.failure == nil ? .Ready : .Failed) : .RecoveryRequired
+            receipt.restored = receipt.applied.isEmpty && receipt.pending == nil
             try receipts.save(receipt); return receipt
         } catch {
             receipt.state = .RecoveryRequired; try receipts.save(receipt); throw error

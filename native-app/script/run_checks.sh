@@ -14,7 +14,7 @@ fixture_flags=(-swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK"
 /usr/bin/xcrun swiftc "${fixture_flags[@]}" -whole-module-optimization -enable-testing \
   -module-name LauncherFixtureCore -emit-module -emit-module-path "$fixture_dir/LauncherFixtureCore.swiftmodule" \
   -emit-object -o "$fixture_dir/LauncherFixtureCore.o" \
-  Models/{BridgeModels,LaunchSession,CompatibilityPlan,SessionLogs}.swift Core/*.swift \
+  Models/{BridgeModels,LaunchSession,CompatibilityPlan,SessionLogs,StartupExperience,EnvironmentHealth}.swift Core/*.swift \
   Services/{LocalCredentialStore,SessionCredentialManager,TaskManager,AppUpdateManager,FXGamePerformance,UpdateReleaseService}.swift \
   UpdateHelper/{ArchivePathPolicy,UpdateZIPPreflight}.swift >evidence/fixture-core-compile.txt 2>&1
 
@@ -23,6 +23,13 @@ compile_core_check() {
   shift
   /usr/bin/xcrun swiftc "${fixture_flags[@]}" -D HD2_SHARED_CORE -I "$fixture_dir" \
     "$fixture_dir/LauncherFixtureCore.o" "$@" "checks/$name.swift" -o "build/$name"
+}
+
+check_startup() {
+  compile_core_check StartupChecks >evidence/startup-compile.txt 2>&1
+  ./build/StartupChecks >evidence/startup-checks.txt 2>&1
+  compile_core_check EnvironmentHealthChecks >evidence/health-compile.txt 2>&1
+  ./build/EnvironmentHealthChecks >evidence/health-checks.txt 2>&1
 }
 
 check_interface_sound() {
@@ -47,6 +54,7 @@ case "${1:-}" in
     source "$ROOT_DIR/script/run_update_checks.sh"
     exit 0 ;;
   --graphics)
+    check_startup
     for check in graphics_mode launch_intent steam_readiness product_requirements dashboard_led; do
       /usr/bin/python3 -I -B "checks/${check}_checks.py" >"evidence/$check.txt" 2>&1
     done
@@ -67,6 +75,7 @@ case "${1:-}" in
   *) exit 2 ;;
 esac
 
+check_startup
 check_mods
 /usr/bin/python3 -I -B checks/fex_runtime_checks.py >evidence/fex-runtime-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/graphics_mode_checks.py >evidence/graphics-mode-checks.txt 2>&1

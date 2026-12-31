@@ -83,6 +83,14 @@ Exercise the affected install, in-place or cross-version upgrade, incremental de
 
 仅在自动更新模块、Helper 或安装替换机制、包格式或增量运送、签名／校验／资源选择、应用标识／路径／权限、配置或数据迁移发生实质改动，或有相关用户反馈和明确回归风险时，验证受影响的安装、原地或跨版本升级、增量更新、自动重启或失败回滚。机制及条件匹配时直接复用已有证据，安装升级闭环按影响范围选择。正式制品的版本、签名和完整性检查适用于每次发布。
 
+### What's New / 应用内更新日志
+
+Starting with v1.8.0, the release agent reviews the previous public tag in the same channel through the exact candidate commit, checks user-visible changes against acceptance evidence, then follows the [release notes skill](../.agents/skills/hd2fx-release-notes/SKILL.md) for every Stable or authorized public Beta. Use the bundled release index and the existing localized strings as one source. Generate both changelog summaries and the GitHub body together. Keep technical details outside the generated fragment. Exclude plans and unverified support claims. Internal builds need no public entry.
+
+从 v1.8.0 起，发布 Agent 主动核对同通道上个公开标签到候选提交的实际变化及验收证据。用 `native-app/Resources/release-notes-v1.json` 记录版本、构建号、发布日期、通道、GitHub Release 地址、摘要键、类别和跨版本重点。键对应 `native-locales.json` 内的英文、简体中文及其余界面语言。仅列经验证的新增、优化、修复、兼容性、重要提示，空分类隐藏。未发布条目用空日期，保留历史与重要变更。应用离线按通道、版本和构建匹配，跨版本附期间重点，每个发布版本仅自动展示一次。
+
+发布前按 [Skill](../.agents/skills/hd2fx-release-notes/SKILL.md) 生成中英文 CHANGELOG 摘要及 GitHub Release 正文。完整技术说明可接在生成段落之后。现有 Stable 和公开 Beta 校验比对发布日期、构建、版本、通道、离线包、双语摘要和实际草稿正文。普通内部构建无需维护公开说明。沿用现有发布权限及验证范围，无须为此另行审批或实测原地升级。
+
 ### README publishing / 首页发布
 
 Prepare the English and Simplified Chinese changelog entries and Release Notes together. Check parity with the bilingual homepage and the standalone Chinese README. Update the highlights under their own headings during release preparation. Include each known acceptance gap, and keep development notes in the documentation archive. Recapture published App windows only when the UI or shown features change.

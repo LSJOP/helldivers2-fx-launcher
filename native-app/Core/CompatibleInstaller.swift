@@ -19,15 +19,20 @@ enum CompatibleInstaller {
         sys.exit(71)
     if Path("/proc/sys/kernel/random/boot_id").read_text().strip() != boot:
         sys.exit(71)
-    try:
-        fd = os.open(base / ("compatible-" + pin + ".zip"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except FileNotFoundError:
-        sys.exit(78)
-    with os.fdopen(fd, "rb") as src:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
-            sys.exit(71)
-        data = src.read(1048577)
+    if action == "review-stream":
+        import base64
+        data = base64.b64decode(sys.stdin.buffer.read(1398106).strip(), validate=True)
+        action = "review"
+    else:
+        try:
+            fd = os.open(base / ("compatible-" + pin + ".zip"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            sys.exit(78)
+        with os.fdopen(fd, "rb") as src:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or st.st_nlink != 1 or st.st_mode & 0o077:
+                sys.exit(71)
+            data = src.read(1048577)
     if len(data) > 1048576 or hashlib.sha256(data).hexdigest() != pin:
         sys.exit(78)
     with tempfile.TemporaryDirectory(dir=base) as tmp, zipfile.ZipFile(io.BytesIO(data)) as package:
@@ -40,6 +45,43 @@ enum CompatibleInstaller {
             item.chmod(0o755 if item.name == "run-proton-fx" else 0o600)
         sys.path.insert(0, tmp)
         import launcher_compatible as installer
+        if action == "review":
+            import json
+            steam = Path.home() / ".local/share/Steam"
+            installer.require(os.geteuid() != 0 and os.uname().machine == "aarch64")
+            installer.require(steam.resolve(strict=True) == steam and steam.stat().st_uid == os.getuid())
+            layer = installer.signed_layer_payload()
+            for relative, digest in installer.manifest()["fx"]["dxmt_source_sha256"].items():
+                installer.verified(layer / relative, digest)
+            root = steam / "compatibilitytools.d" / installer.TOOL
+            installer.require(root.parent.resolve() == root.parent)
+            before = installer.snapshot(root)
+            result = dict(boot=boot, compatible="missing", prefix="unknown")
+            if before is not None:
+                version = json.loads(before[-1])["version"]
+                installer.require(version == installer.version() or version in installer.PRIOR)
+                result["version"] = version
+                try:
+                    sources = installer.tool_files(root)
+                except (FileNotFoundError, ValueError):
+                    result["compatible"] = "damaged" if version == installer.version() else "prior"
+                else:
+                    result["compatible"] = "verified"
+                    title = steam / installer.TITLE_DATA
+                    if not installer.title_directory(root, title):
+                        result["prefix"] = "pending" if not os.path.lexists(title / "pfx") else "unknown"
+                    else:
+                        # Inspect only files the installer itself is allowed to replace.
+                        # Never call reconcile_prefix, which can create a lock.
+                        try:
+                            changes = installer.prefix_repairs(root, title, sources)
+                            result["prefix"] = "repair" if changes else "ready"
+                        except (OSError, ValueError, KeyError):
+                            pass
+                installer.require(installer.snapshot(root) == before)
+            installer.require(installer.BOOT.read_text().strip() == boot)
+            print(json.dumps(result))
+            sys.exit(0)
         try:
             installer.main(action, boot)
         except installer.PrefixError:
@@ -48,6 +90,26 @@ enum CompatibleInstaller {
             sys.exit(72)
     '
     """#
+
+    /// A fresh boot has no cached installer. Send the pinned bytes over the
+    /// existing channel into memory, without staging a package or a Prefix.
+    static func review(boot: String, transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
+        guard UUID(uuidString: boot)?.uuidString.lowercased() == boot else { throw CoreError("TARGET_CHANGED") }
+        var result = try transport.run("\(bootstrap) \(packageSHA256) review \(boot)", timeout: 30, context: context)
+        if result.status == 78 {
+            guard let file = Bundle.main.url(forResource: "Compatible", withExtension: "zip"),
+                  CoreFS.noSymlink(file), try CoreHash.sha256File(file, limit: 1 << 20) == packageSHA256 else {
+                throw CoreError("ARTIFACT_HASH")
+            }
+            let data = try Data(contentsOf: file).base64EncodedString()
+            result = try transport.run("\(bootstrap) \(packageSHA256) review-stream \(boot) <<'HD2_REVIEW'\n\(data)\nHD2_REVIEW\n",
+                                       timeout: 45, context: context)
+        }
+        guard result.status == 0, result.stdout.utf8.count < 1024,
+              let review = try? JSONDecoder().decode([String: String].self, from: Data(result.stdout.utf8)),
+              review["boot"] == boot else { throw CoreError("COMPATIBILITY_CHECK_FAILED") }
+        return review.filter { ["compatible", "version", "prefix"].contains($0.key) }.mapValues(JSONValue.string)
+    }
 
     static func verify(disk: String, session: GuestSession, transport: SSHTransport, context: CoreContext,
                        prepareInputs: (() throws -> Void)? = nil) throws {

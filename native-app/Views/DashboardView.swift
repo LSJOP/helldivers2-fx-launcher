@@ -8,6 +8,7 @@ struct DashboardView: View {
     @Environment(\.interfaceTheme) private var interfaceTheme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.tourStep) private var tourStep
     @State private var compactOverview = false
     @State private var wideOverview = false
     @State private var locatingFX = false
@@ -26,13 +27,13 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: compactOverview ? 12 : TacticalSpacing.panel) {
             hero
             DashboardCards(network: state.hostNetwork, memory: state.hostMemory, language: state.languageCode,
-                           compact: compactOverview, left: $leftDetail, right: $rightDetail,
+                           compact: compactOverview, left: tourStep?.showsGraphics == true ? .constant(.graphics) : $leftDetail, right: $rightDetail,
                            graphicsStatus: state.graphicsDashboardStatus, frameRate: state.lastFrameRateRecord)
             let layout = wideOverview
                 ? AnyLayout(DashboardPairedLayout(spacing: 12))
                 : AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             layout {
-                DashboardDetailPanel(showFirst: leftDetail == .graphics) {
+                DashboardDetailPanel(showFirst: tourStep?.showsGraphics == true || leftDetail == .graphics) {
                     graphicsDetail
                 } second: {
                     DashboardFrameRateDetail(record: state.lastFrameRateRecord, language: state.languageCode,
@@ -120,9 +121,9 @@ struct DashboardView: View {
         VStack(alignment: .leading, spacing: 0) {
             DashboardCardTitle(title: state.t("ui.graphics.title"), symbol: "display")
                 .padding(.bottom, 9)
-            directXOptions
-            if state.needsFXUpdate || state.graphicsSwitching ||
-                (state.graphicsError != nil && (!state.environmentWorkflow.launchesGame || state.graphicsTarget != nil)) {
+            directXOptions.tourTarget(.graphics).id(TourStep.graphics)
+            if tourStep?.showsGraphics != true && (state.needsFXUpdate || state.graphicsSwitching ||
+                (state.graphicsError != nil && (!state.environmentWorkflow.launchesGame || state.graphicsTarget != nil))) {
                 graphicsSectionGap
                 DashboardDivider().padding(.bottom, 10)
                 if state.needsFXUpdate {
@@ -246,6 +247,7 @@ struct DashboardView: View {
                 }
             }
             .accessibilityIdentifier("dashboard.fx-actions")
+            .tourTarget(.fx).id(TourStep.fx)
             if state.checkingFXEnvironment {
                 let stage = state.t(state.environmentCheckProgressKey ?? state.environmentWorkflow.phase.titleKey)
                 VStack(alignment: .leading, spacing: 5) {
@@ -254,6 +256,10 @@ struct DashboardView: View {
                         .accessibilityLabel(stage)
                 }
                 .accessibilityIdentifier("dashboard.fx-check-environment.progress")
+            } else if tourStep == nil && ((state.review.path == state.runtimeRoot && state.review.report?.needsAttention == true)
+                                           || state.offlineDiagnosis != nil) {
+                EnvironmentFeedback(state: state, failure: checkEnvironmentFailure)
+                    .id("environment-feedback")
             } else if let error = checkEnvironmentFailure {
                 TacticalWarningBanner(text: error.message(state.languageCode), isError: true)
                     .accessibilityIdentifier("dashboard.fx-check-environment.error")
@@ -305,6 +311,7 @@ struct DashboardView: View {
             state.checkFXEnvironment()
         }
         .accessibilityIdentifier("dashboard.fx-check-environment")
+        .tourTarget(.environment)
     }
     private func fxCandidate(_ candidate: [String: JSONValue]) -> some View {
         let path = candidate["path"]?.text ?? ""
@@ -468,6 +475,7 @@ struct DashboardView: View {
             .accessibilityIdentifier("dashboard.launch")
             .tacticalLaunchFlow(enabled: state.canStartDashboardGame, cornerRadius: TacticalControlMetrics.buttonRadius)
             .disabled(!state.canStartDashboardGame)
+            .tourTarget(.launch).id(TourStep.launch)
     }
 
 }

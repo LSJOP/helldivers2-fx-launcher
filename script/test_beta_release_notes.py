@@ -1,10 +1,12 @@
 import importlib.util
 import json
 from pathlib import Path
+import plistlib
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 SOURCE = Path(__file__).resolve().parent.parent / "native-app/script/beta_release_notes.py"
 spec = importlib.util.spec_from_file_location("beta_release_notes", SOURCE)
@@ -89,6 +91,68 @@ class BetaReleaseNotesCheck(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exactly one"):
             notes.read_highlights(self.root, "v1.6.1-beta.2")
 
+
+    def test_public_beta_roundtrip_retains_history_and_rejects_invalid_packages(self):
+        tag = "v1.8.0-beta.1"
+        resources = self.root / "native-app/Resources"
+        resources.mkdir(parents=True)
+        keys = [f"ui.update.highlights.{tag[1:]}.{i}" for i in range(1, 4)]
+        index = resources / notes.INDEX
+        catalog = resources / notes.LOCALES
+        entry = dict(release=dict(version=tag[1:], build=187, channel="beta"),
+                     changes=[dict(key=k, kind=t, highlight=False)
+                              for k, t in zip(keys, ("fixed", "compatibility", "important"))],
+                     url=notes.RELEASE_URL + tag, date="2027-01-01")
+        index.write_text(json.dumps([entry]))
+        translations = {lang: dict(zip(keys, vals)) for lang, vals in self.languages.items()}
+        catalog.write_text(json.dumps(translations))
+        for lang, filename in notes.CHANGELOGS.items():
+            path = self.root / filename
+            path.write_text(("## Beta 测试版" if lang == "zh-CN" else "## Beta releases") +
+                            "\n\n" + path.read_text())
+        date, text = notes.indexed_highlights(self.root, tag, 187)
+        notes.sync_changelogs(self.root, tag, date, text)
+        for name in notes.CHANGELOGS.values():
+            path = self.root / name
+            path.write_text(path.read_text().replace("### v1.6.1", "Details.\n\n### v1.6.1"))
+        before = [(self.root / n).read_bytes() for n in notes.CHANGELOGS.values()]
+        notes.sync_changelogs(self.root, tag, date, text)
+        self.assertEqual(before, [(self.root / n).read_bytes() for n in notes.CHANGELOGS.values()])
+        self.assertEqual(notes.reviewed_highlights(tag, root=self.root, build=187), self.languages)
+        notes.verify_body("Intro\n" + notes.render_release_notes(text) + "\nMore details", text)
+        info = dict(HD2UpdateChannel="beta", HD2BetaReleaseVersion=tag[1:], CFBundleVersion="187",
+                    CFBundleShortVersionString="1.8.0")
+        app = "Example Beta.app"
+        package = self.root / "beta.zip"
+        for include in (True, False):
+            with zipfile.ZipFile(package, "w") as zipped:
+                zipped.writestr(app + "/Contents/Info.plist", plistlib.dumps(info))
+                for path in [catalog, index] if include else [catalog]:
+                    zipped.writestr(app + "/Contents/Resources/" + path.name, path.read_bytes())
+            if include:
+                notes.verify_packaged(self.root, tag, 187, [(package, app)])
+            else:
+                with self.assertRaisesRegex(ValueError, "missing"):
+                    notes.verify_packaged(self.root, tag, 187, [(package, app)])
+        index.write_text(json.dumps([dict(entry, date=None)]))
+        self.assertEqual(notes.indexed_highlights(self.root, tag, 187, preview=True)[1], text)
+        with self.assertRaisesRegex(ValueError, "date"):
+            notes.reviewed_highlights(tag, root=self.root)
+        for invalid in ([entry, entry], [], [dict(entry, date="2027-02-30")],
+                        [dict(entry, url="https://example.org/")], [dict(entry, changes=[])]):
+            index.write_text(json.dumps(invalid))
+            with self.assertRaises(ValueError):
+                notes.indexed_highlights(self.root, tag, 187)
+        index.write_text(json.dumps([entry]))
+        for lang, other in (("en", "zh-CN"), ("zh-CN", "en")):
+            mixed = {**translations, lang: {**translations[lang], keys[0]: translations[other][keys[0]]}}
+            catalog.write_text(json.dumps(mixed))
+            with self.assertRaisesRegex(ValueError, "translations"):
+                notes.indexed_highlights(self.root, tag, 187)
+        translations["zh-CN"].pop(keys[-1])
+        catalog.write_text(json.dumps(translations))
+        with self.assertRaisesRegex(ValueError, "plain-text"):
+            notes.reviewed_highlights(tag, root=self.root)
 
     def test_packager_reads_repository_notes_from_a_different_working_directory(self):
         # Run the same imported entry point the signing job uses. The Stable

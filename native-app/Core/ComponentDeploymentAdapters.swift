@@ -1310,15 +1310,31 @@ extension FEXWorkflow {
     }
 
     /// First run uses the same identity-bound transaction for the bundle and its signed fallback.
-    static func repair(backend: SSHEnvironmentBackend,
+    static let repairable: Set<String> = ["FEX_MISSING", "FEX_NOT_EXECUTABLE", "FEX_ARCHITECTURE",
+        "FEX_INTEGRATION_MISSING", "FEX_CHANGED", "FEX_INTEGRITY_FAILED", "FEX_RUNTIME_FAILED",
+        "FEX_DEPENDENCY_FAILED", "FEX_LOCAL_RUNTIME_MISSING", "FEX_PROTON_INTEGRATED_UNVERIFIED",
+        "STEAM_RUNTIME_INCOMPATIBLE"]
+
+    static func repair(backend: SSHEnvironmentBackend, approval: DeploymentPlan? = nil,
                        emit: (String, String, [String: JSONValue]) -> Void) throws -> [String: JSONValue] {
         let before = try backend.snapshot()
         let reason = before.facts["fex_reason"] ?? "FEX_RUNTIME_FAILED"
-        let repairable = ["FEX_MISSING", "FEX_NOT_EXECUTABLE", "FEX_ARCHITECTURE",
-                          "FEX_INTEGRATION_MISSING", "FEX_CHANGED", "FEX_INTEGRITY_FAILED",
-                          "FEX_RUNTIME_FAILED", "FEX_DEPENDENCY_FAILED", "FEX_LOCAL_RUNTIME_MISSING",
-                          "FEX_PROTON_INTEGRATED_UNVERIFIED",
-                    "STEAM_RUNTIME_INCOMPATIBLE"]
+        if let approval {
+            guard EnvironmentDeploymentService.identity(before, approval.snapshot),
+                  before.matchesGame(in: approval.snapshot),
+                  before.revision == approval.snapshot.revision,
+                  ["fex_reason", "fex_tree", "fex_executable_sha256", "steam_runtime_build"].allSatisfy({
+                      before.facts[$0] == approval.snapshot.facts[$0]
+                  }) else { throw CoreError("CONFIG_CHANGED") }
+            try EnvironmentDeploymentService.idle(before, requiresStoppedSteam: false)
+        }
+        func postcheck(_ snapshot: DeploymentSnapshot, _ result: [String: JSONValue]) throws -> [String: JSONValue] {
+            guard approval != nil else { return result }
+            var result = result
+            let profile = try EnvironmentProfile.bundled(forFXVersion: snapshot.fxVersion)
+            result["next_plan"] = try DeploymentPlanBuilder.build(snapshot, profile: profile).encoded()
+            return result
+        }
         guard repairable.contains(reason) else {
             throw CoreError(reason, ["diagnostic_reason": .string(before.facts["fex_diagnostic_reason"] ?? reason)])
         }
@@ -1333,9 +1349,9 @@ extension FEXWorkflow {
             let after = try backend.snapshot()
             try requireCompatible(after)
             runtimeProgress("ready")
-            return ["repair_attempted": .bool(true), "repair_source": .string("steam"),
+            return try postcheck(after, ["repair_attempted": .bool(true), "repair_source": .string("steam"),
                     "verification": .object(["runtime_build": .string(after.facts["steam_runtime_build"] ?? "unknown"),
-                                             "runtime_version": .string(after.facts["steam_runtime_version"] ?? "unknown")])]
+                                             "runtime_version": .string(after.facts["steam_runtime_version"] ?? "unknown")])])
         }
         let (package, source): (RFBundlePackage, String)
         do {
@@ -1361,7 +1377,7 @@ extension FEXWorkflow {
             "executable_sha256": .string(after.facts["fex_executable_sha256"] ?? ""),
             "tree_sha256": .string(after.facts["fex_tree"] ?? "")
         ])
-        return result
+        return try postcheck(after, result)
     }
 
     static let pipeline = #"""

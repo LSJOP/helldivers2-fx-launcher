@@ -57,6 +57,17 @@ struct SteamVDF {
         return result
     }
     func value(_ path: [String]) throws -> String? { try fields().first { $0.path == path.map { $0.lowercased() } }?.value?.text }
+    /// Only AppState itself describes the installed title. A depot may carry
+    /// another build ID while Steam is downloading an update.
+    func installedGameBuild() throws -> String {
+        guard try value(["AppState", "appid"]) == "553850",
+              try value(["AppState", "installdir"]) == "Helldivers 2",
+              let build = try value(["AppState", "buildid"]),
+              build.range(of: #"^[1-9][0-9]{0,15}$"#, options: .regularExpression) != nil,
+              let flags = try value(["AppState", "StateFlags"]) else { throw CoreError("VDF_CONFLICT") }
+        guard flags == "4" else { throw CoreError("GAME_UPDATING") }
+        return build
+    }
     func steamLibraryRoots() throws -> [String] {
         let roots = try fields().compactMap { field -> String? in
             guard field.path.count == 3, field.path[0] == "libraryfolders",
@@ -250,6 +261,7 @@ print(json.dumps(records))
 final class SSHEnvironmentBackend: DeploymentBackend {
     let transport: SSHTransport, fx: URL, context: CoreContext, configurationRevision: String
     var expectedGuestBoot: String?
+    var inspectGameBuild = false
     let fxVersion: String
     var restartCompleted = false
     var archiveProgress: (String, String) -> Void = { _, _ in }
@@ -315,19 +327,44 @@ final class SSHEnvironmentBackend: DeploymentBackend {
            let roots = try? parsed.steamLibraryRoots() {
             let candidates = roots.filter { $0.hasPrefix("/") && !$0.contains("\n") && $0.count <= 4096 }
             if !candidates.isEmpty {
+                // Append the bounded manifest to the existing path lookup only
+                // during a requested review. Never keep raw account metadata.
+                let manifest = inspectGameBuild && gp == 0 ? """
+                printf ':'; f="$p/steamapps/appmanifest_553850.acf"
+                if [ ! -L "$f" ] && [ -r "$f" ] && [ "$(wc -c < "$f")" -le 65536 ]; then
+                    head -c 65537 "$f" | base64 | tr -d '\\n'
+                fi
+                """ : ""
                 let checks = candidates.map { root in
                     let path = Self.quote(root)
-                    return "p=\(path); if [ -f \"$p/steamapps/appmanifest_553850.acf\" ] && [ -f \"$p/steamapps/common/Helldivers 2/bin/helldivers2.exe\" ]; then printf '%s\\n' \"$p\" | base64 | tr -d '\\n'; printf '\\n'; fi"
+                    return "p=\(path); if [ -f \"$p/steamapps/appmanifest_553850.acf\" ] && [ -f \"$p/steamapps/common/Helldivers 2/bin/helldivers2.exe\" ]; then printf '%s\\n' \"$p\" | base64 | tr -d '\\n'\n\(manifest)\nprintf '\\n'; fi"
                 }.joined(separator: "\n")
                 if let located = try? transport.run("set -eu\n" + checks, timeout: 20, context: context), located.status == 0 {
-                    let libraries = located.stdout.split(whereSeparator: \.isNewline).compactMap {
-                        Data(base64Encoded: String($0)).flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .newlines)
+                    let rows = located.stdout.split(whereSeparator: \.isNewline).map {
+                        $0.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
                     }
+                    let libraries = rows.compactMap {
+                        Data(base64Encoded: String($0[0])).flatMap { String(data: $0, encoding: .utf8) }?.trimmingCharacters(in: .newlines)
+                    }
+                    guard libraries.count == rows.count, libraries.allSatisfy(candidates.contains) else { throw CoreError("TARGET_CHANGED") }
                     facts["game_library_count"] = String(libraries.count)
                     if !libraries.isEmpty {
                         facts["game"] = "present"
                         facts["game_manifest"] = "present"
                         facts["game_library"] = libraries.count == 1 ? libraries[0] : "MULTIPLE"
+                        if libraries.count == 1, rows[0].count == 2 {
+                            facts["game_build_state"] = "unknown"
+                            if let bytes = Data(base64Encoded: String(rows[0][1])), bytes.count <= 65_536,
+                               let acf = String(data: bytes, encoding: .utf8) {
+                                do {
+                                    facts["game_build"] = try SteamVDF(acf).installedGameBuild()
+                                    facts["game_build_state"] = "ready"
+                                    facts["game_manifest_hash"] = CoreHash.sha256(bytes)
+                                } catch let error as CoreError where error.code == "GAME_UPDATING" {
+                                    facts["game_build_state"] = "updating"
+                                } catch { /* An ambiguous manifest cannot authorize a repair. */ }
+                            }
+                        }
                     }
                 }
             }
@@ -705,6 +742,7 @@ extension NativeCoreService {
             }
         }
         let backend = try SSHEnvironmentBackend(fx: fx, transport: transport, context: context, revision: ConfigurationService.read().revision)
+        backend.inspectGameBuild = params["environment_review"]?.text != nil
         backend.archiveProgress = { component, phase in
             emit("INFO", "Bundle archive stage", ["kind": .string("bundle_archive_stage"),
                 "component": .string(component), "archive_phase": .string(phase)])
@@ -722,6 +760,9 @@ extension NativeCoreService {
         }
         let mutation = try GuestMutationCoordinator.acquire(forDiskFileIdentity: mutationDisk)
         defer { mutation.release() }
+        if let expected = params["approved_environment_generation"]?.text, try mutation.generation() != expected {
+            throw CoreError("CONFIG_CHANGED")
+        }
         func proveMutationTarget(verifiedBy active: SSHEnvironmentBackend) throws {
             _ = try active.hostIdentity()
             guard try openedDiskIdentity() == mutationDisk else {
@@ -737,11 +778,31 @@ extension NativeCoreService {
             return result.merging(["guest_mutation_generation": .string(try mutation.generation()),
                                    "guest_mutation_disk": .string(mutationDisk)]) { _, evidence in evidence }
         }
+        func attachReview(_ result: inout [String: JSONValue], _ snapshot: DeploymentSnapshot,
+                          _ active: SSHEnvironmentBackend) throws {
+            if let choice = params["environment_review"]?.text, let mode = GraphicsMode(rawValue: choice),
+               !snapshot.gameRunning, snapshot.facts["game_build_state"] == "ready",
+               let machine = snapshot.facts["machine_id"] {
+                try proveMutationTarget(verifiedBy: active)
+                do {
+                    result["graphics_review"] = .object(try GraphicsModeService.review(mode, fx: fx, boot: snapshot.boot,
+                        machine: machine, disk: mutationDisk, generation: mutation.generation(), transport: active.transport, context: context))
+                } catch let error as CoreError where !["TARGET_CHANGED", "CREDENTIAL_SCOPE_CHANGED", "GAME_RUNNING",
+                                                      "CANCELLED", "TIMEOUT"].contains(error.code) {
+                    // Keep the independently attested setup observations. A failed probe
+                    // never authorizes a graphics replacement.
+                    result["graphics_review"] = .object(["error": .string(error.code)])
+                }
+            }
+        }
         if method.hasPrefix("first_run_fex_") {
             emit("INFO", "FX runtime workflow", ["deployment_state": .string(method == "first_run_fex_audit" ? "Checking" : "Deploying")])
             if method == "first_run_fex_repair" {
+                let approval = try params["deployment_plan"].map(DeploymentPlan.decode)
                 try markMutation()
-                return try scopedResult(FEXWorkflow.repair(backend: backend, emit: emit))
+                var result = try FEXWorkflow.repair(backend: backend, approval: approval, emit: emit)
+                if let next = result["next_plan"] { try attachReview(&result, DeploymentPlan.decode(next).snapshot, backend) }
+                return try scopedResult(result)
             }
             if method != "first_run_fex_audit" { try markMutation() }
             return try scopedResult(FEXWorkflow.run(method, backend: backend, params: params))
@@ -753,11 +814,20 @@ extension NativeCoreService {
                 emit("SUCCESS", "SSH authenticated", ["kind": .string("credential_status"), "credential_kind": .string("ssh"), "status": .string("authenticated")])
             }
             let plan = DeploymentPlanBuilder.build(snapshot, profile: try EnvironmentProfile.bundled(forFXVersion: snapshot.fxVersion))
+            var result: [String: JSONValue] = ["plan": try plan.encoded(), "ssh_password_verified": .bool(transport.passwordWasSent)]
+            if backend.inspectGameBuild && !snapshot.gameRunning {
+                do {
+                    if let review = try service.recoveryCandidate(for: snapshot) {
+                        result["setup_recovery"] = try json(review)
+                    }
+                } catch { result["setup_recovery"] = try json(DeploymentRecovery.blocked) }
+            }
+            try attachReview(&result, snapshot, backend)
             if !reuseMaster {
                 try SSHTransport.adoptReconnected(transport, configuration: request.configuration, context: context)
                 keepMaster = true
             }
-            return try scopedResult(["plan": try plan.encoded(), "ssh_password_verified": .bool(transport.passwordWasSent)])
+            return try scopedResult(result)
         }
         if method == "first_run_deploy" {
             guard let raw = params["deployment_plan"] else { throw CoreError("INVALID_ARGUMENT") }
@@ -769,7 +839,12 @@ extension NativeCoreService {
             if actual.values["tool"] == GuestService.protonFX,
                plan.operations.contains(where: { $0.changes["tool"] != nil }) { throw CoreError("CONFIG_CHANGED") }
             guard actual.values == plan.snapshot.values else { throw CoreError("CONFIG_CHANGED") }
-            let rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)
+            var rebuilt = DeploymentPlanBuilder.build(actual, profile: policy)
+            if let requested = params["environment_review"]?.text, let mode = GraphicsMode(rawValue: requested) {
+                guard params["approved_environment_generation"]?.text != nil else { throw CoreError("CONFIRMATION_REQUIRED") }
+                guard actual.facts["game_build"] != nil, actual.matchesGame(in: plan.snapshot) else { throw CoreError("CONFIG_CHANGED") }
+                rebuilt = rebuilt.forEnvironmentRepair(mode)
+            }
             guard plan.profileID == policy.id, plan.profileVersion == policy.version else { throw CoreError("PROFILE_INVALID") }
             guard plan.operations == rebuilt.operations else { throw CoreError("CONFIG_CHANGED") }
             let restartApproved = params["restart_vm_approved"]?.boolean == true
@@ -828,6 +903,12 @@ extension NativeCoreService {
             result["receipt"] = try json(receipt)
             if [.Completed, .NeedsConfiguration].contains(receipt.state), let refreshed = try? active.snapshot() {
                 result["next_plan"] = try DeploymentPlanBuilder.build(refreshed, profile: policy).encoded()
+                if params["environment_review"]?.text == GraphicsMode.dx11.rawValue,
+                   params["reuse_verified_dx11"]?.boolean == true, plan.preservesDX11Files(after: refreshed) {
+                    result["graphics_review_reused"] = .bool(true)
+                } else {
+                    try attachReview(&result, refreshed, active)
+                }
             }
             if let rebooted, [.Completed, .NeedsConfiguration].contains(receipt.state) {
                 _ = try rebooted.hostIdentity()
@@ -839,6 +920,20 @@ extension NativeCoreService {
         }
         if method == "first_run_recover" {
             guard let id = params["receipt_id"]?.text.flatMap(UUID.init(uuidString:)) else { throw CoreError("INVALID_ARGUMENT") }
+            if backend.inspectGameBuild {
+                guard params["approved_environment_generation"]?.text != nil,
+                      let raw = params["deployment_plan"], let fingerprint = params["approved_recovery"]?.text,
+                      let steps = params["approved_steps"]?.array.compactMap(\.text) else { throw CoreError("CONFIRMATION_REQUIRED") }
+                let preview = DeploymentRecovery(id: id, steps: steps, fingerprint: fingerprint)
+                let receipt = try service.recoverReviewed(preview, expected: DeploymentPlan.decode(raw).snapshot, beforeWrite: markMutation)
+                guard receipt.restored == true else { throw CoreError("RECOVERY_REQUIRED") }
+                let after = try backend.snapshot()
+                let policy = try EnvironmentProfile.bundled(forFXVersion: after.fxVersion)
+                var result: [String: JSONValue] = ["receipt": try json(receipt),
+                    "next_plan": try DeploymentPlanBuilder.build(after, profile: policy).encoded()]
+                try attachReview(&result, after, backend)
+                return try scopedResult(result)
+            }
             try markMutation()
             return try scopedResult(["receipt": try json(service.recover(id, selected: Set(params["approved_steps"]?.array.compactMap(\.text) ?? [])))])
         }
@@ -1152,6 +1247,7 @@ enum SetupVMReboot {
                     return false
                 }
                 let next = try SSHEnvironmentBackend(fx: backend.fx, transport: transport, context: request.context, revision: backend.configurationRevision)
+                next.inspectGameBuild = backend.inspectGameBuild
                 next.sudoPassword = request.sudoPassword; next.restartCompleted = true
                 do {
                     let snapshot = try next.snapshot()

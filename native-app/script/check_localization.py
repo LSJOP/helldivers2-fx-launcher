@@ -60,6 +60,8 @@ def validate(root):
                     errors.append(language + '/' + key + ': stale bundle translation')
     catalog = read_catalog(app / 'Resources/mod-catalog.json')
     used = {entry[field] for entry in catalog['items'] for field in ('summary', 'usage')}
+    releases = json.loads((app / 'Resources/release-notes-v1.json').read_text())
+    used.update(item['key'] for release in releases for item in release['changes'])
     for folder in ['App', 'Views', 'Stores', 'Services', 'Models']:
         for path in (app / folder).rglob('*.swift'):
             source = path.read_text()

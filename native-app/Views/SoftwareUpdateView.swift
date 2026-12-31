@@ -318,27 +318,9 @@ struct SoftwareUpdateView: View {
 
 enum LauncherUpdateHighlights {
     static func installed(_ version: String, language: String) -> [String] {
-        let keys: [String]
-        switch version {
-        case "1.8.0":
-            keys = ["ui.update.highlights.1.8.0.1", "ui.update.highlights.1.8.0.2", "ui.update.highlights.1.8.0.3"]
-        case "1.7.0":
-            keys = ["ui.update.highlights.1.7.0.1", "ui.update.highlights.1.7.0.2", "ui.update.highlights.1.7.0.3"]
-        case "1.6.6":
-            keys = ["ui.update.highlights.1.6.6.1", "ui.update.highlights.1.6.6.2", "ui.update.highlights.1.6.6.3"]
-        case "1.6.5":
-            keys = ["ui.update.highlights.1.6.5.1", "ui.update.highlights.1.6.5.2", "ui.update.highlights.1.6.5.3"]
-        case "1.6.4-beta.17":
-            keys = ["ui.update.highlights.1.6.4-beta.17.1", "ui.update.highlights.1.6.4-beta.17.2",
-                    "ui.update.highlights.1.6.4-beta.17.3"]
-        case "1.6.4":
-            keys = ["ui.update.highlights.1.6.4.1", "ui.update.highlights.1.6.4.2", "ui.update.highlights.1.6.4.3"]
-        default:
-            return []
-        }
-        return keys.map { NativeStrings.text($0, language: language) }
+        guard let notes = ReleaseNotes.bundled.first(where: { $0.release.version == version }) else { return [] }
+        return notes.changes.map { NativeStrings.text($0.key, language: language) }
     }
-
 }
 
 struct UpdateReminderPresenter: View {

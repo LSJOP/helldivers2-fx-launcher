@@ -433,7 +433,7 @@ final class FileDeploymentBackend: DeploymentBackend {
             if scenario == "cancel" {
                 let context = CoreContext(timeout: 10); context.cancel()
                 let result = try s.execute(p, approved: ["launch"], context: context)
-                try check(result.state == .Failed && b.writes == 0, "cancellation stops before mutation")
+                try check(result.state == .Failed && result.restored != true && b.writes == 0, "cancellation stops before mutation")
             } else { try fails(nil, scenario + " guard prevents write") { _ = try execute(s, p) }; try check(b.writes == 0, scenario + " unchanged") }
         }
         do {
@@ -444,7 +444,41 @@ final class FileDeploymentBackend: DeploymentBackend {
             try check(result.state == .Failed && result.failure == "SSH_CONNECTION_TIMEOUT", "interrupted write reports failure")
             try check(events.contains(where: { $0.1 == "running" }) && events.contains(where: { $0.1 == "failed" }),
                       "failed deployment emits terminal component status")
-            try check((try b.snapshot()).values["launch"] == "%command%", "pending write safely recovered")
+            try check(try result.restored == true && b.snapshot().values["launch"] == "%command%", "pending write safely recovered")
+        }
+        do {
+            let (b, s, _) = try fixture()
+            b.state.facts.merge(["fx_path": "/fixture.app", "fx_executable_sha256": "fx", "ssh_connection": "local",
+                                 "machine_id": "machine", "game_library_count": "1", "game_library": "/game",
+                                 "game_build_state": "ready", "game_build": "700"]) { _, value in value }
+            let proposal = DeploymentPlanBuilder.build(try b.snapshot(), profile: profile)
+            b.state.facts["game_build"] = "701"
+            try fails("CONFIG_CHANGED", "updating the title invalidates pending configuration consent") { _ = try execute(s, proposal) }
+            try check(b.writes == 0, "new build is not overwritten by a stale plan")
+            b.state.facts["game_build"] = "700"
+            b.failAfterWrite = true
+            b.recoveryFails = true
+            try fails("RECOVERY_REQUIRED", "failed automatic rollback leaves a restorable receipt") { _ = try execute(s, proposal) }
+            b.recoveryFails = false
+            let live = try b.snapshot()
+            guard let candidate = try s.recoveryCandidate(for: live) else { throw CoreError("ASSERTION_FAILED") }
+            try check(candidate.id == proposal.id && candidate.steps == ["launch"], "only the interrupted setting is offered")
+            var other = live
+            other.facts["machine_id"] = "other"
+            try check(try s.recoveryCandidate(for: other) == .blocked, "another machine cannot use this backup")
+            other = live
+            other.values["launch"] = "personal"
+            try check(try s.recoveryCandidate(for: other) == .blocked, "personal changes block rollback")
+            var attempts = 0
+            let replaced = DeploymentRecovery(id: candidate.id, steps: candidate.steps, fingerprint: "stale")
+            try fails("CONFIG_CHANGED", "revalidate the backup fingerprint inside the transaction lock") {
+                _ = try s.recoverReviewed(replaced, expected: live) { attempts += 1 }
+            }
+            try check(attempts == 0, "unconfirmed recovery cannot mark a mutation")
+            let recovered = try s.recoverReviewed(candidate, expected: live) { attempts += 1 }
+            try check(try recovered.restored == true && attempts == 1 && b.snapshot().values["launch"] == "%command%",
+                      "confirmed recovery restored only the original value")
+            try check(try s.recoveryCandidate(for: b.snapshot()) == nil, "consumed backup is not offered twice")
         }
         do {
             let (b, s, p) = try fixture(); b.failAfterWrite = true; b.recoveryFails = true

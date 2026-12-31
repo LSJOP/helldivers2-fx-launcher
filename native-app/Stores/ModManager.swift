@@ -49,7 +49,7 @@ final class ModManager {
         return app.selectedFXRunning == true && app.credentialConnectionStatus == "connected" &&
             app.canRequestFXAction && !app.tasks.busy && !NativeLocalization.isolatedUXSmoke
     }
-    var canLoadMedia: Bool { app?.canRequestFXAction == true && !NativeLocalization.isolatedUXSmoke }
+    var canLoadMedia: Bool { app?.welcome.step == nil && app?.canRequestFXAction == true && !NativeLocalization.isolatedUXSmoke }
     @ObservationIgnored private var scanRequested = false
     private(set) var catalog: ModCatalog?
     private(set) var inventory: ModInventory? { didSet { dragSession = UUID(); filterItems() } }
@@ -145,7 +145,7 @@ final class ModManager {
     }
 
     var canReturnToVanilla: Bool {
-        inventory?.external == false && !managed.contains(where: \.changed)
+        inventory?.canReturnToVanilla == true
     }
 
     func needsDownload(_ entry: ModCatalog.Entry) -> Bool {
@@ -201,11 +201,17 @@ final class ModManager {
     }
 
     func appear(_ state: AppState) async {
+        let preview = state.welcome.step != nil
         app = state
         changedTarget(state)
         if catalog == nil {
             do { catalog = try await service.catalog() }
             catch { failure = ModFailure(.catalog) }
+        }
+        guard !Task.isCancelled else { return }
+        if preview {
+            if let catalog { recommendations.previewBundled(catalog) }
+            return
         }
         if let catalog {
             await recommendations.prepare(catalog)
@@ -329,6 +335,39 @@ final class ModManager {
             await loadLocal()
             filterItems()
         } catch { storageError = true }
+    }
+
+    /// Consume the existing per-image MOD transaction and cached compatibility evidence.
+    func inspect(_ request: ModRequest, state: AppState, launch: [String: JSONValue], boot: String,
+                 generation: String) async throws -> (inventory: EnvironmentHealth.Mods, generation: String) {
+        guard request.operation == .scan || request.operation == .disableAll,
+              !working, !NativeLocalization.isolatedUXSmoke,
+              let key = ModSnapshot.key(root: launch["fx_path"]?.text ?? "", stamp: launch["expected_disk_stamp"]?.text),
+              state.runtimeRoot == launch["fx_path"]?.text, Self.displayScope(state) == key else {
+            throw ErrorState("TARGET_CHANGED")
+        }
+        app = state
+        changedTarget(state)
+        if catalog == nil { catalog = try await service.catalog() }
+        guard let catalog else { throw ModFailure(.catalog) }
+        await recommendations.loadForInspection(catalog)
+        await loadLocal()
+        try Task.checkCancellation()
+        guard scope == key, state.canRequestFXAction, state.selectedFXRunning == true else { throw ModFailure(.disconnected) }
+        do {
+            let result = try await transact(request, app: state, root: state.runtimeRoot, generation: connection,
+                                            captured: launch, input: nil, review: (boot, generation))
+            guard scope == key, let inventory, live, let token = result.reviewedGeneration,
+                  let disk = launch["expected_disk_file"]?.text,
+                  GuestMutationCoordinator.currentGeneration(forDiskFileIdentity: disk) == token else {
+                throw ErrorState("CONFIG_CHANGED")
+            }
+            clearDecision()
+            return (.assess(inventory, catalog: catalog, incompatible: incompatibleIDs), token)
+        } catch {
+            if scope == key { invalidateSnapshot() }
+            throw error
+        }
     }
 
     func compatibility(of item: ModInventory.Item) -> ModCompatibility {
@@ -625,7 +664,7 @@ final class ModManager {
             else if let builtin, self.staged == nil { self.run(.install, builtin: builtin) }
             else if self.staged != nil { self.run(.install) }
         }) { [self] in
-            let loaderAdded = try await transact(request, app: app, root: root, generation: generation,
+            let (loaderAdded, _) = try await transact(request, app: app, root: root, generation: generation,
                                                    captured: captured, input: staged, online: online, builtin: builtin)
             if op == .install {
                 showComponents = applying?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
@@ -687,7 +726,7 @@ final class ModManager {
                     }
                     let request = ModRequest(operation: .install, token: current.token, acceptOverlap: approval)
                     do {
-                        let added = try await self.transact(request, app: app, root: root, generation: generation,
+                        let (added, _) = try await self.transact(request, app: app, root: root, generation: generation,
                                                            captured: captured, input: choice.payload)
                         guard let receipt = self.inventory, self.live else { throw ModFailure(.stale) }
                         self.firstSetup = self.firstSetup || added
@@ -712,9 +751,10 @@ final class ModManager {
 
     private func transact(_ request: ModRequest, app: AppState, root: String, generation: UUID,
                           captured: [String: JSONValue], input: ModImport?, online: ModListing? = nil,
-                          builtin: String? = nil) async throws -> Bool {
+                          builtin: String? = nil, review: (boot: String, generation: String)? = nil)
+        async throws -> (loaderAdded: Bool, reviewedGeneration: String?) {
         let op = request.operation
-        let bound = try await app.bindFXAction(captured).parameters
+        let bound = review == nil ? try await app.bindFXAction(captured).parameters : captured
         guard let boundScope = ModSnapshot.key(root: root, stamp: bound["expected_disk_stamp"]?.text),
               op == .scan || (generation == connection && scope == boundScope) else { throw ModFailure(.target) }
         // Binding may resolve the previously unknown disk. Only responses
@@ -751,9 +791,10 @@ final class ModManager {
               app.selectedFXRunning == true, boundGeneration == connection, Self.displayScope(app) == boundScope,
               op == .scan || request.token == inventory?.token
         else { throw ModFailure(.target) }
-        phase = .checking
+        if review == nil { phase = .checking }
         let step = batchProgress?.current
-        var result = try await service.execute(request, target: bound, payload: prepared) { [weak self] stage in
+        let receipt = try await service.execute(request, target: bound, payload: prepared, expectedBoot: review?.boot,
+                                               expectedGeneration: review?.generation) { [weak self] stage in
             Task { @MainActor in
                 guard let self, self.working, self.batchProgress?.current == step else { return }
                 switch stage {
@@ -768,6 +809,7 @@ final class ModManager {
               app.selectedFXRunning == true, app.canRequestFXAction,
               Self.displayScope(app) == boundScope, boundGeneration == connection
         else { throw ModFailure(.target) }
+        var result = receipt.inventory
         if op != .scan, let current = inventory {
             guard result.target == current.target, result.build == current.build else { throw ModFailure(.stale) }
         }
@@ -786,7 +828,7 @@ final class ModManager {
         inventory = result
         await synchronize(result, scope: boundScope)
         selected = []
-        return loaderAdded
+        return (loaderAdded, receipt.reviewedGeneration)
     }
 
     private func start(_ initial: Phase, audible: Bool = false, request: ModRequest? = nil,

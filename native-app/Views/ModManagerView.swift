@@ -7,12 +7,13 @@ struct ModManagerView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.tourStep) private var tourStep
     @State private var targeted = false
     @FocusState private var searchFocused: Bool
 
     private var copy: ModCopy { .init(language: state.languageCode) }
     private var connected: Bool {
-        state.selectedFXRunning == true && state.credentialConnectionStatus == "connected" && !NativeLocalization.isolatedUXSmoke
+        tourStep == nil && state.selectedFXRunning == true && state.credentialConnectionStatus == "connected" && !NativeLocalization.isolatedUXSmoke
     }
     private var available: Bool { connected && manager.live && state.canRequestFXAction && !tasks.busy }
     private var synchronizationKey: String {
@@ -55,12 +56,12 @@ struct ModManagerView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard !blocked, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
+            guard tourStep == nil, !blocked, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
             manager.analyze(urls)
             return true
         } isTargeted: { targeted = $0 }
         .task(id: synchronizationKey) {
-            await ModImageCache.shared.pause(!state.canRequestFXAction)
+            if tourStep == nil { await ModImageCache.shared.pause(!state.canRequestFXAction) }
             await manager.appear(state)
         }
         .onChange(of: tasks.busy) { if !tasks.busy && connected { manager.resumePendingScan() } }
@@ -105,7 +106,7 @@ struct ModManagerView: View {
 
     private var importButton: some View {
         TacticalButton(title: copy("ui.mod.import"), symbol: "square.and.arrow.down", primary: true) { manager.pick() }
-            .keyboardShortcut("o", modifiers: .command)
+            .keyboardShortcut(tourStep == nil ? KeyboardShortcut("o", modifiers: .command) : nil)
             .accessibilityIdentifier("mods.import").disabled(blocked || manager.catalog == nil)
     }
 
@@ -115,6 +116,7 @@ struct ModManagerView: View {
                 tabs.pickerStyle(.segmented).fixedSize()
                 tabs.tacticalMenuPicker().frame(width: 178)
             }
+            .tourTarget(.mods).id(TourStep.mods)
             Spacer(minLength: 0)
             HStack(spacing: TacticalSpacing.small) {
                 ViewThatFits(in: .horizontal) {
@@ -274,7 +276,7 @@ struct ModManagerView: View {
     private var search: some View {
         HStack(spacing: 6) {
             Button { searchFocused = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(.secondary) }
-                .keyboardShortcut("f", modifiers: .command).buttonStyle(.plain)
+                .keyboardShortcut(tourStep == nil ? KeyboardShortcut("f", modifiers: .command) : nil).buttonStyle(.plain)
                 .accessibilityLabel(copy("ui.mod.search")).help(copy("ui.mod.search") + " (⌘F)")
             TextField(copy("ui.mod.search"), text: $manager.query)
                 .textFieldStyle(.plain).focused($searchFocused).accessibilityIdentifier("mods.search")

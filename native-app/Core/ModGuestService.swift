@@ -20,20 +20,23 @@ actor ModGuestService {
     }
 
     func execute(_ action: ModRequest, target: [String: JSONValue], payload: ModImport?,
-                 progress: @escaping @Sendable (Phase) -> Void) async throws -> ModInventory {
+                 expectedBoot: String? = nil, expectedGeneration: String? = nil,
+                 progress: @escaping @Sendable (Phase) -> Void) async throws -> (inventory: ModInventory, reviewedGeneration: String?) {
         let context = CoreContext(timeout: 420)
         defer { withExtendedLifetime(payload?.scratch) {} }
         return try await withTaskCancellationHandler {
             do {
-                return try perform(action, target: target, payload: payload, context: context, progress: progress)
+                return try perform(action, target: target, payload: payload, expectedBoot: expectedBoot, expectedGeneration: expectedGeneration,
+                                   context: context, progress: progress)
             } catch let error as CoreError {
                 throw ErrorState(error.code, method: "mods")
             }
         } onCancel: { context.cancel() }
     }
 
-    private func perform(_ action: ModRequest, target: [String: JSONValue], payload: ModImport?, context: CoreContext,
-                         progress: @escaping @Sendable (Phase) -> Void) throws -> ModInventory {
+    private func perform(_ action: ModRequest, target: [String: JSONValue], payload: ModImport?, expectedBoot: String?,
+                         expectedGeneration: String?, context: CoreContext,
+                         progress: @escaping @Sendable (Phase) -> Void) throws -> (inventory: ModInventory, reviewedGeneration: String?) {
         try context.check()
         guard let fx = target["fx_path"]?.text, let selected = target["expected_fx_file"]?.text,
               let disk = target["expected_disk_path"]?.text, let file = target["expected_disk_file"]?.text,
@@ -48,12 +51,14 @@ actor ModGuestService {
         defer { lock.release() }
         let lease = try GuestMutationCoordinator.acquire(forDiskFileIdentity: file)
         defer { lease.release() }
+        if let expectedGeneration, try lease.generation() != expectedGeneration { throw CoreError("CONFIG_CHANGED") }
         let app = try LaunchService.selectedFX(path: fx, expected: selected)
         try GraphicsModeService.capability(app, context: context)
         var params = target
         params["strict_action_disk"] = .bool(true)
         let binding = try NativeCoreService.credentialTarget(params, context: context)
         guard binding["fx_running"]?.boolean == true, let boot = binding["guest_boot"]?.text,
+              expectedBoot == nil || boot == expectedBoot,
               UUID(uuidString: boot)?.uuidString.lowercased() == boot, binding["ssh_master"]?.integer != nil,
               let image = binding["ssh_image_identity"]?.text, let account = binding["ssh_user"]?.text,
               binding["disk_file_identity"]?.text == file, binding["disk_guid"] != nil else {
@@ -113,7 +118,9 @@ actor ModGuestService {
         if request.operation != .scan { progress(.applying) }
         guard var response = try run("execute").result?.inventory else { throw ModFailure(.damaged) }
         response.fxVersion = FXDiscoveryService.identity(of: app.path)?.version
-        return response
+        // Capture the generation under the same lease as the Guest receipt.
+        // A later writer must invalidate, never confirm, this transaction.
+        return (response, expectedGeneration == nil ? nil : try lease.generation())
     }
 
     /// Both workers ship as signed text. Reuse the existing guarded atomic

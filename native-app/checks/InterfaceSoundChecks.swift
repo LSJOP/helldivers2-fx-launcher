@@ -107,12 +107,13 @@ struct InterfaceSoundChecks {
         var info = stat()
         precondition(lstat(dir.path, &info) == 0)
         let receipt: [String: Any] = ["phase": "confirmed", "newBuild": "1", "target": dir.path,
+                                      "oldBuild": "12", "oldVersion": "1.7.0",
                                       "new": ["device": NSNumber(value: info.st_dev), "inode": NSNumber(value: info.st_ino)]]
         try JSONSerialization.data(withJSONObject: receipt).write(to: dir.appendingPathComponent("state.json"))
-        async let matched = InterfaceSound.confirmedUpdate(in: dir, app: dir, build: "1")
-        async let rollback = InterfaceSound.confirmedUpdate(in: dir, app: dir, build: "2")
+        async let matched = InterfaceSound.confirmedUpdateReceipt(in: dir, app: dir, build: "1")
+        async let rollback = InterfaceSound.confirmedUpdateReceipt(in: dir, app: dir, build: "2")
         let (valid, invalid) = await (matched, rollback)
-        precondition(valid && !invalid, "only a confirmed new build has a completion cue")
+        precondition(valid?.version == "1.7.0" && valid?.build == "12" && invalid == nil, "only a confirmed new build has a completion cue")
     }
 
     private static func checkResources(_ directory: URL) throws {

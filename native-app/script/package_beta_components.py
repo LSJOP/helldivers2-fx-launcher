@@ -92,7 +92,7 @@ def stage(app, output, previous, minimum_build, verifier=None, verified=None):
         raise ValueError('Beta App does not match the exact source checkout')
 
     tag = 'v' + version
-    highlights = reviewed_highlights(tag)
+    highlights = reviewed_highlights(tag, build=build)
     full = output / f'HELLDIVERS2-FX-Launcher-{tag}-arm64-update.zip'
     core_zip = output / f'HELLDIVERS2-FX-Launcher-{tag}-core-arm64.zip'
     target_hash, target_size = inventory(app)

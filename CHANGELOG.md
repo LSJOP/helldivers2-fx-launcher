@@ -2,7 +2,7 @@
 
 # Changelog
 
-All notable changes to the HELLDIVERS 2 FX Launcher are recorded here, newest first. Unreleased entries have no release date. This file is the single source of truth for user-facing release notes; the README summary, GitHub Release notes and the future Sparkle appcast reuse this reviewed text. Do not paste raw, unreviewed Git commit messages into it.
+All notable changes to the HELLDIVERS 2 FX Launcher are recorded here, newest first. Unreleased entries have no release date. From v1.8.0, [the release index](native-app/Resources/release-notes-v1.json) and localized summaries supply this changelog, What's New and GitHub Releases. Keep additional technical details below each summary.
 
 v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgrade, automatic restart and production failure recovery have not been validated.
 

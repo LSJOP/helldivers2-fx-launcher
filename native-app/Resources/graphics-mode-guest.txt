@@ -589,14 +589,18 @@ def switch(steam, conf, compat, title, target, expected):
         raise Refused("restored:" + reason) from failure
 
 
-def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
-    """Finish one existing transaction. Never create another JE DXMT tool or Prefix."""
+def game_library(steam, compat):
     libraries = compat["vdf_entries"]((steam / "steamapps/libraryfolders.vdf").read_text())[0]
     folders = {steam}
     folders.update(Path(v[0]) for k, v in libraries.items() if len(k) == 3 and k[-1] == "path")
     matches = {p.resolve() for p in folders if (p / "steamapps/appmanifest_553850.acf").is_file()}
     require(len(matches) == 1, "game_library_unverified")
-    library = matches.pop()
+    return matches.pop()
+
+
+def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
+    """Finish one existing transaction. Never create another JE DXMT tool or Prefix."""
+    library = game_library(steam, compat)
     live = mutable_path(library / "steamapps/compatdata" / GAME, home)
     require(live.parent.is_dir(), "steam_compatdata_root_missing")
     saved = mutable_path(data / "dx12-prefix", home)
@@ -1099,6 +1103,58 @@ def display_transaction(steam, title, intent, status, expected):
         return display_commit(state, replacements(), verify)
 
 
+def review_graphics(steam, home, compat, title, mode, state):
+    """Inspect existing files. Never create a Prefix, stage a setting or start Steam."""
+    runtime = steam / "steamapps/common/SteamLinuxRuntime_4/_v2-entry-point"
+    state["runtime"] = runtime.is_file() and os.access(runtime, os.X_OK)
+    try:
+        manifest = game_library(steam, compat) / "steamapps/appmanifest_553850.acf"
+        info, _ = display_file(manifest, 65536)
+        if info is not None:
+            state["game_manifest_hash"] = info[3]
+    except (OSError, ValueError, KeyError, Refused):
+        pass
+    if mode == "dx12":
+        try:
+            _, _, old, new = dx12_options(steam, title)
+            state["options"] = "ready" if old == new else "repair"
+            state["options_id"] = hashlib.sha256(old.encode()).hexdigest()
+        except (OSError, ValueError, Refused):
+            state["options"] = "unknown"
+        try:
+            verify_stock_je(steam)
+            wine = tool_source(steam) / "files/lib/wine"
+            files = {"dxgi.dll": wine / "dxvk/x86_64-windows/dxgi.dll",
+                     "d3d12.dll": wine / "vkd3d-proton/x86_64-windows/d3d12.dll",
+                     "d3d12core.dll": wine / "vkd3d-proton/x86_64-windows/d3d12core.dll"}
+            state["vkd3d"] = all(path.resolve() == path and path.is_file() and os.access(path, os.R_OK)
+                                  for path in files.values())
+            data = mutable_path(game_library(steam, compat) / "steamapps/compatdata" / GAME, home)
+            system = data / "pfx/drive_c/windows/system32"
+            if not os.path.lexists(data / "pfx"):
+                state["prefix"] = "pending"
+            elif system.resolve() == system and system.is_dir():
+                def matches(name, source):
+                    item = system / name
+                    if item.is_symlink():
+                        return item.resolve() == source
+                    info, _ = display_file(item, 64 << 20)
+                    return info is not None and info[3] == sha(source)
+                state["prefix"] = ("ready" if state["vkd3d"] and all(matches(*item) for item in files.items())
+                                   else "unknown")
+        except (OSError, ValueError, KeyError, Refused):
+            state["prefix"] = "unknown"
+    elif state["graphics"] == "dxmt" and state["tool"] == COMPATIBLE and not state["migration"]:
+        try:
+            # With no edits display_transaction returns before staging changes.
+            view = display_transaction(steam, title, {"machine": state["machine"]}, lambda: state, state["mapping"])
+            state["display"] = view["display"]
+        except (OSError, ValueError, KeyError, TypeError, Refused, subprocess.SubprocessError) as error:
+            state["display_pending"] = str(error) == "display_recovery_required"
+    ensure_idle()
+    return state
+
+
 def main(action, expected_boot, expected="-", display=None):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(boot == expected_boot, "guest_boot_changed")
@@ -1138,6 +1194,8 @@ def main(action, expected_boot, expected="-", display=None):
             raise Refused("display_unavailable") from failure
     if action == "inspect":
         return status()
+    if action in ("review-dx11", "review-dx12"):
+        return review_graphics(steam, home, compat, title, action[7:], status())
     if action == "retire":
         require(gfx == "vulkan" and status()["mapping"] == expected, "graphics_target_changed")
         lock = mutable_path(data / "lock", home)

@@ -8,6 +8,24 @@ import ApplicationServices
     private static var started = false
     static func runIfRequested(state: AppState) async {
         let args = ProcessInfo.processInfo.arguments
+        if !started, args.contains("--startup-review"), NativeLocalization.isolatedUXSmoke,
+           args.contains("--ui-review-interactive"), state.runtimeRoot.isEmpty,
+           Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
+           Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+           UserDefaults.standard.bool(forKey: "NativeCredentialAutoLoadDisabled") {
+            started = true
+            state.languageCode = NativeLocalization.preferredLanguage(NativeLocalization.savedLanguage)
+            if args.contains("--health-review") || args.contains("--health-offline") {
+                // Wait for the first layout so the regular workflow's reveal is exercised.
+                try? await Task.sleep(for: .milliseconds(220))
+                await state.previewEnvironmentFeedback(offline: args.contains("--health-offline"))
+                return
+            }
+            let offset = args.contains("--news-cross-review") ? 3 : 1
+            let previous = args.contains("--news-review") ? ReleaseNotes.bundled.dropFirst(offset).first?.release : nil
+            state.welcome.review(previous: previous)
+            return
+        }
         if !started, let i = args.firstIndex(of: "--takeover-smoke"), args.count > i + 1 {
             started = true
             await takeoverReview(state, directory: URL(fileURLWithPath: args[i + 1], isDirectory: true))

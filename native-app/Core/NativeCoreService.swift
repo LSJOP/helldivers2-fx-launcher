@@ -89,6 +89,8 @@ actor NativeCoreService {
         "observe_dxmt", "observe_game_boot", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
+        "environment_review", "approved_graphics_review", "approved_environment_generation", "approved_recovery",
+        "reuse_verified_dx11",
         "graphics_mode", "configured_image", "configured_tool", "requested_launch_tools", "graphics_launch", "selected_paths", "generation_enabled", "generation_inherit", "display_change", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
@@ -417,6 +419,7 @@ actor NativeCoreService {
             var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx, display: display,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
                                                      requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
+                                                     approvedReview: params["approved_graphics_review"]?.text,
                                                      beforeDispatch: { result in
                                                          bindGraphicsReboot(&result, params: params, context: context)
                                                      })
