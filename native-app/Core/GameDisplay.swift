@@ -16,6 +16,24 @@ struct GameSize: Codable, Hashable, Sendable, Comparable {
         self.init(w, h)
         guard valid, self.key == key else { return nil }
     }
+    // A GameStats session's res can describe the Guest desktop. Read only
+    // the single visible game layer from a focused FX presentation sample.
+    static func visibleLayer(in sample: Substring) -> Self? {
+        guard sample.utf8.count <= 2048,
+              sample.hasPrefix("[steamac-vm] display pacing: perf sample; "),
+              let marker = sample.range(of: " game-visible=true game-layers=["),
+              let end = sample[marker.upperBound...].range(of: "]; ") else { return nil }
+        let row = sample[marker.upperBound..<end.lowerBound]
+        let parts = row.split(separator: " ")
+        guard parts.count == 6, parts[0].hasPrefix("ObjectIdentifier(0x"), parts[0].hasSuffix(")"),
+              UInt64(parts[0].dropFirst("ObjectIdentifier(0x".count).dropLast(), radix: 16) != nil,
+              parts[2] == "hidden=false", parts[3] == "sync=false" || parts[3] == "sync=true",
+              parts[4] == "drawables=2" || parts[4] == "drawables=3",
+              parts[5] == "timeout=true" || parts[5] == "timeout=false",
+              !row.contains(","), !sample[end.upperBound...].contains("game-layers=") else { return nil }
+        return Self(String(parts[1]))
+    }
+
     func fits(_ screen: Self) -> Bool {
         valid && screen.valid && width <= screen.width && height <= screen.height &&
             abs(Double(width) / Double(height) - Double(screen.width) / Double(screen.height)) < 0.015
