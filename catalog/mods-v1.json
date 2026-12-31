@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2026-12-31T18:28:00Z",
+  "updatedAt": "2026-12-31T18:52:00Z",
   "items": [
     {
       "id": "session",
@@ -156,6 +156,58 @@
       "sha256": null,
       "publishedAt": null,
       "updatedAt": "2026-12-17T00:00:00Z"
+    },
+    {
+      "id": "hudkit",
+      "platform": "launcher",
+      "name": "FX HUD Kit",
+      "summary": {
+        "en": "Shared HUD drawing for FX Session Clock, FX Supply HUD and FX Break Reminder. Bundled with the launcher; no separate download.",
+        "zhCN": "为游戏计时、补给 HUD 和休息提醒绘制界面。启动器已内置，无需单独下载。"
+      },
+      "author": "HD2FX",
+      "authorURL": "https://github.com/LSJOP",
+      "cover": "square.stack.3d.up",
+      "category": "framework",
+      "recommended": false,
+      "version": "1.0.0",
+      "fileSize": 2407,
+      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0",
+      "downloadURL": null,
+      "dependencies": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "targeted",
+      "sha256": "6191181100be1b31c36034827fb4337a6145995baae9e7942e1af8a7b591df0f",
+      "publishedAt": "2026-12-31T15:53:11Z",
+      "updatedAt": "2026-12-31T15:53:11Z"
+    },
+    {
+      "id": "hub",
+      "platform": "github",
+      "name": "HD2 Data Hub",
+      "summary": {
+        "en": "Provides local player data for FX Supply HUD. Included in the MDL3 author bundle; use the MDL3 download, not a second package.",
+        "zhCN": "为补给 HUD 提供本机玩家数据。它和 MDL3 共用作者发布的压缩包，只需下载一次。"
+      },
+      "author": "Zer0TheObserver",
+      "authorURL": "https://github.com/Zer0TheObserver",
+      "cover": "square.stack.3d.up",
+      "category": "framework",
+      "recommended": false,
+      "version": "0.7.5",
+      "fileSize": null,
+      "originalURL": "https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ",
+      "downloadURL": null,
+      "dependencies": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "tested",
+      "sha256": null,
+      "publishedAt": "2026-12-19T12:49:49Z",
+      "updatedAt": "2026-12-19T12:49:49Z"
     }
   ]
 }
