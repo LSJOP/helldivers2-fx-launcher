@@ -49,6 +49,19 @@ class BetaThemeStaging(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "matching Stable or Beta"):
                 art.verify_app(app)
 
+    def test_product_and_isolated_debug_have_identical_public_art(self):
+        for identifier in (art.STABLE_ID, "com.lsjop.helldivers2fx.native.readme.visual"):
+            with self.subTest(identifier=identifier), tempfile.TemporaryDirectory() as path:
+                _, resources = self.app_fixture(path, bundle_id=identifier, channel="stable")
+                config = {"CONFIGURATION": "Debug", "PRODUCT_BUNDLE_IDENTIFIER": identifier,
+                          "HD2_UPDATE_CHANNEL": "stable", "HD2_UPDATE_ENABLED": "NO"}
+                art.stage(resources, config)
+                self.assertEqual(art.validate(resources / art.ART), art.validate(art.NATIVE / art.ART))
+                self.assertFalse((resources / art.PRIVATE).exists())
+                if identifier != art.STABLE_ID:
+                    art.stage(resources, {**config, "HD2_UPDATE_ENABLED": "YES"})
+                    self.assertFalse((resources / art.ART).exists())
+
     def test_changed_beta_payload_and_any_release_private_overlay_are_refused(self):
         with tempfile.TemporaryDirectory() as path:
             app, resources = self.app_fixture(path)
@@ -63,7 +76,7 @@ class BetaThemeStaging(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "private review"):
                 art.verify_app(app)
 
-    def test_wrong_channel_and_debug_do_not_stage_or_retain_public_art(self):
+    def test_wrong_channel_and_beta_debug_do_not_stage_or_retain_public_art(self):
         for delta in ({"PRODUCT_BUNDLE_IDENTIFIER": "com.lsjop.helldivers2fx.native.phase1"},
                       {"HD2_UPDATE_CHANNEL": "stable"}, {"CONFIGURATION": "Debug"}):
             with tempfile.TemporaryDirectory() as path:

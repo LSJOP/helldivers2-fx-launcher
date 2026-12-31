@@ -82,12 +82,13 @@ class Beta9Interface(unittest.TestCase):
         self.assertIn("interfaceTheme == .annihilation, primary, enabled", control)
         self.assertIn("AnyShapeStyle(LinearGradient", control)
 
-    def test_theme_preview_fits_without_cropping(self):
+    def test_theme_preview_fills_original_three_to_one_artwork_bounds(self):
         view = self.read("App/DesignSystem/TacticalTheme.swift")
         card = view.split("struct InterfaceThemeSection:", 1)[1].split("struct RedCommandInsignia:", 1)[0]
-        self.assertIn("Image(nsImage: preview).resizable().scaledToFit()", card)
-        self.assertNotIn(".scaledToFill()", card)
-        self.assertIn(".frame(height: 64)", card)
+        self.assertIn("Image(nsImage: preview).resizable().scaledToFill()", card)
+        self.assertIn(".aspectRatio(3, contentMode: .fit)", card)
+        self.assertNotIn(".frame(height: 64)", card)
+        self.assertNotIn("Beta9ThemePreview", self.read("App/DesignSystem/TacticalColors.swift"))
         self.assertIn('state.t(choice.titleKey)', card)
         self.assertIn('checkmark.circle.fill', card)
 
@@ -95,13 +96,14 @@ class Beta9Interface(unittest.TestCase):
         theme = self.read("App/DesignSystem/TacticalColors.swift")
         self.assertIn("com.lsjop.helldivers2fx.native.readme.", theme)
         self.assertIn('object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"', theme)
-        self.assertIn('directoryName = "HD2LocalThemeArtworkV2"', theme)
+        self.assertIn('if review, FileManager.default.fileExists(atPath: privateArt.path)', theme)
         self.assertIn('Bundle.main.bundleIdentifier == LauncherDistribution.stableID && channel == "stable"', theme)
-        self.assertIn('guard stable || (LauncherDistribution.isBeta && channel == "beta")', theme)
-        self.assertIn('directoryName = "BetaThemeArtworkV1"', theme)
+        self.assertIn('let product = stable || (LauncherDistribution.isBeta && channel == "beta")', theme)
+        self.assertIn('guard product || review', theme)
+        self.assertIn('return decode(resources.appendingPathComponent("BetaThemeArtworkV1"', theme)
         self.assertIn('"super_earth.png" : "annihilation.png"', theme)
         overlay = self.read("App/DesignSystem/TacticalTheme.swift")
-        self.assertIn('content.aspectRatio(3, contentMode: .fit)', overlay)
+        self.assertIn('.aspectRatio(3, contentMode: .fit)', overlay)
         self.assertIn('LocalThemeArtwork.image("hud_grid.svg")', overlay)
 
     def test_secondary_header_and_trend_use_selected_theme(self):

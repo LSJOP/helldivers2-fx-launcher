@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check a built Beta, not just the source tree. Never launches or signs the App.
+"""Check a built Beta or select --visual for incremental read-only checks.
 
 For local comparisons add --screenshot FILE for each real window capture. The
 JSON binds those files to this App; it does not assert visual or audio review.
@@ -132,16 +132,29 @@ def check_app(app, screenshots, report, expected_commit=None, expected_beta=None
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import visual_baseline
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, required=True)
+    parser.add_argument("--app", type=Path)
+    parser.add_argument("--visual", action="store_true", help="Check protected art, optionally compare real windows")
+    parser.add_argument("--compare", type=Path, help="Directory from capture_visual.py")
+    parser.add_argument("--pages", nargs="+", choices=visual_baseline.PAGES, default=visual_baseline.PAGES)
+    parser.add_argument("--themes", nargs="+", choices=visual_baseline.THEMES, default=visual_baseline.THEMES)
     parser.add_argument("--expected-commit")
     parser.add_argument("--expected-beta")
     parser.add_argument("--screenshot", type=Path, action="append", default=[])
     args = parser.parse_args()
     result = {"ui_bundle": "FAIL", "scope": "release"}
     try:
-        check_app(args.app, args.screenshot, result,
-                  args.expected_commit, args.expected_beta)
+        if args.visual:
+            if args.screenshot or args.expected_beta or args.expected_commit:
+                parser.error("Keep distribution identity checks separate from window comparisons")
+            visual_baseline.check(args, result, NATIVE, digest, check_resources)
+        else:
+            if args.compare or not args.app:
+                parser.error("Use --visual for local checks or provide --app for a release check")
+            check_app(args.app, args.screenshot, result,
+                      args.expected_commit, args.expected_beta)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, plistlib.InvalidFileException,
             subprocess.CalledProcessError) as error:
         result["error"] = str(error)

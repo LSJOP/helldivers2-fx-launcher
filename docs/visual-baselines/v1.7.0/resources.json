@@ -1,0 +1,482 @@
+{
+  "schema": 1,
+  "commit": "45d4d3f0135667db356a4442f1fdef2771b3419f",
+  "root": "native-app",
+  "images": [
+    {
+      "path": "Assets.xcassets/AnnihilationBridgeHeader.imageset/bridge.png",
+      "purpose": "Wings of Annihilation secondary page banner",
+      "pixels": [
+        2048,
+        682
+      ],
+      "sha256": "2c84f2904349651d16b1929c9c16f0800d6177bed5a08aa7c493c81f76aeb9d5",
+      "bundle": "Assets.car#AnnihilationBridgeHeader"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        1024,
+        1024
+      ],
+      "sha256": "8f6d733a2736d7156edf2b872a5a81e230da564442a9515077dfa53ab8ad11b5",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-128.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        128,
+        128
+      ],
+      "sha256": "98905527a81c72057d2dc0d0cc23f740a36626005a2cd6c5b8e7755a48627d0c",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-16.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        16,
+        16
+      ],
+      "sha256": "43d3ebe24ff1d2869bec590e2c6d56fb9c826a3eb045ef352e692c81faa0c8cc",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-256.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        256,
+        256
+      ],
+      "sha256": "c8962b36600f3e113db97ae5737d772bf00e1ca0b7a165b346709dcc43fc5b42",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-32.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        32,
+        32
+      ],
+      "sha256": "4afd5f6550cc63e60b21d560ce43eb54a3a868195c0e4867fda831626a5476d2",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-512.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        512,
+        512
+      ],
+      "sha256": "681fcbf22aad87f47e483b6a104e7c00bdd85c720020ea1b9da43a4407a82e63",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/AppIcon.appiconset/icon-64.png",
+      "purpose": "macOS application icon",
+      "pixels": [
+        64,
+        64
+      ],
+      "sha256": "a0ceef1fe7937f8ad65636209ab38addc6fd2128b4e739956f9cebe00bee5a78",
+      "bundle": "Assets.car#AppIcon"
+    },
+    {
+      "path": "Assets.xcassets/Beta9RedFooter.imageset/artwork.png",
+      "purpose": "Earlier red scene / Beta9RedFooter",
+      "pixels": [
+        2172,
+        724
+      ],
+      "sha256": "83fb0a9e011430d64f67563f04811b3c401003697a63547b3ab3aea0b1560db7",
+      "bundle": "Assets.car#Beta9RedFooter"
+    },
+    {
+      "path": "Assets.xcassets/Beta9RedHero.imageset/artwork.png",
+      "purpose": "Earlier red scene / Beta9RedHero",
+      "pixels": [
+        2172,
+        724
+      ],
+      "sha256": "d54dc8dcf3789f91ae6ef1f8faa5c55085439387c5542b4b60da851cbb33a923",
+      "bundle": "Assets.car#Beta9RedHero"
+    },
+    {
+      "path": "Assets.xcassets/Beta9RedSidebar.imageset/artwork.png",
+      "purpose": "Earlier red scene / Beta9RedSidebar",
+      "pixels": [
+        724,
+        2172
+      ],
+      "sha256": "55576d0ce03b10231fa9305409fbf2137f52fa53fa726f6833bfbdea81a9e546",
+      "bundle": "Assets.car#Beta9RedSidebar"
+    },
+    {
+      "path": "Assets.xcassets/Beta9ThemePreviewGold.imageset/preview.jpg",
+      "purpose": "Retained earlier artwork, never a complete theme preview",
+      "pixels": [
+        936,
+        378
+      ],
+      "sha256": "517179f92f62531bcd271b00cf49297ebcfc88dce76f5b1e88bd920c1332f9b6",
+      "bundle": "Assets.car#Beta9ThemePreviewGold"
+    },
+    {
+      "path": "Assets.xcassets/Beta9ThemePreviewRed.imageset/preview.jpg",
+      "purpose": "Retained earlier artwork, never a complete theme preview",
+      "pixels": [
+        936,
+        378
+      ],
+      "sha256": "4501edbd7378682b3cb023bfefc056818c7d4b2858c52661856b10693c29b371",
+      "bundle": "Assets.car#Beta9ThemePreviewRed"
+    },
+    {
+      "path": "Assets.xcassets/HelldiverHero.imageset/HelldiverHero.png",
+      "purpose": "Super Earth dashboard hero",
+      "pixels": [
+        1672,
+        941
+      ],
+      "sha256": "baedede4de900810d7982b1ab47e47ee1b8c2e01970d64b9ee3a37de5893af22",
+      "bundle": "Assets.car#HelldiverHero"
+    },
+    {
+      "path": "Assets.xcassets/MOTR7Democracy.imageset/MOTR7Democracy.jpg",
+      "purpose": "Tactical decoration / MOTR7Democracy",
+      "pixels": [
+        2048,
+        1978
+      ],
+      "sha256": "ad891db7b12c024302dab5c3aecab3e52a0dd64e541509a9b0d272245b0e16db",
+      "bundle": "Assets.car#MOTR7Democracy"
+    },
+    {
+      "path": "Assets.xcassets/MOTR7Soldier.imageset/MOTR7Soldier.jpg",
+      "purpose": "Tactical decoration / MOTR7Soldier",
+      "pixels": [
+        2980,
+        3374
+      ],
+      "sha256": "02587ff4d4be42575a15bb9f65d1419503e8dcc7b34a4b1e2aee55d43ffe3acf",
+      "bundle": "Assets.car#MOTR7Soldier"
+    },
+    {
+      "path": "Assets.xcassets/MOTR7SuperEarth.imageset/MOTR7SuperEarth.jpg",
+      "purpose": "Tactical decoration / MOTR7SuperEarth",
+      "pixels": [
+        990,
+        1440
+      ],
+      "sha256": "26fa9dda25faf193d8ea20e1a31f0c05a1ec15570dddd36c11af1e9c4f2d738c",
+      "bundle": "Assets.car#MOTR7SuperEarth"
+    },
+    {
+      "path": "Assets.xcassets/OverviewCommandGlobe.imageset/OverviewCommandGlobe.png",
+      "purpose": "Dashboard decoration or control / OverviewCommandGlobe",
+      "pixels": [
+        240,
+        160
+      ],
+      "sha256": "84dbd2d4c2e4c9774bd1ef225089df5c62a6b6339e71d248c4d25af1a9fc4d51",
+      "bundle": "Assets.car#OverviewCommandGlobe"
+    },
+    {
+      "path": "Assets.xcassets/OverviewFXCube.imageset/OverviewFXCube.png",
+      "purpose": "Dashboard decoration or control / OverviewFXCube",
+      "pixels": [
+        96,
+        96
+      ],
+      "sha256": "4560b790c4cfae4e2436fd144e5156c53c2e2bf89ca0381d77411fe89848438a",
+      "bundle": "Assets.car#OverviewFXCube"
+    },
+    {
+      "path": "Assets.xcassets/OverviewFXIdleFrame.imageset/OverviewFXIdleFrame.png",
+      "purpose": "Dashboard decoration or control / OverviewFXIdleFrame",
+      "pixels": [
+        350,
+        132
+      ],
+      "sha256": "2f4f82b1578c7658615c04de7a0c51607560eee66a074ffe3f0b58f0eff31a17",
+      "bundle": "Assets.car#OverviewFXIdleFrame"
+    },
+    {
+      "path": "Assets.xcassets/OverviewFXPanelFrame.imageset/OverviewFXPanelFrame.png",
+      "purpose": "Dashboard decoration or control / OverviewFXPanelFrame",
+      "pixels": [
+        1120,
+        255
+      ],
+      "sha256": "d3be8a918333bb29a8299118713a31f0eaaf0de5e803ac8a469ea3e8c56d9820",
+      "bundle": "Assets.car#OverviewFXPanelFrame"
+    },
+    {
+      "path": "Assets.xcassets/OverviewFXSelectedFrame.imageset/OverviewFXSelectedFrame.png",
+      "purpose": "Dashboard decoration or control / OverviewFXSelectedFrame",
+      "pixels": [
+        350,
+        132
+      ],
+      "sha256": "860342d58af77bf20f6a2e6c1a169b40837d01960eb0caa05d3111d21eaf3744",
+      "bundle": "Assets.car#OverviewFXSelectedFrame"
+    },
+    {
+      "path": "Assets.xcassets/OverviewFXWatermark.imageset/OverviewFXWatermark.png",
+      "purpose": "Dashboard decoration or control / OverviewFXWatermark",
+      "pixels": [
+        210,
+        150
+      ],
+      "sha256": "74b088ac402ae25de8bfc70bf85d07e72e942f7620a14c0f4ddd3383b0a6e92b",
+      "bundle": "Assets.car#OverviewFXWatermark"
+    },
+    {
+      "path": "Assets.xcassets/OverviewHazardStripes.imageset/OverviewHazardStripes.png",
+      "purpose": "Dashboard decoration or control / OverviewHazardStripes",
+      "pixels": [
+        440,
+        36
+      ],
+      "sha256": "6d481cf362a2b8aad0b615d7a33c997b020386849513f85deabc3ccca86f2c05",
+      "bundle": "Assets.car#OverviewHazardStripes"
+    },
+    {
+      "path": "Assets.xcassets/OverviewHorizon.imageset/OverviewHorizon.png",
+      "purpose": "Dashboard decoration or control / OverviewHorizon",
+      "pixels": [
+        1920,
+        540
+      ],
+      "sha256": "fdd28a67dc9ca9f0f8f6ea2f074e2758ed43d97268839cc6ad0325d7f15f9ee8",
+      "bundle": "Assets.car#OverviewHorizon"
+    },
+    {
+      "path": "Assets.xcassets/OverviewStatusCheck.imageset/OverviewStatusCheck.png",
+      "purpose": "Dashboard decoration or control / OverviewStatusCheck",
+      "pixels": [
+        72,
+        72
+      ],
+      "sha256": "b10c58bcbeed7a26db65f48e82f83c9d46d57421611b73a91ae270cd94b686c1",
+      "bundle": "Assets.car#OverviewStatusCheck"
+    },
+    {
+      "path": "Assets.xcassets/OverviewStatusUnknown.imageset/OverviewStatusUnknown.png",
+      "purpose": "Dashboard decoration or control / OverviewStatusUnknown",
+      "pixels": [
+        72,
+        72
+      ],
+      "sha256": "b118603866d6930f0e2a42525343c5bd77e5225eaddd3dc18137ccbec46d04f7",
+      "bundle": "Assets.car#OverviewStatusUnknown"
+    },
+    {
+      "path": "Assets.xcassets/OverviewStatusWarning.imageset/OverviewStatusWarning.png",
+      "purpose": "Dashboard decoration or control / OverviewStatusWarning",
+      "pixels": [
+        72,
+        72
+      ],
+      "sha256": "3bfe5e548cd1cf4991367d3c7b293e5fc6e1b6b6bdc691ceaeef66d4a494ef0b",
+      "bundle": "Assets.car#OverviewStatusWarning"
+    },
+    {
+      "path": "Assets.xcassets/SidebarArtworkEnglish.imageset/sidebar_full_en.png",
+      "purpose": "English Super Earth sidebar, soldiers and flag",
+      "pixels": [
+        608,
+        1120
+      ],
+      "sha256": "322579770ef70f041e57ecf8407756c91e70494e958761a95c70be23079e9bba",
+      "bundle": "Assets.car#SidebarArtworkEnglish"
+    },
+    {
+      "path": "Assets.xcassets/SidebarFXBadge.imageset/fx_badge.png",
+      "purpose": "Slanted FX brand badge",
+      "pixels": [
+        325,
+        80
+      ],
+      "sha256": "5b66081b3641305677ef4cd2400ce3f2b2f89d51984e633aa0906569a6a409d7",
+      "bundle": "Assets.car#SidebarFXBadge"
+    },
+    {
+      "path": "Assets.xcassets/SidebarHelldiversLogo.imageset/helldivers_logo.png",
+      "purpose": "Sidebar white winged logo",
+      "pixels": [
+        475,
+        130
+      ],
+      "sha256": "b9faeb179cd2c95581a55a35ae29ed4672e42625b9a7fb284f28ef07ffa67020",
+      "bundle": "Assets.car#SidebarHelldiversLogo"
+    },
+    {
+      "path": "Assets.xcassets/SidebarLauncherLogoEnglish.imageset/launcher_logo_en.png",
+      "purpose": "Launcher branding, English",
+      "pixels": [
+        640,
+        261
+      ],
+      "sha256": "e4c7aad06b20d5b3f83bdfdce7c56a5c0d6110c5c33bc3c8ad04bdc9cd37492a",
+      "bundle": "Assets.car#SidebarLauncherLogoEnglish"
+    },
+    {
+      "path": "Assets.xcassets/SidebarSoldiers.imageset/sidebar_soldiers.png",
+      "purpose": "Super Earth flag and soldiers sidebar",
+      "pixels": [
+        512,
+        775
+      ],
+      "sha256": "603e1b58647249fc3bdf3a63b1882edcb552b9fc08c06501559c4bda6c4cdccf",
+      "bundle": "Assets.car#SidebarSoldiers"
+    },
+    {
+      "path": "Assets.xcassets/SidebarSuperEarthEmblem.imageset/super_earth_emblem.png",
+      "purpose": "Sidebar and watermark Super Earth emblem",
+      "pixels": [
+        210,
+        195
+      ],
+      "sha256": "5e2300ba32592eb1b9274f3147e70aa21e0ee3537ff2686b06b6d426b4071ca1",
+      "bundle": "Assets.car#SidebarSuperEarthEmblem"
+    },
+    {
+      "path": "Assets.xcassets/SidebarSuperEarthWordmark.imageset/super_earth_wordmark.png",
+      "purpose": "Super Earth bottom emblem, lettering and slashes",
+      "pixels": [
+        410,
+        295
+      ],
+      "sha256": "e55a99a6c0ef8210f20d17145196bcefb3dea444628c17626bf768ce15dd1fa1",
+      "bundle": "Assets.car#SidebarSuperEarthWordmark"
+    },
+    {
+      "path": "Assets.xcassets/SuperEarthBridgeHeader.imageset/bridge.png",
+      "purpose": "Super Earth secondary page banner",
+      "pixels": [
+        2172,
+        724
+      ],
+      "sha256": "0c2cfef8e056f76db8cb6b40eb525a92e17c94b6b49b5296809a68c239d19695",
+      "bundle": "Assets.car#SuperEarthBridgeHeader"
+    },
+    {
+      "path": "Assets.xcassets/SuperEarthCityCinematic.imageset/SuperEarthCityCinematic.png",
+      "purpose": "Super Earth dashboard footer",
+      "pixels": [
+        1915,
+        821
+      ],
+      "sha256": "99d792bc1f2852ae878a7e9085c55916af9b98d148219fc93b0927ffa773b98c",
+      "bundle": "Assets.car#SuperEarthCityCinematic"
+    },
+    {
+      "path": "Assets.xcassets/super_earth_command_emblem.imageset/super_earth_command_emblem.png",
+      "purpose": "Super Earth command emblem",
+      "pixels": [
+        1774,
+        887
+      ],
+      "sha256": "66c7fbf719da141175b1f9e8e799aeced37d2b573c99944d571426386ae6d1f3",
+      "bundle": "Assets.car#super_earth_command_emblem"
+    },
+    {
+      "path": "BetaThemeArtworkV1/annihilation.png",
+      "purpose": "Full 3:1 Wings of Annihilation preview",
+      "pixels": [
+        2172,
+        724
+      ],
+      "sha256": "3d0f0d73b7db03583b69e4e8afd191cac5d4dd8db910d204647a14e765818834",
+      "bundle": "BetaThemeArtworkV1/annihilation.png"
+    },
+    {
+      "path": "BetaThemeArtworkV1/footer_battle.png",
+      "purpose": "Wings of Annihilation dashboard footer",
+      "pixels": [
+        2048,
+        682
+      ],
+      "sha256": "de7372993c02d3f4bbb063faf326d496fc475100af968537b56444225c575b9f",
+      "bundle": "BetaThemeArtworkV1/footer_battle.png"
+    },
+    {
+      "path": "BetaThemeArtworkV1/hero_battle.png",
+      "purpose": "Wings of Annihilation dashboard hero",
+      "pixels": [
+        2048,
+        682
+      ],
+      "sha256": "b13094c787acc452bf9c26a0c0e4e2db27a239291e59ad629298a951e0740862",
+      "bundle": "BetaThemeArtworkV1/hero_battle.png"
+    },
+    {
+      "path": "BetaThemeArtworkV1/hud_grid.svg",
+      "purpose": "Wings of Annihilation static HUD grid",
+      "pixels": [
+        1920,
+        1080
+      ],
+      "sha256": "b75d8af320ef572b82895b315800aa7bfc97f1d7506b9f4b027ae13142d31b3a",
+      "bundle": "BetaThemeArtworkV1/hud_grid.svg"
+    },
+    {
+      "path": "BetaThemeArtworkV1/sidebar_battle.png",
+      "purpose": "Wings of Annihilation flag and soldiers sidebar",
+      "pixels": [
+        724,
+        2172
+      ],
+      "sha256": "a4679810a6952294bb6134dc139a9dc04cc8c27270f62c54577884edc83f745b",
+      "bundle": "BetaThemeArtworkV1/sidebar_battle.png"
+    },
+    {
+      "path": "BetaThemeArtworkV1/super_earth.png",
+      "purpose": "Full 3:1 Super Earth preview",
+      "pixels": [
+        2172,
+        724
+      ],
+      "sha256": "8086caf20a891e4dd335c613427e9ee09cf7375e9dc8c21f0195b06af7aeed5f",
+      "bundle": "BetaThemeArtworkV1/super_earth.png"
+    }
+  ],
+  "catalog": {
+    "Assets.xcassets/AnnihilationBridgeHeader.imageset/Contents.json": "85bef1f69e8304bb6422be43eab3862e1f4f00cd9e376c9d005838e85d6f6cbc",
+    "Assets.xcassets/AppIcon.appiconset/Contents.json": "66343652c53751cdecaa1c2485b0de522e416372b6e1f9e527dbc8ab2feccf1f",
+    "Assets.xcassets/Beta9RedFooter.imageset/Contents.json": "c635355b47fff33484d24ab3bbcc0c001427fff9c2e830354eff1e80eeda618a",
+    "Assets.xcassets/Beta9RedHero.imageset/Contents.json": "c635355b47fff33484d24ab3bbcc0c001427fff9c2e830354eff1e80eeda618a",
+    "Assets.xcassets/Beta9RedSidebar.imageset/Contents.json": "c635355b47fff33484d24ab3bbcc0c001427fff9c2e830354eff1e80eeda618a",
+    "Assets.xcassets/Beta9ThemePreviewGold.imageset/Contents.json": "c92572eaa3a81fd7b64c08221ea83e7dd35e97d314ce8cb07968969b2d60e750",
+    "Assets.xcassets/Beta9ThemePreviewRed.imageset/Contents.json": "c92572eaa3a81fd7b64c08221ea83e7dd35e97d314ce8cb07968969b2d60e750",
+    "Assets.xcassets/Contents.json": "2320eb3e02f9e3419d35676c6fd470ec13d5aa314c0d29700e09ec76d8e2360a",
+    "Assets.xcassets/HelldiverHero.imageset/Contents.json": "657e7ca29ebb976476b34cda3b6996dcfe5f6d15d9fb7c165173a56fd8df2ae6",
+    "Assets.xcassets/MOTR7Democracy.imageset/Contents.json": "351efde9a2811e9f15f55d3bfe3ba666a025a5f3a5a4ef8190e9bc10a7545e8a",
+    "Assets.xcassets/MOTR7Soldier.imageset/Contents.json": "475c618f23632db2ac9aa72bec5c02276e0ff1af83bcdfde41e61ae0a11fdd5b",
+    "Assets.xcassets/MOTR7SuperEarth.imageset/Contents.json": "1cc48e7df57378e5d2a21ed1031237b95611768a9c083c585cd605a177c6a1e7",
+    "Assets.xcassets/OverviewCommandGlobe.imageset/Contents.json": "2f3ce0cf149fd170d74b21caa2f247ea3ef616981f74c95dcb5e89b51e706a29",
+    "Assets.xcassets/OverviewFXCube.imageset/Contents.json": "05b7da26975eefa1a1af0570838429a92e77ae7db5ca4f73c3a11e6cd398bbd0",
+    "Assets.xcassets/OverviewFXIdleFrame.imageset/Contents.json": "292a1ad49b7a9a421be140c0e53aa64b80f0e840b00a96c1b455ca7bf4b5bdcd",
+    "Assets.xcassets/OverviewFXPanelFrame.imageset/Contents.json": "686a71536f2f87db1b442cadba4e2f71d67497f5b99fa699f85e5de3ec59d6de",
+    "Assets.xcassets/OverviewFXSelectedFrame.imageset/Contents.json": "1534c647a0fbceb441ff4337a1da3b9ff96a367ff792d4ee21928682e82ce9e0",
+    "Assets.xcassets/OverviewFXWatermark.imageset/Contents.json": "84defbbc8f84d3720fadb4102b2e24dcc57a8c4b983b987d22351058b8b1388c",
+    "Assets.xcassets/OverviewHazardStripes.imageset/Contents.json": "938e5d12880ed94b1e4f65168677e796ed6edd5f4514658a424fd4b588d2ac75",
+    "Assets.xcassets/OverviewHorizon.imageset/Contents.json": "354f1da3b0a6b82a939d4fe178f712904124665f1d921d976fd2b7c59ea0673b",
+    "Assets.xcassets/OverviewStatusCheck.imageset/Contents.json": "909a0c50f27c4a5c803f03c9bc610fa4321ce6f21e0225f17f8b1c8a0e79879d",
+    "Assets.xcassets/OverviewStatusUnknown.imageset/Contents.json": "1f3b2f76e1504ddf5c27e8d096fd174caf39c0bceb406847060ccc36a6ef5451",
+    "Assets.xcassets/OverviewStatusWarning.imageset/Contents.json": "8523716e12200c7bbfcd0a7651a404815bfbe92c974922cbed44805d8f690fb2",
+    "Assets.xcassets/SidebarArtworkEnglish.imageset/Contents.json": "9a82ef385fd05468752424860d3e5a2bd3b16283b43e66177021a4bf8d06fdc8",
+    "Assets.xcassets/SidebarFXBadge.imageset/Contents.json": "a74a52e41407c4565b0c518dc4b9318900b3299f6028859e806f524d8b2c8e6a",
+    "Assets.xcassets/SidebarHelldiversLogo.imageset/Contents.json": "c1855f3ed1e3f4fe32a8823969153552bf1e3b2c66984b5f06b4b910d7887362",
+    "Assets.xcassets/SidebarLauncherLogoEnglish.imageset/Contents.json": "4a75bb53c367f8a798087cbd8840a59aff91625c6df4b28c1b5af92da158f5ea",
+    "Assets.xcassets/SidebarSoldiers.imageset/Contents.json": "400fa08c054f2e0099277e94f11e075a1689595352457a4c1618a8a6265a99c0",
+    "Assets.xcassets/SidebarSuperEarthEmblem.imageset/Contents.json": "b37fae6c7cd135cca7a61523bf690fce482233263549651d83a7e53eb3786908",
+    "Assets.xcassets/SidebarSuperEarthWordmark.imageset/Contents.json": "fd9ea80b54bd9bd9b94916dfd9f26c749c6bd20925a83f5c4c09f91ea6643b12",
+    "Assets.xcassets/SuperEarthBridgeHeader.imageset/Contents.json": "85bef1f69e8304bb6422be43eab3862e1f4f00cd9e376c9d005838e85d6f6cbc",
+    "Assets.xcassets/SuperEarthCityCinematic.imageset/Contents.json": "5c6165fdb79e37a45c2c89d7fa34a47e67c6e0fb79f2d854ab0b5e0e895c30ea",
+    "Assets.xcassets/super_earth_command_emblem.imageset/Contents.json": "5eb3b3e166a8d202234373d249314658ec82ef60fb29e94d58a708fb2c5d8178"
+  }
+}

@@ -12,7 +12,6 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
 
     @MainActor var previewImage: NSImage? {
         LocalThemeArtwork.image(self == .superEarth ? "super_earth.png" : "annihilation.png")
-            ?? NSImage(named: NSImage.Name(self == .superEarth ? "Beta9ThemePreviewGold" : "Beta9ThemePreviewRed"))
     }
 
     @MainActor var artworkAvailable: Bool {
@@ -25,20 +24,26 @@ enum InterfaceTheme: String, CaseIterable, Identifiable {
 @MainActor
 enum LocalThemeArtwork {
     private static let images: [String: NSImage] = {
-        let directoryName: String
-        #if DEBUG
-        guard Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
-              Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
-        else { return [:] }
-        directoryName = "HD2LocalThemeArtworkV2"
-        #else
         let channel = Bundle.main.object(forInfoDictionaryKey: "HD2UpdateChannel") as? String
         let stable = Bundle.main.bundleIdentifier == LauncherDistribution.stableID && channel == "stable"
-        guard stable || (LauncherDistribution.isBeta && channel == "beta") else { return [:] }
-        directoryName = "BetaThemeArtworkV1"
+        let product = stable || (LauncherDistribution.isBeta && channel == "beta")
+        guard let resources = Bundle.main.resourceURL else { return [:] }
+        #if DEBUG
+        let review = Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true &&
+            Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO"
+        guard product || review else { return [:] }
+        // An explicitly staged private pack is confined to isolated review copies.
+        let privateArt = resources.appendingPathComponent("HD2LocalThemeArtworkV2", isDirectory: true)
+        if review, FileManager.default.fileExists(atPath: privateArt.path),
+           let images = decode(privateArt, privateMarks: true) { return images }
+        #else
+        guard product else { return [:] }
         #endif
-        guard let directory = Bundle.main.resourceURL?.appendingPathComponent(directoryName, isDirectory: true)
-        else { return [:] }
+        return decode(resources.appendingPathComponent("BetaThemeArtworkV1", isDirectory: true),
+                      privateMarks: false) ?? [:]
+    }()
+
+    private static func decode(_ directory: URL, privateMarks: Bool) -> [String: NSImage]? {
         let names = ["hero_battle.png", "sidebar_battle.png", "footer_battle.png", "hud_grid.svg",
                      "super_earth.png", "annihilation.png"]
         var decoded: [String: NSImage] = [:]
@@ -46,25 +51,27 @@ enum LocalThemeArtwork {
         // image representations when only the sidebar badge is visible.
         for name in names {
             let file = directory.appendingPathComponent(name)
-            guard autoreleasepool(invoking: { NSImage(contentsOf: file)?.isValid == true }) else { return [:] }
+            guard autoreleasepool(invoking: { NSImage(contentsOf: file)?.isValid == true }) else { return nil }
             decoded[name] = NSImage(byReferencing: file)
         }
         #if DEBUG
-        for name in ["super_earth_emblem.png", "fx_badge.png"] {
-            guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return [:] }
-            decoded[name] = image
+        if privateMarks {
+            for name in ["super_earth_emblem.png", "fx_badge.png"] {
+                guard let image = NSImage(contentsOf: directory.appendingPathComponent(name)), image.isValid else { return nil }
+                decoded[name] = image
+            }
+            return decoded
         }
-        #else
+        #endif
         // These catalog source files are byte-identical to the options in the
         // reviewed overlay, verified during the Beta build. Keep one copy.
         guard let emblem = NSImage(named: NSImage.Name("SidebarSuperEarthEmblem")), emblem.isValid,
               let badge = NSImage(named: NSImage.Name("SidebarFXBadge")), badge.isValid
-        else { return [:] }
+        else { return nil }
         decoded["super_earth_emblem.png"] = emblem
         decoded["fx_badge.png"] = badge
-        #endif
         return decoded
-    }()
+    }
 
     static func image(_ filename: String) -> NSImage? { images[filename] }
 

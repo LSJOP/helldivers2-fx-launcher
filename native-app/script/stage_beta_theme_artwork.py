@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage reviewed art for the Stable and Beta distribution Apps."""
+"""Stage the same pinned public art for product builds and isolated UI reviews."""
 import argparse
 import hashlib
 import os
@@ -63,8 +63,12 @@ def stage(resources, env, native=NATIVE):
     release = env.get("CONFIGURATION") == "Release"
     if release and exists(resources / PRIVATE):
         raise ValueError("A private review pack must never enter a distribution bundle")
-    if not (release and is_release_identity(bundle_id, channel)):
-        # Remove stale public assets from unrecognized and ordinary Debug builds.
+    debug = env.get("CONFIGURATION") == "Debug"
+    review = (debug and (bundle_id or "").startswith("com.lsjop.helldivers2fx.native.readme.")
+              and env.get("HD2_UPDATE_ENABLED") == "NO")
+    stable_debug = debug and (bundle_id, channel) == (STABLE_ID, "stable")
+    if not (review or stable_debug or (release and is_release_identity(bundle_id, channel))):
+        # Unknown identities never inherit a stale review or distribution payload.
         if exists(target):
             if target.is_symlink() or not target.is_dir():
                 raise ValueError("Unexpected Beta artwork staging path")

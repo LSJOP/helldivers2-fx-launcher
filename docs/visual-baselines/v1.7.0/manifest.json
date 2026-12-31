@@ -1,0 +1,623 @@
+{
+  "app": {
+    "build": "2026123172",
+    "commit": "45d4d3f0135667db356a4442f1fdef2771b3419f",
+    "configuration": "Release",
+    "version": "1.7.0"
+  },
+  "appearance": "dark",
+  "captures": [
+    {
+      "capturedAt": "2026-12-31T19:12:40.955766+00:00",
+      "file": "superEarth-dashboard.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          280,
+          118.5,
+          252.5,
+          54
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "dashboard",
+      "sha256": "98b4c8dbe759c7aeccbdcbf50ae5fb80766ef96562cc8c7b378df5bf6f302b6b",
+      "theme": "superEarth"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:42.392904+00:00",
+      "file": "superEarth-performance.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          250,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "performance",
+      "sha256": "a8d5f12bf891a3dc6b0af32d6531e55e7b452f569b24601adeed3ada3b941a17",
+      "theme": "superEarth"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:43.812588+00:00",
+      "file": "superEarth-mods.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          215.5,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "mods",
+      "sha256": "6e4f4299246524d882c35309c36f3504cf76e06be2c18ae06adad5b083600f82",
+      "theme": "superEarth"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:45.783227+00:00",
+      "file": "superEarth-logs.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          197,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "logs",
+      "sha256": "4e0eab1021cb026ffac3db34d414a2621a8ff3396ae3cd9f2a109fdbe33b86bc",
+      "theme": "superEarth"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:47.223486+00:00",
+      "file": "superEarth-settings.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          143.5,
+          77
+        ],
+        "settings.appearance": [
+          318,
+          446.5,
+          99.5,
+          24
+        ],
+        "settings.interfaceAudio": [
+          274,
+          757,
+          872,
+          116
+        ],
+        "settings.interfaceSounds": [
+          1102,
+          757,
+          44,
+          20
+        ],
+        "settings.language": [
+          318,
+          402.5,
+          157,
+          24
+        ],
+        "settings.soundPreview": [
+          1064,
+          853,
+          82,
+          20
+        ],
+        "settings.theme.annihilation": [
+          715,
+          556,
+          431,
+          176
+        ],
+        "settings.theme.superEarth": [
+          274,
+          556,
+          431,
+          176
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "settings",
+      "sha256": "49b44f0cb83da11dd76a511f8fe693b9c55db57da63193a1bf02cd8bdd000723",
+      "theme": "superEarth"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:52.342970+00:00",
+      "file": "annihilation-dashboard.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          280,
+          118.5,
+          252.5,
+          54
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "dashboard",
+      "sha256": "ee8661a8e8212540a2c688fb7f9a7557b48695d2e2fcb388f5be6644c18785c6",
+      "theme": "annihilation"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:53.788856+00:00",
+      "file": "annihilation-performance.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          250,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "performance",
+      "sha256": "0bb1af40ceadb79ca94d33a9c74b43db7e6dc297a332b33041bf48d6a66db6c8",
+      "theme": "annihilation"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:55.229217+00:00",
+      "file": "annihilation-mods.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          215.5,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "mods",
+      "sha256": "3bfcb7cac6048cb14a9d5bff27e513bbc41c0bf33712eaade03cb0d06b6e5559",
+      "theme": "annihilation"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:57.218967+00:00",
+      "file": "annihilation-logs.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          197,
+          77
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "logs",
+      "sha256": "38c15aa77b836eb6e071b2971a72a129948512e2f1bafa15234afbbeebf6c498",
+      "theme": "annihilation"
+    },
+    {
+      "capturedAt": "2026-12-31T19:12:58.653887+00:00",
+      "file": "annihilation-settings.jpg",
+      "frames": {
+        "nav.dashboard": [
+          10,
+          219.5,
+          220,
+          42
+        ],
+        "nav.logs": [
+          10,
+          351.5,
+          220,
+          42
+        ],
+        "nav.mods": [
+          10,
+          307.5,
+          220,
+          42
+        ],
+        "nav.performance": [
+          10,
+          263.5,
+          220,
+          42
+        ],
+        "nav.settings": [
+          10,
+          395.5,
+          220,
+          42
+        ],
+        "page.title": [
+          235,
+          157,
+          143.5,
+          77
+        ],
+        "settings.appearance": [
+          318,
+          446.5,
+          99.5,
+          24
+        ],
+        "settings.interfaceAudio": [
+          274,
+          757,
+          872,
+          116
+        ],
+        "settings.interfaceSounds": [
+          1102,
+          757,
+          44,
+          20
+        ],
+        "settings.language": [
+          318,
+          402.5,
+          157,
+          24
+        ],
+        "settings.soundPreview": [
+          1064,
+          853,
+          82,
+          20
+        ],
+        "settings.theme.annihilation": [
+          715,
+          556,
+          431,
+          176
+        ],
+        "settings.theme.superEarth": [
+          274,
+          556,
+          431,
+          176
+        ],
+        "sidebar.version": [
+          88,
+          179.5,
+          64.5,
+          24
+        ]
+      },
+      "page": "settings",
+      "sha256": "17a29113dc04e92456b62a3479f7fca26b32a156d3f72e855a6b8b1f440698c9",
+      "theme": "annihilation"
+    }
+  ],
+  "language": "zh-CN",
+  "scale": 2,
+  "schema": 1,
+  "state": "fresh isolated profile, FX disconnected, network disabled, logs filtered to Host FX",
+  "window": [
+    1180,
+    850
+  ],
+  "sidebar": {
+    "rectPoints": [
+      0,
+      0,
+      240,
+      850
+    ],
+    "source": "Full height in each original window. Version label and system window buttons vary."
+  },
+  "reference": "User-designated v1.7.0 Stable visuals, captured from the unchanged signed release."
+}

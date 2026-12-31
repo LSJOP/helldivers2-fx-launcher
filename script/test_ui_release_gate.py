@@ -19,7 +19,8 @@ class UIContract(unittest.TestCase):
             "Views/ContentView.swift": ("case .mods: ModManagerView(",),
             "Views/ModManagerView.swift": (
                 ".dropDestination(for: URL.self)", "manager.pick()", "ModShelf(", "InstalledMods(",
-                "mods.scan", "mods.category", "mods.filter", "mods.import", "mods.search", "mods.sites"),
+                "mods.category", "mods.filter", "mods.import", "mods.search", "mods.sites"),
+            "Views/ModBrowserControls.swift": ("mods.scan",),
             "Views/ModShelf.swift": ("mods.prerequisites", "manager.needsDownload(entry)"),
             "Views/InstalledMods.swift": (
                 "manager.run(enabled ? .enable : .disable", "manager.review(.remove", "mods.components", "mods.repair."),
@@ -65,13 +66,14 @@ class UIContract(unittest.TestCase):
                 with self.subTest(file=file, control=control):
                     self.assertTrue("".join(control.split()) in compact, control)
 
-    def test_public_art_is_exclusive_to_release_identity(self):
+    def test_public_art_is_shared_with_isolated_reviews(self):
         source = (gate.NATIVE / "App/DesignSystem/TacticalColors.swift").read_text()
         self.assertNotIn("FXFG_INTERNAL_ACCEPTANCE", source)
         self.assertNotIn(".beta.fxfg-dev-acceptance", source)
-        self.assertIn(f'directoryName = "{gate.art.ART}"', source)
+        self.assertIn(f'return decode(resources.appendingPathComponent("{gate.art.ART}"', source)
         self.assertIn('LauncherDistribution.isBeta && channel == "beta"', source)
-        self.assertIn(f'directoryName = "{gate.art.PRIVATE}"', source)
+        self.assertIn(f'let privateArt = resources.appendingPathComponent("{gate.art.PRIVATE}"', source)
+        self.assertIn("guard product || review", source)
 
     def test_distribution_does_not_accept_the_internal_mode(self):
         shell = (gate.NATIVE / "script/check_release_bundle.sh").read_text()

@@ -241,9 +241,9 @@ private extension InterfaceThemeSection {
                 GeometryReader { size in
                     ZStack(alignment: .topTrailing) {
                         if let preview = choice.previewImage {
-                            Image(nsImage: preview).resizable().scaledToFit()
+                            Image(nsImage: preview).resizable().scaledToFill()
                                 .frame(width: size.size.width, height: size.size.height)
-                                .background(sample.sidebar)
+                                .clipped()
                         } else {
                             LinearGradient(colors: [sample.sidebar, sample.panel, sample.hud.opacity(0.66)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -255,7 +255,7 @@ private extension InterfaceThemeSection {
                         }
                     }
                 }
-                .modifier(ThemePreviewGeometry(usesFullArt: LocalThemeArtwork.active))
+                .aspectRatio(3, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
                 Text(state.t(choice.titleKey)).font(TacticalTypography.body.weight(.semibold))
                     .foregroundStyle(colors.text)
@@ -337,14 +337,6 @@ struct SoundControls: View {
             Text(title).accessibilityHidden(true)
             control(title).labelsHidden().frame(maxWidth: .infinity, alignment: .trailing)
         }
-    }
-}
-
-private struct ThemePreviewGeometry: ViewModifier {
-    let usesFullArt: Bool
-    func body(content: Content) -> some View {
-        if usesFullArt { content.aspectRatio(3, contentMode: .fit) }
-        else { content.frame(height: 64) }
     }
 }
 
