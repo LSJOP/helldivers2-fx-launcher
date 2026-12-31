@@ -1,5 +1,9 @@
 # 绝地潜兵 2 FX 启动器接续开发交接
 
+## v1.8.1 · 2027010102 · 本地开发
+
+从[本版记录](DEVELOPMENT_TASKS.md#mods181)接续，客户端源码 `8d3c45b`。已核对[卡片、缓存及新旧解析](reports/v1.7.0-mod-manager.md#mod-library-v181)。保留豆包维护的在线目录与 v1.8.0 正式发布。更新说明仍为未定日期的草稿。
+
 ## v1.8.0 Stable · 2027010101
 
 [v1.8.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 已正式发布。[源码 c36cbeb](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53042660189) · [公开更新检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable180)。下一次开发从包含上述交付成果的最新 `dev/dot` 接续。目录独立维护，更新目录不需要重新打包。签名、回退资产和用户的实际游戏环境保持独立。

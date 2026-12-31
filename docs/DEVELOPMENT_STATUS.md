@@ -1,5 +1,9 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
+## v1.8.1 · 2027010102 · MOD 卡片与在线图片，未发布
+
+`feature/mod-manager` 的客户端源码 `8d3c45b` 已完成[双主题实窗与缓存验收](reports/v1.7.0-mod-manager.md#v181-针对性验收)。保留已发布的 v1.8.0。在线目录由豆包维护，首批仓库图片尚未上线。[本轮记录](DEVELOPMENT_TASKS.md#mods181)包含测试边界和证据位置。
+
 ## v1.8.0 · 2027010101 · Stable 已发布
 
 2027-01-01（UTC+8），[v1.8.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 已设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53042660189)通过。11 项发布资产的长度和摘要与签名制品一致。v1.7.0 更新程序从公开索引识别 Core 增量包。中英文 README 已同步，Beta 与上个正式版保留。
