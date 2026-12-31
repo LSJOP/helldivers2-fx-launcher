@@ -47,6 +47,44 @@ struct ModArchive {
         return path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
     }
 
+    private static let extensions = ["tar.gz", "tar.bz2", "tar.xz", "tgz", "tar", "7z", "rar", "zip"]
+
+    static func baseName(_ url: URL) -> String {
+        let name = url.lastPathComponent
+        guard let suffix = extensions.first(where: { name.lowercased().hasSuffix("." + $0) }) else { return name }
+        return String(name.dropLast(suffix.count + 1))
+    }
+
+    static func isLoosePatch(_ url: URL) -> Bool {
+        url.lastPathComponent.lowercased().wholeMatch(
+            of: #/^[a-f0-9]{16}\.patch(?:_?[0-9]{1,4})?(?:\.stream|\.gpu_resources)?$/#) != nil
+    }
+
+    /// File selection is explicit. Never open unselected siblings.
+    init(loose: [URL]) throws {
+        let parent = loose.first?.deletingLastPathComponent().path
+        var entries: [UpdateArchiveEntry] = [], bytes = 0
+        files = try loose.map { url in
+            let name = url.lastPathComponent
+            guard url.isFileURL, url.deletingLastPathComponent().path == parent,
+                  Self.isLoosePatch(url) || name.lowercased() == "manifest.json" else { throw ModFailure(.options) }
+            let fd = open(Self.physical(url), O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
+            guard fd >= 0 else { throw ModFailure(.unsafe) }
+            defer { close(fd) }
+            var st = stat()
+            guard fstat(fd, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1 else { throw ModFailure(.unsafe) }
+            guard st.st_size <= Self.maximum - bytes else { throw ModFailure(.large) }
+            bytes += Int(st.st_size)
+            entries.append(.init(path: "Mod/" + name, kind: .file))
+            let stamp = st
+            return File(path: name, size: Int(stamp.st_size)) { consume in
+                try Self.read(url, limit: Int(stamp.st_size), expected: stamp, consume)
+            }
+        }
+        do { try UpdateArchivePathPolicy.validate(entries, expectedRoot: "Mod") }
+        catch { throw ModFailure(.unsafe) }
+    }
+
     init(url: URL, scratch: ModScratch) throws {
         guard url.isFileURL else { throw ModFailure(.unsafe) }
         let dir = open(Self.physical(url), O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_DIRECTORY)
@@ -57,7 +95,8 @@ struct ModArchive {
             catch { throw ModFailure(.unsafe) }
             files = result
         } else {
-            guard url.pathExtension.lowercased() == "zip" else { throw ModFailure(.unsupported) }
+            guard let suffix = Self.extensions.first(where: { url.lastPathComponent.lowercased().hasSuffix("." + $0) })
+            else { throw ModFailure(.unsupported) }
             // Freeze untrusted input before mapping to avoid a truncation race.
             let copy = try scratch.makeFile()
             let handle = try FileHandle(forWritingTo: copy)
@@ -67,6 +106,10 @@ struct ModArchive {
             try handle.close()
             let data = try Data(contentsOf: copy, options: .alwaysMapped)
             try FileManager.default.removeItem(at: copy)
+            if suffix != "zip" {
+                files = try ModArchiveReader.unpack(data, suffix: suffix, scratch: scratch)
+                return
+            }
             let members: [UpdateZIPPreflight.Member]
             do { members = try UpdateZIPPreflight.modMembers(data) }
             catch is CancellationError { throw CancellationError() }

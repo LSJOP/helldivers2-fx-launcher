@@ -31,12 +31,18 @@ final class ModManager {
     var expanded: Set<String> = []
     var selected: Set<String> = []
     var showComponents = false
+    var showPrerequisites = false
     var showReferences = false
     var working: Bool { phase != nil }
     var hasAttention: Bool { inventory?.items.contains { $0.changed || $0.stale || $0.dependencyIssue } == true }
     var managed: [ModInventory.Item] { inventory?.items.filter(\.managed) ?? [] }
     var external: [ModInventory.Item] { inventory?.items.filter { $0.origin == "external" } ?? [] }
-    var needsLoader: Bool { !missing(for: staged?.packages.map(\.id) ?? []).isEmpty }
+    var present: Set<String> { Set(inventory?.items.map(\.id) ?? []) }
+    var needed: [ModCatalog.Entry] {
+        guard let catalog, let staged else { return [] }
+        let ids = catalog.missing(for: staged.packages, installed: present)
+        return catalog.items.filter { ids.contains($0.id) }
+    }
     var previewIssue: ModFailure? {
         guard let inventory, let catalog else { return nil }
         return staged?.previewIssue(in: inventory, catalog: catalog)
@@ -46,8 +52,9 @@ final class ModManager {
         inventory?.external == false && !managed.contains(where: \.changed)
     }
 
-    func missing(for ids: [String]) -> Set<String> {
-        catalog?.missing(for: ids, installed: Set(inventory?.items.map(\.id) ?? [])) ?? []
+    func needsDownload(_ entry: ModCatalog.Entry) -> Bool {
+        guard let catalog else { return false }
+        return catalog.dependencies(of: [entry.id]).subtracting(present).contains { catalog[$0]?.bundled == false }
     }
 
     func entry(for id: String) -> ModCatalog.Entry? {
@@ -58,7 +65,7 @@ final class ModManager {
 
     func canInstallDirectly(_ entry: ModCatalog.Entry) -> Bool {
         guard let inventory else { return false }
-        return entry.bundled && inventory.build == entry.targetBuild && inventory[entry.id] == nil &&
+        return entry.bundled && inventory.build == entry.gameBuild && inventory[entry.id] == nil &&
             !inventory.pending && !inventory.external && !hasAttention && staged == nil
     }
 
@@ -67,17 +74,21 @@ final class ModManager {
         var targets = Set(ids)
         var unused: [ModInventory.Item] = []
         func dependencies(_ id: String) -> Set<String> {
-            guard let entry = catalog[id] else { return [] }
-            return Set(entry.requires.keys).union(entry.recommends ?? [])
+            let required = inventory[id]?.requires ?? catalog[id]?.requires ?? [:]
+            return Set(required.keys).union(catalog[id]?.recommends ?? [])
         }
-        for id in ["hub", "mdl3"] {
-            guard let item = inventory[id], item.managed, !item.adopted, !targets.contains(id),
-                  targets.contains(where: { dependencies($0).contains(id) }),
-                  !inventory.items.contains(where: { !targets.contains($0.id) && dependencies($0.id).contains(id) })
-            else { continue }
-            unused.append(item)
-            targets.insert(id)
-        }
+        var previous: Int
+        repeat {
+            previous = targets.count
+            for item in inventory.items where catalog[item.id]?.component == true {
+                guard item.managed, !item.adopted, !targets.contains(item.id),
+                      targets.contains(where: { dependencies($0).contains(item.id) }),
+                      !inventory.items.contains(where: { !targets.contains($0.id) && dependencies($0.id).contains(item.id) })
+                else { continue }
+                unused.append(item)
+                targets.insert(item.id)
+            }
+        } while previous != targets.count
         return unused
     }
 
@@ -126,7 +137,7 @@ final class ModManager {
             if entry.bundled {
                 downloaded = try await service.bundled(entry.id, catalog: catalog)
             } else {
-                let wanted = Set(["mdl3", "hub"]).subtracting(inventory?.items.map(\.id) ?? [])
+                let wanted = catalog.dependencies(of: [entry.id]).subtracting(present).union([entry.id])
                 downloaded = try await service.addingDependency(to: nil, catalog: catalog, wanted: wanted)
             }
             try Task.checkCancellation()
@@ -173,8 +184,10 @@ final class ModManager {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = true
-        panel.allowsMultipleSelection = replacing == nil
-        panel.allowedContentTypes = [.zip, .folder]
+        panel.allowsMultipleSelection = true
+        // Numbered patch extensions have no registered UTType. Validate all
+        // selections in the same importer used for drag and drop.
+        panel.allowedContentTypes = [.data, .folder]
         panel.resolvesAliases = false
         panel.begin { [weak self] response in
             if response == .OK { self?.analyze(panel.urls, entry: entry, replacing: replacing) }
@@ -262,10 +275,13 @@ final class ModManager {
                 guard let catalog, let entry = catalog[builtin], canInstallDirectly(entry) else { throw ModFailure(.stale) }
                 prepared = try await service.bundled(builtin, catalog: catalog)
             }
-            let needed = missing(for: prepared?.packages.map(\.id) ?? [])
-            if let payload = prepared, !needed.isEmpty, let catalog {
-                phase = .downloading
-                prepared = try await service.addingDependency(to: payload, catalog: catalog, wanted: needed)
+            if let payload = prepared, let catalog, let inventory {
+                if let issue = payload.previewIssue(in: inventory, catalog: catalog) { throw issue }
+                let missing = catalog.missing(for: payload.packages, installed: present)
+                if !missing.isEmpty {
+                    phase = missing.contains(where: { catalog[$0]?.bundled == false }) ? .downloading : .reading
+                    prepared = try await service.addingDependency(to: payload, catalog: catalog, wanted: missing)
+                }
             }
             try Task.checkCancellation()
             guard root == app.runtimeRoot, app.canRequestFXAction else { throw ModFailure(.target) }
@@ -285,6 +301,7 @@ final class ModManager {
             inventory = result
             selected = []
             if op == .install {
+                showComponents = prepared?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
                 clearImport()
                 query = ""
                 category = ""

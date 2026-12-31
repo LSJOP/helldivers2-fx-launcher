@@ -1,9 +1,10 @@
--- Lua 5.1. Only the two in-tree original sources are executed.
+-- Lua 5.1. Only in-tree original sources are executed.
 -- Test data is synthetic. No game, author package, filesystem or network API
 -- is exposed to the add-on environment.
 local function load_hud(key)
     local frame = { w = 1920, h = 1080 }
-    local panel = { draws = 0, clears = 0, destroyed = 0, textRuns = {} }
+    local panel = { draws = 0, clears = 0, destroyed = 0, textRuns = {}, font = true }
+    function panel:status() return { font = self.font } end
     local function primitive(_, x, y)
         assert(panel.drawing and x > 0 and x < frame.w and y > 0 and y < frame.h)
     end
@@ -23,7 +24,7 @@ local function load_hud(key)
     end
     function panel:clear() self.clears = self.clears + 1 end
     function panel:destroy() self.destroyed = self.destroyed + 1 end
-    local globals = { type = type, pcall = pcall, rawget = rawget,
+    local globals = { type = type, pcall = pcall, rawget = rawget, rawset = rawset,
                       math = { floor = math.floor, min = math.min }, string = { format = string.format } }
     globals._G = globals
     local code = assert(loadfile("Mods/" .. key .. ".lua"))
@@ -35,10 +36,39 @@ local function load_hud(key)
     assert(panel.draws == 0 and panel.destroyed == 0)
     globals.MDL3 = { gui = { api = 1, canvas = function() return panel end } }
     hud.on_enable()
-    return hud, globals, panel, frame
+    local source = assert(loadfile("Mods/hudkit.lua"))
+    setfenv(source, globals)
+    local kit = source()
+    globals.HD2FXHUD = { api = 0 }
+    kit.on_enable()
+    kit.on_disable()
+    assert(globals.HD2FXHUD.api == 0)
+    globals.HD2FXHUD = nil
+    kit.on_enable()
+    return hud, globals, panel, frame, kit
 end
 
 local clock, _, face = load_hud("session")
+local cold, world, canvas, _, kit = load_hud("session")
+canvas.font = false
+cold.on_update({}, 0.2)
+assert(canvas.draws == 0 and canvas.clears == 0)
+canvas.font = true
+cold.on_update({}, 1)
+assert(canvas.draws == 1)
+canvas.font = false
+cold.on_update({}, 1)
+assert(canvas.clears == 1)
+kit.on_disable()
+cold.on_update({}, 1)
+assert(world.HD2FXHUD == nil and canvas.destroyed == 1)
+kit.on_enable()
+canvas.font = true
+cold.on_update({}, 1)
+assert(canvas.draws == 2)
+cold.on_disable()
+kit.on_disable()
+assert(canvas.destroyed == 2 and world.HD2FXHUD == nil)
 for i = 1, 7 do clock.on_update({}, 0.125) end
 assert(face.draws == 1 and face.textRuns[1] == "00:00:00")
 clock.on_update({}, 0.125)

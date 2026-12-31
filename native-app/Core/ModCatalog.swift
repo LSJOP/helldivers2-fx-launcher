@@ -12,8 +12,9 @@ struct ModCatalog: Decodable, Sendable {
         let requires: [String: String]
         let recommends: [String]?
         let conflicts: [String]
-        var component: Bool { role == "loader" || role == "support" }
-        var bundled: Bool { role == "builtin" }
+        var component: Bool { role == "loader" || role == "support" || role == "builtinSupport" }
+        var bundled: Bool { role == "builtin" || role == "builtinSupport" }
+        var gameBuild: String? { build ?? targetBuild }
         var displaySize: Int? {
             if let archiveBytes { return archiveBytes }
             if let listedBytes { return listedBytes }
@@ -26,13 +27,21 @@ struct ModCatalog: Decodable, Sendable {
     let assetTypes: [String: [String]]
     subscript(id: String) -> Entry? { items.first { $0.id == id } }
 
-    /// An absent recommendation alone never initiates a download. If we need
-    /// the author's combined archive, reuse installed components individually.
-    func missing(for ids: [String], installed: Set<String>) -> Set<String> {
-        let present = installed.union(ids)
-        let required = Set(ids.flatMap { self[$0]?.requires.keys.map { $0 } ?? [] }).subtracting(present)
-        guard !required.isEmpty else { return [] }
-        return required.union(ids.flatMap { self[$0]?.recommends ?? [] }).subtracting(present)
+    /// Traverse through disabled components too. Installation reuses and
+    /// enables them. Recommendations never count as a required download.
+    func dependencies(of ids: [String], declared: [String] = []) -> Set<String> {
+        var required = Set(declared), stack = ids + declared
+        while let key = stack.popLast() {
+            guard let item = self[key] else { continue }
+            for dep in item.requires.keys where required.insert(dep).inserted { stack.append(dep) }
+        }
+        return required
+    }
+
+    func missing(for packages: [ModPackage], installed: Set<String>) -> Set<String> {
+        let ids = packages.map(\.id)
+        let declared = packages.flatMap { $0.requires?.keys.map { $0 } ?? [] }
+        return dependencies(of: ids, declared: declared).subtracting(installed).subtracting(ids)
     }
 
     static func load(from url: URL? = Bundle.main.url(forResource: "mod-catalog", withExtension: "json")) throws -> Self {
@@ -41,6 +50,8 @@ struct ModCatalog: Decodable, Sendable {
         guard catalog.schema == 1, Set(catalog.items.map(\.id)).count == catalog.items.count,
               catalog.items.allSatisfy({ item in
                   item.source.scheme == "https" && ["www.nexusmods.com", "github.com"].contains(item.source.host)
+                  && item.requires.allSatisfy { catalog[$0.key]?.component == true && catalog[$0.key]?.version == $0.value }
+                  && !catalog.dependencies(of: [item.id]).contains(item.id)
                   && (!item.bundled || (item.id.wholeMatch(of: #/^[a-z][a-z0-9-]{0,47}$/#) != nil
                       && item.license == "project" && item.download == nil && item.packageSHA?.count == 64
                       && (1..<5_000_000).contains(item.archiveBytes ?? 0) && !item.files.isEmpty))
@@ -60,6 +71,7 @@ struct ModFile: Codable, Equatable, Sendable {
 struct ModPackage: Codable, Identifiable, Sendable {
     var id, name, version, author, category: String
     var files: [ModFile]
+    var requires: [String: String]?
     var size: Int { files.reduce(0) { $0 + $1.bytes } }
 }
 
@@ -86,6 +98,8 @@ struct ModInventory: Decodable, Equatable, Sendable {
         let enabled, changed, stale, dependencyIssue, rollback, adopted, localized: Bool
         let order, size: Int
         let files, requiredBy: [String]
+        let requires: [String: String]?
+        let repairable: Bool?
         var managed: Bool { origin == "managed" }
     }
 
@@ -99,7 +113,7 @@ struct ModInventory: Decodable, Equatable, Sendable {
 struct ModRequest: Encodable, Sendable {
     enum Operation: String, Encodable, Sendable {
         case scan, install, enable, disable, disableAll, remove, reapply, adopt, release
-        case rollback, up, down, undoOrder, recover, restore
+        case rollback, up, down, undoOrder, recover, restore, repair
     }
     var operation: Operation
     var ids: [String] = []

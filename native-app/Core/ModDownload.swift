@@ -22,7 +22,17 @@ private final class ModDownload: NSObject, URLSessionDownloadDelegate {
 }
 
 extension ModGuestService {
-    func addingDependency(to input: ModImport?, catalog: ModCatalog, wanted: Set<String> = ["mdl3", "hub"]) async throws -> ModImport {
+    func addingDependency(to input: ModImport?, catalog: ModCatalog, wanted: Set<String>) async throws -> ModImport {
+        guard !wanted.isEmpty, wanted.allSatisfy({ catalog[$0]?.component == true }) else { throw ModFailure(.catalog) }
+        let local = wanted.filter { catalog[$0]?.bundled == true }
+        var parts = try local.sorted().map { try bundled($0, catalog: catalog) }
+        let remote = wanted.subtracting(local)
+        if !remote.isEmpty { parts.append(try await download(catalog: catalog, wanted: remote)) }
+        if let input { parts.append(input) }
+        return try ModImport.join(parts)
+    }
+
+    private func download(catalog: ModCatalog, wanted: Set<String>) async throws -> ModImport {
         let id = "mdl3"
         let included: Set<String> = ["mdl3", "hub"]
         guard !wanted.isEmpty, wanted.isSubset(of: included),
@@ -53,7 +63,7 @@ extension ModGuestService {
                   dependency.packages.allSatisfy({ $0.version == catalog[$0.id]?.version }) else {
                 throw ModFailure(.version)
             }
-            return try ModImport.join([dependency] + (input.map { [$0] } ?? []))
+            return dependency
         } catch is CancellationError { throw CancellationError() }
         catch {
             try Task.checkCancellation()

@@ -166,11 +166,50 @@
       ]
     },
     {
+      "id": "hudkit",
+      "name": "FX HUD Kit",
+      "author": "HD2FX",
+      "category": "framework",
+      "version": "1.0.0",
+      "role": "builtinSupport",
+      "source": "https://github.com/LSJOP/helldivers2-fx-launcher",
+      "license": "project",
+      "summary": "ui.mod.hudkit",
+      "usage": "ui.mod.hudkitUse",
+      "targetBuild": "27243501",
+      "requires": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "conflicts": [],
+      "archiveBytes": 2407,
+      "packageSHA": "6191181100be1b31c36034827fb4337a6145995baae9e7942e1af8a7b591df0f",
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "d6872d145d8563e51852d8e4e93edbf5ee899e234888e92bdae99d6be96895a8",
+          "bytes": 1648
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        }
+      ]
+    },
+    {
       "id": "session",
       "name": "FX Session Clock",
       "author": "HD2FX",
       "category": "hud",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "role": "builtin",
       "source": "https://github.com/LSJOP/helldivers2-fx-launcher",
       "license": "project",
@@ -178,17 +217,17 @@
       "usage": "ui.mod.sessionUse",
       "targetBuild": "27243501",
       "requires": {
-        "mdl3": "3.6.0-dev.1"
+        "hudkit": "1.0.0"
       },
       "conflicts": [],
-      "archiveBytes": 2435,
-      "packageSHA": "94734dd3f5205780cb81b5b1d1089d2816ed183e5c1a7041d2ad51c09d8eb3f2",
+      "archiveBytes": 2499,
+      "packageSHA": "a705f2bcddcf243ee6f673b785661071b577818c23e2c3469d0c05a7ed018f45",
       "files": [
         {
           "source": "Addon/9ba626afa44a3aa3.patch_0",
           "key": "9ba626afa44a3aa3.patch_0",
-          "sha": "a024a8fc0d6e15297b3eac0e0362561adc290aadd36b67a88ae35c0ac2e63594",
-          "bytes": 1664
+          "sha": "5e3b6a32f5351dbdacd4a6a767a89d68e42b426601b8f10dd8acb50832025092",
+          "bytes": 1728
         },
         {
           "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
@@ -209,7 +248,7 @@
       "name": "FX Supply HUD",
       "author": "HD2FX",
       "category": "hud",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "role": "builtin",
       "source": "https://github.com/LSJOP/helldivers2-fx-launcher",
       "license": "project",
@@ -217,18 +256,18 @@
       "usage": "ui.mod.suppliesUse",
       "targetBuild": "27243501",
       "requires": {
-        "mdl3": "3.6.0-dev.1",
+        "hudkit": "1.0.0",
         "hub": "0.7.5"
       },
       "conflicts": [],
-      "archiveBytes": 3997,
-      "packageSHA": "35038c00f234f01f42371fe803e5e730abc3fd09712926ed242390192adc406b",
+      "archiveBytes": 3837,
+      "packageSHA": "3cbe8ef4b87f725bf84ee80af7606fcbde27dc1145b4e7c1d3eba25db6f978d1",
       "files": [
         {
           "source": "Addon/9ba626afa44a3aa3.patch_0",
           "key": "9ba626afa44a3aa3.patch_0",
-          "sha": "963303e695570d48329be9940cd9a03f93b1b03ca742fa5edc14bedb61a7a76a",
-          "bytes": 3232
+          "sha": "f20fdee501ce44bc8e8c312b2647fc62c57c432027b8a1f92f6b4a1a4b29f965",
+          "bytes": 3072
         },
         {
           "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
@@ -243,21 +282,6 @@
           "bytes": 0
         }
       ]
-    },
-    {
-      "id": "harmony",
-      "name": "Color Harmony Overhaul",
-      "author": "PolarRobotFrog",
-      "version": "1.0",
-      "category": "armor",
-      "role": "reference",
-      "source": "https://www.nexusmods.com/helldivers2/mods/16310",
-      "license": "review",
-      "summary": "ui.mod.harmony",
-      "usage": "ui.mod.refUse",
-      "requires": {},
-      "conflicts": [],
-      "files": []
     },
     {
       "id": "camo",
@@ -286,57 +310,6 @@
       "summary": "ui.mod.feedback",
       "usage": "ui.mod.refUse",
       "requires": {},
-      "conflicts": [],
-      "files": []
-    },
-    {
-      "id": "clean",
-      "listedBytes": 2800000,
-      "name": "Monstertrucks Clean HUD",
-      "author": "swedishmonstertruck",
-      "version": "10.0",
-      "category": "hud",
-      "role": "reference",
-      "source": "https://www.nexusmods.com/helldivers2/mods/13189",
-      "license": "nexus",
-      "summary": "ui.mod.clean",
-      "usage": "ui.mod.refUse",
-      "requires": {},
-      "conflicts": [],
-      "files": []
-    },
-    {
-      "id": "intel",
-      "name": "Enhanced Intel HUD",
-      "author": "ThousandShades",
-      "version": "2.0",
-      "category": "hud",
-      "role": "reference",
-      "source": "https://www.nexusmods.com/helldivers2/mods/18525",
-      "license": "review",
-      "summary": "ui.mod.intel",
-      "usage": "ui.mod.chefOnly",
-      "requires": {
-        "chef-shared-loader": "*"
-      },
-      "conflicts": [],
-      "files": []
-    },
-    {
-      "id": "intelCN",
-      "listedBytes": 7000,
-      "name": "Enhanced Intel HUD · 简体中文",
-      "author": "MCTimeRL",
-      "version": "1.0.2",
-      "category": "text",
-      "role": "reference",
-      "source": "https://www.nexusmods.com/helldivers2/mods/18657",
-      "license": "nexus",
-      "summary": "ui.mod.intelCN",
-      "usage": "ui.mod.mismatch",
-      "requires": {
-        "intel": "1.0"
-      },
       "conflicts": [],
       "files": []
     }

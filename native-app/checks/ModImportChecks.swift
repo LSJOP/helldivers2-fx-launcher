@@ -23,7 +23,7 @@ import Foundation
                 let inventory = try JSONDecoder().decode(ModInventory.self, from: Data(contentsOf: URL(fileURLWithPath: receipt)))
                 if let issue = staged.previewIssue(in: inventory, catalog: catalog) { throw issue }
                 if let expected = env["MOD_FIXTURE_MISSING"] {
-                    let wanted = catalog.missing(for: staged.packages.map(\.id), installed: Set(inventory.items.map(\.id)))
+                    let wanted = catalog.missing(for: staged.packages, installed: Set(inventory.items.map(\.id)))
                     precondition(wanted.sorted().joined(separator: ",") == expected)
                 }
             }

@@ -96,8 +96,7 @@ struct ModPreview: View {
     }
 
     private var required: Int {
-        let needed = manager.missing(for: batch.packages.map(\.id)).compactMap { manager.catalog?[$0] }
-        let dependency = needed.flatMap(\.files).reduce(0) { $0 + $1.bytes }
+        let dependency = manager.needed.flatMap(\.files).reduce(0) { $0 + $1.bytes }
         return (batch.size + dependency) * 3 + (8 << 20)
     }
 
@@ -118,19 +117,32 @@ struct ModPreview: View {
                         Text([copy.status(old), old.name, old.version].joined(separator: " · "))
                     }
                     if let info = manager.entry(for: package.id) {
-                        if !info.requires.isEmpty {
-                            Text(copy.requirements(info, catalog: manager.catalog)).font(TacticalTypography.caption)
+                        if !info.requires.isEmpty || package.requires != nil {
+                            Text(copy.requirements(package.requires ?? info.requires, catalog: manager.catalog))
+                                .font(TacticalTypography.caption)
                         }
                         Text(copy(info.usage)).fixedSize(horizontal: false, vertical: true)
                         if let inventory = manager.inventory, info.build != inventory.build {
                             TacticalWarningBanner(text: copy("ui.mod.unverified") + " · " + inventory.build)
                         }
                     } else {
+                        if let deps = package.requires {
+                            Text(copy.requirements(deps, catalog: manager.catalog)).font(TacticalTypography.caption)
+                        }
                         Text(copy("ui.mod.unverified")).foregroundStyle(.secondary)
                     }
                 }
             }
-            if manager.needsLoader {
+            if !manager.needed.isEmpty {
+                Text(copy("ui.mod.adding")).font(TacticalTypography.module)
+                ForEach(manager.needed) { entry in
+                    Label([entry.name, entry.version, copy.size(entry.displaySize ?? -1),
+                           copy(entry.bundled ? "ui.mod.bundled" : "ui.mod.download")].joined(separator: " · "),
+                          systemImage: entry.bundled ? "shippingbox" : "arrow.down.circle")
+                    .font(TacticalTypography.caption)
+                }
+            }
+            if manager.needed.contains(where: { !$0.bundled }) {
                 Text(copy("ui.mod.downloadNote")).fixedSize(horizontal: false, vertical: true)
                 if let url = manager.catalog?["mdl3"]?.source { TacticalLink(title: copy("ui.mod.source"), destination: url) }
             }

@@ -165,6 +165,19 @@ def asset_ids(path, types):
         return result
 
 
+COMPONENT_ROLES = ("loader", "support", "builtinSupport")
+
+
+def requirements(key, item, catalog):
+    if key in catalog:
+        return catalog[key]["requires"]
+    deps = item.get("requires", {})
+    check(isinstance(deps, dict) and len(deps) <= len(catalog), "invalid")
+    for dep, version in deps.items():
+        check(catalog.get(dep, {}).get("role") in COMPONENT_ROLES and isinstance(version, str), "missing", dep)
+    return deps
+
+
 def resolve(mods, external, catalog, roots):
     """Dependency order is independent of patch priority. A loader deploys last."""
     ordered, visiting = [], set()
@@ -177,7 +190,7 @@ def resolve(mods, external, catalog, roots):
         if key in ordered:
             return
         visiting.add(key)
-        for dep, value in catalog.get(key, {}).get("requires", {}).items():
+        for dep, value in requirements(key, item, catalog).items():
             visit(dep, value)
         visiting.remove(key)
         ordered.append(key)
@@ -311,21 +324,30 @@ class Inventory:
     def changed(self, key):
         return any(pos[0] == key and self.live.get(name) != pos[1] for name, pos in self.db["placements"].items())
 
+    def repairable(self, key):
+        item = self.db["mods"].get(key)
+        if not item or not item["enabled"] or item.get("build") != self.build:
+            return False
+        changed = [name for name, (owner, before) in self.db["placements"].items()
+                   if owner == key and self.live.get(name) != before]
+        return bool(changed) and all(name not in self.live for name in changed)
+
     def report(self):
         items = []
         mods = self.db["mods"]
         all_items = {**mods, **self.foreign}
         for key in self.db["order"] + sorted(self.foreign):
             item = all_items[key]
-            deps = self.catalog.get(key, {}).get("requires", {})
+            deps = requirements(key, item, self.catalog)
             bad = any(d not in all_items or all_items[d]["version"] != v or
                       (item["enabled"] and (not all_items[d]["enabled"] or self.changed(d))) for d, v in deps.items())
-            required = [v["name"] for k, v in all_items.items() if key in self.catalog.get(k, {}).get("requires", {})]
+            required = [v["name"] for k, v in all_items.items() if key in requirements(k, v, self.catalog)]
             files = ([n for n, pos in self.db["placements"].items() if pos[0] == key]
                      if key in mods else item["original"])
             items.append(dict(labels(item), origin="managed" if key in mods else "external",
                               enabled=item["enabled"], changed=self.changed(key), stale=item.get("build", self.build) != self.build,
-                              dependencyIssue=bad, rollback=bool(item.get("previous")), adopted="backup" in item,
+                              requires=deps, repairable=self.repairable(key), dependencyIssue=bad,
+                              rollback=bool(item.get("previous")), adopted="backup" in item,
                               localized=item.get("localized", False), order=len(items), requiredBy=required,
                               content=hashlib.sha256("".join(sorted(f["sha"] for f in item["files"])).encode()).hexdigest(),
                               size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
@@ -378,11 +400,13 @@ class Inventory:
                 check(len(item["files"]) in range(1, 385), "large")
                 check(all(isinstance(t, str) and len(t.encode()) <= 160 and
                           all(unicodedata.category(c) not in ("Cc", "Cf") for c in t) for t in labels(item).values()), "invalid")
-                check(set(item) == set(labels(item)) | {"files"}, "invalid")
+                check(set(item) - {"requires"} == set(labels(item)) | {"files"}, "invalid")
                 spec = self.catalog.get(key)
                 if spec:
-                    check(pinned(item, spec), "version", key)
+                    check("requires" not in item and pinned(item, spec), "version", key)
                 else:
+                    for dep, version in requirements(key, item, self.catalog).items():
+                        check(self.catalog[dep]["version"] == version, "version", dep)
                     check(re.fullmatch(r"asset-[0-9a-f]{64}", key) and item["category"] in
                           {"armor", "visual", "weapon", "audio", "text", "hud"}, "invalid")
                     content = sorted(f["sha"] for f in item["files"])
@@ -450,16 +474,19 @@ class Inventory:
         check(len(ids) == len(set(ids)), "duplicate")
         if op not in ("install", "adopt", "restore", "disableAll", "undoOrder", "reapply"):
             check(ids and set(ids) <= set(mods), "stale")
-        if op in ("up", "down", "rollback"):
+        if op in ("up", "down", "rollback", "repair"):
             check(len(ids) == 1, "invalid")
         for name, (key, before) in db["placements"].items():
             if name in self.live:
                 check(self.live[name] == before, "changed", name)
             else:
                 check(op in ("reapply", "disableAll", "restore") or
-                      (key in ids and op in ("disable", "remove")), "changed", name)
+                      (key in ids and op in ("disable", "remove", "repair")), "changed", name)
         if op == "install":
             roots = self.install(db, request, upload)
+        elif op == "repair":
+            check(self.repairable(ids[0]), "changed", mods[ids[0]]["name"])
+            roots = ids
         elif op == "adopt":
             roots = self.adopt(db, ids)
             foreign.clear()
@@ -481,12 +508,18 @@ class Inventory:
             if op == "remove" and request.get("includeUnused") and not (foreign or self.unknown):
                 def uses(k, dep):
                     spec = self.catalog.get(k, {})
-                    return dep in spec.get("requires", {}) or dep in spec.get("recommends", [])
+                    return dep in requirements(k, mods[k], self.catalog) or dep in spec.get("recommends", [])
 
-                for dep in ("hub", "mdl3"):
-                    if (dep in mods and not mods[dep].get("backup") and any(uses(k, dep) for k in targets)
-                            and not any(uses(k, dep) for k in set(mods) - targets)):
-                        targets.add(dep)
+                # Remove only dependencies reachable from this selection.
+                # Disabled mods still count as references.
+                while True:
+                    unused = {dep for dep in set(mods) - targets
+                              if self.catalog.get(dep, {}).get("role") in COMPONENT_ROLES
+                              and not mods[dep].get("backup") and any(uses(k, dep) for k in targets)
+                              and not any(uses(k, dep) for k in set(mods) - targets)}
+                    if not unused:
+                        break
+                    targets.update(unused)
             for key in sorted(targets):
                 item = mods[key]
                 if op == "release" or (op == "restore" and "backup" in item):
@@ -527,7 +560,7 @@ class Inventory:
         else:
             raise Refused("invalid")
         if op in ("install", "adopt"):
-            order.sort(key=lambda k: {"hub": -1, "mdl3": 1}.get(k, 0))
+            order.sort(key=lambda k: {"hub": -2, "hudkit": -1, "mdl3": 1}.get(k, 0))
         if "mdl3" in order:
             check(order[-1] == "mdl3", "order", "MDL3")
         if old_order != order:
@@ -539,7 +572,7 @@ class Inventory:
         all_items = {**mods, **foreign}
         for key, item in all_items.items():
             spec = self.catalog.get(key, {})
-            for dep, version in spec.get("requires", {}).items():
+            for dep, version in requirements(key, item, self.catalog).items():
                 check(dep in all_items and (not item["enabled"] or all_items[dep]["enabled"]), "shared", item["name"])
                 check(all_items[dep]["version"] == version, "version", item["name"])
             if item["enabled"]:
@@ -547,6 +580,9 @@ class Inventory:
                       "conflict", item["name"])
         check(len(mods) <= 256, "large")
         wanted = self.destinations(db, foreign, returned, request)
+        if op == "repair":
+            check(wanted == {name: [owner, before[2]] for name, (owner, before)
+                             in self.db["placements"].items()}, "changed")
         if op == "adopt":
             for key in ids:
                 check({k: v[1] for k, v in wanted.items() if v[0] == key} == mods[key]["backup"],
@@ -573,6 +609,15 @@ class Inventory:
             item = mods[key]
             if not item["enabled"]:
                 continue
+            if key in self.catalog:
+                spec = self.catalog[key]
+                localized = item.get("localized") and spec.get("localizedSHA")
+                if localized:
+                    spec = copy.deepcopy(spec)
+                    for f in spec["files"]:
+                        if PATCH.fullmatch(f["key"])[3] is None:
+                            f["sha"] = localized
+                check(pinned(item, spec), "version", item["name"])
             banks = {f["key"][:16] for f in item["files"]}
             for bank in banks:
                 other = next((n for n in self.unknown if n.lower().startswith(bank + ".patch")), None)
@@ -660,7 +705,7 @@ class Inventory:
                             check(cfg.startswith(b"return {") and
                                   set(re.findall(rb'mods/[\w/.-]+', cfg)) <=
                                   {b"mods/codex/hd2_data_hub", b"mods/fallsa/ping_overlay",
-                                   b"mods/hd2fx/session", b"mods/hd2fx/supplies"}, "config")
+                                   b"mods/hd2fx/hudkit", b"mods/hd2fx/session", b"mods/hd2fx/supplies"}, "config")
                             changes[CONFIG] = current
             ctx.clear()
         return changes

@@ -146,10 +146,18 @@ private struct InstalledModRow: View {
             if let entry = manager.entry(for: item.id) {
                 Text(copy(entry.summary)).font(TacticalTypography.body)
                 Text([copy.compatibility(entry, build: manager.inventory?.build),
-                      copy.requirements(entry, catalog: manager.catalog)].filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                      copy.requirements(item.requires ?? entry.requires, catalog: manager.catalog)].filter { !$0.isEmpty }.joined(separator: "   ·   "))
                     .font(TacticalTypography.caption).foregroundStyle(c.muted)
             } else {
+                if let deps = item.requires, !deps.isEmpty {
+                    Text(copy.requirements(deps, catalog: manager.catalog)).font(TacticalTypography.caption)
+                }
                 Text(copy("ui.mod.unverified")).font(TacticalTypography.caption).foregroundStyle(c.muted)
+            }
+            if item.repairable == true {
+                TacticalButton(title: copy("ui.mod.repair"), symbol: "wrench.and.screwdriver") {
+                    manager.run(.repair, ids: [item.id])
+                }.accessibilityIdentifier("mods.repair." + item.id)
             }
             if !item.requiredBy.isEmpty {
                 Text(copy("ui.mod.requiredBy") + "  " + item.requiredBy.joined(separator: ", "))
@@ -176,10 +184,14 @@ private struct InstalledModRow: View {
             Button(copy("ui.mod.down")) { manager.run(.down, ids: [item.id]) }
                 .disabled(item.order + 1 >= manager.managed.count || item.id == "mdl3")
             Divider()
-            if let entry = manager.catalog?[item.id], entry.bundled {
-                Button(copy("ui.mod.replace")) {
+            if let entry = manager.catalog?[item.id], entry.bundled || entry.component {
+                Button(item.version == entry.version ? copy("ui.mod.current") :
+                        copy("ui.mod.replace") + " · " + entry.version) {
                     manager.fetch(entry, direct: false)
                 }.disabled(manager.staged != nil || item.version == entry.version)
+                if !entry.bundled {
+                    Button(copy("ui.mod.fromFile")) { manager.pick(entry: item.id) }.disabled(manager.staged != nil)
+                }
             } else {
                 Button(copy("ui.mod.replace")) {
                     if item.id.hasPrefix("asset-") { manager.pick(replacing: item.id) }

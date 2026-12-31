@@ -13,6 +13,20 @@ struct ModShelf: View {
                 (filtering || ($0.role != "reference" && !$0.component)) &&
                     manager.matches($0.name, author: $0.author, section: $0.category)
             }
+            if !filtering {
+                let components = catalog.items.filter(\.component)
+                DisclosureGroup(isExpanded: $manager.showPrerequisites) {
+                    if manager.showPrerequisites { cards(components).padding(.top, TacticalSpacing.small) }
+                } label: {
+                    HStack(spacing: TacticalSpacing.medium) {
+                        Label(copy("ui.mod.components") + " · \(components.count)", systemImage: "square.stack.3d.up")
+                            .font(TacticalTypography.module)
+                        Text(components.map(\.name).joined(separator: "   ·   "))
+                            .font(TacticalTypography.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .accessibilityIdentifier("mods.prerequisites")
+                }
+            }
             if rows.isEmpty {
                 Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
             } else {
@@ -59,7 +73,7 @@ private struct ModCard: View {
     private var direct: Bool { available && manager.canInstallDirectly(entry) }
     private var license: String {
         if entry.bundled { return copy("ui.mod.bundled") }
-        return copy(entry.license == "author" ? "ui.mod.authorOnly" : entry.license == "review" ? "ui.mod.reviewLicense" : "ui.mod.nexus")
+        return copy(entry.license == "author" ? "ui.mod.authorOnly" : "ui.mod.nexus")
     }
 
     var body: some View {
@@ -93,7 +107,7 @@ private struct ModCard: View {
                     Text(copy.requirements(entry, catalog: manager.catalog))
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
                 }
-                if direct && !manager.missing(for: [entry.id]).isEmpty {
+                if direct && manager.needsDownload(entry) {
                     Label(copy("ui.mod.firstDownload"), systemImage: "arrow.down.circle")
                         .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
                 }
@@ -169,11 +183,8 @@ private struct ModCover: View {
         case "session": "stopwatch"
         case "supplies": "cross.case"
         case "camo": "scope"
-        case "harmony": "shield.lefthalf.filled"
         case "feedback": "waveform"
-        case "clean": "viewfinder"
-        case "intel": "person.3"
-        case "intelCN": "character.bubble"
+        case "hudkit": "rectangle.on.rectangle.angled"
         case "hub": "cylinder.split.1x2"
         default: "shippingbox"
         }

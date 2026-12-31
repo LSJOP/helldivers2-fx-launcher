@@ -1,7 +1,7 @@
 -- HD2-Addon: mods/hd2fx/supplies
 -- Original HD2FX overlay. Read only the local player's own counters.
-local mod = { name = "FX Supply HUD", version = "1.0.0", author = "HD2FX" }
-local panel, wait, last, width, height
+local mod = { name = "FX Supply HUD", version = "1.1.0", author = "HD2FX" }
+local view, wait
 local white = { size = 19, color = "#FFFFFF", valign = "middle" }
 local gold = "#FFDA36"
 
@@ -34,34 +34,31 @@ local function ammo(weapon)
 end
 
 function mod.on_enable()
-    local api = rawget(_G, "MDL3") or rawget(_G, "MDL")
-    if api and api.gui and (api.gui.api or 0) >= 1 then
-        panel = api.gui.canvas({ layer = 34 })
-    end
-    wait, last, width, height = 0, nil, nil, nil
+    wait = 0
 end
 
 function mod.on_update(_, dt)
-    if not panel or type(dt) ~= "number" or not (dt >= 0 and dt < 3600) then return end
+    if not wait or type(dt) ~= "number" or not (dt >= 0 and dt < 3600) then return end
     wait = wait - dt
     if wait > 0 then return end
     wait = 0.25
+    local kit = rawget(_G, "HD2FXHUD")
+    if view and view.owner ~= kit then view.panel:destroy(); view = nil end
+    if not kit or kit.api ~= 1 then return end
+    view = view or kit.open()
+    if not view then return end
     local ok, me = pcall(samples)
     if not ok or not me then
-        if last then panel:clear() end
-        last = nil
+        kit.hide(view)
         return
     end
     local rounds = ammo(me.weapon)
     local stims, grenades = count(me.stims, me.stims_max), count(me.grenades, me.grenades_max)
     local key = rounds .. "|" .. stims .. "|" .. grenades
-    local screen = panel:screen()
-    if key == last and screen.w == width and screen.h == height then return end
-    last, width, height = key, screen.w, screen.h
-    local x, y = math.floor(width / 2) - 159, screen.h - 99
-    panel:begin()
-    panel:rect(x, y, 318, 36, "#080C14BF")
-    panel:rect(x, y, 3, 36, gold)
+    local panel, width, height = kit.frame(view, key)
+    if not panel then return end
+    local x, y = math.floor(width / 2) - 159, height - 99
+    kit.background(panel, x, y, 318, 36)
     -- Cartridge, medical cross and grenade. No fonts or artwork from the game.
     panel:rect(x + 17, y + 12, 8, 13, gold)
     panel:triangle(x + 17, y + 11, x + 21, y + 6, x + 25, y + 11, gold)
@@ -78,8 +75,8 @@ function mod.on_update(_, dt)
 end
 
 function mod.on_disable()
-    if panel then panel:destroy() end
-    panel, last = nil, nil
+    if view then view.panel:destroy() end
+    view, wait = nil, nil
 end
 
 return mod

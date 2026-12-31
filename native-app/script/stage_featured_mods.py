@@ -1,4 +1,4 @@
-"""Build the two original, opt-in MDL add-ons. No third-party binary input."""
+"""Build the original, opt-in MDL add-ons. No third-party binary input."""
 import argparse
 import hashlib
 import io
@@ -12,9 +12,9 @@ import zipfile
 
 APP = Path(__file__).resolve().parents[1]
 CATALOG = APP / "Resources/mod-catalog.json"
-# Stingray path IDs for mods/hd2fx/<key>, type "lua". The two paths are
+# Stingray path IDs for mods/hd2fx/<key>, type "lua". The paths are
 # assigned here, never by user manifests or network responses.
-IDS = {"session": 0xc375894af20bfbf3, "supplies": 0xfb7a8dfae18363c2}
+IDS = {"session": 0xc375894af20bfbf3, "supplies": 0xfb7a8dfae18363c2, "hudkit": 0x0e16c93b5bc3635f}
 KIND = 0xa14e8dfa2cd117e2
 PATCH = "9ba626afa44a3aa3.patch_0"
 
@@ -62,7 +62,7 @@ def package(entry):
 
 def stage(resources, verify):
     catalog = json.loads(CATALOG.read_bytes())
-    entries = [e for e in catalog["items"] if e["role"] == "builtin"]
+    entries = [e for e in catalog["items"] if e["role"] in ("builtin", "builtinSupport")]
     if {e["id"] for e in entries} != set(IDS) or len(entries) != len(IDS):
         raise ValueError("Unexpected built-in inventory")
     folder = resources / "Featured"

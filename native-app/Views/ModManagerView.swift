@@ -96,11 +96,11 @@ struct ModManagerView: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityIdentifier("mods.tab")
             Spacer(minLength: 0)
+            ViewThatFits(in: .horizontal) {
+                websites(compact: false)
+                websites(compact: true)
+            }
             if manager.tab != .local {
-                ViewThatFits(in: .horizontal) {
-                    Text(copy("ui.mod.drop")).font(TacticalTypography.caption).foregroundStyle(.secondary).fixedSize()
-                    Color.clear.frame(width: 0, height: 0)
-                }
                 if manager.staged != nil {
                     TacticalButton(title: copy("ui.mod.preview"), symbol: "shippingbox") { manager.tab = .local }
                         .keyboardShortcut("o", modifiers: .command)
@@ -136,10 +136,11 @@ struct ModManagerView: View {
                     }
                 }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.filter")
             }
-            if !connected {
-                if state.gameRunningForUpdate == true {
-                    Label(copy("ui.mod.running"), systemImage: "lock").font(TacticalTypography.caption)
-                } else if state.selectedFXRunning == true {
+            if state.gameRunningForUpdate == true {
+                Label(copy(manager.inventory == nil ? "ui.mod.running" : "ui.mod.snapshot"), systemImage: "lock")
+                    .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
+            } else if !connected {
+                if state.selectedFXRunning == true {
                     TacticalButton(title: copy("ui.mod.connect"), symbol: "link") {
                         state.connectCredential("", keyPassphrase: "")
                     }.disabled(tasks.busy)
@@ -161,6 +162,28 @@ struct ModManagerView: View {
             Image(systemName: "exclamationmark.shield").accessibilityHidden(true)
             Text(copy("ui.mod.risk")).fixedSize(horizontal: false, vertical: true)
         }.font(TacticalTypography.caption).foregroundStyle(.secondary)
+    }
+
+    /// Only user-initiated, fixed HTTPS destinations. No embedded browser,
+    /// download protocol registration, website previews or login state.
+    private func websites(compact: Bool) -> some View {
+        Menu {
+            ForEach(ModSite.allCases, id: \.rawValue) { site in
+                if let url = URL(string: site.address) {
+                    Link(destination: url) {
+                        Label(site.rawValue, systemImage: "arrow.up.right.square")
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "globe")
+                if !compact { Text(copy("ui.mod.sites")) }
+            }
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .accessibilityLabel(copy("ui.mod.sites")).help(copy("ui.mod.sites"))
+        .accessibilityIdentifier("mods.sites")
     }
 
     private var search: some View {
@@ -201,6 +224,22 @@ struct ModManagerView: View {
     }
 }
 
+private enum ModSite: String, CaseIterable {
+    case nexus = "Nexus Mods"
+    case banana = "GameBanana"
+    case github = "GitHub"
+    case wiki = "Helldivers 2 Modding Wiki"
+
+    var address: String {
+        switch self {
+        case .nexus: "https://www.nexusmods.com/helldivers2/mods/top?offset=-1"
+        case .banana: "https://gamebanana.com/mods/games/20276"
+        case .github: "https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories"
+        case .wiki: "https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html"
+        }
+    }
+}
+
 struct ModCopy {
     let language: String
     let categories = ["hud", "visual", "armor", "weapon", "audio", "text", "framework", "data", "unknown"]
@@ -209,7 +248,11 @@ struct ModCopy {
         count < 0 ? self("ui.366") : ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
     }
     func requirements(_ entry: ModCatalog.Entry, catalog: ModCatalog?) -> String {
-        let ids = entry.requires.keys.sorted { lhs, rhs in
+        requirements(entry.requires, catalog: catalog)
+    }
+    func requirements(_ required: [String: String], catalog: ModCatalog?) -> String {
+        let direct = Array(required.keys)
+        let ids = Set(direct).union(catalog?.dependencies(of: direct) ?? []).sorted { lhs, rhs in
             lhs != rhs && (lhs == "mdl3" || (rhs != "mdl3" && lhs < rhs))
         }
         let labels = ids.map { catalog?[$0]?.name ?? $0 }

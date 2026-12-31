@@ -21,6 +21,15 @@ struct ModImport: Sendable {
 
     func previewIssue(in inventory: ModInventory, catalog: ModCatalog) -> ModFailure? {
         var seen = Set<String>(), newContent = false
+        let required = catalog.dependencies(of: packages.map(\.id),
+            declared: packages.flatMap { $0.requires?.keys.map { $0 } ?? [] })
+        for id in required.sorted() where !packages.contains(where: { $0.id == id }) {
+            if let item = inventory[id] {
+                if item.changed { return .init(.changed, item.name) }
+                if item.stale { return .init(.update, item.name) }
+                if item.version != catalog[id]?.version { return .init(.version, item.name) }
+            }
+        }
         for (package, digest) in zip(packages, contents) {
             guard seen.insert(digest).inserted else { return .init(.duplicate, package.name) }
             if let same = inventory.items.first(where: { $0.content == digest }) {
@@ -84,10 +93,55 @@ enum ModImporter {
         let Name, Author, ModVersion, Guid: String?
         let Options: [JSONValue]?
         let Dependencies: JSONValue?
+
+        /// Descriptive metadata cannot supply URLs, hooks, target paths or
+        /// executable content. Resolve solely to pinned catalog components.
+        func requirements(_ catalog: ModCatalog) throws -> [String: String]? {
+            var result: [String: String] = [:]
+            func accept(_ name: String, _ version: String?) throws {
+                let name = try label(name).lowercased()
+                guard let entry = catalog.items.first(where: {
+                    $0.component && (name == $0.id || name == $0.name.lowercased())
+                }) else { throw ModFailure(.missing, name) }
+                guard version == nil || version == entry.version else { throw ModFailure(.version, entry.name) }
+                result[entry.id] = entry.version
+            }
+            switch Dependencies {
+            case nil, .null: break
+            case .object(let versions):
+                for (key, value) in versions {
+                    guard let version = value.text else { throw ModFailure(.missing) }
+                    try accept(key, version)
+                }
+            case .array(let members):
+                for member in members {
+                    if let name = member.text {
+                        try accept(name, nil)
+                    } else {
+                        let fields = member.object
+                        guard let name = fields["Name"]?.text ?? fields["Id"]?.text,
+                              fields.count == (fields["Version"] == nil ? 1 : 2),
+                              fields["Version"] == nil || fields["Version"]?.text != nil
+                        else { throw ModFailure(.missing) }
+                        try accept(name, fields["Version"]?.text)
+                    }
+                }
+            default: throw ModFailure(.missing)
+            }
+            return result.isEmpty ? nil : result
+        }
     }
 
     static func analyze(_ urls: [URL], catalog: ModCatalog, excluding: Set<String> = []) throws -> ModImport {
-        guard (1...16).contains(urls.count) else { throw ModFailure(.large) }
+        guard (1...384).contains(urls.count) else { throw ModFailure(.large) }
+        if urls.contains(where: ModArchive.isLoosePatch) {
+            let scoped = urls.filter { $0.startAccessingSecurityScopedResource() }
+            defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+            guard let main = urls.first(where: { ModArchive.isLoosePatch($0) &&
+                $0.pathExtension.lowercased().hasPrefix("patch") }) else { throw ModFailure(.incomplete) }
+            return try analyze(main, catalog: catalog, limit: 1 << 30, excluding: excluding, loose: urls)
+        }
+        guard urls.count <= 16 else { throw ModFailure(.large) }
         var total = 0
         return try .join(urls.map { url in
             let access = url.startAccessingSecurityScopedResource()
@@ -98,9 +152,10 @@ enum ModImporter {
         })
     }
 
-    private static func analyze(_ url: URL, catalog: ModCatalog, limit: Int, excluding: Set<String>) throws -> ModImport {
+    private static func analyze(_ url: URL, catalog: ModCatalog, limit: Int, excluding: Set<String>,
+                                loose: [URL] = []) throws -> ModImport {
         let scratch = try ModScratch()
-        let archive = try ModArchive(url: url, scratch: scratch)
+        let archive = try loose.isEmpty ? ModArchive(url: url, scratch: scratch) : ModArchive(loose: loose)
         var parts: [Part] = [], manifests: [ModArchive.File] = []
         let pinned = catalog.items.filter { !$0.files.isEmpty }
         let excluded = pinned.flatMap { Array(($0.excluded ?? [:])) }
@@ -150,7 +205,7 @@ enum ModImporter {
                 parts.indices.filter { index in
                     let src = parts[index].input
                     return src.size == expected.bytes && (src.path == expected.source ||
-                        src.path.hasSuffix("/" + (expected.source ?? "")))
+                        src.path.hasSuffix("/" + (expected.source ?? "")) || src.path.lowercased() == expected.key)
                 }
             }
             guard candidates.allSatisfy({ $0.count == 1 }) else { continue }
@@ -175,9 +230,9 @@ enum ModImporter {
             guard remaining.isEmpty else { throw ModFailure(.invalid) }
         } else {
             guard (manifest?.Options?.count ?? 0) <= 1 else { throw ModFailure(.options) }
-            if let dependencies = manifest?.Dependencies, dependencies != .null, dependencies != .array([]),
-               dependencies != .object([:]) { throw ModFailure(.missing) }
-            let item = try assetPackage(parts: parts, manifest: manifest, url: url, catalog: catalog, handle: handle)
+            let declared = try manifest?.requirements(catalog)
+            var item = try assetPackage(parts: parts, manifest: manifest, url: url, catalog: catalog, handle: handle)
+            item.requires = declared
             packages.append(item)
         }
         try handle.close()
@@ -218,7 +273,7 @@ enum ModImporter {
                 files.append(ModFile(key: part.key, sha: try digest(part.input, to: handle), bytes: part.input.size))
             }
         }
-        let original = url.pathExtension.lowercased() == "zip" ? url.deletingPathExtension().lastPathComponent : url.lastPathComponent
+        let original = ModArchive.baseName(url)
         let parsed = original.firstMatch(of: #/(?i)[ _-]+v?(\d+\.\d+(?:\.\d+)?(?:-[a-z0-9.]+)?)$/#)
         let derived = parsed.map { String(original[..<$0.range.lowerBound]) } ?? original
         let name = try label(manifest?.Name ?? derived)

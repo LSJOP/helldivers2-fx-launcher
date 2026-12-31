@@ -2,6 +2,7 @@
 import copy
 import ctypes
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -11,11 +12,13 @@ import shutil
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch as mock
 import uuid
 import zipfile
+import zlib
 
 APP = Path(__file__).resolve().parents[1]
 RES = APP / "Resources"
@@ -73,6 +76,17 @@ def write_zip(path, entries):
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for key, data in entries:
             z.writestr(key, data)
+
+
+def rar_stored(name, data):
+    # One uncompressed RAR4 member, generated locally for the system reader.
+    def header(kind, flags, body):
+        raw = struct.pack("<BHH", kind, flags, 7 + len(body)) + body
+        return struct.pack("<H", zlib.crc32(raw) & 0xffff) + raw
+    file = struct.pack("<IIBIIBBHI", len(data), len(data), 3, zlib.crc32(data), 0, 20,
+                       0x30, len(name), 0o100644) + name.encode()
+    return (b"Rar!\x1a\x07\x00" + header(0x73, 0, bytes(6)) + header(0x74, 0x8000, file) +
+            data + header(0x7b, 0x4000, b""))
 
 
 class Import(unittest.TestCase):
@@ -140,6 +154,67 @@ class Import(unittest.TestCase):
         item.unlink()
         os.link(src, item)
         run_import([folder], code="unsafe")
+
+    def test_loose_patch_and_archive_formats(self):
+        src = self.root / self.name
+        src.write_bytes(patch())
+        expected, = run_import([src])
+        target = self.root / "Wrapped v1.1.7.7z"
+        subprocess.run(["/usr/bin/bsdtar", "--format=7zip", "-cf", target, "-C", self.root, self.name],
+                       check=True, env=dict(os.environ, COPYFILE_DISABLE="1"))
+        rar = self.root / "Wrapped v1.1.7.rar"
+        rar.write_bytes(rar_stored(self.name, patch()))
+        items = [rar, target]
+        for suffix, mode in (("tar", "w"), ("tar.gz", "w:gz"), ("tgz", "w:gz"),
+                             ("tar.bz2", "w:bz2"), ("tar.xz", "w:xz")):
+            dest = self.root / ("Wrapped v1.1.7." + suffix)
+            with tarfile.open(dest, mode) as out:
+                out.add(src, "./payload/" + self.name)
+            items.append(dest)
+        for path in items:
+            with self.subTest(path=path.name):
+                mod, = run_import([path])
+                self.assertEqual(mod["files"], expected["files"])
+                self.assertEqual((mod["name"], mod["version"]), ("Wrapped", "1.1.7"))
+        src.write_bytes(patch(stream=2))
+        side = self.root / (self.name + ".stream")
+        side.write_bytes(b"ab")
+        run_import([src], code="incomplete")
+        self.assertEqual(len(run_import([src, side])[0]["files"]), 2)
+        run_import([side], code="incomplete")
+
+    def test_non_zip_safety(self):
+        target = self.root / "file.tar"
+        for name, kind in (("../" + self.name, tarfile.REGTYPE), ("/root", tarfile.REGTYPE),
+                           ("file", tarfile.SYMTYPE), ("file", tarfile.LNKTYPE), ("named", tarfile.FIFOTYPE)):
+            with tarfile.open(target, "w") as out:
+                item = tarfile.TarInfo(name)
+                item.type = kind
+                if kind in (tarfile.SYMTYPE, tarfile.LNKTYPE):
+                    item.linkname = "../foreign"
+                out.addfile(item)
+            run_import([target], code="unsafe")
+        with tarfile.open(target, "w") as out:
+            for name in (self.name, self.name.upper()):
+                info = tarfile.TarInfo(name)
+                info.size = len(patch())
+                out.addfile(info, io.BytesIO(patch()))
+        run_import([target], code="unsafe")
+        target = self.root / "bad.rar"
+        target.write_bytes(rar_stored(self.name, patch())[:-21])
+        run_import([target], code="invalid")
+        write_zip(target, [(self.name, patch())])
+        run_import([target], code="invalid")
+
+    def test_declared_dependencies(self):
+        for deps, error in ((["MDL3", "HD2 Data Hub"], None), ({"hub": "0.7.5", "MDL3": "3.6.0-dev.1"}, None),
+                            ([{"Name": "HD2 Data Hub"}, {"Id": "mdl3", "Version": "3.6.0-dev.1"}], None),
+                            (["unknown"], "missing"), ({"hub": "0.6.0"}, "version"),
+                            ([{"Name": "MDL3", "Source": "https://example.net"}], "missing")):
+            write_zip(self.zip, [(self.name, patch()), ("manifest.json", json.dumps({"Dependencies": deps}))])
+            result = run_import([self.zip], code=error)
+            if not error:
+                self.assertEqual(result[0]["requires"], {"hub": "0.7.5", "mdl3": "3.6.0-dev.1"})
 
 
 class Interrupted(BaseException):
@@ -248,10 +323,10 @@ class Transaction(unittest.TestCase):
         stage(self.home, True)
         self.assertFalse(any(self.data.iterdir()))
         folder = self.home / "Featured"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["session.zip", "supplies.zip"])
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["hudkit.zip", "session.zip", "supplies.zip"])
         self.assertLess(sum(p.stat().st_size for p in folder.iterdir()), 20_000_000)
         preview = self.home / "scan.json"
-        for key, needed in (("session", "mdl3"), ("supplies", "hub")):
+        for key, needed in (("hudkit", "mdl3"), ("session", "hudkit,mdl3"), ("supplies", "hub")):
             path = folder / (key + ".zip")
             preview.write_text(json.dumps(self.call("scan")))
             out = self.home / (key + ".bin")
@@ -265,19 +340,21 @@ class Transaction(unittest.TestCase):
                 self.assertEqual(toc[200:200 + size], (APP / "Mods" / (key + ".lua")).read_bytes())
             next(e for e in self.catalog["items"] if e["id"] == key)["files"] = package["files"]
             self.parts[key] = package, out.read_bytes()
-            self.call("install", upload=(key, needed))
+            if key == "hudkit":
+                continue
+            self.call("install", upload=(key, *needed.split(",")))
             preview.write_text(json.dumps(self.call("scan")))
             run_import([self.home], code="duplicate", bundled=key, preview=preview)
-        self.assertEqual(self.inventory().db["order"], ["hub", "session", "supplies", "mdl3"])
+        self.assertEqual(self.inventory().db["order"], ["hub", "hudkit", "session", "supplies", "mdl3"])
         self.call("disable", "supplies")
         with self.assertRaisesRegex(self.error, "shared"):
             self.call("remove", "hub")
         self.call("remove", "session", includeUnused=True)
-        self.assertEqual(self.inventory().db["order"], ["hub", "supplies", "mdl3"])
+        self.assertEqual(self.inventory().db["order"], ["hub", "hudkit", "supplies", "mdl3"])
         self.call("disableAll")
         self.assertFalse(any(self.data.iterdir()))
         self.call("enable", "supplies")
-        self.assertEqual(len(list(self.data.iterdir())), 8)
+        self.assertEqual(len(list(self.data.iterdir())), 11)
         self.call("restore")
         self.assertFalse(any(self.data.iterdir()))
         self.call("remove", *self.inventory().db["order"])
@@ -342,6 +419,38 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.inventory().db["order"], ["hub", "mdl3"])
         self.call("remove", "hub", "mdl3")
         self.assertFalse(any(self.data.iterdir()))
+
+    def test_repair_is_scoped_and_never_replaces_a_changed_file(self):
+        self.p0()
+        original = {p: (p.stat().st_ino, p.read_bytes()) for p in self.data.iterdir()}
+        path = self.data / "9ba626afa44a3aa3.patch_0"
+        _, raw = original.pop(path)
+        path.unlink()
+        report = self.call("scan")
+        self.assertEqual([i["id"] for i in report["items"] if i["repairable"]], ["hub"])
+        with self.assertRaisesRegex(self.error, "changed"):
+            self.call("repair", "mdl3")
+        self.call("repair", "hub")
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertTrue(all((p.stat().st_ino, p.read_bytes()) == value for p, value in original.items()))
+        path.write_bytes(b"user replacement")
+        with self.assertRaisesRegex(self.error, "changed"):
+            self.call("repair", "hub")
+        self.assertEqual(path.read_bytes(), b"user replacement")
+
+    def test_custom_shared_dependency(self):
+        local = self.asset("Dependent", 55)
+        self.parts["Dependent"][0]["requires"] = {"hub": "0.7.5"}
+        with self.assertRaisesRegex(self.error, "missing"):
+            self.call("install", upload=("Dependent", "hub"))
+        result = self.call("install", upload=("Dependent", "hub", "mdl3"))
+        self.assertEqual(result["items"][0]["requiredBy"], ["Dependent"])
+        self.call("disable", local)
+        with self.assertRaisesRegex(self.error, "shared"):
+            self.call("remove", "hub")
+        self.call("disableAll")
+        self.assertTrue(all(i["enabled"] for i in self.call("enable", local)["items"]))
+        self.assertFalse(self.call("remove", local, includeUnused=True)["items"])
 
     def test_explicit_cleanup(self):
         self.p0()
