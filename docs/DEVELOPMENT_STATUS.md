@@ -1,12 +1,12 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
+## v1.7.0 · MOD 管理 · Stable 集成
+
+`feature/mod-manager` 已集成 `699224c` 的正式名称和更新修复。最新管理代码 `fb05e83`。复用 2026123170 和 2026123171 的隔离验证，后续核对共享前置、新入口及正式安装包。见[研发与验收报告](reports/v1.7.0-mod-manager.md)和[任务台账](DEVELOPMENT_TASKS.md#mods170)。
+
 ## v1.6.6 · 2026123103 · Stable 候选，未发布
 
 [候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 已完成 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52954569779)、[更新与恢复检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。[图形配置和音效验收](DEVELOPMENT_TASKS.md#stable166)已补齐隔离 DEV 中的 JE 配对修复、1440p 和 4K 原生、DXMT 独立超分、启动器控制官方插帧和关闭后的原帧呈现。DX12 首次切换超时，重新确认隔离实例后完成切换。首次游戏进程提前退出，同一实例复验到达舰桥并确认 VKD3D 活动。保留隔离偏好缓存差异记录。等待用户试听及最终发布确认。当前 Stable 与回退基点均为 v1.6.5，保留 Beta.17 资产和历史通道，暂停后续 Beta。
-
-## v1.7.0 · 2026123171 · 本地 Stable 候选
-
-仅在 `feature/mod-manager` 交付。源码 `d642033`，原有管理流程 `e1c3d64`，独立回退点 `554baed` 继承 v1.6.6 的 `db892ed` 功能。见[候选、实机边界和本地证据](reports/v1.7.0-mod-manager.md)与[接续事项](DEVELOPMENT_TASKS.md#mods170)。保持 v1.6.6 独立开发和发布路径，未合并、推送、发布、修改正式环境或更新服务。后续授权集成时再对齐当时的 Stable 和构建号。
 
 ## v1.6.5 · 2026123009 · Stable 已发布
 

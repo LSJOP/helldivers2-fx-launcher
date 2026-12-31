@@ -20,11 +20,15 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### Local v1.7.0 candidate · Unreleased
+### Mod Manager in v1.7.0
 
-**Mod Manager** includes Featured Mods, Installed and Local Import. Choose the built-in session clock or supply panel, or get HD2 Ping Overlay from its author. Drop a ZIP or folder for a preview. Connect to FX with the game closed to install, disable, update or remove mods. Missing dependencies can be verified from the author’s GitHub download or an original ZIP. After initial MDL3 setup, fully quit and relaunch the game.
+Open **Mod Manager** (⌘3) to browse **Featured Mods**, **Installed** and **Local Import**. All mods are optional. The launcher leaves your game unchanged until you choose to install one.
 
-All mods are opt-in. Unknown files stay read-only. Only supported data patches and hash-verified plugins are accepted. Check the tested build for each item. Third-party mods can cause crashes or account bans. See the [catalog, supported formats and recovery notes](docs/reports/v1.7.0-mod-manager.md) in Chinese. Download links still point to the published version.
+1. Choose **FX Session Clock** or **FX Supply HUD**, or open **Mod sites** for [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) and the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html). Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author.
+2. Drag in a ZIP, 7z, RAR, TAR, folder or patch with its companion files. Review the preview, start FX and connect with the game closed. The launcher reuses existing components and verifies missing ones. The two built-in tools share **FX HUD Kit**. Get [MDL3 and Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or add the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
+3. In **Installed**, toggle mods, repair missing files or replace a version. To play without managed mods, disable all of them. Restore any adopted files before removing the launcher or rolling back. Unknown external files remain untouched.
+
+**Third-party mods may cause crashes or account bans.** Check the tested game build. Only supported data patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
 
 ### v1.6.6 Stable candidate · Unreleased
 
@@ -100,11 +104,15 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.7.0 本地候选 · 尚未发布
+### v1.7.0 新增 MOD 管理
 
-第三页「MOD 管理」包含「精选 MOD」「已安装」「本地导入」。可选择内置的游戏计时器和补给面板。HD2 Ping Overlay 需从作者页面下载。拖入 ZIP 或文件夹即可预览，连接 FX 且游戏退出后可安装、禁用、更新和卸载。缺失的依赖可从作者的 GitHub 获取并校验，也可添加原版 ZIP。首次配置 MDL3 后，请完全退出并重启游戏。
+按 ⌘3 打开「MOD 管理」，可切换「精选 MOD」「已安装」「本地导入」。所有 MOD 都是可选项，默认不安装、不启用。
 
-所有模组默认不安装。来源不明的文件保持只读。仅接受支持的资源补丁和已核对摘要的插件，兼容性以标注的构建为准。第三方模组可能导致崩溃或封禁。请阅读[支持范围、来源和恢复说明](docs/reports/v1.7.0-mod-manager.md)。当前下载链接仍指向已发布版本。
+1. 选择内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板，也可在「MOD 网站」访问 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 和 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 需从作者页面下载。
+2. 拖入 ZIP、7z、RAR、TAR、文件夹或补丁和配套文件。预览后启动并连接 FX，保持游戏退出再安装。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可添加作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
+3. 在「已安装」中切换开关、修复缺失文件或更换版本。想暂时恢复原版时可一键停用全部受管 MOD。如曾接管手动安装的文件，移除启动器或回退版本前请先交还原件。未知外部文件保留原位。
+
+**第三方 MOD 可能导致崩溃或账号封禁。** 请核对对应游戏构建。仅支持可识别的资源补丁及通过摘要校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
 
 ### v1.6.6 正式版候选 · 尚未发布
 

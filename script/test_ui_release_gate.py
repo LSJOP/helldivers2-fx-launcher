@@ -19,9 +19,10 @@ class UIContract(unittest.TestCase):
             "Views/ContentView.swift": ("case .mods: ModManagerView(",),
             "Views/ModManagerView.swift": (
                 ".dropDestination(for: URL.self)", "manager.pick()", "ModShelf(", "InstalledMods(",
-                "mods.scan", "mods.category", "mods.filter", "mods.import", "mods.search"),
+                "mods.scan", "mods.category", "mods.filter", "mods.import", "mods.search", "mods.sites"),
+            "Views/ModShelf.swift": ("mods.prerequisites", "manager.needsDownload(entry)"),
             "Views/InstalledMods.swift": (
-                "manager.run(enabled ? .enable : .disable", "manager.review(.remove", "mods.components"),
+                "manager.run(enabled ? .enable : .disable", "manager.review(.remove", "mods.components", "mods.repair."),
             "Views/ModFeedback.swift": ("manager.run(.install", "mods.recover", "mods.confirm"),
             "Views/DashboardView.swift": (
                 "DashboardCards(", "left: $leftDetail, right: $rightDetail",

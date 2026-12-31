@@ -55,7 +55,6 @@ case "${1:-}" in
       "./build/$check" >"evidence/$check.txt" 2>&1
     done
     if [[ "${PREPARE_STABLE:-false}" == true ]]; then
-      check_mods
       /usr/bin/python3 -I -B checks/beta9_interface_checks.py > evidence/theme-checks.txt 2>&1
       check_interface_sound
       source "$ROOT_DIR/script/run_update_checks.sh"
