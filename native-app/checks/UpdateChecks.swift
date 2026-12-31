@@ -587,7 +587,8 @@ final class ProgressRecorder: @unchecked Sendable {
             guard case .available(let result) = try await run() else { throw NativeUpdateFailure.malformed }
             return result
         }
-        let safeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAjAAAASEQyRlhOYXRpdmUuYXBwL0NvbnRlbnRzL0luZm8ucGxpc3RLy6woKS1KBQBQSwECFAMUAAAACADWFm5d7kDlBQkAAAAHAAAAIwAAAAAAAAAAAAAAgAEAAAAASEQyRlhOYXRpdmUuYXBwL0NvbnRlbnRzL0luZm8ucGxpc3RQSwUGAAAAAAEAAQBRAAAASgAAAAAA")!
+        // Both ZIPs use the product root. Only the second one traverses outside it.
+        let safeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAwAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC9Db250ZW50cy9JbmZvLnBsaXN0S8usKCktSgUAUEsBAhQDFAAAAAgA1hZuXe5A5QUJAAAABwAAADAAAAAAAAAAAAAAAIABAAAAAEhFTExESVZFUlMgMiBGWCBMYXVuY2hlci5hcHAvQ29udGVudHMvSW5mby5wbGlzdFBLBQYAAAAAAQABAF4AAABXAAAAAAA=")!
         let install = try await installCandidate(safeZIP)
         let installCache = try await service.download(install, to: directory)
         try service.verifyForInstallation(install, archive: installCache)
@@ -609,7 +610,7 @@ final class ProgressRecorder: @unchecked Sendable {
 
         try FileManager.default.removeItem(at: installCache)
         try check(true, "signed schema 2 archive passes digest, archive signature and path preflight")
-        let unsafeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAAcAAAASEQyRlhOYXRpdmUuYXBwLy4uLy4uL2VzY2FwZUvLrCgpLUoFAFBLAQIUAxQAAAAIANYWbl3uQOUFCQAAAAcAAAAcAAAAAAAAAAAAAACAAQAAAABIRDJGWE5hdGl2ZS5hcHAvLi4vLi4vZXNjYXBlUEsFBgAAAAABAAEASgAAAEMAAAAAAA==")!
+        let unsafeZIP = Data(base64Encoded: "UEsDBBQAAAAIANYWbl3uQOUFCQAAAAcAAAApAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC8uLi8uLi9lc2NhcGVLy6woKS1KBQBQSwECFAMUAAAACADWFm5d7kDlBQkAAAAHAAAAKQAAAAAAAAAAAAAAgAEAAAAASEVMTERJVkVSUyAyIEZYIExhdW5jaGVyLmFwcC8uLi8uLi9lc2NhcGVQSwUGAAAAAAEAAQBXAAAAUAAAAAAA")!
         let unsafeInstall = try await installCandidate(unsafeZIP)
         do {
             _ = try await service.download(unsafeInstall, to: directory)
