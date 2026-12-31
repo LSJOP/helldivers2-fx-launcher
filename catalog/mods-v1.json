@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "game": 553850,
+  "gameBuild": "27243501",
+  "updatedAt": "2026-12-31T18:28:00Z",
+  "items": [
+    {
+      "id": "session",
+      "platform": "launcher",
+      "name": "FX Session Clock",
+      "summary": {
+        "en": "A compact clock shows time spent in this game session.",
+        "zhCN": "用小计时器显示本次游戏时长。"
+      },
+      "author": "HD2FX",
+      "authorURL": "https://github.com/LSJOP",
+      "cover": "stopwatch",
+      "category": "hud",
+      "recommended": true,
+      "version": "1.1.0",
+      "fileSize": 2499,
+      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
+      "downloadURL": null,
+      "dependencies": {
+        "hudkit": "1.0.0"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "targeted",
+      "sha256": "a705f2bcddcf243ee6f673b785661071b577818c23e2c3469d0c05a7ed018f45",
+      "publishedAt": "2026-12-31T15:53:11Z",
+      "updatedAt": "2026-12-31T15:53:11Z"
+    },
+    {
+      "id": "supplies",
+      "platform": "launcher",
+      "name": "FX Supply HUD",
+      "summary": {
+        "en": "Shows your ammo or heat, stims and grenades together.",
+        "zhCN": "集中显示自己的弹药或热量、治疗针和手雷。"
+      },
+      "author": "HD2FX",
+      "authorURL": "https://github.com/LSJOP",
+      "cover": "shippingbox",
+      "category": "hud",
+      "recommended": true,
+      "version": "1.1.0",
+      "fileSize": 3837,
+      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
+      "downloadURL": null,
+      "dependencies": {
+        "hudkit": "1.0.0",
+        "hub": "0.7.5"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "targeted",
+      "sha256": "3cbe8ef4b87f725bf84ee80af7606fcbde27dc1145b4e7c1d3eba25db6f978d1",
+      "publishedAt": "2026-12-31T15:53:11Z",
+      "updatedAt": "2026-12-31T15:53:11Z"
+    },
+    {
+      "id": "ping",
+      "platform": "nexus",
+      "name": "HD2 Ping Overlay",
+      "summary": {
+        "en": "Shows squad latency, average ping and jitter during missions.",
+        "zhCN": "显示小队延迟、平均延迟和网络波动。"
+      },
+      "author": "Fallsa",
+      "authorURL": "https://www.nexusmods.com/profile/Fallsa",
+      "cover": "antenna.radiowaves.left.and.right",
+      "category": "hud",
+      "recommended": true,
+      "version": "0.1.3",
+      "fileSize": 8124,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/17434",
+      "downloadURL": null,
+      "dependencies": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "tested",
+      "sha256": "4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756d5a09f38e7",
+      "publishedAt": null,
+      "updatedAt": "2026-12-12T00:00:00Z"
+    },
+    {
+      "id": "reminder",
+      "platform": "github",
+      "name": "FX Break Reminder",
+      "summary": {
+        "en": "Show a ten-second break reminder every 45 minutes of play.",
+        "zhCN": "游戏内每 45 分钟显示一次休息提醒，10 秒后自动隐藏。"
+      },
+      "author": "HD2FX",
+      "authorURL": "https://github.com/LSJOP",
+      "cover": "cup.and.saucer",
+      "category": "hud",
+      "recommended": true,
+      "version": "1.0.0",
+      "fileSize": 2293,
+      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher/blob/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder.lua",
+      "downloadURL": "https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder-1.0.0.zip",
+      "dependencies": {
+        "hudkit": "1.0.0"
+      },
+      "gameBuild": "27243501",
+      "compatibility": "targeted",
+      "sha256": "585ba5e63e76079d9fa72da36f8f9dca2de6b9acb8b1e2a8b0a51148668c6d88",
+      "publishedAt": "2026-12-31T18:26:05Z",
+      "updatedAt": "2026-12-31T18:26:05Z"
+    },
+    {
+      "id": "mdl3",
+      "platform": "github",
+      "name": "MDL3",
+      "summary": {
+        "en": "Loads supported runtime mods when the game starts.",
+        "zhCN": "随游戏启动加载支持的运行时插件。"
+      },
+      "author": "Zer0TheObserver",
+      "authorURL": "https://github.com/Zer0TheObserver",
+      "cover": "square.stack.3d.up",
+      "category": "framework",
+      "recommended": false,
+      "version": "3.6.0-dev.1",
+      "fileSize": 15976602,
+      "originalURL": "https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ",
+      "downloadURL": "https://github.com/Zer0TheObserver/MDL3-preview/releases/download/A8FQ/MDL3-3.6.0-dev.1-preview-Data-Hub-0.7.5.zip",
+      "dependencies": {},
+      "gameBuild": "27243501",
+      "compatibility": "tested",
+      "sha256": "bdaa3c524aa5d8ef5ef3548ca04b7c468708b1d0ae5727cfc77be18a4cdf5b91",
+      "publishedAt": "2026-12-19T12:49:49Z",
+      "updatedAt": "2026-12-19T12:49:49Z"
+    },
+    {
+      "id": "camo",
+      "platform": "nexus",
+      "name": "W.C.S. Reborn",
+      "summary": {
+        "en": "Adds camouflage options for weapons and backpacks.",
+        "zhCN": "为武器和背包提供迷彩外观。"
+      },
+      "author": "Code042",
+      "authorURL": "https://www.nexusmods.com/profile/Code042",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "recommended": false,
+      "version": "2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19846",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": null,
+      "updatedAt": "2026-12-17T00:00:00Z"
+    }
+  ]
+}
