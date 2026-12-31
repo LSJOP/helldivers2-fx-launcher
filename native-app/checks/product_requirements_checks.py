@@ -72,16 +72,23 @@ class ProductRequirements(unittest.TestCase):
     def test_dashboard_exposes_two_modes_and_the_official_game_setting(self):
         dashboard = source("Views/DashboardView.swift")
         graphics = block(dashboard, "private var directXOptions", "private var hero")
-        self.assertNotIn("Toggle(", graphics)
+        controls = source("Views/DisplayControls.swift")
+        self.assertIn("DisplayControls(state:", graphics)
+        self.assertIn("state.editDisplay(plan.change)", controls)
+        self.assertIn("state.canEditDisplay", controls)
+        detail = block(dashboard, "private struct DashboardFrameRateDetail", "private struct DashboardMultiplayerLight")
+        self.assertNotIn("Toggle(", detail)
+        for evidence in ("record.generation?.game", "record.generation?.screen", "record.gameWindow", "record.spatialOutput"):
+            self.assertIn(evidence, detail)
         self.assertIn("GraphicsMode.dx11, .dx12", graphics)
         self.assertIn("state.selectGraphicsMode(mode)", graphics)
         self.assertEqual(dashboard.count("state.graphicsDashboardStatus"), 1)
-        self.assertIn("error: state.metalFXError", dashboard)
+        self.assertIn("if let error = settings.error", controls)
         self.assertIn("ui.fx.upgrade", graphics)
         self.assertNotIn("selectCompatibilityTool", dashboard)
-        self.assertIn('Toggle(t("ui.fg.official")', dashboard)
-        self.assertIn("state.requestMetalFX", dashboard)
-        self.assertIn("state.focusOfficialFX", dashboard)
+        self.assertIn('Toggle(t("ui.fg.official")', controls)
+        self.assertIn("state.requestMetalFX", controls)
+        self.assertIn("state.focusOfficialFX", controls)
 
     def test_directx_choice_respects_runtime_and_physical_disk_lock(self):
         store = source("Stores/AppState.swift")

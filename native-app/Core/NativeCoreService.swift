@@ -89,7 +89,7 @@ actor NativeCoreService {
         "observe_dxmt", "observe_game_boot", "observe_dashboard_renderer", "track_dashboard_renderer", "observe_ipv6",
         "expected_ipv6_status", "fresh_ssh", "approved_changes", "configuration", "expected_revision",
         "channel", "match_result", "note", "values", "preview_token", "backup_path",
-        "graphics_mode", "configured_image", "configured_tool", "requested_launch_tools", "graphics_launch", "selected_paths", "generation_enabled", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
+        "graphics_mode", "configured_image", "configured_tool", "requested_launch_tools", "graphics_launch", "selected_paths", "generation_enabled", "generation_inherit", "display_change", "ipv6_enabled", "network_plan", "deployment_plan", "approved_steps", "receipt_id", "restart_vm_approved"]
 
     func request(_ method: String, timeout: TimeInterval = 5,
                  params: [String: JSONValue] = [:], background: Bool = false,
@@ -235,7 +235,9 @@ actor NativeCoreService {
                 throw CoreError("FX_INTEGRITY_UNVERIFIED")
             }
             do {
-                try FXGameProfile.set(requested, domain: Self.generationDomain) {
+                guard let expectedRevision = params["expected_revision"]?.text else { throw CoreError("INVALID_ARGUMENT") }
+                try FXGameProfile.set(requested, domain: Self.generationDomain, expected: expectedRevision,
+                                      inherit: params["generation_inherit"]?.boolean == true) {
                     try context.check()
                     try LaunchService.enforceFXActionInstance(fx, expected: file)
                     let rows = try LaunchService.processTable(context: context)
@@ -246,7 +248,9 @@ actor NativeCoreService {
                 }
             } catch let issue as CoreError { throw issue }
             catch { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
-            return ["enabled": .bool(requested)]
+            let saved = try FXGameProfile.state(domain: Self.generationDomain)
+            guard saved.enabled == requested else { throw CoreError("GRAPHICS_PROFILE_CONFLICT") }
+            return ["enabled": .bool(requested), "revision": .string(saved.revision)]
         case "fx_credential_secret": return try officialCredential(params, context: context)
         case "handshake":
             return ["protocol_min": .number(1), "protocol_max": .number(1),
@@ -399,7 +403,18 @@ actor NativeCoreService {
                 }
             }
             let launch = method == "launch_game" || params["graphics_launch"]?.boolean == true
-            var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx,
+            var display: DisplayChange?
+            if let edit = params["display_change"] {
+                guard launch, mode == .dx11,
+                      let decoded = try? JSONDecoder().decode(DisplayChange.self, from: JSONEncoder().encode(edit)),
+                      decoded.valid, decoded.spatial != true || FXSupport.spatialSupported,
+                      let generation = decoded.generation, !generation || FXSupport.deviceSupported,
+                      try FXGameProfile.read(domain: Self.generationDomain) == generation else {
+                    throw CoreError("GRAPHICS_PROFILE_CONFLICT")
+                }
+                display = decoded
+            }
+            var result = try GraphicsModeService.run(mode: mode, launch: launch, request: request, fx: fx, display: display,
                                                      compatibleBoot: params["credential_guest_boot"]?.text,
                                                      requestedLaunchTools: params["requested_launch_tools"]?.array.compactMap(\.text),
                                                      beforeDispatch: { result in

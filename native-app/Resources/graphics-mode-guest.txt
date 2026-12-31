@@ -1,4 +1,5 @@
 """Fixed SSH worker for the signed FX graphics layer."""
+import base64
 import ctypes
 import fcntl
 import hashlib
@@ -8,6 +9,7 @@ from pathlib import Path
 import re
 import runpy
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -313,6 +315,47 @@ def compatible_dxmt_modules(tool, active, paths):
     return all(str(active / "x86_64-unix" / name) in paths for name in ("ntdll.so", "winemetal.so"))
 
 
+def display_evidence(pid, ticks):
+    """One sample on the existing DXMT observation. Never serialize the process environment."""
+    result = {}
+    try:
+        fields = (Path("/proc") / pid / "environ").read_bytes().split(b"\0")
+        def value(name):
+            found = [item.split(b"=", 1)[1] for item in fields if item.startswith(name + b"=")]
+            require(len(found) <= 1, "display_environment")
+            return found[0] if found else None
+        if (value(b"SteamAppId") or value(b"STEAM_COMPAT_APP_ID")) == GAME.encode():
+            request = value(b"DXMT_METALFX_SPATIAL_SWAPCHAIN")
+            config = value(b"DXMT_CONFIG")
+            if request == b"1" and config in (b"d3d11.metalSpatialUpscaleFactor = 2.0",
+                                               b"d3d11.metalSpatialUpscaleFactor = 1.5"):
+                result["spatialRequested"] = True
+            elif request is None and config is None:
+                result["spatialRequested"] = False
+    except (OSError, Refused):
+        pass
+    try:
+        def query(*args):
+            return subprocess.check_output(args, timeout=1, stderr=subprocess.DEVNULL, text=True,
+                                           env={**os.environ, "LC_ALL": "C"})
+        def focused():
+            root = query("xprop", "-display", ":0", "-root", "GAMESCOPE_FOCUSED_APP", "GAMESCOPE_FOCUSED_WINDOW")
+            require(re.findall(r"(?m)^GAMESCOPE_FOCUSED_APP\(CARDINAL\) = (\d+)$", root) == [GAME], "display_focus")
+            window, = re.findall(r"(?m)^GAMESCOPE_FOCUSED_WINDOW\(CARDINAL\) = ([1-9]\d*)$", root)
+            owner = query("xprop", "-display", ":1", "-id", window, "_NET_WM_PID")
+            require(owner.strip() == "_NET_WM_PID(CARDINAL) = " + pid, "display_pid")
+            return window
+        window = focused()
+        info = query("xwininfo", "-display", ":1", "-id", window)
+        width, = re.findall(r"(?m)^[ \t]*Width: (\d+)$", info)
+        height, = re.findall(r"(?m)^[ \t]*Height: (\d+)$", info)
+        if "Map State: IsViewable" in info and display_size(int(width), int(height)) and focused() == window:
+            result.update(clientWidth=int(width), clientHeight=int(height))
+    except (OSError, ValueError, Refused, subprocess.SubprocessError):
+        pass
+    return result if ticks == game_start_ticks(pid) else {}
+
+
 def observe_dxmt(boot, machine, tool, duration):
     wine = tool / "files/lib/wine"
     deadline = time.monotonic() + duration
@@ -327,7 +370,10 @@ def observe_dxmt(boot, machine, tool, duration):
                     paths = {line.split(maxsplit=5)[-1].strip() for line in maps}
                 if (ticks and b"--use-d3d11" in args and compatible_dxmt_modules(tool, wine, paths)
                         and ticks == game_start_ticks(pid)):
-                    return dict(result, renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}",
+                    evidence = display_evidence(pid, ticks)
+                    if game_start_ticks(pid) != ticks:
+                        return dict(result, renderer="unverified", dxmt_modules_loaded=False)
+                    return dict(result, **evidence, renderer="dxmt_confirmed", renderer_process=f"{boot}:{pid}:{ticks}",
                                 dxmt_modules_loaded=True, actual_graphics_argument="--use-d3d11")
             except (OSError, UnicodeError):
                 continue
@@ -685,7 +731,375 @@ def retire_receipt(steam, home, data, receipt, machine, compat, title, conf):
     start_steam(nonblocking=True)
 
 
-def main(action, expected_boot, expected="-"):
+DISPLAY_SCALES = {"native": [5, 2], "ultraQuality": [4, 3]}
+DISPLAY_FACTORS = {(1920, 1080): "2.0", (2560, 1440): "1.5"}
+
+
+def display_size(width, height):
+    return 640 <= width <= 16384 and 360 <= height <= 16384
+
+
+def display_request(encoded, machine):
+    require(isinstance(encoded, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,1024}={0,2}", encoded),
+            "display_payload")
+    def unique(pairs):
+        require(len(pairs) == len(dict(pairs)), "display_payload")
+        return dict(pairs)
+    intent = json.loads(base64.urlsafe_b64decode(encoded), object_pairs_hook=unique)
+    require(isinstance(intent, dict) and intent.get("machine") == machine and
+            intent.keys() <= {"machine", "width", "height", "scale", "spatial", "generation", "restore", "revision"}
+            and type(intent.get("generation")) is bool, "display_payload")
+    for key in ("spatial", "restore"):
+        require(type(intent.get(key, False)) is bool, "display_payload")
+    require(("width" in intent) == ("height" in intent) and
+            all(type(intent[k]) is int and 1 <= intent[k] <= 16384 for k in ("width", "height") if k in intent)
+            and ("scale" not in intent or intent["scale"] in tuple(DISPLAY_SCALES)), "display_payload")
+    if "revision" in intent:
+        require(isinstance(intent["revision"], str) and re.fullmatch("[0-9a-f]{64}", intent["revision"]),
+                "display_payload")
+    if intent.get("restore"):
+        require("revision" in intent and not {"width", "scale", "spatial"}.intersection(intent), "display_payload")
+    return intent
+
+
+def display_fields(raw):
+    """Patch numeric spans only. No serialization of the game's other settings."""
+    text = raw.decode("utf-8")
+    sections = list(re.finditer(r"(?ms)^render_settings[ \t]*=[ \t]*\{[ \t]*\r?\n(.*?)^\}[ \t]*\r?$", text))
+    require(len(sections) == 1, "display_format")
+    section = sections[0]
+    def field(name, pattern, nested=False):
+        starts = list(re.finditer(r"(?m)^[ \t]*" + name + r"[ \t]*=", text))
+        require(len(starts) == 1, "display_format")
+        offset = starts[0].start()
+        require((section.start(1) <= offset < section.end(1)) == nested, "display_format")
+        indent = r"[ \t]+" if nested else ""
+        match = re.compile(indent + name + r"[ \t]*=[ \t]*" + pattern + r"[ \t]*\r?$", re.M).match(text, offset)
+        require(match is not None, "display_format")
+        return match
+    size = r"\[\s*([1-9]\d{2,4})\s+([1-9]\d{2,4})\s*\]"
+    screen = field("screen_resolution", size)
+    render = field("render_resolution", size, True)
+    require(screen.groups() == render.groups(), "display_size_conflict")
+    quality = field("upscaling_quality", r"(\d{1,2})", True)
+    factor = field("render_resolution_factor_index", r"(\d{1,2})", True)
+    full = (field("fullscreen", "(true|false)")[1] == "true" and
+            field("borderless_fullscreen", "(true|false)")[1] == "false")
+    fixed = (field("upscaling_method", r"(\d+)", True)[1] == "0" and
+             field("drs_target_setting", r"(\d+)")[1] == "0")
+    values = [int(n) for n in (*screen.groups(), quality[1], factor[1])]
+    require(display_size(*values[:2]), "display_format")
+    def edited(new):
+        result = text
+        spans = [m.span(i) for m in (screen, render, quality, factor) for i in range(1, m.lastindex + 1)]
+        for (a, b), value in sorted(zip(spans, new[:2] + new), reverse=True):
+            if int(text[a:b]) != value:
+                result = result[:a] + str(value) + result[b:]
+        return result.encode()
+    return values, full, fixed, edited
+
+
+def display_modes(steam, title):
+    path, _, launch = select_vdf(steam, title["vdf_entries"])
+    require("DXMT_CONFIG" not in launch and "DXMT_METALFX_SPATIAL_SWAPCHAIN" not in launch,
+            "display_external_override")
+    values, *_ = title["vdf_entries"](path.read_text())
+    global_mode = values.get(("userlocalconfigstore", "gamescope", "gameresolutionglobal"), ("",))[0]
+    # :1 can still be at the idle window size before Steam applies its game
+    # resolution. Only supplement it with explicitly selected, measured modes.
+    modes = set()
+    try:
+        listing = subprocess.check_output(["xrandr", "--display", ":1", "--current"],
+                                          stderr=subprocess.DEVNULL, text=True, timeout=3)
+        if len(re.findall(r"(?m)^\S+ connected ", listing)) == 1 and "\ngamescope connected " in listing:
+            modes.update(re.findall(r"(?m)^[ \t]+([1-9]\d{2,4}x[1-9]\d{2,4})[ \t]+[0-9]", listing))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    overrides = [key for key in values if GAME in key and "resolution" in key[-1]]
+    if overrides:
+        # Do not apply the global policy over an unverified title override.
+        modes.clear()
+    if modes and re.fullmatch(r"[1-9]\d{2,4}x[1-9]\d{2,4}", global_mode):
+        w, h = map(int, global_mode.split("x"))
+        modes = {mode for mode in modes if all(int(n) <= limit for n, limit in zip(mode.split("x"), (w, h)))}
+        modes.add(global_mode)
+        if global_mode == "3840x2160":
+            modes.update(("1920x1080", "2560x1440"))
+    return path, sorted(mode for mode in modes if display_size(*map(int, mode.split("x"))))[:128]
+
+
+def display_source(factor):
+    # Compatible can be selected for other titles. The launcher never
+    # imports or evaluates a user's file, and emits only these fixed bytes.
+    require(factor in DISPLAY_FACTORS.values(), "display_factor")
+    return ("import os\nuser_settings = {}\n"
+            "if (os.environ.get('SteamAppId') or os.environ.get('STEAM_COMPAT_APP_ID')) == '553850':\n"
+            "    user_settings = {'DXMT_METALFX_SPATIAL_SWAPCHAIN': '1', "
+            "'DXMT_CONFIG': 'd3d11.metalSpatialUpscaleFactor = " + factor + "'}\n").encode()
+
+
+def display_cache_safe(tool, script):
+    # Proton imports user_settings. Never remove or execute an existing cache.
+    # Reject a cache that Python could use instead of our new source, even for
+    # rapid switches between equal-length factors in the same second.
+    cache = tool / "__pycache__"
+    if os.path.lexists(cache):
+        require(cache.is_dir() and cache.resolve() == cache, "display_cache")
+        st = script.stat()
+        used = set()
+        for item in cache.glob("user_settings.*.pyc"):
+            _, raw = display_file(item)
+            require(raw and len(raw) >= 16 and raw[4:8] == bytes(4), "display_cache")
+            if int.from_bytes(raw[12:16], "little") == st.st_size:
+                used.add(int.from_bytes(raw[8:12], "little"))
+        if int(st.st_mtime) in used:
+            stamp = int(st.st_mtime) - 1
+            while stamp in used:
+                stamp -= 1
+            os.utime(script, (st.st_atime, stamp), follow_symlinks=False)
+            require(int(script.stat().st_mtime) not in used, "display_cache")
+
+
+def display_file(path, limit=1 << 20):
+    if not os.path.lexists(path):
+        return None, None
+    st = path.lstat()
+    require(path.resolve() == path and stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and
+            st.st_uid == os.getuid() and not st.st_mode & 0o002 and st.st_size <= limit, "display_file")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as handle:
+        require(os.path.samestat(st, os.fstat(handle.fileno())), "display_changed")
+        raw = handle.read(limit + 1)
+    require(len(raw) == st.st_size, "display_changed")
+    return (st.st_dev, st.st_ino, st.st_mode & 0o777, hashlib.sha256(raw).hexdigest()), raw
+
+
+def display_move(src, dest, exchange):
+    # RENAME_NOREPLACE for empty slots, RENAME_EXCHANGE otherwise. Neither
+    # destroys a concurrently changed file.
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(src), -100, os.fsencode(dest), 2 if exchange else 1):
+        raise OSError(ctypes.get_errno(), "display_move")
+
+
+def display_sync(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def display_commit(state, replacements, verify):
+    """Keep displaced bytes until every readback succeeds, including the receipt."""
+    staging = Path(tempfile.mkdtemp(dir=state, prefix="display-"))
+    undo, staged = [], {}
+    try:
+        for path, before, data in replacements:
+            slot = staging / path.name
+            if data is not None:
+                with slot.open("xb") as handle:
+                    os.fchmod(handle.fileno(), before[2] if before else 0o600)
+                    handle.write(data)
+                    handle.flush()
+                    staged[slot] = display_file(slot)[0]
+                    if path.name == "user_settings.py":
+                        display_cache_safe(path.parent, slot)
+                    os.fsync(handle.fileno())
+            after, check = display_file(slot)
+            require(check == data and display_file(path)[0] == before, "display_changed")
+            if after is None:
+                display_move(path, slot, False)
+            else:
+                display_move(slot, path, before is not None)
+            undo.append((path, slot, before, after))
+            require(display_file(slot)[0] == before and display_file(path)[0] == after, "display_changed")
+            display_sync(path.parent)
+            display_sync(staging)
+        result = verify()
+        require(all(display_file(p)[0] == new for p, _, _, new in undo), "display_changed")
+    except Exception as failure:
+        complete = True
+        for path, slot, before, after in reversed(undo):
+            try:
+                if display_file(path)[0] != after:
+                    complete = False
+                    continue
+                if before is None:
+                    display_move(path, slot, False)
+                else:
+                    display_move(slot, path, after is not None)
+                # A late writer may have raced the reverse exchange. Put
+                # their version back if our restoration still owns the slot.
+                if display_file(slot)[0] != after:
+                    if display_file(path)[0] == before:
+                        display_move(slot, path, before is not None)
+                    complete = False
+                display_sync(path.parent)
+                complete &= display_file(path)[0] == before
+            except (OSError, Refused):
+                complete = False
+        if not complete:
+            raise Refused("display_recovery_required") from failure
+        # Only remove files we staged. Conflicting replacements stay private.
+        for slot, expected in staged.items():
+            if display_file(slot)[0] == expected:
+                slot.unlink()
+        if not any(staging.iterdir()):
+            staging.rmdir()
+        raise Refused("display_rolled_back") from failure
+    # A failed cleanup must not turn a verified commit into a failed
+    # operation. Any retained backups remain in the private state directory.
+    try:
+        for _, slot, before, _ in undo:
+            if before is not None and display_file(slot)[0] == before:
+                slot.unlink()
+        staging.rmdir()
+    except (OSError, Refused):
+        pass
+    return result
+
+
+def display_transaction(steam, title, intent, status, expected):
+    root = steam / "compatibilitytools.d" / COMPATIBLE
+    tool = root / "tool"
+    data = steam / "steamapps/compatdata/553850-proton-fx-reclaim"
+    state = steam / ("." + COMPATIBLE)
+    game, script, journal = data / GAME_CONFIG, tool / "user_settings.py", state / "display-v1.json"
+    machine = intent["machine"]
+    def guard():
+        ensure_idle()
+        require(not run("pgrep", "-ix", "start_protected", optional=True).strip(), "steam_game_running")
+        now = status()
+        require(now["mapping"] == expected and now["tool"] == COMPATIBLE and
+                now["graphics"] == "dxmt" and not now["migration"], "display_target")
+        for directory in (state, data, data / "pfx", data / "pfx/drive_c/windows/system32", tool, game.parent):
+            st = directory.lstat()
+            require(directory.resolve() == directory and stat.S_ISDIR(st.st_mode) and
+                    st.st_uid == os.getuid() and not st.st_mode & 0o002, "display_target")
+        require(not state.stat().st_mode & 0o077, "display_target")
+        _, manifest = display_file(steam / "steamapps/appmanifest_553850.acf")
+        require(manifest and re.findall(rb'(?im)^[ \t]*"appid"\s+"([0-9]+)"[ \t]*\r?$', manifest)
+                == [GAME.encode()], "display_target")
+        verify_compatible(root)
+        return now
+
+    def lock(path):
+        st = path.lstat()
+        require(stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid == os.getuid(), "display_lock")
+        file = os.fdopen(os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK), "r+b")
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            require(os.path.samestat(st, os.fstat(file.fileno())), "display_lock")
+            return file
+        except Exception:
+            file.close()
+            raise
+
+    require(state.resolve() == state and data.resolve() == data, "display_target")
+    with lock(state / "lock") as installed, lock(data / "pfx.lock") as prefix:
+        def check_locks():
+            for file, path in ((installed, state / "lock"), (prefix, data / "pfx.lock")):
+                require(os.path.samestat(os.fstat(file.fileno()), path.lstat()), "display_target")
+        initial = guard()
+        account, modes = display_modes(steam, title)
+        def binding():
+            return mapping_id([machine, expected, account.parent.parent.name, data.stat().st_ino,
+                               (data / "pfx").stat().st_ino, root.stat().st_ino])
+        scope = binding()
+        config_id, config = display_file(game)
+        require(config is not None, "display_no_config")
+        values, full, fixed, edited = display_fields(config)
+        receipt_id, raw = display_file(journal, 8192)
+        receipt = json.loads(raw) if raw is not None else {}
+        require(isinstance(receipt, dict), "display_receipt")
+        same_scope = raw is None or receipt.get("scope") == scope
+        if not same_scope:
+            receipt = {}
+        script_id, source = display_file(script)
+        previous = receipt.get("factor")
+        owned = (source is None and previous is None) or (
+            source is not None and previous in DISPLAY_FACTORS.values()
+            and receipt.get("script") == list(script_id) and source == display_source(previous))
+        owned = owned and not any(os.path.lexists(tool / f"user_settings{ext}") for ext in ("", ".pyc", ".so"))
+        # A normal game exit can replace the file, rewrite mode indices or
+        # normalize unrelated floats. Across launches bind only the settings
+        # we manage. Within a transaction compare every byte and inode.
+        def fingerprint(params, stamp, script_stamp):
+            return mapping_id([scope, params, full, fixed, stamp, script_stamp])
+        revision = fingerprint(values, receipt_id, script_id)
+        current = values + [previous]
+        restore = intent.get("restore", False)
+        changed = restore or any(key in intent for key in ("width", "scale", "spatial"))
+        backup = receipt.get("before")
+        can_restore = (owned and receipt.get("after") == current and isinstance(backup, list) and
+                       len(backup) == 5 and all(type(i) is int and 0 <= i <= 16384 for i in backup[:4]) and
+                       display_size(*backup[:2]) and max(backup[2:4]) <= 99 and
+                       (backup[4] is None or backup[4] == DISPLAY_FACTORS.get(tuple(backup[:2]))))
+        def report(now, params, fingerprint, undo):
+            scale = next((key for key, indexes in DISPLAY_SCALES.items() if fixed and params[2:4] == indexes), "unknown")
+            return {**now, "display": dict(width=params[0], height=params[1], scale=scale,
+                                         spatial=(params[4] is not None) if owned else None,
+                                         revision=fingerprint, modes=modes if full else [], canRestore=undo)}
+        require(intent.get("revision", revision) == revision, "display_changed")
+        if not changed:
+            return report(initial, current, revision, can_restore)
+        require(owned, "display_external_override")
+        require(same_scope, "display_target")
+        if restore:
+            require(can_restore, "display_restore_conflict")
+            target = backup
+        else:
+            target = current.copy()
+            if "width" in intent:
+                target[:2] = [intent["width"], intent["height"]]
+                require(full and "%dx%d" % tuple(target[:2]) in modes, "display_mode")
+            if "scale" in intent:
+                require(fixed, "display_scale")
+                target[2:4] = DISPLAY_SCALES[intent["scale"]]
+            if intent.get("spatial", previous is not None):
+                require(tuple(target[:2]) in DISPLAY_FACTORS, "display_spatial")
+                target[4] = DISPLAY_FACTORS[tuple(target[:2])]
+            else:
+                target[4] = None
+        if target[4]:
+            require(not intent["generation"], "display_combination")
+            require(full and fixed and target[2:4] == DISPLAY_SCALES["native"]
+                    and "%dx%d" % tuple(target[:2]) in modes and "3840x2160" in modes, "display_spatial")
+        if current == target:
+            return report(initial, current, revision, can_restore)
+        updated = edited(target[:4])
+        new_source = display_source(target[4]) if target[4] else None
+        def replacements():
+            guard()
+            check_locks()
+            require(binding() == scope, "display_target")
+            if updated != config:
+                yield game, config_id, updated
+            if source != new_source:
+                yield script, script_id, new_source
+            new_script, check = display_file(script)
+            require(check == new_source and (source != new_source or new_script == script_id), "display_changed")
+            record = dict(scope=scope, factor=target[4], script=new_script,
+                          before=None if restore else current, after=target)
+            yield journal, receipt_id, json.dumps(record, sort_keys=True).encode()
+
+        def verify():
+            now = guard()
+            check_locks()
+            require(binding() == scope and display_modes(steam, title) == (account, modes), "display_changed")
+            new_game, checked = display_file(game)
+            new_script, checked_source = display_file(script)
+            new_receipt, saved = display_file(journal)
+            require(checked == updated and display_fields(checked)[0] == target[:4] and
+                    (updated != config or new_game == config_id) and checked_source == new_source and
+                    (new_source != source or new_script == script_id) and json.loads(saved)["after"] == target,
+                    "display_changed")
+            now["changed"] = True
+            return report(now, target, fingerprint(target[:4], new_receipt, new_script), not restore)
+        return display_commit(state, replacements(), verify)
+
+
+def main(action, expected_boot, expected="-", display=None):
     boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
     require(boot == expected_boot, "guest_boot_changed")
     gfx = next((word.split("=", 1)[1] for word in Path("/proc/cmdline").read_text().split()
@@ -717,6 +1131,11 @@ def main(action, expected_boot, expected="-"):
                 "steam_compatibility_changed")
         return dict(state="configured", boot=boot, machine=machine, graphics=gfx, tool=tool,
                     mapping=mapping_id(now), migration=receipt.is_file())
+    if action == "display":
+        try:
+            return display_transaction(steam, title, display_request(display, machine), status, expected)
+        except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as failure:
+            raise Refused("display_unavailable") from failure
     if action == "inspect":
         return status()
     if action == "retire":

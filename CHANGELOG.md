@@ -8,7 +8,15 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
-No pending changes.
+### v1.6.6
+
+<!-- highlights-en:start -->
+- Choose Performance, Balanced or Quality in Graphics Mode, or customize the resolution and render scale.
+- Control DXMT upscaling and FX MetalFX 2× separately. Existing settings are preserved until you make a change.
+- Game Performance shows the last verified FX snapshot. Missing measurements stay unknown.
+<!-- highlights-en:end -->
+
+DX11 presets use Native 100%. Performance and Balanced request 1080p and 1440p with 2× respectively. Quality requests 2160p without generation. Available modes depend on the display and Guest. DXMT upscaling cannot be combined with 2× here. DX12 keeps its existing launch path.
 
 ## Beta releases
 

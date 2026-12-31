@@ -129,39 +129,34 @@ final class AppState: ObservableObject {
             refreshGameplaySideEffects()
         }
     }
-    @Published private var generationPreference = (requested: false, error: Optional<ErrorState>.none)
-    var metalFXRequested: Bool { generationPreference.requested }
-    var metalFXError: ErrorState? { generationPreference.error }
+    let displaySettings = DisplaySettings(defaults: NativeLocalization.isolatedUXSmoke ? nil : .standard)
+    var displayScope: String? { NativeLocalization.isolatedUXSmoke ? "fixture" : visibleGraphicsChoiceScope }
+    var metalFXRequested: Bool {
+        displaySettings.entry(displayScope).pending?.generation ?? displaySettings.profile?.enabled ?? false
+    }
     var needsFXUpdate: Bool { fxSelection.selected != nil && !FXSupport.accepts(fxSelection.selected?["version"]?.text) }
-    var canEditMetalFX: Bool {
-        if NativeLocalization.isolatedUXSmoke { return true }
-        return !tasks.busy && !gameMaintenancePaused && selectedFXRunning == false &&
-            fxSelection.selected != nil && !needsFXUpdate && (metalFXRequested || FXSupport.deviceSupported)
+    var canEditDisplay: Bool {
+        NativeLocalization.isolatedUXSmoke || (canSelectGraphicsMode && canPrepareEnvironment && graphicsChoice == .dx11 &&
+            fxSelection.selected != nil && displaySettings.profile != nil && !graphicsRecoveryRequired)
     }
 
     func refreshMetalFXPreference() {
         guard !NativeLocalization.isolatedUXSmoke, !NativeLocalization.artworkPreviewRequested else { return }
-        let requested = !needsFXUpdate && fxSelection.selected != nil &&
-            (try? FXGameProfile.read(domain: NativeCoreService.generationDomain)) == true
-        if metalFXRequested != requested { generationPreference = (requested, nil) }
+        displaySettings.refresh(selected: !needsFXUpdate && fxSelection.selected != nil)
     }
 
     func requestMetalFX(_ requested: Bool) {
-        guard canEditMetalFX, metalFXRequested != requested else { return }
-        if NativeLocalization.isolatedUXSmoke { generationPreference = (requested, nil); return }
-        generationPreference.error = nil
-        var params = capturedFXAction(root: runtimeRoot)
-        params["generation_enabled"] = .bool(requested)
-        guard params["expected_fx_file"] != nil else { generationPreference.error = ErrorState("FX_IDENTITY_UNVERIFIED"); return }
-        tasks.start { [weak self, params] in
-            guard let self else { return }
-            do {
-                let reply = try await self.core.request("set_game_generation", timeout: 45, params: params)
-                guard reply.result["enabled"]?.boolean == requested else { throw ErrorState("GRAPHICS_PROFILE_CONFLICT") }
-                self.refreshMetalFXPreference()
-            } catch {
-                self.generationPreference.error = error as? ErrorState ?? ErrorState("GRAPHICS_PROFILE_CONFLICT")
-            }
+        guard requested != metalFXRequested else { return }
+        editDisplay(DisplayChange(generation: requested))
+    }
+
+    func editDisplay(_ edit: DisplayChange?) {
+        guard canEditDisplay else { return }
+        if NativeLocalization.isolatedUXSmoke { displaySettings.stage(edit, scope: "fixture"); return }
+        let visible = displayScope
+        savePendingGraphicsChoice { [weak self] scope in
+            guard let self, visible == nil || scope == visible, self.preference(in: scope) == .dx11 else { return }
+            self.displaySettings.stage(edit, scope: scope)
         }
     }
 
@@ -960,7 +955,7 @@ final class AppState: ObservableObject {
     @Published var runtimeRoot = "" {
         didSet {
             if oldValue != runtimeRoot {
-                generationPreference = (false, nil)
+                displaySettings.refresh(selected: false)
                 observedEnvironmentImage = nil
                 checkFXEnvironmentSuccessKey = nil
                 stopFXConnectionObservation()
@@ -1604,7 +1599,12 @@ final class AppState: ObservableObject {
                 input["runtime_root"] = .string(root)
                 input["confirmed"] = .bool(true)
                 input["requested_launch_tools"] = .array([.string(requestedMode.tool)])
+                if launchGame && requestedMode == .dx11 {
+                    input["display_change"] = try await self.displaySettings.begin(capturedScope, core: self.core,
+                        binding: launch, running: self.selectedFXRunning)
+                }
                 var bootInput = input
+                bootInput.removeValue(forKey: "display_change")
                 // A receipt can avoid the Vulkan bootstrap. It cannot replace
                 // the live mapping, inventory or Prefix checks before dispatch.
                 if requestedMode == .dx11, let remembered,
@@ -1639,6 +1639,9 @@ final class AppState: ObservableObject {
                 mutationMayHaveStarted = true
                 try await self.applyGraphics(requestedMode, launch: launchGame, input: input, taskID: taskID,
                     connectionRequest: credentialQuery, connection: connection)
+                if requestedMode == .dx11 && (!launchGame || input["display_change"] != nil) {
+                    self.displaySettings.finish(capturedScope, result: self.environmentWorkflow.evidence)
+                }
                 if modeChange != nil { self.saveGraphicsChoice(requestedMode, scope: capturedScope) }
                 self.rememberEnvironment(connection.binding, root: root, tool: requestedMode.tool, mode: requestedMode)
                 self.environmentWorkflow.completedSteps = 6
@@ -1649,6 +1652,7 @@ final class AppState: ObservableObject {
                 self.appendLog(.success, "environment_workflow: COMPLETED")
             } catch {
                 let failure = error as? ErrorState ?? ErrorState(error is CancellationError ? "CANCELLED" : "PROTOCOL_ERROR")
+                await self.displaySettings.recover(core: self.core)
                 let outcome = CompatibilityPlan.recovery(for: failure, switching: self.graphicsSwitching,
                     mutationPossible: mutationMayHaveStarted, alreadyLocked: self.graphicsRecoveryRequired)
                 if outcome.requiresRecovery && !self.graphicsRecoveryRequired { self.graphicsRecoveryRequired = true }
@@ -1845,6 +1849,9 @@ final class AppState: ObservableObject {
 
     private func completeGraphicsLaunch(_ reply: CoreReply) throws {
         dxmtProcess = reply.result["renderer"]?.text == "dxmt_confirmed" ? reply.result["renderer_process"]?.text : nil
+        if let process = dxmtProcess {
+            frameRateAttempt?.attempt.observeDisplay(reply.result, process: process)
+        }
         launchSession.complete(reply.result, at: reply.observedAt)
         try recordDetectedLaunch(reply)
     }
@@ -1899,7 +1906,6 @@ final class AppState: ObservableObject {
     }
     @Published private(set) var selectedFXRunning: Bool? {
         didSet {
-            if selectedFXRunning == true && oldValue != true { generationPreference.error = nil }
             refreshGameplaySideEffects()
         }
     }

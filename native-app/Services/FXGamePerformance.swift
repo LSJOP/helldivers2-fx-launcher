@@ -76,6 +76,31 @@ enum FXGamePerformance {
         fileprivate let inode: ino_t
         fileprivate let offset: off_t
         private var observedProcess: String?
+        private var displayProcess: String?
+        private var client: String?
+        private var requestedSpatial: Bool?
+        fileprivate var gameWindow: String? {
+            rendererConfirmed && observedProcess == displayProcess ? client : nil
+        }
+
+        mutating func observeDisplay(_ result: [String: JSONValue], process: String) {
+            guard renderer == .dxmt, process == result["renderer_process"]?.text,
+                  result["renderer"]?.text == "dxmt_confirmed",
+                  let w = result["clientWidth"]?.integer, let h = result["clientHeight"]?.integer,
+                  (640...16384).contains(w), (360...16384).contains(h) else { return }
+            displayProcess = process
+            client = "\(w)x\(h)"
+            requestedSpatial = result["spatialRequested"]?.boolean
+        }
+
+        // A request alone cannot establish an output size. Require the
+        // attributed FX game surface as well as the observed client.
+        func spatialOutput(surface: String?) -> Bool? {
+            guard let gameWindow, let surface, let requestedSpatial else { return nil }
+            if !requestedSpatial && gameWindow == surface { return false }
+            if requestedSpatial && ["1920x1080", "2560x1440"].contains(gameWindow) && surface == "3840x2160" { return true }
+            return nil
+        }
         fileprivate private(set) var rendererConflict = false
         fileprivate var rendererConfirmed: Bool { observedProcess != nil && !rendererConflict }
 
@@ -178,6 +203,8 @@ enum FXGamePerformance {
         /// Optional to preserve records persisted before these fields were shown.
         let hitchCountOver50ms, longestFrameMs: Int?
         var generation: OfficialSample? = nil
+        var gameWindow: String? = nil
+        var spatialOutput: Bool? = nil
 
         func encoded() -> Data? { try? JSONEncoder().encode(self) }
 
@@ -191,6 +218,11 @@ enum FXGamePerformance {
                   record.runSeconds.map({ (0...31_536_000).contains($0) }) != false,
                   record.generation?.valid != false,
                   record.focusedSurface == safeSurface(record.focusedSurface),
+                  record.gameWindow == safeSurface(record.gameWindow),
+                  record.gameWindow == nil || record.renderer == .dxmt,
+                  record.spatialOutput == nil || (record.gameWindow != nil && record.focusedSurface != nil &&
+                    (record.spatialOutput == true ? ["1920x1080", "2560x1440"].contains(record.gameWindow ?? "") &&
+                        record.focusedSurface == "3840x2160" : record.gameWindow == record.focusedSurface)),
                   record.protonVersion == safeVersion(record.protonVersion) else { return nil }
             switch (record.longFrameCount, record.longFrameWindowSeconds) {
             case (nil, nil): break
@@ -370,7 +402,8 @@ enum FXGamePerformance {
                       longFrameWindowSeconds: boundedWindows ? sampledSeconds : nil,
                       hitchCountOver50ms: validHitchStats ? windows.reduce(0) { $0 + $1.hitchesOver50ms } : nil,
                       longestFrameMs: validHitchStats ? longest : nil,
-                      generation: FXSupport.accepts(attempt.fxVersion) ? completed.generation : nil)
+                      generation: FXSupport.accepts(attempt.fxVersion) ? completed.generation : nil,
+                      gameWindow: attempt.gameWindow, spatialOutput: attempt.spatialOutput(surface: session.focusedSurface))
     }
 
     private struct CompletedLog {

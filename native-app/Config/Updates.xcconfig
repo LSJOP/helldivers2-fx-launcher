@@ -5,12 +5,12 @@ HD2_LAUNCHER_PRODUCT_SUFFIX =
 HD2_LAUNCHER_BUNDLE_ID = com.lsjop.helldivers2fx.native.phase1
 PRODUCT_NAME = $(HD2_LAUNCHER_PRODUCT_BASE)$(HD2_LAUNCHER_PRODUCT_SUFFIX)
 PRODUCT_MODULE_NAME = HELLDIVERS2FXLauncher
-MARKETING_VERSION = 1.6.4
-CURRENT_PROJECT_VERSION = 2026123008
-// dev/dot packages this Beta only on explicit dispatch with the approved Proton-FX input.
+MARKETING_VERSION = 1.6.6
+CURRENT_PROJECT_VERSION = 2026123101
+// Last independent Beta for note validation. Stable uses MARKETING_VERSION.
 HD2_BETA_RELEASE_VERSION = 1.6.4-beta.17
 // Staging source can be reviewed without creating a signed release candidate.
-HD2_BETA_STAGE_ONLY = NO
+HD2_BETA_STAGE_ONLY = YES
 
 // Stable retains its existing feed and pinned Ed25519 trust root.
 HD2_UPDATE_ENABLED = YES

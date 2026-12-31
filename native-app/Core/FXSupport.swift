@@ -12,6 +12,11 @@ enum FXSupport {
         return value >= floor
     }
 
+    static var spatialSupported: Bool {
+        guard let device = MTLCreateSystemDefaultDevice() else { return false }
+        return MTLFXSpatialScalerDescriptor.supportsDevice(device)
+    }
+
     static var deviceSupported: Bool {
         if #available(macOS 26.0, *), let device = MTLCreateSystemDefaultDevice() {
             return MTLFXFrameInterpolatorDescriptor.supportsDevice(device)
@@ -66,12 +71,38 @@ enum FXGameProfile {
                                          kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String: Any] ?? [:]
     }
 
-    static func set(_ requested: Bool, domain: String, verifyIdle: () throws -> Void) throws {
+    struct State: Codable, Equatable, Sendable {
+        let enabled: Bool
+        let inherited: Bool
+        let revision: String
+    }
+
+    private static func state(_ prefs: [String: Any]) throws -> State {
+        let fields = try profile(prefs[key])
+        var bytes = prefs[key] as? Data ?? Data()
+        bytes.append((prefs[setting] as? Bool).map { $0 ? 1 : 0 } ?? 2)
+        return State(enabled: try enabled(profile: prefs[key], global: prefs[setting]),
+                     inherited: !(fields[setting] is Bool), revision: CoreHash.sha256(bytes))
+    }
+
+    static func state(domain: String) throws -> State { try state(snapshot(domain)) }
+
+    static func set(_ requested: Bool, domain: String, expected: String? = nil,
+                    inherit: Bool = false, verifyIdle: () throws -> Void) throws {
         try verifyIdle()
         let prefs = try snapshot(domain)
-        let current = try enabled(profile: prefs[key], global: prefs[setting])
-        guard requested != current else { return }
-        let encoded = try editing(prefs[key], enabled: requested)
+        let current = try state(prefs)
+        guard expected == nil || expected == current.revision else { throw Failure.changed }
+        let encoded: Data?
+        if inherit {
+            var fields = try profile(prefs[key])
+            fields.removeValue(forKey: setting)
+            encoded = fields.isEmpty ? nil : try JSONSerialization.data(withJSONObject: fields, options: [.sortedKeys])
+            guard try enabled(profile: encoded, global: prefs[setting]) == requested else { throw Failure.changed }
+        } else {
+            guard requested != current.enabled else { return }
+            encoded = try editing(prefs[key], enabled: requested)
+        }
         try verifyIdle()
         guard NSDictionary(dictionary: try snapshot(domain)).isEqual(to: prefs) else { throw Failure.changed }
         func save(_ value: Data?) {

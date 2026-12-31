@@ -523,9 +523,11 @@ enum GraphicsModeService {
         record.shutdownIdentity = nil
     }
 
-    private static func worker(_ operation: String, boot: String, expected: String,
+    private static func worker(_ operation: String, boot: String, expected: String, payload: String? = nil,
                                transport: SSHTransport, context: CoreContext) throws -> [String: JSONValue] {
-        guard ["inspect", "dx11", "dx12", "retire", "runtime", "idle"].contains(operation),
+        guard ["inspect", "dx11", "dx12", "retire", "runtime", "idle", "display"].contains(operation),
+              (operation == "display") == (payload != nil),
+              payload.map({ $0.range(of: "^[A-Za-z0-9_-]{1,1024}={0,2}$", options: .regularExpression) != nil }) ?? true,
               UUID(uuidString: boot)?.uuidString.lowercased() == boot,
               expected == "-" || expected.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
               let url = Bundle.main.url(forResource: "graphics-mode-guest", withExtension: "txt"),
@@ -533,7 +535,8 @@ enum GraphicsModeService {
             throw CoreError("GRAPHICS_WORKER_UNAVAILABLE")
         }
         context.record("graphics_" + operation)
-        let command = "python3 -I -B - \(operation) \(boot) \(expected) <<'HD2FX_GRAPHICS_PROGRAM'\n"
+        let argument = payload.map { " " + $0 } ?? ""
+        let command = "python3 -I -B - \(operation) \(boot) \(expected)\(argument) <<'HD2FX_GRAPHICS_PROGRAM'\n"
             + source + "\nHD2FX_GRAPHICS_PROGRAM\n"
         let result = try transport.run(command, timeout: 180, context: context)
         let state = try GuestService.parse(result.stdout, expected: "GRAPHICS_TRANSACTION_FAILED")
@@ -543,11 +546,11 @@ enum GraphicsModeService {
             let reason = restored ? String(reported.dropFirst("restored:".count)) : reported
             let code = switch reason {
             case "steam_game_running": "GAME_RUNNING"
-            case "graphics_recovery_required", "prefix_recovery_required": "GRAPHICS_RECOVERY_REQUIRED"
+            case "graphics_recovery_required", "prefix_recovery_required", "display_recovery_required": "GRAPHICS_RECOVERY_REQUIRED"
             default: "GRAPHICS_TRANSACTION_FAILED"
             }
             var details: [String: JSONValue] = ["reason": .string(reason)]
-            if restored { details["recovery"] = .string("restored") }
+            if restored || reported == "display_rolled_back" { details["recovery"] = .string("restored") }
             throw CoreError(code, details)
         }
         guard state["boot"]?.text == boot else { throw CoreError("TARGET_CHANGED") }
@@ -588,7 +591,7 @@ enum GraphicsModeService {
     }
 
     static func run(mode: GraphicsMode, launch: Bool, request: LaunchRequest, fx: URL,
-                    compatibleBoot: String? = nil, requestedLaunchTools: [String]? = nil,
+                    display: DisplayChange? = nil, compatibleBoot: String? = nil, requestedLaunchTools: [String]? = nil,
                     beforeDispatch: (inout [String: JSONValue]) -> Void = { _ in }) throws -> [String: JSONValue] {
         guard FXSupport.accepts(LaunchService.fxVersion(fx)) else { throw CoreError("FX_UPDATE_REQUIRED") }
         guard requestedLaunchTools?.contains(mode.tool) != false else { throw CoreError("INVALID_ARGUMENT") }
@@ -751,11 +754,11 @@ enum GraphicsModeService {
         let stored = try compatibleMetalRecord(fx: fx, disk: path)
         guard stored == nil || stored?.machine == machine else { throw CoreError("TARGET_CHANGED") }
 
-        func confirm(_ operation: String, previous: String = "-") throws -> [String: JSONValue] {
+        func confirm(_ operation: String, previous: String = "-", payload: String? = nil) throws -> [String: JSONValue] {
             try proveMutationTarget()
             _ = try GuestService.verify(transport, session: session, context: request.context,
                                         allowDXMT: true, hostIdentity: hostIdentity)
-            let result = try worker(operation, boot: session.boot, expected: previous,
+            let result = try worker(operation, boot: session.boot, expected: previous, payload: payload,
                                     transport: transport, context: request.context)
             guard result["machine"]?.text == binding.machine,
                   result["graphics"] == nil || result["graphics"]?.text == runningMode.renderer else {
@@ -867,7 +870,24 @@ enum GraphicsModeService {
 
         value["changed"] = .bool(value["changed"]?.boolean == true || changed || needsMigration || rebootRequested)
         if initialBoot != session.boot { value["previous_boot"] = .string(initialBoot) }
-        guard launch else { return try scopedResult(value) }
+        func applyDisplay(_ edit: DisplayChange?) throws {
+            guard mode == .dx11, let mapping = value["mapping"]?.text else { throw CoreError("TARGET_CHANGED") }
+            let generation = try FXGameProfile.read(domain: NativeCoreService.generationDomain)
+            let payload = try (edit ?? DisplayChange()).payload(machine: machine, generation: generation)
+            if edit?.guestEdit == true { try markMutation() }
+            let reply = try confirm("display", previous: mapping, payload: payload)
+            try proveMutationTarget()
+            guard reply["mapping"]?.text == mapping, reply["tool"]?.text == mode.tool else { throw CoreError("TARGET_CHANGED") }
+            _ = try GameDisplayReading.checked(reply["display"], against: edit)
+            value["display"] = reply["display"]
+            value["display_changed"] = reply["changed"] ?? .bool(false)
+            if reply["changed"]?.boolean == true { value["changed"] = .bool(true) }
+        }
+        guard launch else {
+            // Missing game settings on first use must not fail environment setup.
+            if mode == .dx11 { try? applyDisplay(nil) }
+            return try scopedResult(value)
+        }
         try waitForSteam(session)
         try proveMutationTarget()
         _ = try GuestService.verify(transport, session: session, context: request.context,
@@ -888,6 +908,10 @@ enum GraphicsModeService {
             }
         }
         _ = try confirm("idle")
+        if let display {
+            try applyDisplay(display)
+            _ = try confirm("idle")
+        }
         beforeDispatch(&value)
         stage("LaunchingGame")
         request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(

@@ -1,6 +1,10 @@
 """Offline checks for the format-sensitive graphics transaction boundaries."""
 from pathlib import Path
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
+import base64
+import ctypes
+import fcntl
+import sys
 import json
 import hashlib
 import os
@@ -527,6 +531,262 @@ class GraphicsChecks(unittest.TestCase):
                                         ("pactl", "set-source-mute", "analog.monitor", "0")])
         finally:
             SCOPE["run"], SCOPE["audio_card"] = original
+
+
+class DisplayChecks(unittest.TestCase):
+    original = (b"fullscreen = true\r\nborderless_fullscreen = false\r\ndrs_target_setting = 0\r\n"
+                b"framerate_limit_enabled = true\r\nrender_settings = {\r\n\tupscaling_method = 0\r\n"
+                b"\tupscaling_quality = 4\r\n\trender_resolution_factor_index = 3\r\n\ttexture = 3\r\n"
+                b"\trender_resolution = [\r\n\t\t1920\r\n\t\t1080\r\n\t]\r\n}\r\n"
+                b"screen_resolution = [ 1920 1080 ]\r\n")
+    idle = ("Screen 0: minimum 16 x 16, current 1816 x 1022, maximum 32767 x 32767\n"
+            "gamescope connected 1816x1022+0+0 (normal left inverted right x axis y axis)\n"
+            "   1816x1022    119.84*+\n   1280x720    119.74\n   320x200     117.55\n")
+    machine, boot = "1" * 32, "2" * 36
+
+    def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        enter = self.stack.enter_context
+        home = Path(enter(tempfile.TemporaryDirectory())).resolve()
+        steam = home / ".local/share/Steam"
+        self.data = steam / "steamapps/compatdata/553850-proton-fx-reclaim"
+        self.game = self.data / MODULE["GAME_CONFIG"]
+        self.script = steam / "compatibilitytools.d" / MODULE["COMPATIBLE"] / "tool/user_settings.py"
+        self.state = steam / ("." + MODULE["COMPATIBLE"])
+        self.conf = steam / "config/config.vdf"
+        self.local = steam / "userdata/1/config/localconfig.vdf"
+        for path in (self.game.parent, self.script.parent, self.state, self.conf.parent,
+                     self.data / "pfx/drive_c/windows/system32", self.local.parent):
+            path.mkdir(parents=True, mode=0o700)
+        self.game.write_bytes(self.original)
+        (steam / "steamapps/appmanifest_553850.acf").write_text('"AppState"\n{\n\t"appid"\t"553850"\n}\n')
+        self.local.write_text("3840x2160")
+        self.mapping = {"name": MODULE["COMPATIBLE"]}
+        self.conf.write_text(json.dumps({"553850": self.mapping}))
+        (self.state / "lock").touch()
+        (self.data / "pfx.lock").touch()
+        def parse(text):
+            app = ("steam", "apps", "553850")
+            return {(*app, "launchoptions"): ("%command%",),
+                    ("userlocalconfigstore", "gamescope", "gameresolutionglobal"): (text,)}, {app: 0}, {}
+        helpers = ({"mappings": json.loads}, {"vdf_entries": parse})
+        read = Path.read_text
+        files = {"/proc/sys/kernel/random/boot_id": self.boot, "/proc/cmdline": "steamac.gfx=dxmt",
+                 "/etc/machine-id": self.machine}
+        def read_text(path, *args, **kwargs):
+            return files[str(path)] if str(path) in files else read(path, *args, **kwargs)
+        enter(mock.patch.object(Path, "home", return_value=home))
+        enter(mock.patch.object(Path, "read_text", read_text))
+        enter(mock.patch.dict(os.environ))
+        self.probe = enter(mock.patch("subprocess.check_output", return_value=self.idle))
+        self.idle_check = mock.Mock()
+        enter(mock.patch.dict(SCOPE, {"layer_helpers": lambda: helpers, "verify_compatible": mock.Mock(),
+                                     "run": mock.Mock(return_value=""),
+                                     "ensure_idle": self.idle_check}))
+        if sys.platform == "darwin":
+            # Same swap/no-replace primitives as Linux, with Darwin flag values.
+            def move(src, dst, exchange):
+                if ctypes.CDLL(None).renamex_np(os.fsencode(src), os.fsencode(dst), 2 if exchange else 4):
+                    raise OSError("renamex_np")
+            enter(mock.patch.dict(SCOPE, {"display_move": move}))
+
+    def request(self, **fields):
+        payload = {"machine": self.machine, "generation": False, **fields}
+        encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode()
+        return MODULE["main"]("display", self.boot, MODULE["mapping_id"](self.mapping), encoded)
+
+    def test_display_presets_restore_and_noop(self):
+        for width, height in [(1920, 1080), (2560, 1440), (3840, 2160)]:
+            with self.subTest(width=width):
+                start = self.request()["display"]
+                self.assertEqual(start["scale"], "ultraQuality")
+                self.assertFalse(start["canRestore"])
+                self.assertIn("2560x1440", start["modes"])
+                self.assertNotIn("320x200", start["modes"])
+                preset = dict(width=width, height=height, scale="native", spatial=False, generation=width != 3840)
+                applied = self.request(**preset, revision=start["revision"])
+                self.assertTrue(applied["changed"])
+                current = applied["display"]
+                self.assertTrue(current["canRestore"])
+                self.assertEqual((current["width"], current["height"], current["scale"], current["spatial"]),
+                                 (width, height, "native", False))
+                self.assertEqual(self.game.read_bytes(),
+                                 self.original.replace(b"1920", str(width).encode()).replace(b"1080", str(height).encode())
+                                 .replace(b"quality = 4", b"quality = 5").replace(b"factor_index = 3", b"factor_index = 2"))
+                self.assertNotIn("changed", self.request(**preset))
+                self.assertEqual(self.request()["display"], current)
+                restored = self.request(restore=True, revision=current["revision"])["display"]
+                self.assertFalse(restored["canRestore"])
+                self.assertEqual(self.game.read_bytes(), self.original)
+                self.assertEqual(self.local.read_text(), "3840x2160")
+
+    def test_custom_size_scale_and_stale_revisions_preserve_external_changes(self):
+        current = self.request(width=1280, height=720)["display"]
+        self.assertEqual(current["scale"], "ultraQuality")
+        saved = self.game.with_suffix(".new")
+        saved.write_bytes(self.game.read_bytes().replace(b"texture = 3", b"texture = 1"))
+        saved.replace(self.game)
+        self.request(restore=True, revision=current["revision"])
+        self.assertEqual(self.game.read_bytes(), self.original.replace(b"texture = 3", b"texture = 1"))
+        self.request(scale="native")
+        previous = self.request(scale="ultraQuality")["display"]
+        self.game.write_bytes(self.game.read_bytes().replace(b"factor_index = 3", b"factor_index = 4"))
+        with self.assertRaisesRegex(MODULE["Refused"], "display_changed"):
+            self.request(restore=True, revision=previous["revision"])
+        changed = self.request()["display"]
+        self.assertEqual(changed["scale"], "unknown")
+        self.assertFalse(changed["canRestore"])
+        with self.assertRaisesRegex(MODULE["Refused"], "display_restore_conflict"):
+            self.request(restore=True, revision=changed["revision"])
+
+    def test_sr_title_only_two_factors_and_no_generation_overlap(self):
+        self.request(scale="native", spatial=True)
+        for width, height, factor in [(1920, 1080, "2.0"), (2560, 1440, "1.5")]:
+            self.assertTrue(self.request(width=width, height=height)["display"]["spatial"])
+            for app in ("123", "553850"):
+                # Execute only the generator's static source in this synthetic test.
+                source = MODULE["display_source"](factor)
+                self.assertEqual(self.script.read_bytes(), source)
+                scope = {}
+                with mock.patch.dict(os.environ, {"SteamAppId": app}):
+                    exec(source, scope)
+                values = scope["user_settings"]
+                if app == "553850":
+                    self.assertEqual(values, {"DXMT_METALFX_SPATIAL_SWAPCHAIN": "1",
+                                              "DXMT_CONFIG": "d3d11.metalSpatialUpscaleFactor = " + factor})
+                else:
+                    self.assertEqual(values, {})
+        with self.assertRaisesRegex(MODULE["Refused"], "display_combination"):
+            self.request(generation=True, spatial=True)
+        off = self.request(spatial=False, generation=True)["display"]
+        self.assertFalse(self.script.exists())
+        with self.assertRaisesRegex(MODULE["Refused"], "display_combination"):
+            self.request(restore=True, revision=off["revision"], generation=True)
+        self.assertFalse(self.script.exists())
+
+    def test_cache_collision_preserves_other_bytes(self):
+        tool = self.script.parent
+        cache = tool / "__pycache__"
+        cache.mkdir()
+        cached = cache / "user_settings.cpython-311.pyc"
+        sample = MODULE["display_source"]("1.5")
+        raw = b"meta" + bytes(4) + (12345).to_bytes(4, "little") + len(sample).to_bytes(4, "little")
+        cached.write_bytes(raw)
+        self.script.write_bytes(sample)
+        os.utime(self.script, (12345, 12345))
+        MODULE["display_cache_safe"](tool, self.script)
+        self.assertNotEqual(int(self.script.stat().st_mtime), 12345)
+        self.assertEqual(cached.read_bytes(), raw)
+        cached.write_bytes(raw[:4] + b"\x01" + raw[5:])
+        with self.assertRaisesRegex(MODULE["Refused"], "display_cache"):
+            MODULE["display_cache_safe"](tool, self.script)
+
+    def test_foreign_or_replaced_script_not_adopted(self):
+        self.script.write_bytes(b"raise Exception('must not be run')\n")
+        self.assertIsNone(self.request()["display"]["spatial"])
+        with self.assertRaisesRegex(MODULE["Refused"], "display_external_override"):
+            self.request(scale="native", spatial=False)
+        self.script.unlink()
+        self.request(scale="native", spatial=True)
+        retained = self.script.with_suffix(".saved")
+        self.script.rename(retained)
+        self.script.write_bytes(retained.read_bytes())
+        with self.assertRaisesRegex(MODULE["Refused"], "display_external_override"):
+            self.request(spatial=False)
+        self.assertEqual(self.script.read_bytes(), retained.read_bytes())
+
+    def test_unsupported_partial_and_unverified_changes_are_rejected(self):
+        for options in (dict(width=1920), dict(width=1234, height=567), dict(width=True, height=1080),
+                        dict(scale="unknown"), dict(spatial=True), dict(restore=True), dict(generation=1),
+                        dict(machine="0"*32), dict(textures=1), dict(spatial=True, width=3840, height=2160)):
+            with self.subTest(options=options), self.assertRaises(MODULE["Refused"]):
+                self.request(**options)
+        self.local.write_text("1920x1080")
+        with self.assertRaisesRegex(MODULE["Refused"], "display_mode"):
+            self.request(width=2560, height=1440)
+        self.assertEqual(self.game.read_bytes(), self.original)
+        self.conf.write_text(json.dumps({"553850": {**self.mapping, "config": "other"}}))
+        with self.assertRaisesRegex(MODULE["Refused"], "display_target"):
+            self.request(scale="native")
+        self.conf.write_text(json.dumps({"553850": self.mapping}))
+        self.idle_check.side_effect = MODULE["Refused"]("steam_game_running")
+        with self.assertRaisesRegex(MODULE["Refused"], "steam_game_running"):
+            self.request(scale="native")
+        self.assertEqual(self.game.read_bytes(), self.original)
+
+    def test_configuration_format_and_symlink_refusal(self):
+        for raw in (self.original + b"screen_resolution = [ 1920 1080 ]\n",
+                    self.original.replace(b"1920", b"2560", 1),
+                    self.original.replace(b"drs_target_setting = 0", b"drs_target_setting = 1"),
+                    self.original.replace(b"upscaling_method = 0", b"upscaling_method = 2")):
+            self.game.write_bytes(raw)
+            with self.assertRaises(MODULE["Refused"]):
+                self.request(scale="native")
+            self.assertEqual(self.game.read_bytes(), raw)
+        target = self.game.with_suffix(".external")
+        self.game.rename(target)
+        self.game.symlink_to(target)
+        with self.assertRaisesRegex(MODULE["Refused"], "display_file"):
+            self.request(scale="native")
+        self.assertEqual(target.read_bytes(), raw)
+
+    def test_readback_failure_reverses_all_writes_and_never_replaces_a_new_edit(self):
+        for race in (False, True):
+            original_modes = SCOPE["display_modes"]
+            def changed(steam, title):
+                if self.script.exists():
+                    if race:
+                        self.game.write_bytes(b"late external change")
+                    raise MODULE["Refused"]("display_changed")
+                return original_modes(steam, title)
+            with self.subTest(race=race), mock.patch.dict(SCOPE, {"display_modes": changed}):
+                with self.assertRaisesRegex(MODULE["Refused"], "display_recovery_required" if race else "display_rolled_back"):
+                    self.request(scale="native", spatial=True)
+                self.assertFalse(self.script.exists())
+                self.assertFalse((self.state / "display-v1.json").exists())
+                self.assertEqual(self.game.read_bytes(), b"late external change" if race else self.original)
+
+    def test_busy_prefix_mismatched_app_and_unavailable_display_never_write(self):
+        with (self.data / "pfx.lock").open("r+b") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with self.assertRaisesRegex(MODULE["Refused"], "display_unavailable"):
+                self.request(scale="native")
+        self.probe.side_effect = FileNotFoundError()
+        self.assertEqual(self.request()["display"]["modes"], [])
+        with self.assertRaisesRegex(MODULE["Refused"], "display_mode"):
+            self.request(width=1920, height=1080)
+        (self.data.parents[1] / "appmanifest_553850.acf").write_text('"appid" "1234"')
+        with self.assertRaisesRegex(MODULE["Refused"], "display_target"):
+            self.request(scale="native")
+        self.assertEqual(self.game.read_bytes(), self.original)
+        self.assertFalse(self.script.exists())
+
+    def test_bad_cache_aborts_before_script_commit(self):
+        cache = self.script.parent / "__pycache__"
+        cache.mkdir()
+        cached = cache / "user_settings.cpython-311.pyc"
+        cached.write_bytes(b"foreign")
+        with self.assertRaisesRegex(MODULE["Refused"], "display_rolled_back"):
+            self.request(scale="native", spatial=True)
+        self.assertEqual(cached.read_bytes(), b"foreign")
+        self.assertFalse(self.script.exists())
+        self.assertEqual(self.game.read_bytes(), self.original)
+        self.assertEqual(list(self.state.iterdir()), [self.state / "lock"])
+
+    def test_runtime_only_same_foreground_process_and_timestamp(self):
+        root = "GAMESCOPE_FOCUSED_APP(CARDINAL) = 553850\nGAMESCOPE_FOCUSED_WINDOW(CARDINAL) = 42\n"
+        pid = "_NET_WM_PID(CARDINAL) = 75\n"
+        info = "  Width: 1920\n  Height: 1080\n  Map State: IsViewable\n"
+        env = (b"SteamAppId=553850\0DXMT_METALFX_SPATIAL_SWAPCHAIN=1\0"
+               b"DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor = 2.0\0")
+        for other, ticks, expected in [
+                (pid, 123, {"clientWidth": 1920, "clientHeight": 1080, "spatialRequested": True}),
+                (pid.replace("75", "76"), 123, {"spatialRequested": True}), (pid, 456, {})]:
+            self.probe.side_effect = [root, pid, info, root, other]
+            with mock.patch.object(Path, "read_bytes", return_value=env), \
+                    mock.patch.dict(SCOPE, {"game_start_ticks": lambda _: ticks}):
+                self.assertEqual(MODULE["display_evidence"]("75", 123), expected)
 
 
 if __name__ == "__main__":

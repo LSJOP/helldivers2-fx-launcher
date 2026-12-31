@@ -57,6 +57,23 @@ final class FileDeploymentBackend: DeploymentBackend {
         try check(GraphicsMode.dx11.tool == GuestService.protonFX && GraphicsMode.dx11.renderer == "dxmt" &&
                   GraphicsMode.dx12.tool == ProtonJERelease.version && GraphicsMode.dx12.renderer == "vulkan",
                   "each renderer has one automatic compatibility tool")
+        let selections: [(DisplayPlan, GameSize, Bool)] = [
+            (.smooth, .init(1920, 1080), true), (.balanced, .init(2560, 1440), true), (.quality, .init(3840, 2160), false)]
+        for (preset, size, fg) in selections {
+            let edit = preset.change
+            try check(edit.valid && edit.plan == preset && edit.size == size && edit.generation == fg &&
+                edit.scale == .native && edit.spatial == false, "game display preset " + preset.rawValue)
+            try check(edit.overlay(.init(scale: .ultraQuality)).plan == nil, "custom render scale clears preset")
+        }
+        try check(!DisplayChange(width: 1920).valid && !DisplayChange(spatial: true, generation: true).valid &&
+                  !DisplayChange(restore: true).valid, "reject incomplete, conflicting or unbound display edits")
+        try check(!GameSize(1920, 1080).fits(.init(3440, 1440)) && GameSize(1720, 720).fits(.init(3440, 1440))
+            && !GameSize(3840, 2160).fits(.init(2560, 1440)), "aspect and size limits")
+        let sparse = DisplayChange(scale: .native)
+        let payload = try sparse.payload(machine: String(repeating: "a", count: 32), generation: false)
+        let decoded = try JSONDecoder().decode([String: JSONValue].self, from: Data(base64Encoded:
+            payload.replacingOccurrences(of: "_", with: "/").replacingOccurrences(of: "-", with: "+"))!)
+        try check(Set(decoded.keys) == ["machine", "generation", "scale"], "scale edit preserves all other fields")
         func recover(_ state: String?, possible: Bool = true, locked: Bool = false, code: String = "CANCELLED")
             -> (requiresRecovery: Bool, error: ErrorState) {
             let failure = ErrorState(code, method: "graphics", details: state.map { ["recovery": .string($0)] } ?? [:])
@@ -103,6 +120,14 @@ final class FileDeploymentBackend: DeploymentBackend {
             }
         }
         try check(try !FXGameProfile.read(domain: domain) && gates == 3, "the original isolated profile was restored")
+        let prior = try FXGameProfile.state(domain: domain)
+        try FXGameProfile.set(true, domain: domain, expected: prior.revision) {}
+        try fails(nil, "stale FX preference cannot overwrite a newer edit") {
+            try FXGameProfile.set(false, domain: domain, expected: prior.revision) {}
+        }
+        let modified = try FXGameProfile.state(domain: domain)
+        try FXGameProfile.set(false, domain: domain, expected: modified.revision, inherit: true) {}
+        try check(try FXGameProfile.state(domain: domain) == prior, "restore inherited per-game preference")
         try FXGameProfile.set(true, domain: domain) {}
         try check(try FXGameProfile.read(domain: domain), "independent domain round trip")
         try FXGameProfile.set(false, domain: domain) {}

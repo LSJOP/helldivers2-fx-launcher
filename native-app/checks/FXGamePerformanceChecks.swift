@@ -46,6 +46,17 @@ import Foundation
             )!
         }
         let attempt = dispatch("1.14.1")
+        var display = attempt
+        let clientPID = boot.lowercased() + ":1234:56"
+        display.observeDisplay(["renderer": .string("dxmt_confirmed"), "renderer_process": .string(clientPID),
+                                "clientWidth": .number(1920), "clientHeight": .number(1080),
+                                "spatialRequested": .bool(true)], process: clientPID)
+        precondition(display.spatialOutput(surface: "3840x2160") == nil)
+        display.observeRenderer(dxmt: clientPID, vkd3d: nil, live: [clientPID])
+        precondition(display.spatialOutput(surface: "1920x1080") == nil)
+        precondition(display.spatialOutput(surface: "3840x2160") == true)
+        display.observeRenderer(dxmt: nil, vkd3d: clientPID, live: [clientPID])
+        precondition(display.spatialOutput(surface: "3840x2160") == nil)
         precondition(attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:32", supervisor: "284|Wed Dec 9", guestBoot: boot))
         precondition(!attempt.matches(fxPath: "/Applications/FX.app", diskIdentity: "16777231:31", supervisor: "284|Wed Dec 9", guestBoot: nil))
