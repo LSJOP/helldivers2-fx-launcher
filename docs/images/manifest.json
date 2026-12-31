@@ -1986,6 +1986,166 @@
       "runtime_state": "Stable DMG app, isolated DEV profile, FX stopped. Featured mods and resource links. No install selected.",
       "sha256": "ecf090effc74eca107363de7939507c69f984c6096aed2eeb69cfd685e193fdf",
       "path": "docs/images/zh-CN/v1.7.0/mods.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:34:30.199463+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods.",
+      "sha256": "cae3993f279a7619dacdfdd92996b0ebfbbc7c26d2e0ee855a250484aed02dc0",
+      "path": "docs/images/en/v1.8.0/mods.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:34:27.131926+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. dashboard.",
+      "sha256": "fb137d0d5a38123c8c20c024eb9d02d28b295e6db8886d047796b0a994413bdd",
+      "path": "docs/images/en/v1.8.0/graphics.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:34:38.269800+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. settings.",
+      "sha256": "488efc9b0d20d227e8e7dd2c280ce8314cb58958b90c8806c474eec76a6a222c",
+      "path": "docs/images/en/v1.8.0/settings.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:34:31.231399+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods-installed.",
+      "sha256": "4c5584711ea55c577de28bc8ef6dc77bf279e0f8e273a3a23e6aff57656aae51",
+      "path": "docs/images/en/v1.8.0/installed.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:34:32.266555+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods-local.",
+      "sha256": "508294c50d41267702b06bf35a9781dfa83ff423e5e2a59e98e7156703068391",
+      "path": "docs/images/en/v1.8.0/import.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:33:21.218695+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods.",
+      "sha256": "d3432e3da8aa1a5b485105c3dc54745a3508976a8708d43b05f2f9d282f0bd5a",
+      "path": "docs/images/zh-CN/v1.8.0/mods.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:33:18.340617+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. dashboard.",
+      "sha256": "eddf895b5e3f1d601180045b5055725a4e816af17b72042c890d2922d8c30a97",
+      "path": "docs/images/zh-CN/v1.8.0/graphics.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:33:26.520542+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. settings.",
+      "sha256": "bd217f85f4670a72c9c73fffb806f61347a95ed39f9ebf3ea583232f873bdee3",
+      "path": "docs/images/zh-CN/v1.8.0/settings.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:33:22.201325+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods-installed.",
+      "sha256": "90011d01c374c98b4818daf6e4b12e443e71b00aca98483ee999d66d4b66ff09",
+      "path": "docs/images/zh-CN/v1.8.0/installed.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.0",
+      "app_build": "2027010101",
+      "source_base_commit": "c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T21:33:23.172999+00:00",
+      "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods-local.",
+      "sha256": "bc8285e1d36d3ab0b9a5d71e7dbf1ea15f85d7582e40523e5bb25536980334f1",
+      "path": "docs/images/zh-CN/v1.8.0/import.jpg"
     }
   ],
   "proton_fx_standalone_selector_review": {

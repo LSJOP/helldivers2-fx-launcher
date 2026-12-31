@@ -11,6 +11,7 @@
 - 从 `56ea625` 接入 `d72159b`，`0065a62` 修正 Esc 焦点，`083ec96` 保留原总览选择并验证同版重启。七步引导临时定位真实控件，退出即恢复。首次安装、已有用户升级和普通重启共用一次启动判断。
 - 沿用「检查环境」和日志。离线只读最近有效记录。写入前展示变更，确认后复核镜像、会话和配置，仅处理匹配的缺项或受管冲突。保留已有备份与回滚机制。无可靠证据时不修复，不以历史记录证明当前插帧已启用。
 - `083ec96` 隔离 Debug 构建通过。两套主题、中英文和两档窗口共 28 处高亮、90 处保护区域比对通过。验证七步跳过、返回、完成、Esc 及升级弹窗。环境 72 项、部署与恢复 212 项、更新管理 45 项通过。实窗和资源证据保留在本地 `native-app/evidence/startup/` 下的 `window-checks.log`、`comparison.json` 和 `bundle-verify.log`。
+- [源码 c36cbeb](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b)使用[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53040052226)的同一套输入。[增量校验](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable180)及[正式包实窗](reports/v1.7.0-mod-manager.md#build180)通过。原始截图、窗口尺寸和摘要保存在本地 `evidence/mod-180/comparison/FX-Launcher-v1.8.0-UI/`，双语 README 只引用逐张复核过的发布窗口。
 - 两项开发合到 `091fd54` 后，按[发布日志 Skill](../.agents/skills/hd2fx-release-notes/SKILL.md)将五条更新写入同一版本的离线索引、十种语言及双语日志。本次未启动 FX 或游戏，未做 Beta 原地升级、舰桥、退出恢复、联机或性能复测。
 
 <a id="mods170"></a>

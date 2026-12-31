@@ -2,7 +2,7 @@
 
 ## v1.8.0 · 2027010101 · Stable 候选
 
-MOD 和首次引导两项开发已合入 `091fd54`。本版包含批量导入、在线推荐、离线安装列表、历史验证、集中界面设置、环境检查和离线更新说明。参见[本版台账](DEVELOPMENT_TASKS.md#mods180)与[MOD 使用和验收](reports/v1.7.0-mod-manager.md#mod-library-v180)。
+[源码 c36cbeb](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b)的[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53040052226)、正式签名、[增量更新](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable180)和[双主题实窗](reports/v1.7.0-mod-manager.md#build180)已核对。本版包含批量导入、在线推荐、离线安装列表、历史验证、集中界面设置、环境检查和离线更新说明。参见[本版台账](DEVELOPMENT_TASKS.md#mods180)与[MOD 使用和验收](reports/v1.7.0-mod-manager.md#mod-library-v180)。
 
 ## v1.7.0 · 2026123172 · Stable 已发布
 

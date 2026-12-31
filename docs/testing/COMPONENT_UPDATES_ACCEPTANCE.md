@@ -2,6 +2,15 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable180"></a>
+
+## v1.7.0 → v1.8.0 · 2027010101
+
+- [源码 c36cbeb](https://github.com/LSJOP/helldivers2-fx-launcher/commit/c36cbebdcb47b3d70b598e9d1b213a5eeb76da4b)由[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53040052226)产出。使用原有 Stable 公钥核对 Ed25519 签名、两份清单、完整包与 Core 包、DMG 及 SHA-256。核对程序入口、Bundle ID、十语言资源、麦克风说明和随包组件。RF-FEX 与 JE 模块不变。
+- 隔离环境中的 v1.7.0（2026123172）更新解析器收到五条双语摘要。测试中改动清单后，解析器在传输前拒绝。有效清单选择 45,174,103 B Core，复用原组件重建 448,659,448 B 的完整目标文件树。通过目标签名、文件树和完整包回退校验。没有覆盖个人安装或执行 Beta 升级。
+- 第一次隔离复制将 95 个目录、6 个符号链接的权限从 0755 收紧到 0700。288 项内容相同，但 RF-FEX 清单因权限不符需要额外下载 6,843,391 B。由已核对公开摘要的旧 ZIP 按原权限解压后，复用两个完整模块并完成 Core 重建。保留了首次不匹配证据，未放松权限或签名检查。
+- 本地留存 `evidence/mod-180/v1.8.0-2027010101/` 下的 `sign.log`、`checks/probe-staged.log`、`checks/name-core.log`、`size-delta.json` 与 `acceptance.json`。参见[实窗与验收边界](../reports/v1.7.0-mod-manager.md#build180)。
+
 <a id="stable170"></a>
 
 ## v1.6.6 → v1.7.0 · 2026123172
