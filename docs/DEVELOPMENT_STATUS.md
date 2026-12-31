@@ -4,7 +4,9 @@
 
 `feature/mod-manager` 已集成 `699224c` 的正式名称和更新修复。补充依赖状态与预览 8b9ba3b，筛选现有构建可用的资源入口 f2c451e。复用 2026123170 和 2026123171 的隔离验证，后续核对共享前置、新入口及正式安装包。见[研发与验收报告](reports/v1.7.0-mod-manager.md)和[任务台账](DEVELOPMENT_TASKS.md#mods170)。
 
-## v1.6.6 · 2026123104 · Stable
+## v1.6.6 · 2026123104 · Stable 已发布
+
+2026-12-31，[v1.6.6](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6) 已设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52983416611)通过。匿名下载的 11 项资产与签名制品一致，两个版本的更新解析器均已验证公开索引。
 
 [源码 699224c](https://github.com/LSJOP/helldivers2-fx-launcher/commit/699224c58c9cf61b5432aa7af1a149e2b7c3cfb5) 已通过 [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52977548221) 和隔离验收。名称修复统一了本地开发、DMG、更新包与实际启动入口。从 v1.6.5 需要一次完整下载。保留 v1.6.5 回滚、独立 Beta 更新和签名根。见[显示及音效实测](DEVELOPMENT_TASKS.md#stable166)与[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。
 
