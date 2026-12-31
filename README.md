@@ -22,7 +22,7 @@ An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX 
 
 ### Local v1.7.0 candidate · Unreleased
 
-**Mod Manager** is the third page. Browse Featured and Installed, then drop a ZIP or folder from the author. Start FX, connect and quit the game before installing, disabling, re-enabling or removing mods. For HD2 Ping Overlay the launcher checks for MDL3 and can fetch and verify missing dependencies from the author’s GitHub. Initial setup may require restarting the game.
+**Mod Manager** includes Featured Mods, Installed and Local Import. Choose the built-in session clock or supply panel, or get HD2 Ping Overlay from its author. Drop a ZIP or folder for a preview. Connect to FX with the game closed to install, disable, update or remove mods. Missing dependencies can be verified from the author’s GitHub download or an original ZIP. After initial MDL3 setup, fully quit and relaunch the game.
 
 All mods are opt-in. Unknown files stay read-only. Only supported data patches and hash-verified plugins are accepted. Check the tested build for each item. Third-party mods can cause crashes or account bans. See the [catalog, supported formats and recovery notes](docs/reports/v1.7.0-mod-manager.md) in Chinese. Download links still point to the published version.
 
@@ -102,7 +102,7 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 ### v1.7.0 本地候选 · 尚未发布
 
-第三页「模组管理」提供「精选模组」和「已安装」。可从作者页面下载后拖入 ZIP 或文件夹。启动 FX、连接并退出游戏后即可安装、禁用、重新启用或卸载。启用 HD2 Ping Overlay 前会检查所需的 MDL3，缺少时可从作者的 GitHub 获取并校验依赖包。首次配置后可能需要重启游戏。
+第三页「MOD 管理」包含「精选 MOD」「已安装」「本地导入」。可选择内置的游戏计时器和补给面板。HD2 Ping Overlay 需从作者页面下载。拖入 ZIP 或文件夹即可预览，连接 FX 且游戏退出后可安装、禁用、更新和卸载。缺失的依赖可从作者的 GitHub 获取并校验，也可添加原版 ZIP。首次配置 MDL3 后，请完全退出并重启游戏。
 
 所有模组默认不安装。来源不明的文件保持只读。仅接受支持的资源补丁和已核对摘要的插件，兼容性以标注的构建为准。第三方模组可能导致崩溃或封禁。请阅读[支持范围、来源和恢复说明](docs/reports/v1.7.0-mod-manager.md)。当前下载链接仍指向已发布版本。
 

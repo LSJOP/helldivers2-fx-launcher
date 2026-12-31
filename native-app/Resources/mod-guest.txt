@@ -14,6 +14,13 @@ DB = "inventory.json"
 INBOX = re.compile(r"inbox-[a-f0-9]{32}")
 CONFIG = "MDL.cfg"
 NATIVE = "mdl_core.dll"
+# Only these loader-generated files may participate in a cleanup transaction.
+# Logs and user language/option files are deliberately outside this set.
+GENERATED = {"ProgramData/MDL3/" + name for name in (
+    "install-state.json", "config.json", "mdl_core_host_api.cache"
+)} | {"ProgramData/MDL/Helldivers2/Languages/" + name for name in (
+    "README.txt", "en.json", "zh-CN.json", "reference-en.json", "Options/README.txt"
+)} | {"users/steamuser/AppData/Local/MDL3/sys-paths.txt"}
 
 
 def encoded(value):
@@ -209,6 +216,7 @@ class Inventory:
         self.verify = verify
         self.home = home
         self.data = self.apps / "common/Helldivers 2/data"
+        self.prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
         self.root = home / ".local/state/HD2FXLauncher/mods-v1"
         self.catalog = {e["id"]: e for e in catalog["items"] if e["files"]}
         self.types = {k for entries in catalog["assetTypes"].values() for k in entries}
@@ -239,8 +247,10 @@ class Inventory:
     def path(self, key):
         if key == DB:
             return self.root / DB
+        if key in GENERATED:
+            return self.prefix / key
         if key in (CONFIG, NATIVE):
-            base = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c/ProgramData"
+            base = self.prefix / "ProgramData"
             return base / ("MDL/Helldivers2" if key == CONFIG else "MDL3") / key
         check(PATCH.fullmatch(key), "unsafe")
         return self.data / key
@@ -317,11 +327,13 @@ class Inventory:
                               enabled=item["enabled"], changed=self.changed(key), stale=item.get("build", self.build) != self.build,
                               dependencyIssue=bad, rollback=bool(item.get("previous")), adopted="backup" in item,
                               localized=item.get("localized", False), order=len(items), requiredBy=required,
+                              content=hashlib.sha256("".join(sorted(f["sha"] for f in item["files"])).encode()).hexdigest(),
                               size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
         for name in self.unknown:
             items.append(dict(id="unknown-" + fingerprint(name), name=name, version="", category="unknown", author="",
                               enabled=True, changed=False, stale=False, dependencyIssue=False, rollback=False, adopted=False,
-                              localized=False, order=len(items), origin="unknown", size=0, requiredBy=[], files=[name]))
+                              localized=False, order=len(items), origin="unknown",
+                              size=self.live[name][1] if name in self.live else -1, requiredBy=[], files=[name]))
         return dict(target=self.target, build=self.build, free=shutil.disk_usage(self.data).free,
                     items=items, token=self.token, pending=self.pending or self.has_inbox(),
                     external=bool(self.foreign or self.unknown), canUndoOrder=bool(self.db["undo"]),
@@ -373,6 +385,9 @@ class Inventory:
                 else:
                     check(re.fullmatch(r"asset-[0-9a-f]{64}", key) and item["category"] in
                           {"armor", "visual", "weapon", "audio", "text", "hud"}, "invalid")
+                    content = sorted(f["sha"] for f in item["files"])
+                    for existing in db["mods"].values():
+                        check(sorted(f["sha"] for f in existing["files"]) != content, "duplicate", existing["name"])
                 check(len({f["key"] for f in item["files"]}) == len(item["files"]), "duplicate")
                 for f in item["files"]:
                     check(PATCH.fullmatch(f["key"]) and 0 <= f["bytes"] <= MAX, "invalid")
@@ -463,11 +478,14 @@ class Inventory:
                     item["build"] = self.build
         elif op in ("remove", "release", "disable", "disableAll", "restore"):
             targets = set(order if op in ("disableAll", "restore") else ids)
-            if op == "remove" and request.get("includeUnused"):
+            if op == "remove" and request.get("includeUnused") and not (foreign or self.unknown):
+                def uses(k, dep):
+                    spec = self.catalog.get(k, {})
+                    return dep in spec.get("requires", {}) or dep in spec.get("recommends", [])
+
                 for dep in ("hub", "mdl3"):
-                    if dep in mods and not any(dep in (self.catalog.get(k, {}).get("requires", {}) or {}) or
-                                               dep in self.catalog.get(k, {}).get("recommends", [])
-                                               for k in (set(mods) | set(foreign)) - targets):
+                    if (dep in mods and not mods[dep].get("backup") and any(uses(k, dep) for k in targets)
+                            and not any(uses(k, dep) for k in set(mods) - targets)):
                         targets.add(dep)
             for key in sorted(targets):
                 item = mods[key]
@@ -610,28 +628,39 @@ class Inventory:
         """Cleanup only a new, exact author component, never an external Prefix."""
         changes = {}
         ctx = db["runtime"]
+        prefix = self.prefix
+        approved = self.catalog["mdl3"].get("runtimeFiles", {})
         if "mdl3" not in self.db["mods"] and "mdl3" in db["mods"] and not db["mods"]["mdl3"].get("backup"):
-            prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
             if prefix.is_dir() and prefix.resolve() == prefix:
                 ctx.update(prefix=directory(prefix).st_ino,
+                           absent=sorted(k for k in GENERATED if k in approved and self.path(k).resolve() == self.path(k)
+                                         and not os.path.lexists(self.path(k))),
                            configAbsent=not os.path.lexists(self.path(CONFIG)),
                            nativeAbsent=not os.path.lexists(self.path(NATIVE)))
         if "mdl3" in self.db["mods"] and "mdl3" not in db["mods"]:
             if ctx and not (self.unknown or self.foreign or returned):
-                prefix = self.apps / "compatdata/553850-proton-fx-reclaim/pfx/drive_c"
                 if prefix.exists() and directory(prefix).st_ino == ctx["prefix"]:
                     if ctx["nativeAbsent"]:
                         current = stamp(self.path(NATIVE))
                         if current:
                             check(current[2] == self.catalog["mdl3"]["nativeSHA"], "changed", NATIVE)
                             changes[NATIVE] = current
+                    for name in ctx.get("absent", []):
+                        check(name in GENERATED, "damaged")
+                        path = self.path(name)
+                        if (name in approved and path.resolve() == path and path.is_file()
+                                and path.stat().st_size == approved[name][0] and path.stat().st_nlink == 1):
+                            current = stamp(path)
+                            if current and current[1:] == approved[name]:
+                                changes[name] = current
                     if request.get("cleanConfig") and ctx["configAbsent"]:
                         current = stamp(self.path(CONFIG))
                         if current:
                             _, cfg = display_file(self.path(CONFIG))
                             check(cfg.startswith(b"return {") and
                                   set(re.findall(rb'mods/[\w/.-]+', cfg)) <=
-                                  {b"mods/codex/hd2_data_hub", b"mods/fallsa/ping_overlay"}, "config")
+                                  {b"mods/codex/hd2_data_hub", b"mods/fallsa/ping_overlay",
+                                   b"mods/hd2fx/session", b"mods/hd2fx/supplies"}, "config")
                             changes[CONFIG] = current
             ctx.clear()
         return changes
@@ -801,6 +830,15 @@ class Inventory:
             else:
                 check(journal and journal["target"] == self.target and journal["build"] == self.build, "recovery")
                 check(journal["steps"][-1][0] == DB and len(journal["steps"]) <= 2050, "recovery")
+                check(len({step[0] for step in journal["steps"]}) == len(journal["steps"]), "recovery")
+                for name, before, after in journal["steps"][:-1]:
+                    if PATCH.fullmatch(name):
+                        continue
+                    check(before and not after and (name in (CONFIG, NATIVE) or name in GENERATED), "recovery")
+                    if name in GENERATED:
+                        check(before[1:] == self.catalog["mdl3"]["runtimeFiles"].get(name), "recovery")
+                    if name == NATIVE:
+                        check(before[2] == self.catalog["mdl3"]["nativeSHA"], "recovery")
                 if folder == "pending":
                     self.undo(journal)
                 else:

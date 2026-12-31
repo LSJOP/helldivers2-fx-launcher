@@ -7,7 +7,39 @@ struct ModImport: Sendable {
     let scratch: ModScratch
     let payload: URL
     var packages: [ModPackage]
+    let contents: [String]
     var size: Int { packages.reduce(0) { $0 + $1.size } }
+
+    init(scratch: ModScratch, payload: URL, packages: [ModPackage]) {
+        self.scratch = scratch
+        self.payload = payload
+        self.packages = packages
+        // Independent of filenames and archive order. The Guest repeats this
+        // check against current, verified bytes before changing any slot.
+        contents = packages.map { CoreHash.sha256(Data($0.files.map(\.sha).sorted().joined().utf8)) }
+    }
+
+    func previewIssue(in inventory: ModInventory, catalog: ModCatalog) -> ModFailure? {
+        var seen = Set<String>(), newContent = false
+        for (package, digest) in zip(packages, contents) {
+            guard seen.insert(digest).inserted else { return .init(.duplicate, package.name) }
+            if let same = inventory.items.first(where: { $0.content == digest }) {
+                if same.id != package.id || catalog[same.id] == nil { return .init(.duplicate, same.name) }
+                if !same.enabled && packages.count > 1 { newContent = true }
+                continue
+            }
+            newContent = true
+            if let installed = inventory[package.id] {
+                if !installed.managed { return .init(.conflict, installed.name) }
+                if installed.changed { return .init(.changed, installed.name) }
+            }
+            let banks = Set(package.files.map { String($0.key.prefix(16)) })
+            if let unknown = inventory.items.first(where: {
+                $0.origin == "unknown" && banks.contains(String($0.name.prefix(16)).lowercased())
+            }) { return .init(.conflict, unknown.name) }
+        }
+        return newContent ? nil : .init(.duplicate, packages.first?.name ?? "")
+    }
 
     static func join(_ imports: [Self]) throws -> Self {
         guard let first = imports.first else { throw ModFailure(.incomplete) }
@@ -30,6 +62,18 @@ struct ModImport: Sendable {
 }
 
 enum ModImporter {
+    static func bundled(_ id: String, catalog: ModCatalog, resources: URL? = Bundle.main.resourceURL) throws -> ModImport {
+        guard let base = resources?.resolvingSymlinksInPath(), let entry = catalog[id], entry.bundled,
+              let size = entry.archiveBytes, let digest = entry.packageSHA else { throw ModFailure(.catalog) }
+        let file = base.appendingPathComponent("Featured").appendingPathComponent(id + ".zip")
+        guard file.resolvingSymlinksInPath().path == file.path,
+              try file.resourceValues(forKeys: [.fileSizeKey]).fileSize == size,
+              try CoreHash.sha256File(file, limit: size) == digest else { throw ModFailure(.catalog) }
+        let batch = try analyze([file], catalog: catalog)
+        guard batch.packages.map(\.id) == [id] else { throw ModFailure(.catalog) }
+        return batch
+    }
+
     private struct Part {
         let input: ModArchive.File
         let key, stem, suffix: String

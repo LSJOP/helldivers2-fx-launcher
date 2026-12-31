@@ -28,6 +28,9 @@ struct ModFeedback: View {
         } else if manager.success {
             Label(copy("ui.mod.success"), systemImage: "checkmark.circle")
                 .foregroundStyle(.secondary).font(TacticalTypography.body).accessibilityIdentifier("mods.success")
+            if manager.firstSetup {
+                Text(copy("ui.mod.mdl3Use")).font(TacticalTypography.body)
+            }
         }
     }
 
@@ -42,7 +45,9 @@ struct ModFeedback: View {
     }
 
     private func review(_ request: ModRequest) -> some View {
-        let list = request.ids.compactMap { manager.inventory?[$0]?.name }
+        let ids = request.operation == .restore ? manager.managed.map(\.id) : request.ids
+        let list = ids.compactMap { manager.inventory?[$0]?.name }
+        let unused = manager.unusedComponents(removing: ids)
         let action = switch request.operation {
         case .adopt: "ui.mod.adopt"
         case .release: "ui.mod.release"
@@ -58,11 +63,15 @@ struct ModFeedback: View {
             if !list.isEmpty { Text(list.joined(separator: " · ")).font(TacticalTypography.module) }
             Text(copy(note)).fixedSize(horizontal: false, vertical: true)
             if request.operation == .remove {
-                if request.ids.contains("ping") || request.ids.contains("hub") {
-                    Toggle(copy("ui.mod.unused"), isOn: $manager.includeUnused)
+                if ids.contains(where: { manager.inventory?[$0]?.adopted == true }) {
+                    TacticalWarningBanner(text: copy("ui.mod.adoptedRemoval"))
+                }
+                if !unused.isEmpty {
+                    Toggle(copy("ui.mod.unused") + " · " + unused.map(\.name).joined(separator: " + "), isOn: $manager.includeUnused)
                         .tacticalSwitch(size: .small).accessibilityIdentifier("mods.unused")
                 }
-                if manager.inventory?.canClean == true && (request.ids.contains("mdl3") || manager.includeUnused) {
+                if manager.inventory?.canClean == true && manager.inventory?.external == false &&
+                    (ids.contains("mdl3") || (manager.includeUnused && unused.contains { $0.id == "mdl3" })) {
                     Toggle(copy("ui.mod.cleanConfig"), isOn: $manager.cleanConfig)
                         .tacticalSwitch(size: .small).accessibilityIdentifier("mods.clean")
                 }
@@ -87,16 +96,15 @@ struct ModPreview: View {
     }
 
     private var required: Int {
-        let needed = manager.catalog?.items.filter { entry in
-            entry.component && manager.inventory?[entry.id] == nil && !batch.packages.contains { $0.id == entry.id }
-        } ?? []
-        let dependency = manager.needsLoader ? needed.flatMap(\.files).reduce(0) { $0 + $1.bytes } : 0
+        let needed = manager.missing(for: batch.packages.map(\.id)).compactMap { manager.catalog?[$0] }
+        let dependency = needed.flatMap(\.files).reduce(0) { $0 + $1.bytes }
         return (batch.size + dependency) * 3 + (8 << 20)
     }
 
     var body: some View {
         let replacing = batch.packages.contains { manager.inventory?[$0.id]?.managed == true }
         let insufficient = (manager.inventory?.free ?? .max) < required
+        let issue = manager.previewIssue
         TacticalPanel(number: "", title: copy("ui.mod.preview"), symbol: "shippingbox") {
             ForEach(batch.packages) { package in
                 let old = manager.inventory?[package.id]
@@ -109,7 +117,10 @@ struct ModPreview: View {
                     if let old {
                         Text([copy.status(old), old.name, old.version].joined(separator: " · "))
                     }
-                    if let info = manager.catalog?[package.id] {
+                    if let info = manager.entry(for: package.id) {
+                        if !info.requires.isEmpty {
+                            Text(copy.requirements(info, catalog: manager.catalog)).font(TacticalTypography.caption)
+                        }
                         Text(copy(info.usage)).fixedSize(horizontal: false, vertical: true)
                         if let inventory = manager.inventory, info.build != inventory.build {
                             TacticalWarningBanner(text: copy("ui.mod.unverified") + " · " + inventory.build)
@@ -126,6 +137,7 @@ struct ModPreview: View {
             Text(verbatim: "Helldivers 2/data  ·  \(copy("ui.mod.space")) \(copy.size(required))")
                 .font(TacticalTypography.caption).foregroundStyle(.secondary)
             if insufficient { TacticalWarningBanner(text: copy("ui.mod.errSpace"), isError: true) }
+            if let issue { TacticalWarningBanner(text: copy.message(issue), isError: true) }
             if confirmOverlap { TacticalWarningBanner(text: copy("ui.mod.overlapNote")) }
             TacticalActionRow {
                 if manager.inventory == nil {
@@ -136,12 +148,12 @@ struct ModPreview: View {
                     TacticalButton(title: copy(confirmOverlap ? "ui.mod.overlap" : replacing ? "ui.mod.replace" : "ui.mod.install"),
                                    symbol: "square.and.arrow.down", primary: true) {
                         manager.run(.install, acceptOverlap: confirmOverlap)
-                    }.disabled(!available || insufficient || manager.inventory?.pending == true)
+                    }.disabled(!available || insufficient || issue != nil || manager.inventory?.pending == true)
                         .accessibilityIdentifier("mods.apply")
                 }
                 TacticalButton(title: copy("ui.mod.add"), symbol: "plus") {
                     manager.pick()
-                }.disabled(manager.working)
+                }.disabled(manager.working).keyboardShortcut("o", modifiers: .command)
                 TacticalButton(title: copy("ui.037"), symbol: "xmark") { manager.clearImport() }
                     .disabled(manager.working).accessibilityIdentifier("mods.clear")
             }

@@ -46,7 +46,8 @@
         "F7",
         "F6"
       ],
-      "localizedSHA": "a7f06d5553e10c1d5e730ad85c7806120b0f633f301c9334bf56da8dd392dc5c"
+      "localizedSHA": "a7f06d5553e10c1d5e730ad85c7806120b0f633f301c9334bf56da8dd392dc5c",
+      "archiveBytes": 8124
     },
     {
       "id": "mdl3",
@@ -86,6 +87,44 @@
         "For Modder/gui_assets.py": "263912f45ae58f26cfe2c156eeeb54884d1d3b14aef96323239122aa1d42a2f5",
         "MDL3Setup.exe": "b95c19c05a70d5d34d24c179e16689fda64d7424d064970c767ca07af9b68b6f",
         "Native/mdl_core.dll": "403169283b99f93506a2848684906591a3ee9e804d73d3e7338022b65cab582a"
+      },
+      "runtimeFiles": {
+        "ProgramData/MDL/Helldivers2/Languages/Options/README.txt": [
+          1080,
+          "b2a19914fb88544eef08a29103d1e225a497a075d30b75a3339a589277568063"
+        ],
+        "ProgramData/MDL/Helldivers2/Languages/README.txt": [
+          766,
+          "1e012dc06458ad43f1f904db745e13cb8c39ecf95df912cceed173a821063a9d"
+        ],
+        "ProgramData/MDL/Helldivers2/Languages/en.json": [
+          31729,
+          "797e16aab563b865d8c751f4cdd8e6c03a2b17511c094c497aacf1598702608f"
+        ],
+        "ProgramData/MDL/Helldivers2/Languages/reference-en.json": [
+          31702,
+          "4e4ee07b087830fa10a041184a754da620fa66cb4baec2f3faa5ba79305d9e49"
+        ],
+        "ProgramData/MDL/Helldivers2/Languages/zh-CN.json": [
+          32524,
+          "6030fb794bc7111f0e16dd6dcd9256cd2fed3f2c9a72675bec2f58247ad8ac1c"
+        ],
+        "ProgramData/MDL3/config.json": [
+          56,
+          "1c0c3b8fb56c5a95b9ad8194e5a7af94a7dba2bc047175ded2e31219ffc4b2e1"
+        ],
+        "ProgramData/MDL3/install-state.json": [
+          287,
+          "4eaff5a87813353065c19c1af817e2a90428873079e5139b7c1bbc44604bf64f"
+        ],
+        "ProgramData/MDL3/mdl_core_host_api.cache": [
+          40,
+          "e1f5c526ea0277eaf79e6f9f0d4c09fd25376b36e9fbf9b2c164c972584b352b"
+        ],
+        "users/steamuser/AppData/Local/MDL3/sys-paths.txt": [
+          65,
+          "e21c684e5c6c4035d087a578a856d9c3dafe39f7b9576ac051799e071c3b9026"
+        ]
       }
     },
     {
@@ -123,6 +162,85 @@
           "key": "9ba626afa44a3aa3.patch_0",
           "sha": "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88",
           "bytes": 423648
+        }
+      ]
+    },
+    {
+      "id": "session",
+      "name": "FX Session Clock",
+      "author": "HD2FX",
+      "category": "hud",
+      "version": "1.0.0",
+      "role": "builtin",
+      "source": "https://github.com/LSJOP/helldivers2-fx-launcher",
+      "license": "project",
+      "summary": "ui.mod.session",
+      "usage": "ui.mod.sessionUse",
+      "targetBuild": "27243501",
+      "requires": {
+        "mdl3": "3.6.0-dev.1"
+      },
+      "conflicts": [],
+      "archiveBytes": 2435,
+      "packageSHA": "94734dd3f5205780cb81b5b1d1089d2816ed183e5c1a7041d2ad51c09d8eb3f2",
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "a024a8fc0d6e15297b3eac0e0362561adc290aadd36b67a88ae35c0ac2e63594",
+          "bytes": 1664
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        }
+      ]
+    },
+    {
+      "id": "supplies",
+      "name": "FX Supply HUD",
+      "author": "HD2FX",
+      "category": "hud",
+      "version": "1.0.0",
+      "role": "builtin",
+      "source": "https://github.com/LSJOP/helldivers2-fx-launcher",
+      "license": "project",
+      "summary": "ui.mod.supplies",
+      "usage": "ui.mod.suppliesUse",
+      "targetBuild": "27243501",
+      "requires": {
+        "mdl3": "3.6.0-dev.1",
+        "hub": "0.7.5"
+      },
+      "conflicts": [],
+      "archiveBytes": 3997,
+      "packageSHA": "35038c00f234f01f42371fe803e5e730abc3fd09712926ed242390192adc406b",
+      "files": [
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0",
+          "key": "9ba626afa44a3aa3.patch_0",
+          "sha": "963303e695570d48329be9940cd9a03f93b1b03ca742fa5edc14bedb61a7a76a",
+          "bytes": 3232
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.gpu_resources",
+          "key": "9ba626afa44a3aa3.patch_0.gpu_resources",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
+        },
+        {
+          "source": "Addon/9ba626afa44a3aa3.patch_0.stream",
+          "key": "9ba626afa44a3aa3.patch_0.stream",
+          "sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "bytes": 0
         }
       ]
     },
@@ -173,6 +291,7 @@
     },
     {
       "id": "clean",
+      "listedBytes": 2800000,
       "name": "Monstertrucks Clean HUD",
       "author": "swedishmonstertruck",
       "version": "10.0",
@@ -205,6 +324,7 @@
     },
     {
       "id": "intelCN",
+      "listedBytes": 7000,
       "name": "Enhanced Intel HUD · 简体中文",
       "author": "MCTimeRL",
       "version": "1.0.2",

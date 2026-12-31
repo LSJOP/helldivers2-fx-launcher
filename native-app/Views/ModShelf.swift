@@ -4,24 +4,39 @@ struct ModShelf: View {
     @Bindable var manager: ModManager
     let copy: ModCopy
     let blocked: Bool
+    let available: Bool
 
     var body: some View {
         if let catalog = manager.catalog {
+            let filtering = !manager.category.isEmpty || !manager.query.isEmpty
             let rows = catalog.items.filter {
-                (!$0.component || !manager.category.isEmpty || !manager.query.isEmpty) &&
+                (filtering || ($0.role != "reference" && !$0.component)) &&
                     manager.matches($0.name, author: $0.author, section: $0.category)
             }
             if rows.isEmpty {
                 Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
-                    ForEach(rows) { item in
-                        ModCard(manager: manager, entry: item, copy: copy, blocked: blocked)
-                    }
+                cards(rows)
+            }
+            if !filtering {
+                let references = catalog.items.filter { $0.role == "reference" }
+                DisclosureGroup(isExpanded: $manager.showReferences) {
+                    if manager.showReferences { cards(references).padding(.top, TacticalSpacing.small) }
+                } label: {
+                    Label(copy("ui.mod.moreCandidates") + " · \(references.count)", systemImage: "square.stack")
+                        .font(TacticalTypography.module)
                 }
             }
         } else if manager.failure == nil {
             ProgressView().controlSize(.small)
+        }
+    }
+
+    private func cards(_ entries: [ModCatalog.Entry]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 14, alignment: .top)], spacing: 14) {
+            ForEach(entries) { item in
+                ModCard(manager: manager, entry: item, copy: copy, blocked: blocked, available: available)
+            }
         }
     }
 }
@@ -31,6 +46,7 @@ private struct ModCard: View {
     let entry: ModCatalog.Entry
     let copy: ModCopy
     let blocked: Bool
+    let available: Bool
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,14 +56,17 @@ private struct ModCard: View {
     }
     private var expanded: Bool { manager.expanded.contains(entry.id) }
     private var tested: Bool { entry.build != nil && (manager.inventory == nil || manager.inventory?.build == entry.build) }
+    private var direct: Bool { available && manager.canInstallDirectly(entry) }
     private var license: String {
-        copy(entry.license == "author" ? "ui.mod.authorOnly" : entry.license == "review" ? "ui.mod.reviewLicense" : "ui.mod.nexus")
+        if entry.bundled { return copy("ui.mod.bundled") }
+        return copy(entry.license == "author" ? "ui.mod.authorOnly" : entry.license == "review" ? "ui.mod.reviewLicense" : "ui.mod.nexus")
     }
 
     var body: some View {
         let c = TacticalColors(scheme: scheme, theme: theme)
         VStack(alignment: .leading, spacing: 0) {
-            ModCover(entry: entry, category: copy.category(entry.category), theme: theme)
+            let label = (entry.bundled ? copy("ui.mod.bundled") + " · " : "") + copy.category(entry.category)
+            ModCover(entry: entry, category: label, theme: theme)
             VStack(alignment: .leading, spacing: 9) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(entry.name).font(TacticalTypography.value).textSelection(.enabled)
@@ -57,13 +76,26 @@ private struct ModCard: View {
                 Text(copy(entry.summary)).foregroundStyle(c.text).font(TacticalTypography.body)
                     .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 36, alignment: .topLeading).help(copy(entry.summary))
+                HStack(alignment: .firstTextBaseline) {
+                    Text(entry.author).foregroundStyle(c.muted)
+                    Spacer(minLength: 0)
+                    Text(entry.displaySize.map { (entry.listedBytes == nil ? "" : "≈ ") + copy.size($0) } ?? copy("ui.mod.sizeUnknown"))
+                        .monospacedDigit().foregroundStyle(c.muted)
+                }.font(TacticalTypography.caption)
                 TacticalActionRow {
-                    Text(entry.author).font(TacticalTypography.caption).foregroundStyle(c.muted)
-                    Label(tested ? copy("ui.mod.tested") + " · " + (entry.build ?? "") : copy("ui.mod.unverified"),
+                    Label(copy.compatibility(entry, build: manager.inventory?.build),
                           systemImage: tested ? "checkmark.seal" : "questionmark.circle")
                         .font(TacticalTypography.caption).foregroundStyle(tested ? c.success : c.muted)
                     Text(manager.inventory == nil ? copy("ui.mod.unchecked") : copy.status(item))
                         .font(TacticalTypography.caption)
+                }
+                if !entry.requires.isEmpty {
+                    Text(copy.requirements(entry, catalog: manager.catalog))
+                        .font(TacticalTypography.caption).foregroundStyle(c.muted)
+                }
+                if direct && !manager.missing(for: [entry.id]).isEmpty {
+                    Label(copy("ui.mod.firstDownload"), systemImage: "arrow.down.circle")
+                        .font(TacticalTypography.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 if expanded {
                     TacticalDivider()
@@ -80,7 +112,9 @@ private struct ModCard: View {
                             }
                         }
                     }
-                    Text(license).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    if !entry.bundled {
+                        Text(license).font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    }
                 }
                 Spacer(minLength: 1)
                 TacticalDivider()
@@ -94,9 +128,10 @@ private struct ModCard: View {
                             manager.filter = .all
                         }
                     } else if manager.canOffer(entry) {
-                        TacticalButton(title: copy(entry.component ? "ui.mod.install" : "ui.mod.fromFile"),
-                                       symbol: "plus", primary: entry.id == "ping") {
-                            if entry.component { manager.fetch(entry) }
+                        let title = entry.bundled ? (direct ? "ui.mod.install" : "ui.mod.reviewInstall") :
+                            entry.component ? "ui.mod.download" : "ui.mod.fromFile"
+                        TacticalButton(title: copy(title), symbol: direct ? "plus" : "square.and.arrow.down", primary: entry.bundled) {
+                            if entry.component || entry.bundled { manager.fetch(entry, direct: direct) }
                             else { manager.pick(entry: entry.id) }
                         }.disabled(blocked || manager.staged != nil).accessibilityIdentifier("mods.install." + entry.id)
                     } else {
@@ -113,7 +148,7 @@ private struct ModCard: View {
                     }
                     .buttonStyle(.plain).foregroundStyle(c.text).font(TacticalTypography.body)
                     .accessibilityIdentifier("mods.details." + entry.id)
-                    TacticalLink(title: copy("ui.mod.source"), destination: entry.source)
+                    TacticalLink(title: copy(entry.bundled ? "ui.mod.project" : "ui.mod.source"), destination: entry.source)
                 }
             }.padding(TacticalSpacing.panel)
         }
@@ -131,6 +166,8 @@ private struct ModCover: View {
     private var symbol: String {
         switch entry.id {
         case "ping": "antenna.radiowaves.left.and.right"
+        case "session": "stopwatch"
+        case "supplies": "cross.case"
         case "camo": "scope"
         case "harmony": "shield.lefthalf.filled"
         case "feedback": "waveform"
@@ -168,6 +205,24 @@ private struct ModCover: View {
                         } else if i == 0 { wave.move(to: p) } else { wave.addLine(to: p) }
                     }
                     ctx.stroke(wave, with: .color(c.accent.opacity(0.43)), lineWidth: entry.id == "ping" ? 1.4 : 2.6)
+                } else if entry.id == "session" {
+                    for tick in 0..<60 {
+                        let angle = Double(tick) * .pi / 30
+                        let outer: CGFloat = 86
+                        let inner: CGFloat = tick.isMultiple(of: 5) ? 62 : 76
+                        var marks = Path()
+                        marks.move(to: CGPoint(x: center.x + cos(angle) * inner, y: center.y + sin(angle) * inner))
+                        marks.addLine(to: CGPoint(x: center.x + cos(angle) * outer, y: center.y + sin(angle) * outer))
+                        ctx.stroke(marks, with: .color(c.accent.opacity(0.5)), lineWidth: tick.isMultiple(of: 5) ? 3 : 1)
+                    }
+                } else if entry.id == "supplies" {
+                    for row in 0..<3 {
+                        for index in 0..<(8 - row * 2) {
+                            let box = CGRect(x: center.x - 67 - CGFloat(index * 11),
+                                             y: center.y - 23 + CGFloat(row * 18), width: 8, height: 11)
+                            ctx.fill(Path(box), with: .color(c.accent.opacity(0.54 - Double(row) * 0.12)))
+                        }
+                    }
                 } else {
                     for i in 0..<8 {
                         let x = center.x - 112 + CGFloat(i * 27)

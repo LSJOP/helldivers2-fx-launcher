@@ -22,9 +22,11 @@ private final class ModDownload: NSObject, URLSessionDownloadDelegate {
 }
 
 extension ModGuestService {
-    func addingDependency(to input: ModImport?, catalog: ModCatalog, installed: Set<String> = []) async throws -> ModImport {
+    func addingDependency(to input: ModImport?, catalog: ModCatalog, wanted: Set<String> = ["mdl3", "hub"]) async throws -> ModImport {
         let id = "mdl3"
-        guard let spec = catalog[id], let url = spec.download, let bytes = spec.downloadBytes,
+        let included: Set<String> = ["mdl3", "hub"]
+        guard !wanted.isEmpty, wanted.isSubset(of: included),
+              let spec = catalog[id], let url = spec.download, let bytes = spec.downloadBytes,
               (1...64 << 20).contains(bytes), let digest = spec.packageSHA else { throw ModFailure(.catalog) }
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -44,11 +46,11 @@ extension ModGuestService {
             let scratch = try ModScratch()
             let zip = scratch.directory.appendingPathComponent("author.zip")
             try FileManager.default.moveItem(at: file, to: zip)
-            let existing = installed.union(input?.packages.map(\.id) ?? [])
             let dependency = try withExtendedLifetime(scratch) {
-                try ModImporter.analyze([zip], catalog: catalog, excluding: existing)
+                try ModImporter.analyze([zip], catalog: catalog, excluding: included.subtracting(wanted))
             }
-            guard dependency.packages.contains(where: { $0.id == id && $0.version == spec.version }) else {
+            guard Set(dependency.packages.map(\.id)) == wanted,
+                  dependency.packages.allSatisfy({ $0.version == catalog[$0.id]?.version }) else {
                 throw ModFailure(.version)
             }
             return try ModImport.join([dependency] + (input.map { [$0] } ?? []))

@@ -12,7 +12,7 @@ GitHub 仓库保存技术事实、规则和验收证据；Dashi 跟踪进度、�
 | 架构和部署策略（不是实机兼容矩阵） | [Architecture](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md) |
 | UI 交互、文案、实拍验收 | [UI design guidelines](UI_DESIGN_GUIDELINES.md) |
 | 当前状态、范围与证据、交接、功能查找 | [Status](DEVELOPMENT_STATUS.md) · [Ledger](DEVELOPMENT_TASKS.md) · [Handoff](NATIVE_APP_DEVELOPMENT_HANDOFF.md) · [Feature registry](FEATURE_REGISTRY.md) |
-| v1.7.0 本地候选、模组来源与恢复 | [研发与验收记录](reports/v1.7.0-mod-manager.md) |
+| v1.7.0 MOD 管理、内置工具、授权与恢复 | [研发与验收记录](reports/v1.7.0-mod-manager.md) |
 | 工程、构建、签名更新和发布 | [Native development](NATIVE_DEVELOPMENT.md) · [Native updates](NATIVE_UPDATES.md) · [Actions 维护](development/ACTIONS_MAINTENANCE.md) · [Changelog](../CHANGELOG.zh-CN.md) |
 
 补充验收入口：[发布状态](acceptance/RELEASE_READINESS_REPORT.md) · [首次配置 FX 故障分析](environment/FIRST_RUN_FX_RUNTIME_FAILURE_20261122.md)。

@@ -23,13 +23,17 @@ struct ModManagerView: View {
             TacticalPageHeader(title: copy("ui.mod.title"))
             toolbar
             ModFeedback(manager: manager, copy: copy, available: available)
-            if let staged = manager.staged {
-                ModPreview(manager: manager, copy: copy, batch: staged, available: available)
-            }
-            if manager.tab == .featured {
-                ModShelf(manager: manager, copy: copy, blocked: blocked)
-            } else {
+            switch manager.tab {
+            case .featured:
+                ModShelf(manager: manager, copy: copy, blocked: blocked, available: available)
+            case .installed:
                 InstalledMods(manager: manager, copy: copy, available: available)
+            case .local:
+                if let staged = manager.staged {
+                    ModPreview(manager: manager, copy: copy, batch: staged, available: available)
+                } else {
+                    dropArea(c)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -51,9 +55,36 @@ struct ModManagerView: View {
         .onChange(of: manager.tab) {
             InterfaceSound.shared.play(.card)
             manager.selected = []
+            if manager.confirmation != nil { manager.clearDecision() }
             if manager.tab == .installed, manager.inventory == nil { manager.scanIfConnected() }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: manager.tab)
+    }
+
+    private func dropArea(_ colors: TacticalColors) -> some View {
+        VStack(spacing: TacticalSpacing.medium) {
+            Image(systemName: "tray.and.arrow.down").font(.largeTitle)
+                .foregroundStyle(colors.accent).accessibilityHidden(true)
+            Text(copy("ui.mod.drop")).font(TacticalTypography.module)
+            Text(copy("ui.mod.formats")).font(TacticalTypography.body).foregroundStyle(colors.muted)
+                .fixedSize(horizontal: false, vertical: true)
+            importButton
+        }
+        .multilineTextAlignment(.center)
+        .padding(TacticalSpacing.panel)
+        .frame(maxWidth: .infinity, minHeight: 198)
+        .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
+        .overlay {
+            RoundedRectangle(cornerRadius: TacticalSpacing.corner)
+                .strokeBorder(colors.accent.opacity(targeted ? 1 : 0.45), style: .init(lineWidth: 1, dash: [7, 6]))
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var importButton: some View {
+        TacticalButton(title: copy("ui.mod.import"), symbol: "square.and.arrow.down", primary: true) { manager.pick() }
+            .keyboardShortcut("o", modifiers: .command)
+            .accessibilityIdentifier("mods.import").disabled(blocked || manager.catalog == nil)
     }
 
     @ViewBuilder private var toolbar: some View {
@@ -61,18 +92,22 @@ struct ModManagerView: View {
             Picker(copy("ui.mod.title"), selection: $manager.tab) {
                 Text(copy("ui.mod.featured")).tag(ModManager.Tab.featured)
                 Text(copy("ui.mod.installed")).tag(ModManager.Tab.installed)
+                Text(copy("ui.mod.local")).tag(ModManager.Tab.local)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityIdentifier("mods.tab")
             Spacer(minLength: 0)
-            ViewThatFits {
-                Text(copy("ui.mod.drop")).font(TacticalTypography.caption).foregroundStyle(.secondary).fixedSize()
-                Color.clear.frame(width: 0, height: 0)
+            if manager.tab != .local {
+                ViewThatFits(in: .horizontal) {
+                    Text(copy("ui.mod.drop")).font(TacticalTypography.caption).foregroundStyle(.secondary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
+                if manager.staged != nil {
+                    TacticalButton(title: copy("ui.mod.preview"), symbol: "shippingbox") { manager.tab = .local }
+                        .keyboardShortcut("o", modifiers: .command)
+                } else {
+                    importButton
+                }
             }
-            TacticalButton(title: copy("ui.mod.import"), symbol: "square.and.arrow.down", primary: true) {
-                manager.pick()
-            }
-            .keyboardShortcut("o", modifiers: .command)
-            .accessibilityIdentifier("mods.import").disabled(blocked || manager.catalog == nil)
             Button {
                 InterfaceSound.shared.play(.click)
                 manager.run(.scan)
@@ -83,25 +118,17 @@ struct ModManagerView: View {
             more
         }
         TacticalActionRow {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField(copy("ui.mod.search"), text: $manager.query)
-                    .textFieldStyle(.plain).focused($searchFocused).accessibilityIdentifier("mods.search")
-                if !manager.query.isEmpty {
-                    Button { manager.query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).accessibilityLabel(copy("ui.069"))
+            if manager.tab != .local {
+                search
+                Picker(copy("ui.mod.category"), selection: $manager.category) {
+                    Text(copy("ui.mod.categories")).tag("")
+                    ForEach(copy.categories, id: \.self) { key in
+                        Text(copy.category(key)).tag(key)
+                    }
                 }
+                .labelsHidden().tacticalMenuPicker().fixedSize()
+                .accessibilityIdentifier("mods.category")
             }
-            .frame(width: 192).padding(.horizontal, 10).frame(height: 30)
-            .background(.primary.opacity(0.06), in: .rect(cornerRadius: TacticalSpacing.corner))
-            Picker(copy("ui.mod.category"), selection: $manager.category) {
-                Text(copy("ui.mod.categories")).tag("")
-                ForEach(copy.categories, id: \.self) { key in
-                    Text(copy.category(key)).tag(key)
-                }
-            }
-            .labelsHidden().tacticalMenuPicker().fixedSize()
-            .accessibilityIdentifier("mods.category")
             if manager.tab == .installed {
                 Picker(copy("ui.mod.status"), selection: $manager.filter) {
                     ForEach(ModManager.Filter.allCases, id: \.self) { filter in
@@ -136,12 +163,29 @@ struct ModManagerView: View {
         }.font(TacticalTypography.caption).foregroundStyle(.secondary)
     }
 
+    private var search: some View {
+        HStack(spacing: 6) {
+            Button { searchFocused = true } label: { Image(systemName: "magnifyingglass").foregroundStyle(.secondary) }
+                .keyboardShortcut("f", modifiers: .command).buttonStyle(.plain)
+                .accessibilityLabel(copy("ui.mod.search")).help(copy("ui.mod.search") + " (⌘F)")
+            TextField(copy("ui.mod.search"), text: $manager.query)
+                .textFieldStyle(.plain).focused($searchFocused).accessibilityIdentifier("mods.search")
+            if !manager.query.isEmpty {
+                Button { manager.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).accessibilityLabel(copy("ui.069"))
+            }
+        }
+        .frame(width: 192).padding(.horizontal, 10).frame(height: 30)
+        .background(.primary.opacity(0.06), in: .rect(cornerRadius: TacticalSpacing.corner))
+    }
+
     private var more: some View {
         Menu {
-            Button(copy("ui.mod.search")) { searchFocused = true }.keyboardShortcut("f", modifiers: .command)
-            Divider()
             Button(copy("ui.mod.disableAll")) { manager.run(.disableAll) }
                 .disabled(!available || !manager.managed.contains(where: \.enabled))
+            Button(copy("ui.mod.removeAll"), role: .destructive) {
+                manager.review(.remove, ids: manager.managed.map(\.id))
+            }.disabled(!available || manager.managed.isEmpty)
             Button(copy("ui.mod.restore")) { manager.review(.restore, ids: []) }
                 .disabled(!available || manager.managed.isEmpty)
             Button(copy("ui.mod.reapply")) { manager.run(.reapply) }
@@ -162,7 +206,21 @@ struct ModCopy {
     let categories = ["hud", "visual", "armor", "weapon", "audio", "text", "framework", "data", "unknown"]
     func callAsFunction(_ key: String) -> String { NativeStrings.text(key, language: language) }
     func size<T: BinaryInteger>(_ count: T) -> String {
-        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+        count < 0 ? self("ui.366") : ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    }
+    func requirements(_ entry: ModCatalog.Entry, catalog: ModCatalog?) -> String {
+        let ids = entry.requires.keys.sorted { lhs, rhs in
+            lhs != rhs && (lhs == "mdl3" || (rhs != "mdl3" && lhs < rhs))
+        }
+        let labels = ids.map { catalog?[$0]?.name ?? $0 }
+        return labels.isEmpty ? "" : self("ui.mod.required") + " · " + labels.joined(separator: " + ")
+    }
+    func compatibility(_ entry: ModCatalog.Entry, build: String?) -> String {
+        if let tested = entry.build, build == nil || build == tested { return self("ui.mod.tested") + " · " + tested }
+        if let target = entry.targetBuild, build == nil || build == target {
+            return self("ui.mod.target") + " · " + target
+        }
+        return self("ui.mod.unverified")
     }
     func category(_ value: String) -> String {
         self(switchCategory(value))

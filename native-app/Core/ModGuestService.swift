@@ -8,6 +8,10 @@ actor ModGuestService {
 
     func catalog() throws -> ModCatalog { try ModCatalog.load() }
 
+    func bundled(_ id: String, catalog: ModCatalog) throws -> ModImport {
+        try ModImporter.bundled(id, catalog: catalog)
+    }
+
     func analyze(_ urls: [URL], adding: ModImport?, catalog: ModCatalog) throws -> ModImport {
         let batch = try ModImporter.analyze(urls, catalog: catalog)
         guard let adding else { return batch }

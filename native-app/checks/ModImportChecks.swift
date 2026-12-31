@@ -9,10 +9,24 @@ import Foundation
         let input = CommandLine.arguments.dropFirst()
         let catalog = try ModCatalog.load(from: URL(fileURLWithPath: "Resources/mod-catalog.json"))
         do {
-            let omit = ProcessInfo.processInfo.environment["MOD_FIXTURE_SKIP"] ?? ""
-            let staged = try ModImporter.analyze(input.map { URL(fileURLWithPath: $0) },
+            let env = ProcessInfo.processInfo.environment
+            let omit = env["MOD_FIXTURE_SKIP"] ?? ""
+            let staged: ModImport
+            if let key = env["MOD_FIXTURE_BUNDLED"], let folder = input.first {
+                staged = try ModImporter.bundled(key, catalog: catalog, resources: URL(fileURLWithPath: folder))
+            } else {
+                staged = try ModImporter.analyze(input.map { URL(fileURLWithPath: $0) },
                                                  catalog: catalog, excluding: Set(omit.split(separator: ",").map(String.init)))
+            }
             defer { withExtendedLifetime(staged.scratch) {} }
+            if let receipt = env["MOD_FIXTURE_PREVIEW"] {
+                let inventory = try JSONDecoder().decode(ModInventory.self, from: Data(contentsOf: URL(fileURLWithPath: receipt)))
+                if let issue = staged.previewIssue(in: inventory, catalog: catalog) { throw issue }
+                if let expected = env["MOD_FIXTURE_MISSING"] {
+                    let wanted = catalog.missing(for: staged.packages.map(\.id), installed: Set(inventory.items.map(\.id)))
+                    precondition(wanted.sorted().joined(separator: ",") == expected)
+                }
+            }
             if let path = ProcessInfo.processInfo.environment["MOD_FIXTURE_PAYLOAD"] {
                 try FileManager.default.copyItem(at: staged.payload, to: URL(fileURLWithPath: path))
             }

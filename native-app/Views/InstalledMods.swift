@@ -23,6 +23,21 @@ struct InstalledMods: View {
                     }.disabled(!available || inventory.pending)
                 }
             }
+            if !manager.managed.isEmpty && manager.selected.isEmpty && manager.confirmation == nil {
+                TacticalActionRow {
+                    TacticalButton(title: copy(manager.canReturnToVanilla ? "ui.mod.vanilla" : "ui.mod.disableAll"),
+                                   symbol: "power") {
+                        manager.run(.disableAll)
+                    }.disabled(!manager.managed.contains(where: \.enabled))
+                        .accessibilityIdentifier("mods.disableAll")
+                    TacticalButton(title: copy("ui.mod.restore"), symbol: "arrow.uturn.backward") {
+                        manager.review(.restore, ids: [])
+                    }.accessibilityIdentifier("mods.restore")
+                    TacticalButton(title: copy("ui.mod.removeAll"), symbol: "trash") {
+                        manager.review(.remove, ids: manager.managed.map(\.id))
+                    }.accessibilityIdentifier("mods.removeAll")
+                }.disabled(!available || inventory.pending)
+            }
             if inventory.items.isEmpty {
                 ModEmpty(copy: copy, message: copy("ui.mod.empty"))
             } else if manager.visible.isEmpty && manager.components.isEmpty {
@@ -50,8 +65,9 @@ struct InstalledMods: View {
                         } label: {
                             Label(copy("ui.mod.components") + " · \(manager.components.count)", systemImage: "square.stack.3d.up")
                                 .font(TacticalTypography.module)
+                                .accessibilityIdentifier("mods.components")
                         }
-                        .padding(.top, 6).accessibilityIdentifier("mods.components")
+                        .padding(.top, 6)
                     }
                 }
             }
@@ -113,7 +129,8 @@ private struct InstalledModRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(TacticalTypography.module).textSelection(.enabled)
-                    Text([copy.category(item.category), item.author, item.version, copy.size(item.size)]
+                    Text([copy.category(item.category), item.author, item.version,
+                          item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
                         .filter { !$0.isEmpty }.joined(separator: "  ·  "))
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
                 }
@@ -125,6 +142,14 @@ private struct InstalledModRow: View {
                         .accessibilityIdentifier("mods.enabled." + item.id)
                     menu
                 }
+            }
+            if let entry = manager.entry(for: item.id) {
+                Text(copy(entry.summary)).font(TacticalTypography.body)
+                Text([copy.compatibility(entry, build: manager.inventory?.build),
+                      copy.requirements(entry, catalog: manager.catalog)].filter { !$0.isEmpty }.joined(separator: "   ·   "))
+                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
+            } else {
+                Text(copy("ui.mod.unverified")).font(TacticalTypography.caption).foregroundStyle(c.muted)
             }
             if !item.requiredBy.isEmpty {
                 Text(copy("ui.mod.requiredBy") + "  " + item.requiredBy.joined(separator: ", "))
@@ -151,10 +176,16 @@ private struct InstalledModRow: View {
             Button(copy("ui.mod.down")) { manager.run(.down, ids: [item.id]) }
                 .disabled(item.order + 1 >= manager.managed.count || item.id == "mdl3")
             Divider()
-            Button(copy("ui.mod.replace")) {
-                if item.id.hasPrefix("asset-") { manager.pick(replacing: item.id) }
-                else { manager.pick(entry: item.id) }
-            }.disabled(manager.staged != nil)
+            if let entry = manager.catalog?[item.id], entry.bundled {
+                Button(copy("ui.mod.replace")) {
+                    manager.fetch(entry, direct: false)
+                }.disabled(manager.staged != nil || item.version == entry.version)
+            } else {
+                Button(copy("ui.mod.replace")) {
+                    if item.id.hasPrefix("asset-") { manager.pick(replacing: item.id) }
+                    else { manager.pick(entry: item.id) }
+                }.disabled(manager.staged != nil)
+            }
             if item.rollback {
                 Button(copy("ui.mod.rollback")) { manager.run(.rollback, ids: [item.id]) }
             }

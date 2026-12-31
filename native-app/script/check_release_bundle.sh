@@ -41,6 +41,8 @@ has "$APP/Contents/Frameworks/Sparkle.framework" "SPARKLE EMBEDDED"
 root="$(cd "$(dirname "$0")/.." && pwd -P)"
 resources="$(cd "$APP/Contents/Resources" && pwd -P)"
 if [ "${2:-}" != "--legacy-release" ]; then
+  /usr/bin/python3 -I -B "$root/script/stage_featured_mods.py" "$resources" --verify \
+    && ok "BUILT-IN MODS" || bad "BUILT-IN MODS"
   for file in mod-catalog.json mod-guest.txt graphics-mode-guest.txt; do
     if [ -f "$resources/$file" ] && [ ! -L "$resources/$file" ] &&
         /usr/bin/cmp -s "$root/Resources/$file" "$resources/$file"; then

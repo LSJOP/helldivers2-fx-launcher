@@ -17,7 +17,7 @@
 
 ## Target, credentials and UI
 
-- The v1.7.0 local candidate is isolated on `feature/mod-manager` by explicit request. Integrate or publish only on separate authorization. Mod management is optional and demand-driven. Never launch FX, enroll credentials or scan game files at startup for mods. Use the existing owned Guest transport and mutation guard, verify the physical image, Steam library, AppID 553850 and idle state, and protect external changes. Allow only reviewed pinned plugins and bounded data patches. Never run package installers, alter anti-cheat, bundle unlicensed assets or test on the play disk.
+- The v1.7.0 local candidate is isolated on `feature/mod-manager` by explicit request. Integrate or publish only on separate authorization. Keep Featured Mods, Installed and Local Import in Mod Manager. Ship only reviewed original add-ons with verified provenance. Keep the catalog and archives pinned. Mod management is optional and demand-driven. Never launch FX, enroll credentials or scan game files at startup for mods. Use the existing owned Guest transport and mutation guard, verify the physical image, Steam library, AppID 553850 and idle state, and protect external changes. Allow only reviewed pinned plugins and bounded data patches. Never run package installers, alter anti-cheat, bundle unlicensed assets or test on the play disk.
 
 - Apply [DEV disk isolation](docs/NATIVE_DEVELOPMENT.md#dev-disk-isolation) before **any** test capable of starting FX. Even with no arguments, neither the launcher nor any FX descendant may open the play image. Require an independent OS file boundary, a bound private copy and negative tests. Use direct execution. Stop on ambiguity or an unverified boundary. Never try a fallback on the play disk.
 

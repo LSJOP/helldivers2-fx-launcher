@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import shutil
 import struct
 import subprocess
@@ -52,8 +53,11 @@ def worker():
     return env
 
 
-def run_import(paths, payload=None, code=None, skip=""):
+def run_import(paths, payload=None, code=None, skip="", bundled=None, preview=None, missing=None):
     env = dict(os.environ)
+    for key, value in (("BUNDLED", bundled), ("PREVIEW", preview), ("MISSING", missing)):
+        if value is not None:
+            env["MOD_FIXTURE_" + key] = str(value)
     env["MOD_FIXTURE_SKIP"] = skip
     if payload:
         env["MOD_FIXTURE_PAYLOAD"] = str(payload)
@@ -179,6 +183,8 @@ class Transaction(unittest.TestCase):
             only = run_import(sorted(Path(ORIGINALS).glob("*.zip")), kept, skip="hub")
             self.assertEqual({p["id"] for p in only}, {"ping", "mdl3"})
             self.assertEqual(kept.read_bytes(), b"".join(self.parts[p["id"]][1] for p in only))
+            only_hub = run_import(sorted(Path(ORIGINALS).glob("MDL3*.zip")), skip="mdl3")
+            self.assertEqual(only_hub, [self.parts["hub"][0]])
         self.verify = lambda: None
         self.error = self.env["Refused"]
 
@@ -236,6 +242,107 @@ class Transaction(unittest.TestCase):
         self.assertEqual(cfg.read_text(), "return {}")
         self.assertFalse(any(self.inventory().root.glob("blob-*")))
 
+    def test_bundled_archive_scope_and_shared_components(self):
+        stage = runpy.run_path(str(APP / "script/stage_featured_mods.py"))["stage"]
+        stage(self.home, False)
+        stage(self.home, True)
+        self.assertFalse(any(self.data.iterdir()))
+        folder = self.home / "Featured"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["session.zip", "supplies.zip"])
+        self.assertLess(sum(p.stat().st_size for p in folder.iterdir()), 20_000_000)
+        preview = self.home / "scan.json"
+        for key, needed in (("session", "mdl3"), ("supplies", "hub")):
+            path = folder / (key + ".zip")
+            preview.write_text(json.dumps(self.call("scan")))
+            out = self.home / (key + ".bin")
+            package, = run_import([self.home], out, bundled=key, preview=preview, missing=needed)
+            self.assertEqual(package["id"], key)
+            self.assertEqual([package], run_import([path]))
+            with zipfile.ZipFile(path) as z:
+                toc = z.read("Addon/9ba626afa44a3aa3.patch_0")
+                size, level = struct.unpack_from("<II", toc, 192)
+                self.assertEqual(level, 2)
+                self.assertEqual(toc[200:200 + size], (APP / "Mods" / (key + ".lua")).read_bytes())
+            next(e for e in self.catalog["items"] if e["id"] == key)["files"] = package["files"]
+            self.parts[key] = package, out.read_bytes()
+            self.call("install", upload=(key, needed))
+            preview.write_text(json.dumps(self.call("scan")))
+            run_import([self.home], code="duplicate", bundled=key, preview=preview)
+        self.assertEqual(self.inventory().db["order"], ["hub", "session", "supplies", "mdl3"])
+        self.call("disable", "supplies")
+        with self.assertRaisesRegex(self.error, "shared"):
+            self.call("remove", "hub")
+        self.call("remove", "session", includeUnused=True)
+        self.assertEqual(self.inventory().db["order"], ["hub", "supplies", "mdl3"])
+        self.call("disableAll")
+        self.assertFalse(any(self.data.iterdir()))
+        self.call("enable", "supplies")
+        self.assertEqual(len(list(self.data.iterdir())), 8)
+        self.call("restore")
+        self.assertFalse(any(self.data.iterdir()))
+        self.call("remove", *self.inventory().db["order"])
+        self.assertFalse(any(self.inventory().root.glob("blob-*")))
+        self.assertFalse(self.call("scan")["items"])
+        path.write_bytes(path.read_bytes() + b"changed")
+        run_import([self.home], code="catalog", bundled=key)
+        with self.assertRaises(ValueError):
+            stage(self.home, True)
+        stage(self.home, False)
+        (folder / "unexpected.zip").write_bytes(b"foreign")
+        with self.assertRaises(ValueError):
+            stage(self.home, True)
+
+    def test_runtime_receipt_preserves_modified_and_preexisting_files(self):
+        paths = self.catalog["items"][1]["runtimeFiles"]
+        for name in paths:
+            paths[name] = [len(name.encode()), digest(name.encode())]
+        present = "ProgramData/MDL3/config.json"
+        edited = "ProgramData/MDL/Helldivers2/Languages/en.json"
+        old = self.prefix / present
+        old.parent.mkdir(parents=True)
+        old.write_text(present)
+        self.p0()
+        for name in paths:
+            path = self.prefix / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if name != present:
+                path.write_text("!" * len(name) if name == edited else name)
+        notes = old.parent / "my-config.json"
+        notes.write_text("user")
+        self.call("remove", "ping", includeUnused=True)
+        self.assertEqual(notes.read_text(), "user")
+        self.assertEqual({k for k in paths if (self.prefix / k).exists()}, {present, edited})
+        self.assertFalse(self.inventory().db["runtime"])
+
+    def test_preview_duplicate_while_disabled_and_unknown_bank(self):
+        item = self.asset("source", 42)
+        self.call("install", upload=("source",))
+        self.call("disable", item)
+        original = self.home / "source v1.0.zip"
+        renamed = self.home / "another.zip"
+        shutil.copyfile(original, renamed)
+        preview = self.home / "scan.json"
+        preview.write_text(json.dumps(self.call("scan")))
+        run_import([renamed], preview=preview, code="duplicate")
+        package, = run_import([renamed])
+        self.parts["other"] = package, self.parts["source"][1]
+        with self.assertRaisesRegex(self.error, "duplicate"):
+            self.call("install", upload=("other",))
+        self.call("remove", item)
+        manual = self.data / (BANK + ".patch_0")
+        manual.write_bytes(b"third party")
+        preview.write_text(json.dumps(self.call("scan")))
+        run_import([renamed], preview=preview, code="conflict")
+        self.assertEqual(manual.read_bytes(), b"third party")
+
+    def test_no_incidental_removal_of_unrelated_components(self):
+        local = self.asset("unrelated", 62)
+        self.call("install", upload=("unrelated", "hub", "mdl3"))
+        self.call("remove", local, includeUnused=True)
+        self.assertEqual(self.inventory().db["order"], ["hub", "mdl3"])
+        self.call("remove", "hub", "mdl3")
+        self.assertFalse(any(self.data.iterdir()))
+
     def test_explicit_cleanup(self):
         self.p0()
         cfg = self.inventory().path("MDL.cfg")
@@ -269,6 +376,14 @@ class Transaction(unittest.TestCase):
                 path = self.data / f["key"].replace("patch_0", f"patch_{i}")
                 path.write_bytes(raw[:f["bytes"]])
                 raw = raw[f["bytes"]:]
+        if ORIGINALS:
+            # An optional, privately localized Ping remains the user's own
+            # copy. Only the independently pinned digest is tracked.
+            localized = Path(ORIGINALS) / "可选中文标签" / "9ba626afa44a3aa3.patch_1"
+            if localized.is_file():
+                self.assertEqual(digest(localized.read_bytes()), self.catalog["items"][0]["localizedSHA"])
+                shutil.copyfile(localized, self.data / localized.name)
+                self.assertTrue(next(i for i in self.call("scan")["items"] if i["id"] == "ping")["localized"])
         orig = {p.name: p.read_bytes() for p in self.data.iterdir()}
         self.assertTrue(all(x["origin"] == "external" for x in self.call("scan")["items"]))
         self.assertFalse(self.inventory().root.exists())

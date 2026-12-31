@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class ModManager {
-    enum Tab { case featured, installed }
+    enum Tab { case featured, installed, local }
     enum Filter: CaseIterable { case all, enabled, disabled, attention }
     enum Phase { case reading, checking, downloading, transferring, applying }
 
@@ -20,6 +20,7 @@ final class ModManager {
     private(set) var failure: ModFailure?
     private(set) var nativeError: ErrorState?
     private(set) var success = false
+    private(set) var firstSetup = false
     private(set) var confirmation: ModRequest?
     var includeUnused = false
     var cleanConfig = false
@@ -30,14 +31,54 @@ final class ModManager {
     var expanded: Set<String> = []
     var selected: Set<String> = []
     var showComponents = false
+    var showReferences = false
     var working: Bool { phase != nil }
     var hasAttention: Bool { inventory?.items.contains { $0.changed || $0.stale || $0.dependencyIssue } == true }
     var managed: [ModInventory.Item] { inventory?.items.filter(\.managed) ?? [] }
     var external: [ModInventory.Item] { inventory?.items.filter { $0.origin == "external" } ?? [] }
-    var needsLoader: Bool {
-        guard let staged else { return false }
-        return staged.packages.contains { catalog?[$0.id]?.requires["mdl3"] != nil } &&
-            !staged.packages.contains { $0.id == "mdl3" } && inventory?["mdl3"] == nil
+    var needsLoader: Bool { !missing(for: staged?.packages.map(\.id) ?? []).isEmpty }
+    var previewIssue: ModFailure? {
+        guard let inventory, let catalog else { return nil }
+        return staged?.previewIssue(in: inventory, catalog: catalog)
+    }
+
+    var canReturnToVanilla: Bool {
+        inventory?.external == false && !managed.contains(where: \.changed)
+    }
+
+    func missing(for ids: [String]) -> Set<String> {
+        catalog?.missing(for: ids, installed: Set(inventory?.items.map(\.id) ?? [])) ?? []
+    }
+
+    func entry(for id: String) -> ModCatalog.Entry? {
+        if let exact = catalog?[id] { return exact }
+        guard id.hasPrefix("asset-") else { return nil }
+        return catalog?.items.first { $0.role == "reference" && Self.referenceID($0.id) == id }
+    }
+
+    func canInstallDirectly(_ entry: ModCatalog.Entry) -> Bool {
+        guard let inventory else { return false }
+        return entry.bundled && inventory.build == entry.targetBuild && inventory[entry.id] == nil &&
+            !inventory.pending && !inventory.external && !hasAttention && staged == nil
+    }
+
+    func unusedComponents(removing ids: [String]) -> [ModInventory.Item] {
+        guard let inventory, !inventory.external, let catalog else { return [] }
+        var targets = Set(ids)
+        var unused: [ModInventory.Item] = []
+        func dependencies(_ id: String) -> Set<String> {
+            guard let entry = catalog[id] else { return [] }
+            return Set(entry.requires.keys).union(entry.recommends ?? [])
+        }
+        for id in ["hub", "mdl3"] {
+            guard let item = inventory[id], item.managed, !item.adopted, !targets.contains(id),
+                  targets.contains(where: { dependencies($0).contains(id) }),
+                  !inventory.items.contains(where: { !targets.contains($0.id) && dependencies($0.id).contains(id) })
+            else { continue }
+            unused.append(item)
+            targets.insert(id)
+        }
+        return unused
     }
 
     func appear(_ state: AppState) async {
@@ -73,10 +114,21 @@ final class ModManager {
         entry.requires.allSatisfy { catalog?[$0.key]?.version == $0.value }
     }
 
-    func fetch(_ entry: ModCatalog.Entry) {
-        guard entry.component, let catalog, staged == nil else { return }
-        start(.downloading) { [self] in
-            let downloaded = try await service.addingDependency(to: nil, catalog: catalog)
+    func fetch(_ entry: ModCatalog.Entry, direct: Bool) {
+        guard entry.component || entry.bundled, let catalog, staged == nil else { return }
+        if direct && canInstallDirectly(entry) {
+            run(.install, builtin: entry.id)
+            return
+        }
+        tab = .local
+        start(entry.bundled ? .reading : .downloading) { [self] in
+            let downloaded: ModImport
+            if entry.bundled {
+                downloaded = try await service.bundled(entry.id, catalog: catalog)
+            } else {
+                let wanted = Set(["mdl3", "hub"]).subtracting(inventory?.items.map(\.id) ?? [])
+                downloaded = try await service.addingDependency(to: nil, catalog: catalog, wanted: wanted)
+            }
             try Task.checkCancellation()
             guard downloaded.packages.contains(where: { $0.id == entry.id }) else { throw ModFailure(.version) }
             staged = downloaded
@@ -130,7 +182,8 @@ final class ModManager {
     }
 
     func analyze(_ urls: [URL], entry: String? = nil, replacing: String? = nil) {
-        guard !urls.isEmpty, let catalog else { return }
+        guard !urls.isEmpty, !working, let catalog else { return }
+        tab = .local
         start(.reading) { [self] in
             var imported = try await service.analyze(urls, adding: entry == nil && replacing == nil ? staged : nil,
                                                      catalog: catalog)
@@ -172,6 +225,7 @@ final class ModManager {
         failure = nil
         nativeError = nil
         success = false
+        firstSetup = false
     }
 
     func clearImport() {
@@ -190,24 +244,28 @@ final class ModManager {
         run(action.operation, ids: action.ids)
     }
 
-    func run(_ op: ModRequest.Operation, ids: [String] = [], acceptOverlap: Bool = false) {
+    func run(_ op: ModRequest.Operation, ids: [String] = [], acceptOverlap: Bool = false, builtin: String? = nil) {
         guard let app, app.selectedFXRunning == true, app.canRequestFXAction,
               !NativeLocalization.isolatedUXSmoke else { failure = .init(.disconnected); return }
         if op != .scan && op != .recover && inventory?.pending == true { failure = .init(.recovery); return }
         let root = app.runtimeRoot
         let captured = app.capturedFXAction(root: root)
         let request = ModRequest(operation: op, ids: ids, token: inventory?.token ?? "",
-                                 includeUnused: includeUnused, cleanConfig: cleanConfig, acceptOverlap: acceptOverlap)
+                                 includeUnused: op == .remove && includeUnused, cleanConfig: op == .remove && cleanConfig,
+                                 acceptOverlap: acceptOverlap)
         guard op == .scan || !request.token.isEmpty else { failure = .init(.stale); return }
         scanRequested = false
         start(.checking, audible: op != .scan) { [self] in
             let bound = try await app.bindFXAction(captured).parameters
-            let payload = op == .install ? staged : nil
-            var prepared = payload
-            if op == .install, needsLoader, let catalog {
+            var prepared = op == .install ? staged : nil
+            if let builtin {
+                guard let catalog, let entry = catalog[builtin], canInstallDirectly(entry) else { throw ModFailure(.stale) }
+                prepared = try await service.bundled(builtin, catalog: catalog)
+            }
+            let needed = missing(for: prepared?.packages.map(\.id) ?? [])
+            if let payload = prepared, !needed.isEmpty, let catalog {
                 phase = .downloading
-                prepared = try await service.addingDependency(to: payload, catalog: catalog,
-                                                               installed: Set(inventory?.items.map(\.id) ?? []))
+                prepared = try await service.addingDependency(to: payload, catalog: catalog, wanted: needed)
             }
             try Task.checkCancellation()
             guard root == app.runtimeRoot, app.canRequestFXAction else { throw ModFailure(.target) }
@@ -223,6 +281,7 @@ final class ModManager {
                 }
             }
             guard root == app.runtimeRoot else { throw ModFailure(.target) }
+            let loaderAdded = op == .install && inventory?["mdl3"] == nil && result["mdl3"]?.enabled == true
             inventory = result
             selected = []
             if op == .install {
@@ -231,6 +290,7 @@ final class ModManager {
                 category = ""
                 filter = .all
                 tab = .installed
+                firstSetup = loaderAdded
             }
             if op != .scan { success = true }
         }

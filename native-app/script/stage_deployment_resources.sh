@@ -11,6 +11,7 @@ deployment="$resources/Deployment"
 [[ ! -L "$deployment" && ! -e "$deployment/SteamLinuxRuntime_4" && ! -L "$deployment/SteamLinuxRuntime_4" ]]
 
 # Stage once for Xcode, local and CI builds before the bundle is signed.
+/usr/bin/python3 -I -B "$root/script/stage_featured_mods.py" "$resources"
 installer="$root/../script/stage_compatible.py"
 if [[ -e "$resources/Compatible.zip" || -L "$resources/Compatible.zip" ]]; then
   /usr/bin/python3 -I -B "$installer" "$resources"
