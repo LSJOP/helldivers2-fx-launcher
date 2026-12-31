@@ -112,12 +112,28 @@ struct DisplayControls: View {
             Divider()
             Text(t("ui.display.monitor") + " · " + (capabilities.panel?.label ?? t("ui.display.unknown")))
             if let size = capabilities.output {
-                Text(size.label + " · " + capabilities.scale.formatted() + "×" +
-                     (capabilities.hz.map { " · " + $0.formatted(.number.precision(.fractionLength(0...2))) + " Hz" } ?? ""))
+                Text(verbatim: outputDescription(size))
             }
         } label: { Image(systemName: "ellipsis.circle").font(.system(size: 14)) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(t("ui.display.plan")).accessibilityIdentifier("graphics.display-actions")
+    }
+
+    private func outputDescription(_ size: GameSize) -> String {
+        let scale = capabilities.scale.formatted() + "×"
+        var fields = [size.label, scale]
+        if let hz = capabilities.hz {
+            let rate: String = hz.formatted(.number.precision(.fractionLength(0...2)))
+            fields.append(rate + " Hz")
+        }
+        return fields.joined(separator: " · ")
+    }
+
+    private func planHelp(_ plan: DisplayPlan) -> String {
+        let flag = plan == .quality ? t("ui.fg.off") : t("ui.fg.enabled")
+        var fields = [plan.size.label, t("ui.display.native"), t("ui.fg.official") + " " + flag]
+        if plan == .balanced { fields.insert(t("ui.display.recommended"), at: 0) }
+        return fields.joined(separator: " · ")
     }
 
     private var scaleTitle: String {
@@ -174,8 +190,7 @@ struct DisplayControls: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain).disabled(!allowed)
-        .help((plan == .balanced ? t("ui.display.recommended") + " · " : "") + plan.size.label + " · " +
-              t("ui.display.native") + " · " + t("ui.fg.official") + " " + t(plan == .quality ? "ui.fg.off" : "ui.fg.enabled"))
+        .help(planHelp(plan))
         .accessibilityIdentifier("graphics.plan." + plan.rawValue)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
