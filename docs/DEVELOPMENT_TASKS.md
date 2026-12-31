@@ -8,7 +8,8 @@
 
 - 管理与恢复 `e1c3d64`，三分类和 HUD 初版 `d642033`，共享前置、资源入口及归档导入 `fb05e83`。独立分支 `feature/mod-manager` 继承 `699224c` 的应用名称与更新迁移，初始独立回退点 `554baed`。[研发与验收报告](reports/v1.7.0-mod-manager.md)记录版权、构建、安装与恢复边界。
 - 所有项目默认未安装。两个原创 HUD 共用一个内置前置，合计 8,743 B。用户按需获取的作者原件不进入发行包。只支持旧构建的候选移出产品清单。25 项导入及事务用例通过，早期独立 DEV 实测可复用的部分见报告。
-- 仅对受影响的显示、安装和卸载继续独立 DEV 验收，沿用[磁盘隔离](NATIVE_DEVELOPMENT.md#dev-disk-isolation)。保留正式盘、原备份和 Ping。不得将单人舰桥扩展为联机或账号安全结论。已授权完成后发布 Stable，沿用现有签名和完整性流程。参见[已知限制](acceptance/KNOWN_ISSUES.md#mods170)。
+- 正式源 `45d4d3f` 包含依赖检查 `8b9ba3b` 及兼容性筛选 `f2c451e`。DMG 构建 `2026123172` 在[隔离环境](NATIVE_DEVELOPMENT.md#dev-disk-isolation)完成中英文实窗、原版前置合包、两款 HUD 安装与受管卸载。五项部署共 14 个文件，前置各一份。正式盘与原有 Ping 未改动。
+- [签名、体积和回退](reports/v1.7.0-mod-manager.md#build170)及[更新检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable170)见对应记录。最终构建按本次范围未启动游戏。舰桥、游戏退出后恢复及任务内数值仍未在新增前置的组合上复验。参见[已知限制](acceptance/KNOWN_ISSUES.md#mods170)。
 
 <a id="stable166"></a>
 

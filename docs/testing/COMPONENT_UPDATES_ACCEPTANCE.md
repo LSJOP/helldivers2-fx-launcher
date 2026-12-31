@@ -2,6 +2,14 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable170"></a>
+
+## v1.6.6 → v1.7.0 · 2026123172
+
+- [源码 45d4d3f](https://github.com/LSJOP/helldivers2-fx-launcher/commit/45d4d3f0135667db356a4442f1fdef2771b3419f) 的[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52987464197)与正式签名制品使用相同输入。沿用既有 Stable 公钥。核对两份更新清单、Ed25519 签名、SHA-256、DMG 及三类更新包。归档目标、可执行文件、Bundle ID、麦克风说明、十语言资源和组件出处一致。
+- 隔离使用签名的 v1.6.6（2026123104）基线和该版更新解析器。发布前索引返回 schema 3 和三条双语摘要，只需 43,965,427 B Core 即可重建 444,074,171 B 的目标文件树。核对现代完整包回退，篡改的清单在下载前被拒绝。此次为 MOD 导入复用 ZIP 目录解析，保留更新路径和链接约束。未执行个人安装的原地替换、重启、回滚或 Beta 升级。
+- 本地证据在 `evidence/mod-170/v1.7.0-2026123172/` 的 `sign.log`、`checks/accept-zip.log`、`checks/probe-staged.log` 和 `acceptance.json`。详见[正式包与回退](../reports/v1.7.0-mod-manager.md#build170)。
+
 <a id="stable166"></a>
 
 ## v1.6.5 → v1.6.6 · 2026123104

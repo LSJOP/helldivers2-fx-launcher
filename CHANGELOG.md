@@ -8,18 +8,6 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
-### v1.7.0
-
-<!-- highlights-en:start -->
-- Browse featured mods and open HELLDIVERS 2 community sites in your browser.
-- Drop archives, folders or patch files into Mod Manager to review and install them.
-- Reuse shared components, repair missing files and disable all managed mods in one step.
-<!-- highlights-en:end -->
-
-FX Session Clock and FX Supply HUD share the built-in FX HUD Kit. Get HD2 Ping Overlay from its author. MDL3 and HD2 Data Hub are verified on demand or imported from the original ZIP. After setting up MDL3, quit and relaunch the game once.
-
-All mods are optional. Review conflicts before applying changes. Unmanaged files stay read-only without explicit adoption. Check installed mods again after a game update. Third-party mods may cause crashes or account bans. Multiplayer and in-mission HUD accuracy were not retested for this release.
-
 ## Beta releases
 
 ### v1.6.4-beta.17
@@ -246,6 +234,18 @@ The two border effects now move local compositing layers rather than redrawing e
 - First separately installed Beta build, with FX instance recall and distinct update targets.
 
 ## Releases
+
+### v1.7.0 — 2026-12-31
+
+<!-- highlights-en:start -->
+- Browse featured mods and open HELLDIVERS 2 community sites in your browser.
+- Drop archives, folders or patch files into Mod Manager to review and install them.
+- Reuse shared components, repair missing files and disable all managed mods in one step.
+<!-- highlights-en:end -->
+
+FX Session Clock and FX Supply HUD share the built-in FX HUD Kit. Get HD2 Ping Overlay from its author. MDL3 and HD2 Data Hub are verified on demand or imported from the original ZIP. After setting up MDL3, quit and relaunch the game once.
+
+All mods are optional. Review conflicts before applying changes. Unmanaged files stay read-only without explicit adoption. Check installed mods again after a game update. Third-party mods may cause crashes or account bans. Multiplayer and in-mission HUD accuracy were not retested for this release.
 
 ### v1.6.6 — 2026-12-31
 

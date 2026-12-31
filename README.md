@@ -22,21 +22,15 @@ An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX 
 
 ### Mod Manager in v1.7.0
 
-Open **Mod Manager** (⌘3) to browse **Featured Mods**, **Installed** and **Local Import**. All mods are optional. The launcher leaves your game unchanged until you choose to install one.
+Press **⌘3** to browse **Featured Mods**, **Installed** and **Local Import**. All mods and components are optional.
 
-1. Choose **FX Session Clock** or **FX Supply HUD**, or open **Mod sites** for [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) and the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html). Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author.
-2. Drag in a ZIP, 7z, RAR, TAR, folder or patch with its companion files. Review the preview, start FX and connect with the game closed. The launcher reuses existing components and verifies missing ones. The two built-in tools share **FX HUD Kit**. Get [MDL3 and Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or add the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
-3. In **Installed**, toggle mods, repair missing files or replace a version. To play without managed mods, disable all of them. Restore any adopted files before removing the launcher or rolling back. Unknown external files remain untouched.
+![Featured mods, component controls and the Mod sites menu in an isolated profile](docs/images/en/v1.7.0/mods.jpg)
 
-**Third-party mods may cause crashes or account bans.** Check the tested game build. Only supported data patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
+1. **Find a mod.** Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
+2. **Review and install.** Drop a ZIP, 7z, RAR, TAR, folder or patch with its companion files. Check dependencies and conflicts. Start FX and connect with the game closed. The two built-in tools share **FX HUD Kit**. The launcher can download and verify [MDL3 and HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or import the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
+3. **Manage or remove.** Under **Installed**, toggle a mod, repair missing files, replace a version or uninstall. **Vanilla mode** disables managed mods. Existing manual installations stay read-only until you explicitly take them over.
 
-### What's new in v1.6.6
-
-- Choose Performance, Balanced or Quality in Graphics Mode, or customize the resolution and render scale.
-- Control DXMT upscaling and FX MetalFX 2× separately. Existing settings are preserved until you make a change.
-- Preview three sound themes in Settings. Your volume and mute preferences are preserved.
-
-The launcher keeps the same name in Finder, the Dock and the app menu after an update. The v1.6.5 upgrade needs one full download. Later versions can reuse verified components.
+**Third-party mods may cause crashes or account bans.** The installation check covered game build 27243501. Recheck compatibility after game updates. Only supported resource patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
 
 ### Graphics and frame generation
 
@@ -50,7 +44,7 @@ DXMT upscales the game picture. FX display settings affect the Guest desktop. Un
 
 - **One-click launch** configures supported environments on first use, repairs verified problems when possible, and reuses ready configurations. After an FX reconnect, the launcher can resume the same task once it verifies the original image.
 - For voice input, allow the launcher to access the microphone when macOS asks. Keep your preferred input device selected.
-- **Wings of Annihilation** is the default theme. Switch to Super Earth any time. Border flow and Vortex particles can be controlled independently.
+- **Wings of Annihilation** is the default theme. Switch to Super Earth any time. Control border flow and Vortex particles independently. Preview three sound themes in Settings and adjust the volume or mute them.
 - The **Dashboard** brings launch and environment controls together. Its left and right detail panels switch independently and remember your selections.
 - **FX frame rate records** may take a minute or two to appear after you quit. The launcher keeps the last verified result if it cannot match the report to your session. The interface follows macOS language preferences and supports ten languages.
 
@@ -68,13 +62,15 @@ These v1.6.6 screenshots show an isolated profile with FX stopped and network ac
 2. Open the DMG and drag HELLDIVERS 2 FX Launcher to Applications. With Stable already installed, open **Settings → Software Update** to check for an update.
 3. Select your FX installation in the Dashboard and click **Launch HELLDIVERS 2**. Use **Check Environment** to verify or repair the setup without starting the game. Enter credentials in Settings if automatic authentication cannot complete.
 
+Upgrading from v1.6.5 requires one full download. Starting with v1.6.6, verified local components can be reused.
+
 Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signing. If macOS blocks the verified download, use **System Settings → Privacy & Security → Open Anyway**. [SHA256SUMS.txt](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest/download/SHA256SUMS.txt)
 
 ### Compatibility and known issues
 
 Bridge transitions can still pause. One DX12 launch exited early. The retry reached the ship. If that happens, switch to DirectX 11. The official screen rate can include generated frames. It does not measure input latency. [Compatibility notes](docs/COMPATIBILITY.md)
 
-To roll back, close the game, FX and the launcher. Replace the app with the [v1.6.5 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
+To roll back, quit the game. Restore adopted files and disable or uninstall the remaining managed mods before closing FX and the launcher. Replace the app with the [v1.6.6 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
 
 If a custom `umask 077` changes permissions while macOS extracts an update, verification stops before the installed app is replaced. Use the [latest DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) in this case.
 
@@ -98,21 +94,15 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 ### v1.7.0 新增 MOD 管理
 
-按 ⌘3 打开「MOD 管理」，可切换「精选 MOD」「已安装」「本地导入」。所有 MOD 都是可选项，默认不安装、不启用。
+按 **⌘3** 打开「MOD 管理」，可切换「精选 MOD」「已安装」「本地导入」。所有 MOD 和前置组件默认不安装、不启用。
 
-1. 选择内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板，也可在「MOD 网站」访问 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 和 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 需从作者页面下载。
-2. 拖入 ZIP、7z、RAR、TAR、文件夹或补丁和配套文件。预览后启动并连接 FX，保持游戏退出再安装。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可添加作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
-3. 在「已安装」中切换开关、修复缺失文件或更换版本。想暂时恢复原版时可一键停用全部受管 MOD。如曾接管手动安装的文件，移除启动器或回退版本前请先交还原件。未知外部文件保留原位。
+![独立环境中的精选 MOD、前置组件和 MOD 网站入口](docs/images/zh-CN/v1.7.0/mods.jpg)
 
-**第三方 MOD 可能导致崩溃或账号封禁。** 请核对对应游戏构建。仅支持可识别的资源补丁及通过摘要校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
+1. **找 MOD**。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
+2. **预览并安装**。拖入 ZIP、7z、RAR、TAR、文件夹或补丁和配套文件，检查依赖与冲突。退出游戏，启动并连接 FX。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
+3. **管理与卸载**。在「已安装」切换开关、修复缺失文件、更换版本或卸载。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
 
-### v1.6.6 新功能
-
-- 在图形运行模式中选择流畅优先、画质均衡或画质优先，也可自定义分辨率和渲染比例。
-- 单独控制 DXMT 超分辨率和 FX 官方 MetalFX 2× 插帧。首次安装或升级保留现有配置。
-- 在「设置」的「界面主题」中试听三套新音效。保留原有音量和静音偏好。
-
-更新后，访达、程序坞和应用菜单统一显示「绝地潜兵 2 FX 启动器」。从 v1.6.5 升级需要一次完整下载。后续版本可复用本机已验证的组件。
+**第三方 MOD 可能导致崩溃或账号封禁。** 已在游戏构建 27243501 验证安装流程，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
 
 ### 图形模式与插帧
 
@@ -126,7 +116,7 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 
 - **一键启动**。首次运行自动配置支持的环境，发现可验证的问题时按需修复，环境就绪后快速启动。FX 重新连接时，启动器可在核对原镜像后继续原任务。
 - 如需语音输入，请在 macOS 提示时允许启动器使用麦克风，并保留你选择的输入设备。
-- **湮灭之翼**为默认主题，可切换为超级地球。边框流光和 Vortex 粒子可以独立开关。
+- **湮灭之翼**为默认主题，可切换为超级地球。边框流光和 Vortex 粒子可以独立开关。在「设置」中可试听三套音效、调整音量或静音。
 - **总览**集中管理启动与环境检查，左右详情可以独立切换并记住各自的选择。
 - **FX 官方帧率记录**可能在退出游戏一两分钟后才出现。无法确认记录归属时，启动器保留上次有效结果。界面跟随 macOS 语言偏好，支持十种语言。
 
@@ -144,13 +134,15 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 2. 打开 DMG，将绝地潜兵 2 FX 启动器拖入「应用程序」。已安装 Stable 的用户可在「设置 → 软件更新」检查更新。
 3. 在总览选择 FX 实例，点击「启动 HELLDIVERS 2」。「检查环境」可在游戏未运行时验证或修复环境。无法自动认证时，可在设置中输入凭据。
 
+从 v1.6.5 升级需要一次完整下载。v1.6.6 起可复用本机已验证的组件。
+
 下载后请核对 DMG 的 SHA-256。App 使用临时签名（ad-hoc）。如果 macOS 拦截了已核验的下载，可在「系统设置 → 隐私与安全性 → 仍要打开」继续。 [SHA256SUMS.txt](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest/download/SHA256SUMS.txt)
 
 ### 兼容性与已知问题
 
 舰桥转场仍可能停顿。一次 DX12 启动提前退出，重试后进入舰桥。如遇此问题可切回 DirectX 11。FX 记录的屏幕帧率可包含生成帧，不能据此推断操作输入延迟。[兼容性说明](docs/COMPATIBILITY.md)
 
-如需回滚，请退出游戏、FX 和启动器，使用 [v1.6.5 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.5) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
+如需回滚，请先退出游戏，交还已接管的文件，再停用或卸载其余受管 MOD。退出 FX 和启动器后，使用 [v1.6.6 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.6.6) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
 
 使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用[最新正式版 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) 更新。
 

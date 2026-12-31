@@ -1,8 +1,8 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.7.0 · MOD 管理 · Stable 集成
+## v1.7.0 · 2026123172 · Stable 已签名
 
-`feature/mod-manager` 已集成 `699224c` 的正式名称和更新修复。补充依赖状态与预览 8b9ba3b，筛选现有构建可用的资源入口 f2c451e。复用 2026123170 和 2026123171 的隔离验证，后续核对共享前置、新入口及正式安装包。见[研发与验收报告](reports/v1.7.0-mod-manager.md)和[任务台账](DEVELOPMENT_TASKS.md#mods170)。
+[源码 45d4d3f](https://github.com/LSJOP/helldivers2-fx-launcher/commit/45d4d3f0135667db356a4442f1fdef2771b3419f) 基于 v1.6.6 正式版。[ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52987464197)、正式签名检查、[增量重建](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable170)和[独立 DEV 安装](reports/v1.7.0-mod-manager.md#build170)通过。游戏保持关闭，本构建未复测舰桥和退出恢复。见[任务台账](DEVELOPMENT_TASKS.md#mods170)。
 
 ## v1.6.6 · 2026123104 · Stable 已发布
 

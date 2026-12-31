@@ -1954,6 +1954,38 @@
       "runtime_state": "Signed release app in an isolated offline profile. No FX or game started.",
       "sha256": "457851a6fad46ebef8ed81a41c055404ba92a4cea36142c4fb681a01d7ddd2da",
       "path": "docs/images/zh-CN/v1.6.6/settings.png"
+    },
+    {
+      "language": "en",
+      "app_version": "1.7.0",
+      "app_build": "2026123172",
+      "source_base_commit": "45d4d3f0135667db356a4442f1fdef2771b3419f",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T23:35:52.147949+08:00",
+      "runtime_state": "Stable DMG app, isolated DEV profile, FX stopped. Featured mods and resource links. No install selected.",
+      "sha256": "6ef078271162dadb42bbff901425fa28aa5a9f600acd179e791a0a7ae232c7b4",
+      "path": "docs/images/en/v1.7.0/mods.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.7.0",
+      "app_build": "2026123172",
+      "source_base_commit": "45d4d3f0135667db356a4442f1fdef2771b3419f",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T23:37:01.529259+08:00",
+      "runtime_state": "Stable DMG app, isolated DEV profile, FX stopped. Featured mods and resource links. No install selected.",
+      "sha256": "ecf090effc74eca107363de7939507c69f984c6096aed2eeb69cfd685e193fdf",
+      "path": "docs/images/zh-CN/v1.7.0/mods.jpg"
     }
   ],
   "proton_fx_standalone_selector_review": {
