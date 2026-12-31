@@ -36,6 +36,7 @@ struct StartupOverlay: View {
     @State private var bubbleHeight: CGFloat = 185
     @State private var newsHeight: CGFloat = 300
     @AccessibilityFocusState private var focused: Bool
+    @FocusState private var keyboardFocus: Bool
 
     private var colors: TacticalColors { TacticalColors(scheme: scheme, theme: theme) }
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
@@ -70,6 +71,16 @@ struct StartupOverlay: View {
             .onChange(of: welcome.step, initial: true) { focused = true }
         }
         .ignoresSafeArea(.container, edges: .top)
+        // Mouse and accessibility isolation do not move the keyboard focus
+        // out of the underlying split view. Route cancellation to this overlay.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($keyboardFocus)
+        .task { keyboardFocus = true }
+        .onKeyPress(.escape) {
+            welcome.dismiss()
+            return .handled
+        }
         .onExitCommand { welcome.dismiss() }
     }
 
