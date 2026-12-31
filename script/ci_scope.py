@@ -50,12 +50,25 @@ def scope(paths, *, actions_maintenance_pr=False, beta_ci_push=False):
         "native-app/Config/Updates.xcconfig", "native-app/checks/DeploymentChecks.swift",
         "native-app/checks/product_requirements_checks.py",
     }
+    # The Stable dashboard includes the theme card and its playback service.
+    # Keep path matching explicit so changes to other services still expand scope.
+    feedback = {
+        "native-app/App/Helldivers2FXLauncherApp.swift", "native-app/App/DesignSystem/InterfaceSound.swift",
+        "native-app/App/DesignSystem/TacticalComponents.swift", "native-app/App/DesignSystem/TacticalTheme.swift",
+        "native-app/Views/SettingsView.swift", "native-app/Views/SidebarView.swift",
+        "native-app/Views/GamePerformanceView.swift", "native-app/Views/DisplayControls.swift",
+        "native-app/checks/InterfaceSoundChecks.swift", "native-app/checks/beta9_interface_checks.py",
+    }
     updates = ("native-app/Services/AppUpdateManager.swift", "native-app/Services/UpdateReleaseService.swift",
                "native-app/Config/Updates.xcconfig", "native-app/UpdateHelper/", "native-app/checks/Update",
                "native-app/checks/update_", "native-app/script/run_update_checks.sh")
     native = "full" if shared or native_paths else "none"
     if native_paths and not shared:
-        if set(native_paths) <= display and "native-app/Core/GameDisplay.swift" in native_paths:
+        if (set(native_paths) <= display and "native-app/Core/GameDisplay.swift" in native_paths) or (
+                "native-app/App/DesignSystem/InterfaceSound.swift" in native_paths and
+                all(p in display or p in feedback or p.startswith(("native-app/Resources/InterfaceSounds/",
+                                                                  "native-app/Resources/Beta9InterfaceSounds/"))
+                    for p in native_paths)):
             native = "graphics"
         for label, prefixes in [("ui", ui_only), ("graphics", graphics), ("updates", updates)]:
             if all(path.startswith(prefixes) for path in native_paths):

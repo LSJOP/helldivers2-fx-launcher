@@ -25,6 +25,13 @@ compile_core_check() {
     "$fixture_dir/LauncherFixtureCore.o" "$@" "checks/$name.swift" -o "build/$name"
 }
 
+check_interface_sound() {
+  /usr/bin/xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos14.0 -sdk "$SDK" -module-cache-path "$ROOT_DIR/build/ModuleCache" \
+    App/DesignSystem/InterfaceSound.swift checks/InterfaceSoundChecks.swift -o build/InterfaceSoundChecks \
+    >evidence/interface-sound-compile.txt 2>&1
+  ./build/InterfaceSoundChecks Resources/InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
+}
+
 case "${1:-}" in
   --updates-only)
     source "$ROOT_DIR/script/run_update_checks.sh"
@@ -40,6 +47,8 @@ case "${1:-}" in
       "./build/$check" >"evidence/$check.txt" 2>&1
     done
     if [[ "${PREPARE_STABLE:-false}" == true ]]; then
+      /usr/bin/python3 -I -B checks/beta9_interface_checks.py > evidence/theme-checks.txt 2>&1
+      check_interface_sound
       source "$ROOT_DIR/script/run_update_checks.sh"
       /usr/bin/python3 -I -B checks/update_signing_checks.py
     fi
@@ -55,10 +64,7 @@ esac
 /usr/bin/python3 -I -B checks/product_requirements_checks.py >evidence/product-requirements-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/beta9_interface_checks.py >evidence/beta9-interface-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/test_stage_beta_theme_artwork.py >evidence/beta-theme-staging-checks.txt 2>&1
-/usr/bin/xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos14.0 -sdk "$SDK" \
-  App/DesignSystem/InterfaceSound.swift checks/InterfaceSoundChecks.swift -o build/InterfaceSoundChecks \
-  >evidence/interface-sound-compile.txt 2>&1
-./build/InterfaceSoundChecks Resources/Beta9InterfaceSounds >evidence/interface-sound-checks.txt 2>&1
+check_interface_sound
 /usr/bin/python3 -I -B checks/steam_readiness_checks.py >evidence/steam-readiness-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/fex_pipeline_checks.py >evidence/fex-pipeline-checks.txt 2>&1
 /usr/bin/python3 -I -B checks/bundle_name_checks.py >evidence/bundle-name-checks.txt

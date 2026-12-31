@@ -24,6 +24,13 @@ class CIScopeTests(unittest.TestCase):
         self.assertEqual(scope([updates]), ("updates", False))
         self.assertEqual(scope([graphics, updates]), ("full", False))
 
+    def test_stable_dashboard_sound_scope(self):
+        dashboard = ["native-app/App/DesignSystem/InterfaceSound.swift", "native-app/Stores/AppState.swift",
+                     "native-app/Resources/InterfaceSounds/command/card.wav", "native-app/Views/SettingsView.swift",
+                     "native-app/Resources/Beta9InterfaceSounds/ui_select.wav"]
+        self.assertEqual(scope(dashboard), ("graphics", False))
+        self.assertEqual(scope(dashboard + ["native-app/UpdateHelper/UpdateInstaller.swift"]), ("full", False))
+
     def test_graphics_candidate_does_not_require_a_beta_ancestor(self):
         display = ["native-app/Core/GameDisplay.swift", "native-app/Views/DisplayControls.swift",
                    "native-app/Config/Updates.xcconfig"]
