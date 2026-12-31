@@ -1890,6 +1890,70 @@
       "runtime_state": "Unedited macOS window capture of the signed update in an isolated profile. FX 1.14.0 was selected and stopped. No game session was loaded.",
       "sha256": "d06c70f1c20dc39cf64bfe08548e1e73c5c5a1dc8586c9d849af1cfe792c6cb6",
       "path": "docs/images/zh-CN/v1.6.5/frame-generation.png"
+    },
+    {
+      "language": "en",
+      "app_version": "1.6.6",
+      "app_build": "2026123104",
+      "source_base_commit": "699224c58c9cf61b5432aa7af1a149e2b7c3cfb5",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T22:34:46+08:00",
+      "runtime_state": "Signed release app in an isolated offline profile. No FX or game started.",
+      "sha256": "727ceeb74d28e291ee5c0c4ecd605f9da40c36aa50bba7a9e1abcb2207dc7787",
+      "path": "docs/images/en/v1.6.6/graphics.png"
+    },
+    {
+      "language": "en",
+      "app_version": "1.6.6",
+      "app_build": "2026123104",
+      "source_base_commit": "699224c58c9cf61b5432aa7af1a149e2b7c3cfb5",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T22:35:31+08:00",
+      "runtime_state": "Signed release app in an isolated offline profile. No FX or game started.",
+      "sha256": "8edaafdf1679104672933a5b110d7d6783f4885fda7dc0fd12d079ccd7893d0c",
+      "path": "docs/images/en/v1.6.6/settings.png"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.6.6",
+      "app_build": "2026123104",
+      "source_base_commit": "699224c58c9cf61b5432aa7af1a149e2b7c3cfb5",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T22:28:21+08:00",
+      "runtime_state": "Signed release app in an isolated offline profile. No FX or game started.",
+      "sha256": "14f0d370e4f3b7e8bcde93cee12dbd59d591ace6bf27e58b352448027892cd62",
+      "path": "docs/images/zh-CN/v1.6.6/graphics.png"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.6.6",
+      "app_build": "2026123104",
+      "source_base_commit": "699224c58c9cf61b5432aa7af1a149e2b7c3cfb5",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2560,
+        1800
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2026-12-31T22:33:16+08:00",
+      "runtime_state": "Signed release app in an isolated offline profile. No FX or game started.",
+      "sha256": "457851a6fad46ebef8ed81a41c055404ba92a4cea36142c4fb681a01d7ddd2da",
+      "path": "docs/images/zh-CN/v1.6.6/settings.png"
     }
   ],
   "proton_fx_standalone_selector_review": {

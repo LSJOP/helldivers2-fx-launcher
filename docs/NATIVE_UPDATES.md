@@ -7,7 +7,7 @@
 `native-app/Config/Updates.xcconfig` 定义产品名。开发验收、DMG、完整更新和 Core 交付同一个签名目标 `HELLDIVERS 2 FX Launcher.app`，可执行文件、未本地化名称及显示名均为 `HELLDIVERS 2 FX Launcher`。简体和繁体显示名分别为「绝地潜兵 2 FX 启动器」「絕地潛兵 2 FX 啟動器」。十种语言的 `InfoPlist.strings` 与界面语言目录一并核对。保留原 Bundle ID、数据目录、钥匙串标识、麦克风描述和各通道更新密钥。任何新包都不得写入 `HD2LegacyNameMigration`。
 
 - 新客户端读取 `update-manifest-components.json` 和对应签名。正式完整包和 Core 使用 `HELLDIVERS2-FX-Launcher-vVERSION-arm64.zip` 与 `HELLDIVERS2-FX-Launcher-vVERSION-core-arm64.zip`，内部根目录为正式 App 名称。未改变的模块可继续使用签名清单中绑定的历史版本和目录。拒绝混用根目录，拒绝缺失签名或包含旧版首选清单的新版发布。
-- 已发布 v1.6.5 的组件校验把旧可执行文件写死，即便回退完整包也会要求旧名。它只在缺少 `update-manifest-v3.json` 和 `.sig` 时选用独立签名的 schema 2。为此仅保留旧客户端协议要求的 `update-manifest.json`、`update-manifest.sig` 和 `HD2FXNative-vVERSION-arm64.zip`。此传输包只转换 ZIP 顶层目录名，逐项验证同一签名目标。旧客户端需要一次完整下载。不可将该传输包解压为研发验收副本。不要向旧客户端提供同版本的 `update-manifest-v3.*`。
+- 已发布 v1.6.5 的组件校验把旧可执行文件写死，即便回退完整包也会要求旧名。它只在缺少 `update-manifest-v3.json` 和 `.sig` 时选用独立签名的 schema 2。为此仅保留旧客户端协议要求的 `update-manifest.json`、`update-manifest.sig` 和 `HD2FXNative-vVERSION-arm64.zip`。此传输包只转换 ZIP 顶层目录名，逐项验证同一签名目标。GitHub 下载列表使用含正式产品名的兼容更新标签。发布前核对标签，保留客户端验证所需的原始 URL。旧客户端需要一次完整下载。不可将该传输包解压为研发验收副本。不要向旧客户端提供同版本的 `update-manifest-v3.*`。
 - 安装助手按原安装位置交换，确认重启后再结束事务。只有路径恰为历史应用名且内部为已验证的正式产品时，才尝试无覆盖迁移。目标已存在时保留两份安装。拒绝新目标回到旧可执行文件。恢复时按旧事务或新事务的实际备份名验证 inode、版本、签名和原路径。比 v1.4.1 更早、只接受旧可执行文件的助手无法直接消费新版目标，保留原发布物供分步升级或回退。
 - `script/verify_release_bundle.sh` 对只读 DMG、完整包、Core 和迁移包校验名称、实际可执行文件、路径、内容、权限及签名。签名后不再更改包内容。实测范围见[更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable166)。
 
