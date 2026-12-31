@@ -19,6 +19,23 @@ struct ModImport: Sendable {
         contents = packages.map { CoreHash.sha256(Data($0.files.map(\.sha).sorted().joined().utf8)) }
     }
 
+    func replacesFiles(in inventory: ModInventory?) -> Bool {
+        zip(packages, contents).contains { package, digest in
+            guard let old = inventory?[package.id], old.managed else { return false }
+            return old.content != digest
+        }
+    }
+
+    func reactivating(in inventory: ModInventory, catalog: ModCatalog) -> [ModInventory.Item] {
+        let active = zip(packages, contents).compactMap { package, digest -> ModPackage? in
+            guard let old = inventory[package.id], !old.enabled else { return package }
+            return old.content == digest && packages.count > 1 ? package : nil
+        }
+        let roots = active.map(\.id)
+        let deps = catalog.dependencies(of: roots, declared: active.flatMap { $0.requires?.keys.map { $0 } ?? [] })
+        return inventory.items.filter { !$0.enabled && (deps.contains($0.id) || roots.contains($0.id)) }
+    }
+
     func previewIssue(in inventory: ModInventory, catalog: ModCatalog) -> ModFailure? {
         var seen = Set<String>(), newContent = false
         let required = catalog.dependencies(of: packages.map(\.id),
@@ -34,6 +51,8 @@ struct ModImport: Sendable {
             guard seen.insert(digest).inserted else { return .init(.duplicate, package.name) }
             if let same = inventory.items.first(where: { $0.content == digest }) {
                 if same.id != package.id || catalog[same.id] == nil { return .init(.duplicate, same.name) }
+                if same.changed { return .init(.changed, same.name) }
+                if same.stale { return .init(.update, same.name) }
                 if !same.enabled && packages.count > 1 { newContent = true }
                 continue
             }

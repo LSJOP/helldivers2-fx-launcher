@@ -321,9 +321,6 @@ class Inventory:
                     self.unknown.extend(item["original"])
         self.unknown.sort()
 
-    def changed(self, key):
-        return any(pos[0] == key and self.live.get(name) != pos[1] for name, pos in self.db["placements"].items())
-
     def repairable(self, key):
         item = self.db["mods"].get(key)
         if not item or not item["enabled"] or item.get("build") != self.build:
@@ -336,19 +333,27 @@ class Inventory:
         items = []
         mods = self.db["mods"]
         all_items = {**mods, **self.foreign}
+        consumers = {}
+        for key, item in all_items.items():
+            for dep in requirements(key, item, self.catalog):
+                consumers.setdefault(dep, []).append(item["name"])
+        changed = {owner for name, (owner, before) in self.db["placements"].items() if self.live.get(name) != before}
         for key in self.db["order"] + sorted(self.foreign):
             item = all_items[key]
             deps = requirements(key, item, self.catalog)
-            bad = any(d not in all_items or all_items[d]["version"] != v or
-                      (item["enabled"] and (not all_items[d]["enabled"] or self.changed(d))) for d, v in deps.items())
-            required = [v["name"] for k, v in all_items.items() if key in requirements(k, v, self.catalog)]
+            try:
+                upstream = resolve(mods, self.foreign, self.catalog, [key])[:-1]
+                bad = item["enabled"] and any(d in changed or not all_items[d]["enabled"] or
+                                              all_items[d].get("build", self.build) != self.build for d in upstream)
+            except Refused:
+                bad = True
             files = ([n for n, pos in self.db["placements"].items() if pos[0] == key]
                      if key in mods else item["original"])
             items.append(dict(labels(item), origin="managed" if key in mods else "external",
-                              enabled=item["enabled"], changed=self.changed(key), stale=item.get("build", self.build) != self.build,
-                              requires=deps, repairable=self.repairable(key), dependencyIssue=bad,
+                              enabled=item["enabled"], changed=key in changed, stale=item.get("build", self.build) != self.build,
+                              requires=deps, repairable=key in changed and self.repairable(key), dependencyIssue=bad,
                               rollback=bool(item.get("previous")), adopted="backup" in item,
-                              localized=item.get("localized", False), order=len(items), requiredBy=required,
+                              localized=item.get("localized", False), order=len(items), requiredBy=consumers.get(key, []),
                               content=hashlib.sha256("".join(sorted(f["sha"] for f in item["files"])).encode()).hexdigest(),
                               size=sum(f["bytes"] for f in item["files"]), files=sorted(files)))
         for name in self.unknown:

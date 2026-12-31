@@ -101,7 +101,7 @@ struct ModPreview: View {
     }
 
     var body: some View {
-        let replacing = batch.packages.contains { manager.inventory?[$0.id]?.managed == true }
+        let replacing = batch.replacesFiles(in: manager.inventory)
         let insufficient = (manager.inventory?.free ?? .max) < required
         let issue = manager.previewIssue
         TacticalPanel(number: "", title: copy("ui.mod.preview"), symbol: "shippingbox") {
@@ -131,6 +131,13 @@ struct ModPreview: View {
                         }
                         Text(copy("ui.mod.unverified")).foregroundStyle(.secondary)
                     }
+                }
+            }
+            if let snapshot = manager.inventory, let catalog = manager.catalog {
+                let resuming = batch.reactivating(in: snapshot, catalog: catalog)
+                if !resuming.isEmpty {
+                    Label(copy("ui.mod.enable") + " · " + resuming.map(\.name).joined(separator: " + "),
+                          systemImage: "power").font(TacticalTypography.body)
                 }
             }
             if !manager.needed.isEmpty {

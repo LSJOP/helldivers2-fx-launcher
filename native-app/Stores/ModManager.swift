@@ -64,7 +64,11 @@ final class ModManager {
     }
 
     func canInstallDirectly(_ entry: ModCatalog.Entry) -> Bool {
-        guard let inventory else { return false }
+        guard let inventory, let catalog else { return false }
+        // A disabled prerequisite is a user choice. Show the complete
+        // activation plan before changing it, even for a bundled add-on.
+        guard !catalog.dependencies(of: [entry.id]).contains(where: { inventory[$0]?.enabled == false })
+        else { return false }
         return entry.bundled && inventory.build == entry.gameBuild && inventory[entry.id] == nil &&
             !inventory.pending && !inventory.external && !hasAttention && staged == nil
     }

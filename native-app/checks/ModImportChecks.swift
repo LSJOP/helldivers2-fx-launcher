@@ -26,6 +26,11 @@ import Foundation
                     let wanted = catalog.missing(for: staged.packages, installed: Set(inventory.items.map(\.id)))
                     precondition(wanted.sorted().joined(separator: ",") == expected)
                 }
+                if let expected = env["MOD_FIXTURE_RESUME"] {
+                    let ids = staged.reactivating(in: inventory, catalog: catalog).map(\.id)
+                    precondition(ids.sorted().joined(separator: ",") == expected)
+                    precondition(!staged.replacesFiles(in: inventory))
+                }
             }
             if let path = ProcessInfo.processInfo.environment["MOD_FIXTURE_PAYLOAD"] {
                 try FileManager.default.copyItem(at: staged.payload, to: URL(fileURLWithPath: path))

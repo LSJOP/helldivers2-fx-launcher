@@ -182,7 +182,8 @@ private struct InstalledModRow: View {
         Menu {
             Button(copy("ui.mod.up")) { manager.run(.up, ids: [item.id]) }.disabled(item.order == 0 || item.id == "mdl3")
             Button(copy("ui.mod.down")) { manager.run(.down, ids: [item.id]) }
-                .disabled(item.order + 1 >= manager.managed.count || item.id == "mdl3")
+                .disabled(item.order + 1 >= manager.managed.count || item.id == "mdl3" ||
+                          manager.inventory?["mdl3"]?.order == item.order + 1)
             Divider()
             if let entry = manager.catalog?[item.id], entry.bundled || entry.component {
                 Button(item.version == entry.version ? copy("ui.mod.current") :

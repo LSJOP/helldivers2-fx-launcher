@@ -56,9 +56,9 @@ def worker():
     return env
 
 
-def run_import(paths, payload=None, code=None, skip="", bundled=None, preview=None, missing=None):
+def run_import(paths, payload=None, code=None, skip="", bundled=None, preview=None, missing=None, resume=None):
     env = dict(os.environ)
-    for key, value in (("BUNDLED", bundled), ("PREVIEW", preview), ("MISSING", missing)):
+    for key, value in (("BUNDLED", bundled), ("PREVIEW", preview), ("MISSING", missing), ("RESUME", resume)):
         if value is not None:
             env["MOD_FIXTURE_" + key] = str(value)
     env["MOD_FIXTURE_SKIP"] = skip
@@ -353,6 +353,8 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.inventory().db["order"], ["hub", "hudkit", "supplies", "mdl3"])
         self.call("disableAll")
         self.assertFalse(any(self.data.iterdir()))
+        preview.write_text(json.dumps(self.call("scan")))
+        run_import([self.home], bundled="session", preview=preview, missing="", resume="hudkit,mdl3")
         self.call("enable", "supplies")
         self.assertEqual(len(list(self.data.iterdir())), 11)
         self.call("restore")
@@ -445,12 +447,36 @@ class Transaction(unittest.TestCase):
             self.call("install", upload=("Dependent", "hub"))
         result = self.call("install", upload=("Dependent", "hub", "mdl3"))
         self.assertEqual(result["items"][0]["requiredBy"], ["Dependent"])
+        loader = next(p for p, (owner, _) in self.inventory().db["placements"].items()
+                      if owner == "mdl3" and p.endswith(".patch_1"))
+        (self.data / loader).unlink()
+        self.assertEqual({x["id"] for x in self.call("scan")["items"] if x["dependencyIssue"]}, {local, "hub"})
+        self.assertFalse(any(i["dependencyIssue"] for i in self.call("repair", "mdl3")["items"]))
         self.call("disable", local)
         with self.assertRaisesRegex(self.error, "shared"):
             self.call("remove", "hub")
         self.call("disableAll")
         self.assertTrue(all(i["enabled"] for i in self.call("enable", local)["items"]))
         self.assertFalse(self.call("remove", local, includeUnused=True)["items"])
+
+    def test_component_update_uses_only_the_new_catalog_pin(self):
+        self.p0()
+        before = self.inventory().db["placements"]
+        hub = next(x for x in self.catalog["items"] if x["id"] == "hub")
+        # Synthetic replacement with its own identity. Never edit an author package.
+        raw = b"next local component fixture"
+        hub["version"] = "fixture-2"
+        hub["files"] = [dict(f, sha=digest(raw), bytes=len(raw)) if f["key"].endswith(".patch_0") else
+                        dict(f, sha=digest(b""), bytes=0) for f in hub["files"]]
+        with self.assertRaisesRegex(self.error, "version"):
+            self.call("install", upload=("hub",))
+        self.parts["new"] = (dict(self.env["labels"](hub), files=hub["files"]), raw)
+        result = self.call("install", upload=("new",))
+        self.assertEqual([x["version"] for x in result["items"] if x["id"] == "hub"], ["fixture-2"])
+        after = self.inventory().db["placements"]
+        for name, state in before.items():
+            if state[0] != "hub":
+                self.assertEqual(state, after[name])
 
     def test_explicit_cleanup(self):
         self.p0()
