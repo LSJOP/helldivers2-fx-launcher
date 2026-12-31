@@ -2,6 +2,17 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
+<a id="stable166"></a>
+
+## v1.6.6 · 2026123103 · Stable 候选
+
+- [候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 沿用[启动器规则](https://github.com/LSJOP/helldivers2-fx-launcher/commit/764448a266bc1f51353b8fd69c979ff66a76e112)和 [Proton-FX 规则](https://github.com/LSJOP/Proton-FX/commit/de82fef2f9ebb5430f9190d204cdc3fb839628dc)。仅改游戏显示参数与指定游戏的图形配置。保持 macOS、FX 显示、SteamOS、Steam 全局和其他游戏设置。普通分辨率变更不重启 FX。
+- [2026123102](https://github.com/LSJOP/helldivers2-fx-launcher/commit/7019b8d8acff72ee30dc23e85f06e3ae7f9b059e) 签名界面核对三档 Native 预设、独立超分自定义及 DX12 限制。流畅优先和画质均衡分别为 1080p、1440p 加官方 2×，画质优先为原生 4K。均关闭超分。仅在能力满足时允许应用。八组历史 DX11 结果沿用原显示环境，未写入预期帧率。超分与插帧组合存在帧间隔不均，当前不开放。
+- 可枚举 4K 的 DEV 盘因既有 JE 配对记录与身份不符，在启动前安全停止。未修复或绕过校验。另一隔离 DEV 盘仅枚举 1080p，保留原配置。在 FX 1.14.0、Compatible 0.3.3、DX11 和 DXMT 下进入单人舰桥。官方 FX 界面开启再关闭插帧，开启时一次记录为游戏 60 FPS、显示 116 FPS。退出后核对进程和 Steam Cloud 禁用记录。未验证关闭后的原帧呈现、启动器冷启动写入后的效果、1440p 和 4K 实际切换、独立超分、其他显示器或 DX12 游戏运行。
+- 本次实测桌面为 1816×1022，独立客户区采样和 24 次游戏层采样均为 1920×1080。2026123103 使用同一会话的日志与统计文件回放验证修订。只展示可归属的游戏层，启动器自身未确认的客户区与超分仍显示未获取。未重启游戏。两份真实配置的离线副本配合模拟模式列表，验证三档预设和两种超分输入可逐字节恢复，尺寸冲突时拒写。独立偏好测试覆盖外部修改、异常中断与恢复。
+- [音效及来源](development/THEME_AND_SOUND.md)包含三套独立主题，每套十个 48 kHz PCM16 文件。保留静音和音量，默认星舰指挥终端。选择和试听复用同一播放通道，游戏运行期间静音。十语言经自动检查，两套视觉主题用中英文签名窗口核对单组控件、禁用状态及中文试听中断。压缩包内音效净增 1,054,242 字节。
+- 本机沿用 HD2-App-Builds/Build-Work/v1.6.6-2026123103 下的 acceptance.json、Screens、checks 和 LocalStage。实机原记录在 Proton-FX 的 .local/evidence/stable166/acceptance-final。下一步在配对有效且能枚举目标模式的独立 DEV 中补齐上述显示验证，保留用户试听及发布决定。
+
 ## v1.6.5 · 2026123009 · Stable
 
 - [源码 e414035](https://github.com/LSJOP/helldivers2-fx-launcher/commit/e414035e0ca5e95d9caf986c7d97595bc59e0d66) 与 [Beta.17](#beta17) 共用已验证的功能。沿用独立签名、更新通道和磁盘身份保护。发布和回滚见[开发状态](DEVELOPMENT_STATUS.md)。

@@ -2,6 +2,14 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable166"></a>
+
+## v1.6.5 → v1.6.6 · 2026123103 · 发布前隔离验证
+
+- [候选源码 db892ed](https://github.com/LSJOP/helldivers2-fx-launcher/commit/db892ed9664cb524e16df2d18689963290a6d710) 使用 [Native CI](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/52954569779) 的 ARM64 产物。沿用 Stable Ed25519 密钥签署两份清单，核验签名、资产长度和 SHA-256。应用使用 ad hoc 签名，未公证。
+- 隔离索引使用已发布 v1.6.5 的更新解析逻辑，确认选择 43,460,877 字节的 Core，复用未变组件。重组后的 281 项与完整 ZIP 和挂载的 DMG 一致，核对文件内容、权限与符号链接。隔离启动确认回执及中英文窗口。篡改签名在预检阶段被拒绝。
+- 复核 v1.6.5（2026123009，e414035）十份原资产及基线，保留回退能力。未覆盖用户安装，未验证生产原地升级或线上索引，未发布。
+
 <a id="stable165"></a>
 
 ## v1.6.4 → v1.6.5 · 2026123009
