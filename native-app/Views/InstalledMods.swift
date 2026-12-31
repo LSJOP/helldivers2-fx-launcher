@@ -138,6 +138,7 @@ private struct InstalledModRow: View {
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @State private var dropTarget = false
+    @State private var showingDetails = false
     private var issue: Bool { item.changed || item.stale || item.dependencyIssue }
     private var checked: Binding<Bool> {
         .init(get: { manager.selected.contains(item.id) }, set: {
@@ -250,7 +251,7 @@ private struct InstalledModRow: View {
     private var details: some View {
         let offer = manager.offer(for: item.id)
         let listing = offer?.listing ?? manager.savedListings[item.id]
-        return DisclosureGroup(copy("ui.mod.details")) {
+        return DisclosureGroup(copy("ui.mod.details"), isExpanded: $showingDetails) {
             VStack(alignment: .leading, spacing: 7) {
                 dates
                 if let offer, offer.latest == item.version { Text(copy("ui.mod.current")) }
@@ -258,7 +259,7 @@ private struct InstalledModRow: View {
                 else if let listing { Text(listing.summary.value(copy.language)) }
                 ModEvidenceDetails(manager: manager, copy: copy, id: item.sourceID ?? item.id, item: item,
                                    target: listing?.gameBuild ?? offer?.entry.gameBuild)
-                if let listing, !listing.images.isEmpty {
+                if showingDetails, let listing, !listing.images.isEmpty {
                     ModPhotoStrip(listing: listing, manager: manager, copy: copy)
                 }
                 if let url = listing?.originalURL ?? offer?.entry.source, ModDirectory.safe(url) {

@@ -46,14 +46,31 @@ struct ModShelf: View {
     }
 
     private func cards(_ entries: [ModOffer]) -> some View {
+        ModColumns(entries: entries, manager: manager, copy: copy, blocked: blocked, available: available)
+    }
+}
+
+private struct ModColumns: View {
+    let entries: [ModOffer]
+    let manager: ModManager
+    let copy: ModCopy
+    let blocked: Bool
+    let available: Bool
+    @State private var heights: [String: CGFloat] = [:]
+
+    var body: some View {
         // Interleave the sorted list once. Expansion reflows only the cards
         // below it in that column, without re-sorting or replacing its peers.
         HStack(alignment: .top, spacing: 14) {
             ForEach(0..<2, id: \.self) { column in
-                let items = stride(from: column, to: entries.count, by: 2).map { entries[$0] }
+                let items = stride(from: column, to: entries.count, by: 2).map { index in
+                    let peer = index + (column == 0 ? 1 : -1)
+                    return (offer: entries[index], peer: entries.indices.contains(peer) ? entries[peer].id : nil)
+                }
                 LazyVStack(spacing: 14) {
-                    ForEach(items) { item in
-                        ModCard(manager: manager, offer: item, copy: copy, blocked: blocked, available: available)
+                    ForEach(items, id: \.offer.id) { item in
+                        ModCard(manager: manager, offer: item.offer, copy: copy, blocked: blocked, available: available,
+                                height: $heights[item.offer.id], peerHeight: item.peer.flatMap { heights[$0] })
                     }
                 }.frame(minWidth: 0, maxWidth: .infinity, alignment: .top)
             }
@@ -88,6 +105,8 @@ private struct ModCard: View {
     let copy: ModCopy
     let blocked: Bool
     let available: Bool
+    @Binding var height: CGFloat?
+    let peerHeight: CGFloat?
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -106,26 +125,40 @@ private struct ModCard: View {
         return source + " · " + copy.category(offer.categoryKey)
     }
 
+    // Align folded action bars for a wrapped title or a dependency line.
+    // Never use an open card's details or pad a peer to an arbitrary height.
+    private var alignedHeight: CGFloat? {
+        guard let height, let peerHeight, peerHeight - height <= 48 else { return nil }
+        return peerHeight
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ModCover(offer: offer, category: label, manager: manager, copy: copy)
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(entry.name).font(TacticalTypography.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                    ModFavoriteButton(entry: entry, manager: manager, copy: copy)
-                    if let version = offer.displayVersion {
-                        Text(verbatim: version).font(TacticalTypography.caption).monospacedDigit()
-                            .foregroundStyle(c.muted).lineLimit(1).help(version)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(entry.name).font(TacticalTypography.value).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        ModFavoriteButton(entry: entry, manager: manager, copy: copy)
+                        if let version = offer.displayVersion {
+                            Text(verbatim: version).font(TacticalTypography.caption).monospacedDigit()
+                                .foregroundStyle(c.muted).lineLimit(1).help(version)
+                        }
                     }
+                    let text = copy.summary(offer)
+                    if !text.isEmpty {
+                        Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
+                            .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
+                            .help(text)
+                    }
+                    metadata
                 }
-                let text = copy.summary(offer)
-                if !text.isEmpty {
-                    Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
-                        .lineLimit(expanded ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                        .frame(minHeight: 32, alignment: .topLeading).help(text)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { size in
+                    if !expanded && size > 0 && height != size { height = size }
                 }
-                metadata
+                .frame(minHeight: alignedHeight, alignment: .topLeading)
                 if expanded { details }
                 TacticalDivider().padding(.top, 2)
                 actions
