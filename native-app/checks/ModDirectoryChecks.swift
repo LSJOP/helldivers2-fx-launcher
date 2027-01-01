@@ -201,9 +201,13 @@ private func expect(_ ok: Bool, _ name: String) throws {
                    "split receipts preserve sibling failure, unrelated success and verified count")
         let unknown = downloads.root.appending(path: "unmanaged.zip")
         try raw.write(to: unknown)
+        let unrelated = downloads.root.appending(path: String(repeating: "1", count: 64) + ".zip")
+        try raw.write(to: unrelated)
+        try expect(try downloads.measure() == bytes, "unowned digest-shaped filename is not reclaimable")
         try raw.write(to: downloads.hit(transfer)!)
         try expect(downloads.hit(transfer) == nil, "reject corrupted archive before reuse")
-        try expect(try downloads.measure(clear: true) == 0 && FileManager.default.fileExists(atPath: unknown.path),
+        try expect(try downloads.measure(clear: true) == 0 && FileManager.default.fileExists(atPath: unknown.path) &&
+                   Data(contentsOf: unrelated) == raw,
                    "clear only managed archive cache")
         let hidden = ModOffer.collect(catalog: catalog, snapshot: .init())
         try expect(!hidden.contains(where: { $0.id == row.id }) && catalog[row.id] != nil &&
@@ -338,6 +342,20 @@ private func expect(_ ok: Bool, _ name: String) throws {
         matcher.enrich(&exact, from: 0)
         try expect(exact.rows[0].choice?.match?.reason == .archive && exact.rows[0].choice?.payload.resources[listing.key] == [key],
                    "archive match preserves measured resource IDs")
+        let receipt = ModHistory.Event(id: UUID(), modID: listing.id, name: listing.name, version: "0.9",
+            source: listing.platform, bytes: 30, date: Date(), download: .verified, packages: [listing.key],
+            contentSHA256: draft.contents[0], sourceIdentity: listing.sourceIdentity,
+            requirements: ["mdl3": "3.6.0-dev.1"], gameBuild: "12345")
+        var restored = ModBatch(rows: [.init(source: "old", choices: [.init(name: "old", payload: draft)])])
+        var unbound = restored
+        ModMatcher([offer], history: .init(events: [receipt])).enrich(&restored, from: 0)
+        let prior = restored.rows[0].choice
+        try expect(prior?.package.version == "0.9" && prior?.package.requires == receipt.requirements &&
+                   prior?.payload.targets[listing.key] == "12345", "a previous release keeps its own requirements and build")
+        var foreign = receipt
+        foreign.sourceIdentity = bytes
+        ModMatcher([offer], history: .init(events: [foreign])).enrich(&unbound, from: 0)
+        try expect(unbound.rows[0].choice?.match == nil, "catalog id reuse must not rebind a different repository")
         print("PASS paging, release file pins, CDN redirects, local match, typed replacements, conflicts, translation guard")
     }
 
@@ -682,11 +700,14 @@ private extension ModDirectoryChecks {
         try png.write(to: privateFile)
         let link = folder.appending(path: String(repeating: "a", count: 64))
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: privateFile)
+        let unrelated = folder.appending(path: String(repeating: "c", count: 64))
+        try png.write(to: unrelated)
         let before = try await restart.usage()
         let after = try await restart.usage(clear: true)
-        try expect(before.bytes > 0 && after.bytes == 0 && FileManager.default.fileExists(atPath: link.path),
+        try expect(before.bytes > 0 && before.files[unrelated.lastPathComponent] == nil &&
+                   after.bytes == 0 && FileManager.default.fileExists(atPath: link.path),
                    "remove only owned artwork and lookup records")
-        try expect(try Data(contentsOf: privateFile) == png, "unmanaged file intact")
+        try expect(try Data(contentsOf: privateFile) == png && Data(contentsOf: unrelated) == png, "unmanaged file intact")
         print("PASS images, conditional refresh, memory/disk cache, coalescing, failed replacement, game suspension")
     }
 

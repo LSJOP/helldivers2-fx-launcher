@@ -23,7 +23,10 @@ struct ModCacheUsage: Sendable {
                   before.st_nlink == 1, before.st_uid == geteuid(), before.st_size > 0,
                   before.st_size <= 256 << 20 else { continue }
             let bytes = Int(before.st_size)
-            if clear && owned(root.appending(path: name), bytes) {
+            // Use the same ownership test for the badge and the purge. A
+            // hash-shaped filename alone is not evidence of reclaimable data.
+            guard owned(root.appending(path: name), bytes) else { continue }
+            if clear {
                 var now = stat()
                 guard fstatat(fd, name, &now, AT_SYMLINK_NOFOLLOW) == 0, now.st_ino == before.st_ino,
                       now.st_dev == before.st_dev, now.st_nlink == 1, now.st_size == before.st_size,

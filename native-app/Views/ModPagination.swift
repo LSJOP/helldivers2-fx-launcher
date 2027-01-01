@@ -27,13 +27,18 @@ struct ModListPosition: NSViewRepresentable {
         anchor.applied = ticket
         guard move || viewport == 0 || viewport != anchor.enclosingScrollView?.contentSize.height else { return }
         let offset = manager.restoreOffset
-        Task { @MainActor [weak anchor] in
+        // A short tab (e.g. local import) can leave the clip view with a
+        // zero scroll range until SwiftUI commits its parent layout. Wait for
+        // that commit before clamping. Never correct a user's later scrolling.
+        DispatchQueue.main.async { [weak anchor] in
             guard let anchor, anchor.applied == ticket, let scroll = anchor.enclosingScrollView,
                   let doc = scroll.documentView else { return }
             let clip = scroll.contentView
             if viewport != clip.bounds.height { viewport = clip.bounds.height }
             guard move else { return }
+            scroll.window?.contentView?.layoutSubtreeIfNeeded()
             doc.layoutSubtreeIfNeeded()
+            guard anchor.applied == ticket, anchor.enclosingScrollView === scroll else { return }
             let position = anchor.convert(anchor.bounds, to: doc)
             let start = doc.isFlipped ? position.minY : doc.bounds.height - position.maxY
             let maximum = max(0, doc.bounds.height - clip.bounds.height)

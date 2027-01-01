@@ -65,6 +65,7 @@ struct ModTransfer: Sendable {
     let bytes: Int
     var digest: String
     var provider: ModProviderFile?
+    var sourceIdentity: String?
     var suffix: String { provider?.suffix ?? ModArchive.containerSuffix(url.path) ?? "zip" }
 
     static func acceptsRedirect(_ source: ModPlatform, from: URL, to: URL) -> Bool {
@@ -222,7 +223,7 @@ extension ModGuestService {
         guard listing.canDownload(catalog: catalog, build: build), let url = listing.downloadURL ?? listing.providerFile?.url,
               let bytes = listing.fileSize ?? listing.providerFile?.bytes else { throw ModFailure(.version) }
         var digest = listing.sha256 ?? ""
-        if let provider = listing.providerFile {
+        if digest.isEmpty, let provider = listing.providerFile {
             let events = await history.current().events
             digest = events.first {
                 $0.source == .gamebanana && $0.modID == listing.id && $0.providerFileID == provider.file &&
@@ -230,7 +231,8 @@ extension ModGuestService {
             }?.archiveSHA256 ?? ""
         }
         let transfer = ModTransfer(id: listing.id, name: listing.name, version: listing.version, source: listing.platform,
-                                   url: url, bytes: bytes, digest: digest, provider: listing.providerFile)
+                                   url: url, bytes: bytes, digest: digest, provider: listing.providerFile,
+                                   sourceIdentity: listing.sourceIdentity)
         return try await download(transfer, progress: progress) { file in
             try ModImporter.online(file, listing: listing, catalog: catalog)
         }
@@ -241,11 +243,14 @@ extension ModGuestService {
         var transfer = original
         let token = UUID()
         func receipt(_ outcome: ModHistory.Download, batch: ModImport? = nil) -> ModHistory.Event {
-            .init(id: token, modID: transfer.id, name: transfer.name, version: transfer.version,
+            let item = batch?.packages.count == 1 ? batch?.packages.first : nil
+            return .init(id: token, modID: transfer.id, name: transfer.name, version: transfer.version,
                   source: transfer.source, bytes: transfer.bytes, date: Date(), download: outcome,
                   packages: batch?.packages.map(\.id) ?? [], archiveSHA256: batch == nil ? nil : transfer.digest,
                   providerFileID: transfer.provider?.file, providerChecksum: transfer.provider?.checksum,
-                  contentSHA256: batch?.contents.count == 1 ? batch?.contents.first : nil)
+                  contentSHA256: batch?.contents.count == 1 ? batch?.contents.first : nil,
+                  sourceIdentity: transfer.sourceIdentity, requirements: item?.requires,
+                  gameBuild: item.flatMap { batch?.targets[$0.id] })
         }
         do {
             let scratch: ModScratch?
@@ -339,8 +344,10 @@ extension ModImporter {
                declared != listing.version && ModVersion.label(declared) != ModVersion.label(listing.version) {
                 throw ModFailure(.version, listing.name)
             }
-            guard package.id.hasPrefix("asset-"), (package.requires ?? [:]).allSatisfy({
-                listing.dependencies[$0.key] == $0.value
+            guard package.id.hasPrefix("asset-") else { throw ModFailure(.version) }
+            let declared = package.requires ?? [:]
+            guard declared.allSatisfy({ catalog[$0.key]?.component == true && catalog[$0.key]?.version == $0.value &&
+                (listing.dependencies[$0.key] == nil || listing.dependencies[$0.key] == $0.value)
             }) else { throw ModFailure(.version) }
             let resources = batch.resources.removeValue(forKey: package.id)
             package.id = listing.key
@@ -349,7 +356,7 @@ extension ModImporter {
             package.author = listing.author
             if !listing.version.isEmpty { package.version = listing.version }
             if listing.category != "unknown" { package.category = listing.category }
-            package.requires = listing.dependencies
+            package.requires = listing.dependencies.merging(declared) { existing, _ in existing }
             batch.packages[0] = package
         }
         batch.targets[package.id] = listing.gameBuild

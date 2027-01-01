@@ -912,8 +912,11 @@ final class ModManager {
             else { throw ModFailure(.stale) }
             phase = .downloading
             prepared = try await service.online(online, catalog: catalog, build: inventory?.build, progress: reporter)
+            // Never silently activate a component that was only discovered
+            // inside the archive. Let the user inspect the complete plan.
             if let payload = prepared, let package = payload.packages.first, package.id.hasPrefix("asset-"),
-               relationships(scopeForPackage(package, in: payload), preview: false).contains(where: { $0.level != .inactive }) {
+               (package.requires ?? [:]) != online.dependencies ||
+                relationships(scopeForPackage(package, in: payload), preview: false).contains(where: { $0.level != .inactive }) {
                 staged = payload
                 tab = .local
                 return (false, nil)

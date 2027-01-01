@@ -28,6 +28,11 @@ actor ModHistory {
         var providerFileID: Int?
         var providerChecksum: String?
         var contentSHA256: String?
+        // Keep the constraints of the actual payload. A later catalog
+        // version may require different components or a different game build.
+        var sourceIdentity: String?
+        var requirements: [String: String]?
+        var gameBuild: String?
 
         mutating func finish(_ keys: Set<String>, result: Install, now: Date) {
             if packages.count > 1 {

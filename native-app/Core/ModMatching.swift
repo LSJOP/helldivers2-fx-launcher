@@ -1,5 +1,14 @@
 import Foundation
 
+extension ModListing {
+    // A GitHub release tag can change between versions. A repository or a
+    // platform submission cannot change under an existing download receipt.
+    var sourceIdentity: String {
+        let path = platform == .github ? originalURL.pathComponents.prefix(3).joined(separator: "/") : originalURL.path
+        return CoreHash.sha256(Data((platform.rawValue + "|" + path).utf8))
+    }
+}
+
 /// No files, names or hashes leave the Mac. A match can annotate data
 /// patches, never grant a component pin, approval token or test result.
 struct ModLocalIdentity: Sendable {
@@ -30,6 +39,8 @@ struct ModMatch: Sendable {
     let id: String
     let reason: Reason
     let version: String?
+    var requirements: [String: String]?
+    var gameBuild: String?
 }
 
 struct ModMatcher {
@@ -54,6 +65,7 @@ struct ModMatcher {
         let matchesArchive = archive != nil && archive == listing.sha256
         let prior = receipts.first { event in
             event.modID == listing.id && event.source == listing.platform && event.packages == [listing.key] &&
+                (event.sourceIdentity == nil || event.sourceIdentity == listing.sourceIdentity) &&
                 event.contentSHA256 == choice.digest
         }
         let matchesFiles = listing.contentSHA256 == choice.digest ||
@@ -68,7 +80,10 @@ struct ModMatcher {
         if let prior {
             guard localVersion == nil || prior.version.isEmpty || localVersion == prior.version else { return found(.candidate) }
             let exact = archive != nil && archive == prior.archiveSHA256
-            return found(exact ? .archive : .contents, version: prior.version.isEmpty ? nil : prior.version)
+            var result = found(exact ? .archive : .contents, version: prior.version.isEmpty ? nil : prior.version)
+            result.requirements = prior.requirements
+            result.gameBuild = prior.gameBuild
+            return result
         }
         let author = !package.author.isEmpty && package.author.caseInsensitiveCompare(listing.author) == .orderedSame
         let sameName = package.name.localizedCaseInsensitiveCompare(listing.name) == .orderedSame
@@ -121,18 +136,21 @@ extension ModBatch.Choice {
         // The author may require additional pinned components. An explicit
         // version disagreement cannot be resolved by overwriting a dictionary.
         let required = package.requires ?? [:]
-        guard required.allSatisfy({ listing.dependencies[$0.key] == nil || listing.dependencies[$0.key] == $0.value })
+        let version = match.version ?? payload.localIdentity?.declaredVersion ?? ""
+        let current = version == listing.version && (!version.isEmpty || match.reason == .archive || match.reason == .contents)
+        let requirements = match.requirements ?? (current ? listing.dependencies : [:])
+        guard required.allSatisfy({ requirements[$0.key] == nil || requirements[$0.key] == $0.value })
         else { throw ModFailure(.version, listing.name) }
-        local.requires = required.merging(listing.dependencies) { existing, _ in existing }
+        local.requires = required.merging(requirements) { existing, _ in existing }
         local.id = listing.key
         local.name = listing.name
         local.author = listing.author
-        local.version = match.version ?? package.version
+        local.version = version
         if listing.category != "unknown" { local.category = listing.category }
         let keys = copy.payload.resources.removeValue(forKey: package.id)
         copy.payload.resources[local.id] = keys
         copy.payload.packages[0] = local
-        if local.version == listing.version { copy.payload.targets[local.id] = listing.gameBuild }
+        copy.payload.targets[local.id] = match.gameBuild ?? (current ? listing.gameBuild : nil)
         copy.match = match
         copy.candidates = []
         return copy
