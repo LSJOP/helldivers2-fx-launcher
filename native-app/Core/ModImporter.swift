@@ -11,6 +11,7 @@ struct ModImport: Sendable {
     var targets: [String: String] = [:]
     // Preview only. No additional fields are sent in a package manifest.
     var resources: [String: Set<String>] = [:]
+    var localIdentity: ModLocalIdentity?
     let contents: [String]
     var size: Int { packages.reduce(0) { $0 + $1.size } }
 
@@ -123,6 +124,7 @@ enum ModImporter {
         let Name, Author, ModVersion, Guid: String?
         let Options: [JSONValue]?
         let Dependencies: JSONValue?
+        let Platform, ModID: JSONValue?
 
         /// Descriptive metadata cannot supply URLs, hooks, target paths or
         /// executable content. Resolve solely to pinned catalog components.
@@ -280,6 +282,7 @@ enum ModImporter {
         try handle.close()
         var result = ModImport(scratch: scratch, payload: payload, packages: packages)
         if let only = packages.first, !resources.isEmpty { result.resources[only.id] = resources }
+        if let manifest, packages.count == 1 { result.localIdentity = ModLocalIdentity(manifest) }
         return result
     }
 

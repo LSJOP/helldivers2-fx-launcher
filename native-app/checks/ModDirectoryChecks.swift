@@ -70,6 +70,7 @@ private func expect(_ ok: Bool, _ name: String) throws {
         try await scheduling(catalog, data, temp.directory)
         try await archive(catalog, data, temp.directory)
         try platforms(catalog, data)
+        try browsing(catalog)
         try presentation(catalog, data)
         try await lifecycle(catalog, data, temp.directory)
         try await images(catalog, data, temp.directory)
@@ -254,6 +255,90 @@ private func expect(_ ok: Bool, _ name: String) throws {
             try expect(sort.sort(rows).first?.id == key, "installed \(sort)")
         }
         try expect(rows.map(\.order) == [1, 0, 2], "display sort preserves load order")
+    }
+
+    private static func browsing(_ catalog: ModCatalog) throws {
+        for size in ModPage.sizes {
+            let source = Array(1...607).filter { $0 % 3 != 0 }.sorted(by: >)
+            let last = ModPage(count: source.count, size: size, requested: .max)
+            let union = (1...last.total).flatMap { step -> [Int] in
+                let page = ModPage(count: source.count, size: size, requested: step)
+                return page.slice(source)
+            }
+            try expect(union == source && last.number == last.total && last.numbers.contains(last.total),
+                       "paginate filtered and sorted rows, no duplicates")
+        }
+        try expect(ModPage(count: 12, size: -1, requested: 2).total == 1 &&
+                   ModPage(count: 0, size: 48, requested: 2).number == 1 &&
+                   ModPage(count: 200, size: 12, requested: 7).numbers == [1, 5, 6, 7, 8, 9, 17], "pager bounds")
+        let from = URL(string: "https://files.gamebanana.com/mods/cape.zip")!
+        let to = URL(string: "https://filecache47.gamebanana.com/mods/cape.zip")!
+        let first = URL(string: "https://gamebanana.com/dl/1")!
+        try expect(ModTransfer.acceptsRedirect(.gamebanana, from: first, to: from) &&
+                   ModTransfer.acceptsRedirect(.gamebanana, from: from, to: to) &&
+                   !ModTransfer.acceptsRedirect(.gamebanana, from: first, to: to) &&
+                   !ModTransfer.acceptsRedirect(.gamebanana, from: from, to: URL(string: "https://filecache47.gamebanana.com/mods/other.zip")!) &&
+                   !ModTransfer.acceptsRedirect(.gamebanana, from: from, to: URL(string: "https://filecache47.gamebanana.com.invalid/mods/cape.zip")!),
+                   "public download redirects stay on the same CDN path")
+        let source = URL(string: "https://github.com/author/mods/releases/tag/final")!
+        let asset = GitHubMods.assetURL(source: source, filename: "final.7z")!
+        var listing = ModListing(id: "sample", platform: .github, name: "Cape", summary: .init(en: "E", zhCN: "中"),
+            author: "Tester", authorURL: nil, cover: "shield", category: "armor", recommended: true, version: "1",
+            fileSize: nil, originalURL: source, downloadURL: nil, dependencies: [:], gameBuild: nil,
+            compatibility: .unknown, sha256: nil, publishedAt: nil, updatedAt: nil, allowProviderDownload: true,
+            releaseAsset: "final.7z")
+        let bytes = String(repeating: "a", count: 64)
+        let response = Data("""
+        [{"draft":false,"assets":[{"browser_download_url":"\(asset.absoluteString)","size":901,"download_count":48,
+        "digest":"sha256:\(bytes)"}]}]
+        """.utf8)
+        let parsed = try GitHubMods.parse(response, catalog: catalog)
+        let releases = GitHubMods.enrich(listing, batches: [parsed])
+        try expect(releases.0.canDownload(catalog: catalog, build: nil) && releases.0.sha256 == bytes &&
+                   releases.1?.downloads == 48 && releases.0.downloadURL == asset &&
+                   GitHubMods.assetURL(source: source, filename: "bad.dmg") == nil, "one explicitly named GitHub file")
+        listing.sha256 = String(repeating: "b", count: 64)
+        try expect(GitHubMods.enrich(listing, batches: [parsed]).0.downloadURL == nil, "digest mismatch does not authorize")
+        let key = "cd4238c6a0c69e32/0000000000000001"
+        let other = "cd4238c6a0c69e32/0000000000000002"
+        listing.replacementTargets = [.init(kind: .helmet, name: "Visor", zhCN: "面罩", model: "A-01", resourceKeys: [key])]
+        let item = ModScope(id: "1", name: "One", actual: [key], listing: listing)
+        let collision = ModScope(id: "2", name: "Other", actual: [key], listing: nil)
+        let disjoint = ModScope(id: "3", name: "Other", actual: [other], listing: listing)
+        let maybe = ModScope(id: "4", name: "Other", actual: nil, listing: listing)
+        let unreadable = ModScope(id: "5", name: "Other", actual: nil, listing: nil)
+        try expect(item.overlaps(collision, installed: true)?.level == .exact &&
+                   item.overlaps(collision, installed: true, enabled: false)?.level == .inactive &&
+                   item.overlaps(disjoint, installed: true) == nil &&
+                   item.overlaps(maybe, installed: false)?.level == .possible &&
+                   item.overlaps(unreadable, installed: true)?.level == .unknown, "measured vs advisory resources")
+        try expect(ModReplacement.stated(in: "Replace armor PH-9-56 or RS-6 to Portrait").compactMap(\.model) == ["PH-9-56", "RS-6"] &&
+                   ModReplacement.stated(in: "New look for PH-9-56").isEmpty &&
+                   ModReplacement.stated(in: "Cape - Blazing Samaritan").first?.kind == .cape,
+                   "bounded author statements, no target from an arbitrary title")
+        try expect(!ModTranslation.preserves("替换头盔", input: "Replace helmet A-44", terms: []) &&
+                   ModTranslation.preserves("替换 A-44 头盔", input: "Replace helmet A-44", terms: []),
+                   "reject translation that changes the model")
+        let staging = try ModScratch()
+        let local = ModPackage(id: "asset-" + bytes, name: "Cape", version: "", author: "", category: "visual",
+                               files: [.init(key: "0123456789abcdef.patch_0", sha: bytes, bytes: 30)])
+        var draft = ModImport(scratch: staging, payload: try staging.makeFile(), packages: [local])
+        draft.resources[local.id] = [key]
+        let offer = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [.init(items: [listing], catalogBuild: "12345")]))
+            .first { $0.id == listing.id }!
+        let matcher = ModMatcher([offer], history: .init())
+        var batch = ModBatch(rows: [.init(source: "Cape", choices: [.init(name: "Choice", payload: draft)])])
+        matcher.enrich(&batch, from: 0)
+        try expect(batch.rows[0].choice?.candidates == [listing.id] && batch.rows[0].choice?.package.id == local.id,
+                   "name is a suggestion only")
+        try batch.confirmMatch(batch.rows[0].id, offer: offer)
+        try expect(batch.rows[0].choice?.package.version == "" && batch.rows[0].choice?.package.id == listing.key,
+                   "confirmation cannot invent an unknown local version")
+        var exact = ModBatch(rows: [.init(source: "x", choices: [.init(name: "x", payload: draft, archiveSHA256: listing.sha256)])])
+        matcher.enrich(&exact, from: 0)
+        try expect(exact.rows[0].choice?.match?.reason == .archive && exact.rows[0].choice?.payload.resources[listing.key] == [key],
+                   "archive match preserves measured resource IDs")
+        print("PASS paging, release file pins, CDN redirects, local match, typed replacements, conflicts, translation guard")
     }
 
     private static func presentation(_ catalog: ModCatalog, _ data: Data) throws {
@@ -517,6 +602,26 @@ private extension ModDirectoryChecks {
                    duplicate.missing(in: inventory([loader])) == ["ping"], "profiles, favorites and missing dependency")
         let otherPrefs = try await restart.preferences(target: fresh)
         try expect(otherPrefs.profiles.isEmpty && otherPrefs.ignored.isEmpty && !otherPrefs.favorites.isEmpty, "preference scope")
+        for id in ["ping", "mdl3", "ping"] { _ = try await restart.update(.view(id), target: nil) }
+        let reads = try await ModLibrary(root: libraryRoot).preferences(target: target)
+        try expect(reads.viewed == ["ping", "mdl3"], "recent views survive restart and deduplicate")
+        let cleared = try await restart.update(.clearViewed, target: target)
+        try expect(cleared.viewed.isEmpty && cleared.favorites == prefs.favorites &&
+                   cleared.profiles == prefs.profiles && status(setup) == .tested, "clear only views")
+        let sharing = try ModShare.make(inventory: setup, catalog: catalog, listings: catalogItems, profile: duplicate)
+        let encoded = try JSONEncoder().encode(sharing)
+        let json = String(decoding: encoded, as: UTF8.self)
+        try expect(![token, target, "Renamed", "downloadURL", "files", "account", "/Users/"].contains(where: json.contains),
+                   "portable profile omits private and executable fields")
+        let read = try ModShare.decode(encoded)
+        let installedPlan = ModSharePlan(share: read, inventory: setup, catalog: catalog, offers: [], blocked: [])
+        let missingPlan = ModSharePlan(share: read, inventory: inventory([loader]), catalog: catalog, offers: [], blocked: [])
+        try expect(installedPlan.allowed && installedPlan.missing.isEmpty && read.enabled == ["ping", "mdl3"] &&
+                   missingPlan.missing == ["ping"] && !missingPlan.allowed, "profile order and unresolved source")
+        let invalid = Data((#"{"downloadURL":"https://example.invalid/untrusted","command":"run","# + json.dropFirst()).utf8)
+        try expect((try? ModShare.decode(invalid)) == nil &&
+                   !ModSharePlan(share: read, inventory: setup, catalog: catalog, offers: [], blocked: ["mdl3"]).allowed,
+                   "reject executable metadata and incompatible components")
         let old = inventory([item("session", version: "1.0.0"), item("supplies", version: "1.0.0"), loader])
         let offers = ModOffer.collect(catalog: catalog, snapshot: .init())
         let updates = ModUpdate.available(in: old, offers: offers, catalog: catalog, ignored: prefs.ignored, incompatible: [])
@@ -572,6 +677,16 @@ private extension ModDirectoryChecks {
                                            pixels: 64, online: true, fallbackKey: "A")
         try expect(fallback?.width == 64, "new URL offline can reuse last approved cover")
         try expect(await client.headers.count == 4, "no fetch during game")
+        await restart.pause(false)
+        let privateFile = folder.appending(path: "private")
+        try png.write(to: privateFile)
+        let link = folder.appending(path: String(repeating: "a", count: 64))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: privateFile)
+        let before = try await restart.usage()
+        let after = try await restart.usage(clear: true)
+        try expect(before.bytes > 0 && after.bytes == 0 && FileManager.default.fileExists(atPath: link.path),
+                   "remove only owned artwork and lookup records")
+        try expect(try Data(contentsOf: privateFile) == png, "unmanaged file intact")
         print("PASS images, conditional refresh, memory/disk cache, coalescing, failed replacement, game suspension")
     }
 

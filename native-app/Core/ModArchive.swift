@@ -38,12 +38,13 @@ struct ModArchive {
 
     let files: [File]
     let isFolder: Bool
+    private(set) var archiveSHA256: String?
     private static let chunk = 128 * 1024
     private static let maximum = 1 << 30
 
     // Foundation deliberately shortens /private/var to /var on macOS.
     // Expand only these two system aliases, never an input-supplied link.
-    private static func physical(_ url: URL) -> String {
+    static func physical(_ url: URL) -> String {
         let path = url.path
         return path.hasPrefix("/var/") || path.hasPrefix("/tmp/") ? "/private" + path : path
     }
@@ -91,7 +92,7 @@ struct ModArchive {
         catch { throw ModFailure(.unsafe) }
     }
 
-    init(url: URL, scratch: ModScratch, member: File? = nil) throws {
+    init(url: URL, scratch: ModScratch, member: File? = nil, fingerprint: Bool = false) throws {
         guard url.isFileURL else { throw ModFailure(.unsafe) }
         // A member is a validated file in an explicitly selected folder.
         // Its name is descriptive only. Never reopen it by a relative path.
@@ -121,6 +122,7 @@ struct ModArchive {
             try handle.close()
             let data = try Data(contentsOf: copy, options: .alwaysMapped)
             try FileManager.default.removeItem(at: copy)
+            if fingerprint { archiveSHA256 = CoreHash.sha256(data) }
             if suffix != "zip" {
                 files = try ModArchiveReader.unpack(data, suffix: suffix, scratch: scratch)
                 return

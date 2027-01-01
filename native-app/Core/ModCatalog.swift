@@ -95,6 +95,10 @@ struct ModFailure: Error, Sendable {
 }
 
 struct ModInventory: Codable, Equatable, Sendable {
+    struct Storage: Codable, Equatable, Sendable {
+        let installed, backups, reclaimable: Int
+        let prunable: [String]
+    }
     struct Backup: Codable, Equatable, Identifiable, Sendable {
         let id, version, build: String
         let size: Int
@@ -127,6 +131,7 @@ struct ModInventory: Codable, Equatable, Sendable {
     var items: [Item]
     let pending, external, canUndoOrder, canClean: Bool
     let canResetOrder: Bool?
+    var storage: Storage?
     var canReturnToVanilla: Bool { !external && !items.contains { $0.managed && $0.changed } }
     subscript(id: String) -> Item? { items.first { $0.id == id } }
 }
@@ -134,7 +139,7 @@ struct ModInventory: Codable, Equatable, Sendable {
 struct ModRequest: Encodable, Sendable {
     enum Operation: String, Encodable, Sendable {
         case scan, install, enable, disable, disableAll, remove, reapply, adopt, release
-        case rollback, clearBackups, up, down, move, undoOrder, resetOrder, profile, recover, restore, repair
+        case rollback, clearBackups, pruneHistory, up, down, move, undoOrder, resetOrder, profile, recover, restore, repair
     }
     var operation: Operation
     var ids: [String] = []

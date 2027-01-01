@@ -47,12 +47,6 @@ struct ModHistoryView: View {
     var body: some View {
         let events = manager.history.events
         TacticalPanel(number: "", title: copy("ui.mod.history"), symbol: "clock.arrow.circlepath") {
-            TacticalActionRow {
-                Text(copy("ui.mod.cached") + " · " + copy.size(manager.cacheBytes))
-                TacticalButton(title: copy("ui.mod.clearCache"), symbol: "trash") {
-                    Task { await manager.measureCache(clear: true) }
-                }.disabled(!manager.canLoadMedia || manager.working || manager.cacheBytes == 0)
-            }.task { await manager.measureCache() }
             if events.isEmpty { Text(copy("ui.mod.noResults")).foregroundStyle(.secondary) }
             ForEach(events.prefix(count)) { event in
                 VStack(alignment: .leading, spacing: 4) {

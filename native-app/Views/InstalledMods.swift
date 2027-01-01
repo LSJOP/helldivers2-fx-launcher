@@ -89,8 +89,16 @@ struct InstalledMods: View {
                         }.accessibilityIdentifier("mods.removeBatch")
                     }.disabled(!available || inventory.pending)
                 }
-                LazyVStack(alignment: .leading, spacing: TacticalSpacing.small) {
-                    ForEach(manager.visible) { item in row(item, availableUpdates, incompatible) }
+                let page = manager.page(for: manager.visible.count)
+                if page.count > 0 {
+                    ModInstalledColumns(items: page.slice(manager.visible)) { item in
+                        row(item, availableUpdates, incompatible)
+                    }
+                    if page.total > 1 || manager.currentPage > 1 {
+                        ModPagination(page: page, manager: manager, copy: copy)
+                    }
+                }
+                Group {
                     if !manager.components.isEmpty {
                         DisclosureGroup(isExpanded: $manager.showComponents) {
                             ForEach(manager.components) { item in row(item, availableUpdates, incompatible) }
@@ -172,7 +180,7 @@ private struct InstalledModRow: View {
     private var panel: some View {
         let c = TacticalColors(scheme: scheme, theme: theme)
         return VStack(alignment: .leading, spacing: TacticalSpacing.small) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 if item.managed {
                     if available && manager.allowDrag(item) {
                         Image(systemName: "line.3.horizontal")
@@ -192,16 +200,12 @@ private struct InstalledModRow: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.name).font(TacticalTypography.module).textSelection(.enabled)
-                    Text([copy.source(manager.source(of: item)), copy.category(manager.categoryKey(for: item)), item.author, item.version,
-                          item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
-                        .filter { !$0.isEmpty }.joined(separator: "  ·  "))
-                        .font(TacticalTypography.caption).foregroundStyle(c.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 2)
                 if let offer = manager.offer(for: item.id) {
                     ModFavoriteButton(entry: offer.entry, manager: manager, copy: copy)
                 }
-                TacticalStatusBadge(text: copy.status(item), tone: issue ? .warning : item.enabled && item.managed ? .success : .neutral)
                 if item.managed {
                     Toggle(copy("ui.mod.enable") + " " + item.name, isOn: enabled).labelsHidden().tacticalSwitch(size: .small)
                         .disabled(!available || item.changed || (item.stale && !item.enabled) ||
@@ -210,6 +214,15 @@ private struct InstalledModRow: View {
                         .accessibilityIdentifier("mods.enabled." + item.id)
                     menu.disabled(!available).help(!available ? copy("ui.mod.offline") : copy("ui.mod.more"))
                 }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text([copy.source(manager.source(of: item)), copy.category(manager.categoryKey(for: item)), item.author, item.version,
+                      item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
+                    .filter { !$0.isEmpty }.joined(separator: "  ·  "))
+                    .font(TacticalTypography.caption).foregroundStyle(c.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                TacticalStatusBadge(text: copy.status(item), tone: issue ? .warning : item.enabled && item.managed ? .success : .neutral)
             }
             let level = manager.compatibility(of: item)
             Text([copy.compatibility(level), copy.requirements(item.requires ?? [:], catalog: manager.catalog)]
@@ -254,6 +267,9 @@ private struct InstalledModRow: View {
         return DisclosureGroup(copy("ui.mod.details"), isExpanded: $showingDetails) {
             VStack(alignment: .leading, spacing: 7) {
                 dates
+                if showingDetails, item.id.hasPrefix("asset-") {
+                    ModTargetDetails(manager: manager, copy: copy, scope: manager.scopeForItem(item))
+                }
                 if let offer, offer.latest == item.version { Text(copy("ui.mod.current")) }
                 if let offer, offer.entry.version == item.version, !copy.summary(offer).isEmpty { Text(copy.summary(offer)) }
                 else if let listing { Text(listing.summary.value(copy.language)) }
@@ -280,6 +296,9 @@ private struct InstalledModRow: View {
                 }
             }.padding(.top, 5).frame(maxWidth: .infinity, alignment: .leading)
         }.font(TacticalTypography.caption)
+        .onChange(of: showingDetails) { _, opened in
+            if opened, let offer { manager.viewed(offer) }
+        }
     }
 
     @ViewBuilder private var dates: some View {

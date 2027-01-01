@@ -42,13 +42,13 @@ struct ModListing: Codable, Sendable, Identifiable {
     let category: String
     let recommended: Bool
     var version: String
-    let fileSize: Int?
+    var fileSize: Int?
     let originalURL: URL
-    let downloadURL: URL?
+    var downloadURL: URL?
     let dependencies: [String: String]
     let gameBuild: String?
     let compatibility: ModCompatibility
-    let sha256: String?
+    var sha256: String?
     let publishedAt: Date?
     let updatedAt: Date?
     var coverURL: String?
@@ -67,17 +67,35 @@ struct ModListing: Codable, Sendable, Identifiable {
     // Obtained from the platform adapter. May persist with a local inventory,
     // but the remote directory cannot assert platform attribution or a license.
     var platformPreview: ModPlatformPreview?
+    // Bound to the public game index + file response. Never accepted from a
+    // catalog or a shared profile. This is not permission to run any code.
+    var providerFile: ModProviderFile?
+    var originalDescription: String?
+    var allowProviderDownload: Bool?
+    var replacementTargets: [ModReplacement]?
+    var resourceKeys: [String]?
+    var contentSHA256: String?
+    var fileSHA256: [String]?
+    var manifestGUID: String?
+    var releaseAsset: String?
 
     var key: String { "asset-" + CoreHash.sha256(Data(("reference|" + id).utf8)) }
 
     func canDownload(catalog: ModCatalog, build: String?) -> Bool {
-        guard let url = downloadURL, let size = fileSize, let digest = sha256,
+        guard let url = downloadURL ?? providerFile?.url, let size = fileSize ?? providerFile?.bytes,
               ModDirectory.acceptsDownload(url, source: originalURL, platform: platform),
-              (1...(256 << 20)).contains(size), ModDirectory.validSHA(digest),
+              (1...(256 << 20)).contains(size),
               unavailable != true, discontinued != true, compatibility != .incompatible,
               gameBuild == nil || build == nil || gameBuild == build,
               dependencies.allSatisfy({ catalog[$0.key]?.component == true && catalog[$0.key]?.version == $0.value })
         else { return false }
+        if let providerFile {
+            guard providerFile.matches(self), catalog[id] == nil else { return false }
+        }
+        guard let digest = sha256, ModDirectory.validSHA(digest) else {
+            return providerFile != nil && sha256 == nil && platform == .gamebanana &&
+                !["framework", "data"].contains(category)
+        }
         if let pinned = catalog[id] {
             return pinned.role == "online" && pinned.packageSHA == digest &&
                 pinned.archiveBytes == size && pinned.version == version && pinned.requires == dependencies
@@ -127,7 +145,8 @@ struct ModDirectory: Decodable, Sendable {
             return source.host == "github.com" && source.path.hasPrefix("/LSJOP/helldivers2-fx-launcher/") &&
                 path.wholeMatch(of: #/\/LSJOP\/helldivers2-fx-launcher\/[0-9a-f]{40}\/catalog\/[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,119}\.zip/#) != nil
         case (.github, "github.com"):
-            guard let match = path.wholeMatch(of: #/\/([A-Za-z0-9_-]+\/[A-Za-z0-9._-]+)\/releases\/download\/([A-Za-z0-9._-]+)\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,149}\.zip/#)
+            guard ModArchive.containerSuffix(path) != nil,
+                  let match = path.wholeMatch(of: #/\/([A-Za-z0-9_-]+\/[A-Za-z0-9._-]+)\/releases\/download\/([A-Za-z0-9._-]+)\/[A-Za-z0-9_-][A-Za-z0-9._-]{0,149}/#)
             else { return false }
             return source.host == "github.com" && source.path == "/\(match.1)/releases/tag/\(match.2)"
         case (.gamebanana, "gamebanana.com"):
@@ -143,7 +162,7 @@ private extension ModListing {
             !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.utf8.count <= limit &&
                 !s.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) || $0.properties.isBidiControl }
         }
-        guard platformPreview == nil,
+        guard platformPreview == nil, providerFile == nil, originalDescription == nil, identityValid,
               id.wholeMatch(of: #/[a-z][a-z0-9-]{0,62}/#) != nil, !id.hasPrefix("asset-"),
               text(name), text(version), text(author), text(summary.en, 1024), text(summary.zhCN, 1024),
               ModDirectory.categories.contains(category), let authorURL, ModDirectory.safe(authorURL),
@@ -167,6 +186,10 @@ private extension ModListing {
             guard originalURL.host == "www.nexusmods.com", authorURL.host == "www.nexusmods.com",
                   originalURL.path.wholeMatch(of: #/\/helldivers2\/mods\/[1-9][0-9]*/#) != nil else { return false }
         case .local: return false
+        }
+        if let releaseAsset {
+            guard platform == .github, GitHubMods.assetURL(source: originalURL, filename: releaseAsset) != nil
+            else { return false }
         }
         if let url = downloadURL {
             guard fileSize != nil, sha256 != nil, ModDirectory.acceptsDownload(url, source: originalURL, platform: platform)
@@ -199,6 +222,8 @@ struct ModMetric: Sendable {
     var preview: ModPlatformPreview?
     var previewLicense: ModPlatformPreview.License?
     var isDetail = false
+    var providerFile: ModProviderFile?
+    var originalDescription: String?
 }
 
 struct ModFeedBatch: Sendable {
@@ -208,6 +233,8 @@ struct ModFeedBatch: Sendable {
     var revision: Date?
     var verifications: [ModVerification] = []
     var advisories: [String: ModListing] = [:]
+    var followingPage: String?
+    var releaseFiles: [URL: ModMetric] = [:]
 
     static func curated(_ data: Data, _ catalog: ModCatalog) throws -> Self {
         let directory = try ModDirectory.parse(data, catalog: catalog)

@@ -250,6 +250,20 @@ actor ModImageCache {
         if value { for task in requests.values { task.cancel() } }
     }
 
+    func usage(clear: Bool = false) throws -> ModCacheUsage {
+        guard !clear || (!blocked && requests.isEmpty) else { throw ModFailure(.busy) }
+        if clear { memory.removeAllObjects() }
+        return try ModCacheUsage.inspect(root, clear: clear) { name in
+            ModDirectory.validSHA(name.hasPrefix("last-") ? String(name.dropFirst(5)) : name)
+        } owned: { url, _ in
+            if url.lastPathComponent.hasPrefix("last-") {
+                guard let key = try? ModLocalStore.read(url, limit: 256, as: String.self) else { return false }
+                return ModDirectory.validSHA(key)
+            }
+            return (try? ModLocalStore.read(url, limit: 12 << 20, as: Cached.self)) != nil
+        }
+    }
+
     private func read(_ key: String) -> Cached? {
         if let copy = memory.object(forKey: key as NSString) { return copy.value }
         guard let value = try? ModLocalStore.read(root.appending(path: key), limit: 12 << 20, as: Cached.self),
@@ -332,13 +346,16 @@ actor ModImageCache {
             let response = try await client.fetch(url, etag: previous?.etag, modified: previous?.modified)
             try Task.checkCancellation()
             if let retry = response.retryAt { hold[url.host ?? ""] = retry }
-            if response.status == 304, var copy = previous {
+            let expected = ModDirectory.validSHA(revision) ? revision : nil
+            if response.status == 304, var copy = previous,
+               expected.map({ CoreHash.sha256(copy.data) == $0 }) != false {
                 copy.checked = now
                 copy.revision = revision
                 save(copy, key: key)
                 return copy
             }
-            guard response.status == 200, ModImages.decode(response.body, pixels: 64) != nil else {
+            guard response.status == 200, expected.map({ CoreHash.sha256(response.body) == $0 }) != false,
+                  ModImages.decode(response.body, pixels: 64) != nil else {
                 throw ModFailure(.invalid)
             }
             let value = Cached(data: response.body, etag: response.etag, modified: response.modified,

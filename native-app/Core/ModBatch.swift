@@ -5,7 +5,10 @@ import Foundation
 struct ModBatch: Sendable {
     struct Choice: Sendable {
         let name: String
-        let payload: ModImport
+        var payload: ModImport
+        var archiveSHA256: String?
+        var candidates: [String] = []
+        var match: ModMatch?
         var package: ModPackage { payload.packages[0] }
         var digest: String { payload.contents[0] }
     }
@@ -104,6 +107,9 @@ struct ModBatch: Sendable {
             if let entry {
                 if entry.category != "unknown" { value.packages[0].category = entry.category }
                 if !entry.requires.isEmpty {
+                    guard (variant.package.requires ?? [:]).allSatisfy({
+                        entry.requires[$0.key] == nil || entry.requires[$0.key] == $0.value
+                    }) else { throw ModFailure(.version, entry.name) }
                     value.packages[0].requires = entry.requires.merging(variant.package.requires ?? [:]) { _, declared in declared }
                 }
             }
@@ -234,11 +240,24 @@ extension ModImport {
 }
 
 extension ModGuestService {
+    func stagedChoices(_ staged: ModImport, catalog: ModCatalog) throws -> ModBatch {
+        var reader = ModBatchReader(catalog: catalog)
+        try reader.append(staged, source: "")
+        return reader.batch
+    }
+
     /// Keep enumeration, TOC inspection, validation and copying off the UI actor.
-    func analyzeBatch(_ urls: [URL], catalog: ModCatalog, adding: ModBatch?, staged: ModImport?) throws -> ModBatch {
+    func analyzeBatch(_ urls: [URL], catalog: ModCatalog, adding: ModBatch?, staged: ModImport?,
+                      offers: [ModOffer] = []) async throws -> ModBatch {
         var reader = ModBatchReader(catalog: catalog, batch: adding ?? ModBatch())
         if let staged { try reader.append(staged, source: "") }
-        return try reader.read(urls)
+        let start = reader.batch.rows.count
+        var batch = try reader.read(urls)
+        if !offers.isEmpty {
+            let matcher = ModMatcher(offers, history: await history.current())
+            matcher.enrich(&batch, from: start)
+        }
+        return batch
     }
 }
 
@@ -312,7 +331,7 @@ struct ModBatchReader {
         do {
             let scratch = try ModScratch()
             defer { withExtendedLifetime(scratch) {} }
-            let archive = try ModArchive(url: url, scratch: scratch, member: member)
+            let archive = try ModArchive(url: url, scratch: scratch, member: member, fingerprint: true)
             var files = archive.files
             if archive.isFolder {
                 // Permit archives inside a user-selected directory, never
@@ -329,7 +348,11 @@ struct ModBatchReader {
                     return
                 }
             }
+            let start = batch.rows.count
             try groups(files, root: url, folder: archive.isFolder, loose: false)
+            if batch.rows.count == start + 1, batch.rows[start].choices.count == 1 {
+                batch.rows[start].choices[0].archiveSHA256 = archive.archiveSHA256
+            }
         } catch let issue as ModFailure {
             try reject(url.lastPathComponent, issue)
         } catch is CancellationError { throw CancellationError() }

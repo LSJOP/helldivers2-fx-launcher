@@ -67,7 +67,7 @@ struct ModPhoto: View {
                         content
                             .frame(width: compact ? 122 : nil, height: 120)
                             .clipShape(.rect(cornerRadius: 6))
-                        if let loaded, loaded.origin?.platform ?? (key.candidates.first?.platform == true) {
+                        if let loaded, listing.credits(loaded.origin ?? key.candidates.first) {
                             ModPhotoCredit(listing: listing, compact: compact)
                         }
                     }
@@ -179,6 +179,14 @@ private struct ModBannerPhoto: View {
     }
 }
 
+private extension ModListing {
+    func credits(_ origin: ModImageSource?) -> Bool {
+        guard let origin else { return false }
+        return origin.platform || (platform == .gamebanana &&
+            platformPreview?.originals.contains(origin.url.absoluteString) == true)
+    }
+}
+
 private struct ModPhotoCredit: View {
     let listing: ModListing
     var compact = false
@@ -236,7 +244,7 @@ struct ModGallery: View {
                     .id(images[index]).frame(height: 398)
                 TacticalActionRow {
                     TacticalLink(title: copy("ui.mod.source"), destination: listing.originalURL)
-                    if listing.galleryImages[index].platform { ModPhotoCredit(listing: listing) }
+                    if listing.credits(listing.galleryImages[index]) { ModPhotoCredit(listing: listing) }
                 }
             }.padding(TacticalSpacing.panel)
                 .background { TacticalPanelMaterial(cornerRadius: TacticalSpacing.corner) }
@@ -332,8 +340,10 @@ struct ModProfiles: View {
                         Text(profile.name).font(TacticalTypography.module)
                         Text(copy("ui.mod.enabled") + " · " + String(profile.enabled.count))
                         Button(copy("ui.mod.applyProfile")) { manager.activate(profile) }
-                            .disabled(!available || inventory.pending || !missing.isEmpty)
+                            .disabled(!available || inventory.pending || !missing.isEmpty || manager.hasImport)
                         Menu {
+                            Button(copy("ui.mod.exportProfile")) { manager.exportShare(profile) }
+                                .disabled(manager.working || !missing.isEmpty)
                             Button(copy("ui.081")) {
                                 var duplicate = profile
                                 duplicate.id = UUID()

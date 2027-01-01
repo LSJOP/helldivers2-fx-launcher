@@ -40,6 +40,7 @@ struct ModManagerView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.tourStep) private var tourStep
     @State private var targeted = false
+    @State private var viewport: CGFloat = 0
     @FocusState private var searchFocused: Bool
 
     private var copy: ModCopy { .init(language: state.languageCode) }
@@ -57,25 +58,34 @@ struct ModManagerView: View {
         let c = TacticalColors(scheme: scheme, theme: theme)
         VStack(alignment: .leading, spacing: TacticalSpacing.medium) {
             TacticalPageHeader(title: copy("ui.mod.title"))
-            toolbar
-            if let listing = manager.gallery {
-                let latest = manager.recommendations.offers.first { $0.id == listing.id }?.listing
-                ModGallery(listing: latest ?? listing, manager: manager, copy: copy)
-            }
-            ModFeedback(manager: manager, copy: copy, available: available)
-            switch manager.tab {
-            case .featured:
-                ModShelf(manager: manager, copy: copy, blocked: blocked, available: available)
-            case .installed:
-                InstalledMods(manager: manager, copy: copy, available: available)
-            case .local:
-                if let batch = manager.localImport {
-                    ModBatchPreview(manager: manager, copy: copy, batch: batch, available: available)
-                } else if let staged = manager.staged {
-                    ModPreview(manager: manager, copy: copy, batch: staged, available: available)
-                } else {
-                    dropArea(c)
+            VStack(alignment: .leading, spacing: TacticalSpacing.medium) {
+                toolbar
+                if let listing = manager.gallery {
+                    let latest = manager.recommendations.offers.first { $0.id == listing.id }?.listing
+                    ModGallery(listing: latest ?? listing, manager: manager, copy: copy)
                 }
+                ModFeedback(manager: manager, copy: copy, available: available)
+                switch manager.tab {
+                case .featured:
+                    ModShelf(manager: manager, copy: copy, blocked: blocked, available: available)
+                case .installed:
+                    InstalledMods(manager: manager, copy: copy, available: available)
+                case .local:
+                    if let plan = manager.sharePlan {
+                        ModSharePreview(manager: manager, copy: copy, plan: plan, available: available)
+                    } else if let batch = manager.localImport {
+                        ModBatchPreview(manager: manager, copy: copy, batch: batch, available: available)
+                    } else if let staged = manager.staged {
+                        ModPreview(manager: manager, copy: copy, batch: staged, available: available)
+                    } else {
+                        dropArea(c)
+                    }
+                }
+            }
+            .frame(minHeight: manager.currentPage > 1 ? max(0, viewport - 36) : nil, alignment: .top)
+            .background(alignment: .topLeading) {
+                ModListPosition(manager: manager, ticket: manager.scrollTicket, viewport: $viewport)
+                    .frame(width: 0, height: 0).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -92,7 +102,8 @@ struct ModManagerView: View {
             }
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard tourStep == nil, !blocked, !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
+            guard tourStep == nil, !blocked, manager.sharedProfile == nil,
+                  !urls.isEmpty, urls.allSatisfy(\.isFileURL) else { return false }
             manager.analyze(urls)
             return true
         } isTargeted: { targeted = $0 }
@@ -110,6 +121,11 @@ struct ModManagerView: View {
             if manager.tab == .installed, !manager.live && !manager.working { manager.scanIfConnected() }
         }
         .onChange(of: manager.feed) { manager.gallery = nil }
+        .onChange(of: manager.gallery?.id) {
+            if let id = manager.gallery?.id, let offer = manager.recommendations.offers.first(where: { $0.id == id }) {
+                manager.viewed(offer)
+            }
+        }
         .onChange(of: manager.recommendations.snapshot.lastSuccess) { manager.refilterCategories() }
     }
 
@@ -178,7 +194,7 @@ struct ModManagerView: View {
             manager.recommendations.snapshot.writeFailed || manager.history.writeFailed {
             TacticalWarningBanner(text: copy("ui.mod.storageError"))
         }
-        if manager.favoritesOnly || !manager.favoriteUpdates.isEmpty {
+        if manager.tab != .local && !manager.favoriteUpdates.isEmpty {
             TacticalActionRow {
                 Button { manager.favoritesOnly.toggle() } label: {
                     Label(copy("ui.mod.favorites"), systemImage: manager.favoritesOnly ? "star.fill" : "star")
@@ -190,6 +206,7 @@ struct ModManagerView: View {
             }
         }
         if manager.showHistory { ModHistoryView(manager: manager, copy: copy) }
+        if manager.showStorage { ModStorageView(manager: manager, copy: copy, available: available) }
         if manager.showProfiles { ModProfiles(manager: manager, copy: copy, available: available) }
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: "exclamationmark.shield").accessibilityHidden(true)
@@ -242,7 +259,9 @@ struct ModManagerView: View {
     private var tabs: some View {
         Picker(copy("ui.mod.title"), selection: $manager.tab) {
             Text(copy("ui.mod.featuredTab")).tag(ModManager.Tab.featured)
-            Text(copy("ui.mod.installed")).tag(ModManager.Tab.installed)
+            let updates = manager.updates.filter { !$0.ignored }.count
+            Text(copy("ui.mod.installed") + (updates == 0 ? "" : " · \(updates)"))
+                .tag(ModManager.Tab.installed)
             Text(copy("ui.mod.local")).tag(ModManager.Tab.local)
         }.labelsHidden().accessibilityIdentifier("mods.tab")
     }
@@ -254,6 +273,8 @@ struct ModManagerView: View {
                     Text(copy("ui.mod.featured")).tag(ModManager.Feed.featured)
                     Text(copy("ui.mod.hot")).tag(ModManager.Feed.hot)
                     Text(copy("ui.mod.recent")).tag(ModManager.Feed.recent)
+                    Text(copy("ui.mod.favorites")).tag(ModManager.Feed.favorites)
+                    Text(copy("ui.mod.viewed")).tag(ModManager.Feed.viewed)
                 }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.feed")
             } else if let inventory = manager.inventory {
                 let count = inventory.items.filter { $0.origin != "unknown" && manager.catalog?[$0.id]?.component != true }.count
@@ -328,11 +349,20 @@ struct ModManagerView: View {
 
     private var more: some View {
         Menu {
-            Toggle(copy("ui.mod.favorites"), isOn: $manager.favoritesOnly)
+            if manager.tab == .installed { Toggle(copy("ui.mod.favorites"), isOn: $manager.favoritesOnly) }
+            ModPageSize(manager: manager, copy: copy)
+            if !manager.preferences.viewed.isEmpty {
+                Button(copy("ui.mod.clearViewed")) { manager.change(.clearViewed) }
+            }
             if manager.inventory != nil {
                 Toggle(copy("ui.mod.profiles"), isOn: $manager.showProfiles)
             }
+            Button(copy("ui.mod.importProfile")) { manager.importShare() }
+                .disabled(blocked || manager.hasImport)
+            Button(copy("ui.mod.exportProfile")) { manager.exportShare() }
+                .disabled(blocked || manager.managed.isEmpty)
             Toggle(copy("ui.mod.history"), isOn: $manager.showHistory)
+            Toggle(copy("ui.mod.storage"), isOn: $manager.showStorage)
             Divider()
             if let inventory = manager.inventory {
                 Text(copy("ui.mod.steamGame") + " · 553850")
@@ -426,6 +456,7 @@ struct ModCopy {
         case .enabled: self("ui.mod.enabled")
         case .disabled: self("ui.mod.disabled")
         case .attention: self("ui.mod.attention")
+        case .updates: self("ui.mod.hasUpdate")
         case .absent: self("ui.mod.absent")
         }
     }

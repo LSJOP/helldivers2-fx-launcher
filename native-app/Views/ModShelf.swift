@@ -9,10 +9,10 @@ struct ModShelf: View {
     var body: some View {
         if manager.catalog != nil {
             let all = manager.results
-            let grouped = manager.feed == .featured && !manager.filtered && manager.sort == .standard
-            let rows = grouped ? all.filter { !$0.entry.component && $0.recommended } : all
-            if grouped {
-                let components = all.filter(\.entry.component)
+            let components = all.filter(\.entry.component)
+            let rows = all.filter { !$0.entry.component }
+            let page = manager.page(for: rows.count)
+            if !components.isEmpty {
                 DisclosureGroup(isExpanded: $manager.showPrerequisites) {
                     if manager.showPrerequisites { cards(components).padding(.top, TacticalSpacing.small) }
                 } label: {
@@ -27,17 +27,11 @@ struct ModShelf: View {
             }
             if rows.isEmpty {
                 if manager.recommendations.refreshing { ProgressView().controlSize(.small) }
-                else { Text(copy("ui.mod.noResults")).foregroundStyle(.secondary) }
-            } else { cards(rows) }
-            if grouped {
-                let references = all.filter { !$0.entry.component && !$0.recommended }
-                if !references.isEmpty {
-                    DisclosureGroup(isExpanded: $manager.showReferences) {
-                        if manager.showReferences { cards(references).padding(.top, TacticalSpacing.small) }
-                    } label: {
-                        Label(copy("ui.mod.moreCandidates") + " · \(references.count)", systemImage: "square.stack")
-                            .font(TacticalTypography.module)
-                    }
+                else if components.isEmpty { Text(copy("ui.mod.noResults")).foregroundStyle(.secondary) }
+            } else {
+                cards(page.slice(rows))
+                if page.total > 1 || manager.currentPage > 1 {
+                    ModPagination(page: page, manager: manager, copy: copy)
                 }
             }
         } else if manager.failure == nil {
@@ -85,7 +79,7 @@ extension ModCopy {
             return remote.summary.value(language)
         }
         if !offer.entry.summary.isEmpty { return self(offer.entry.summary) }
-        return ""
+        return self("ui.mod.noDescription")
     }
 
     func compatibility(_ level: ModCompatibility) -> String {
@@ -107,6 +101,7 @@ private struct ModCard: View {
     let available: Bool
     @Binding var height: CGFloat?
     let peerHeight: CGFloat?
+    @State private var translated: String?
     @Environment(\.interfaceTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -142,7 +137,7 @@ private struct ModCard: View {
                                 .foregroundStyle(c.muted).lineLimit(1).help(version)
                         }
                     }
-                    let text = copy.summary(offer)
+                    let text = translated ?? copy.summary(offer)
                     if !expanded && !text.isEmpty {
                         Text(text).foregroundStyle(c.text).font(TacticalTypography.body)
                             .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -165,6 +160,19 @@ private struct ModCard: View {
         .clipShape(.rect(cornerRadius: TacticalSpacing.corner))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("mods.card." + entry.id)
+        .task(id: translationKey) {
+            translated = nil
+            guard let listing = offer.listing, copy.language.hasPrefix("zh"), listing.summary.zhCN.isEmpty,
+                  manager.canLoadMedia else { return }
+            let value = await ModTranslation.shared.text(for: listing, language: copy.language, translate: expanded)
+            if !Task.isCancelled { translated = value }
+        }
+    }
+
+    private var translationKey: String {
+        [entry.id, copy.language, String(expanded), String(manager.canLoadMedia),
+         offer.listing?.summary.zhCN ?? "", offer.listing?.originalDescription ?? offer.listing?.summary.en ?? ""]
+            .joined(separator: "|")
     }
 
     @ViewBuilder private var metadata: some View {
@@ -233,6 +241,12 @@ private struct ModCard: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 13) {
             overview
+            if entry.installID.hasPrefix("asset-") {
+                let keys = item?.version == entry.version ? item?.resourceKeys.map(Set.init) : nil
+                ModTargetDetails(manager: manager, copy: copy,
+                                 scope: ModScope(id: entry.installID, name: entry.name, actual: keys,
+                                                 listing: offer.listing, offers: manager.recommendations.offers))
+            }
             dependencies
             VStack(alignment: .leading, spacing: 6) {
                 heading("ui.news.compatibility")
@@ -259,7 +273,8 @@ private struct ModCard: View {
     }
 
     @ViewBuilder private var overview: some View {
-        let summary = copy.summary(offer)
+        let summary = translated ?? copy.summary(offer)
+        let original = offer.listing?.originalDescription ?? offer.listing?.summary.en ?? ""
         let usage = entry.usage.isEmpty ? "" : copy(entry.usage)
         let notes = offer.releaseNotes?.value(copy.language) ?? ""
         let photo = offer.listing.flatMap { $0.thumbnail == nil ? nil : $0 }
@@ -273,6 +288,13 @@ private struct ModCard: View {
                     VStack(alignment: .leading, spacing: 7) {
                         heading("ui.mod.description")
                         if !summary.isEmpty { Text(summary) }
+                        if translated != nil { Text(copy("ui.mod.translated")).foregroundStyle(c.muted) }
+                        if !original.isEmpty && original != summary {
+                            DisclosureGroup(copy("ui.mod.original")) {
+                                Text(verbatim: original).textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }.font(TacticalTypography.caption)
+                        }
                         if !usage.isEmpty && usage != summary { Text(usage).foregroundStyle(c.muted) }
                         if !notes.isEmpty {
                             Text(copy("ui.mod.changes") + " · " + notes).foregroundStyle(c.muted)
@@ -315,34 +337,22 @@ private struct ModCard: View {
     }
 
     @ViewBuilder private var related: some View {
-        let candidates = manager.recommendations.offers.filter {
-            $0.id != entry.id && !$0.entry.component && $0.listing?.unavailable != true
-        }
-        let author = candidates.filter { $0.entry.author == entry.author }.prefix(2)
-        let similar = candidates.filter {
-            $0.entry.author != entry.author && offer.function != .other && $0.function == offer.function
-        }.prefix(3 - author.count)
-        recommendations(author, title: "ui.mod.byAuthor")
-        recommendations(similar, title: "ui.mod.similar")
+        let rows = manager.related(to: offer)
+        recommendations(rows.equipment, title: "ui.mod.sameGear")
+        recommendations(rows.author, title: "ui.mod.byAuthor")
+        recommendations(rows.similar, title: "ui.mod.similar")
+        recommendations(rows.popular, title: "ui.mod.hotSimilar")
+        recommendations(rows.ready, title: "ui.mod.depsReady")
     }
 
-    @ViewBuilder private func recommendations(_ entries: ArraySlice<ModOffer>, title: String) -> some View {
+    @ViewBuilder private func recommendations(_ entries: [ModOffer], title: String) -> some View {
         if !entries.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 heading(title)
                 HStack(alignment: .top, spacing: 7) {
                     ForEach(entries) { other in
                         Button {
-                            manager.tab = .featured
-                            manager.query = other.entry.name
-                            manager.expanded.insert(other.id)
-                            manager.platform = nil
-                            manager.category = ""
-                            manager.filter = .all
-                            manager.favoritesOnly = false
-                            if manager.feed != .featured && !manager.results.contains(where: { $0.id == other.id }) {
-                                manager.feed = .featured
-                            }
+                            manager.show(other)
                         } label: {
                             HStack(spacing: 4) {
                                 Text(other.entry.name).lineLimit(3).multilineTextAlignment(.leading)
@@ -401,7 +411,11 @@ private struct ModCard: View {
                     transition.scrollContentOffsetAdjustmentBehavior = .disabled
                 }
                 withTransaction(transition) {
-                    if expanded { manager.expanded.remove(entry.id) } else { manager.expanded.insert(entry.id) }
+                    if expanded { manager.expanded.remove(entry.id) }
+                    else {
+                        manager.expanded.insert(entry.id)
+                        manager.viewed(offer)
+                    }
                 }
             } label: {
                 Label(copy(expanded ? "ui.mod.less" : "ui.mod.details"), systemImage: expanded ? "chevron.up" : "chevron.down")

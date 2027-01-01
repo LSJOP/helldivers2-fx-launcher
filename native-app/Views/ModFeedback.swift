@@ -82,12 +82,14 @@ struct ModFeedback: View {
         case .release: "ui.mod.release"
         case .restore: "ui.mod.restore"
         case .clearBackups: "ui.mod.clearBackups"
+        case .pruneHistory: "ui.mod.pruneHistory"
         default: "ui.mod.remove"
         }
         let note = switch request.operation {
         case .adopt: "ui.mod.adoptNote"
         case .release, .restore: "ui.mod.restoreNote"
         case .clearBackups: "ui.mod.backupNote"
+        case .pruneHistory: "ui.mod.retainRollback"
         default: "ui.mod.removeNote"
         }
         let title = copy(request.acceptOverlap ? "ui.mod.overlap" : action)
@@ -150,6 +152,10 @@ struct ModPreview: View {
                         .foregroundStyle(.secondary)
                     if let old {
                         Text([copy.status(old), old.name, old.version].joined(separator: " · "))
+                    }
+                    if package.id.hasPrefix("asset-") {
+                        ModTargetDetails(manager: manager, copy: copy, scope: manager.scopeForPackage(package, in: batch),
+                                         preview: true, available: available)
                     }
                     if let info = manager.entry(for: package.id) {
                         if !info.requires.isEmpty || package.requires != nil {

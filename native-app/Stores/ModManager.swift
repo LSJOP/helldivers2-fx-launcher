@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 @MainActor @Observable
 final class ModManager {
     enum Tab { case featured, installed, local }
-    enum Feed { case featured, hot, recent }
-    enum Filter: CaseIterable { case all, enabled, disabled, attention, absent }
+    enum Feed: CaseIterable { case featured, hot, recent, favorites, viewed }
+    enum Filter: CaseIterable { case all, enabled, disabled, attention, absent, updates }
     enum Phase { case reading, checking, downloading, transferring, applying }
 
     private let service = ModGuestService()
@@ -60,7 +60,8 @@ final class ModManager {
     private(set) var batchSummary: ModBatch.Summary?
     private(set) var batchProgress: (current: Int, total: Int, name: String)?
     private(set) var stopBatch = false
-    var hasImport: Bool { staged != nil || localImport != nil }
+    private(set) var sharedProfile: ModShare?
+    var hasImport: Bool { staged != nil || localImport != nil || sharedProfile != nil }
     private(set) var phase: Phase?
     private(set) var failure: ModFailure?
     private(set) var nativeError: ErrorState?
@@ -69,26 +70,44 @@ final class ModManager {
     private(set) var confirmation: ModRequest?
     var includeUnused = false
     var cleanConfig = false
+    var browsing: [Section: Browsing] = [:]
+    @ObservationIgnored var offsets: [Section: CGFloat] = [:]
+    @ObservationIgnored var readPosition: (() -> CGFloat?)?
+    var scrollTicket = 0
+    var restoreOffset: CGFloat?
+    var pageSize = NativeLocalization.isolatedUXSmoke ? 12 :
+        ModPage.validSize(UserDefaults.standard.integer(forKey: "NativeModPageSize"))
     var tab: Tab = .featured {
-        didSet { if tab == .installed && filter == .absent { filter = .all } }
+        willSet { if newValue != tab { rememberPosition() } }
+        didSet { if oldValue != tab { resumeSection() } }
     }
-    var feed: Feed = .featured
-    var filter: Filter = .all { didSet { filterItems() } }
-    var query = "" { didSet { filterItems() } }
-    var category = "" { didSet { filterItems() } }
-    var platform: ModPlatform? { didSet { filterItems() } }
+    var feed: Feed = .featured {
+        willSet { if newValue != feed && tab == .featured { rememberPosition() } }
+        didSet { if oldValue != feed && tab == .featured { resumeSection() } }
+    }
     var showHistory = false
-    var favoritesOnly = false { didSet { filterItems() } }
+    var showStorage = false
     var showProfiles = false
     var gallery: ModListing?
     var galleryIndex = 0
-    private(set) var cacheBytes = 0
+    private(set) var downloads = ModCacheUsage()
+    private(set) var artwork = ModCacheUsage()
+    private(set) var measuring = false
     private(set) var cachedName: String?
     var onlineSort = restoredSort("NativeModOnlineSort", allowed: ModSort.online) {
-        didSet { saveSort(onlineSort, key: "NativeModOnlineSort") }
+        didSet {
+            guard oldValue != onlineSort else { return }
+            saveSort(onlineSort, key: "NativeModOnlineSort")
+            resetPages(in: Feed.allCases.map(Section.online))
+        }
     }
     var installedSort = restoredSort("NativeModLibrarySort", allowed: ModSort.library) {
-        didSet { saveSort(installedSort, key: "NativeModLibrarySort"); filterItems() }
+        didSet {
+            guard oldValue != installedSort else { return }
+            saveSort(installedSort, key: "NativeModLibrarySort")
+            resetPages(in: [.library])
+            filterItems()
+        }
     }
     var sort: ModSort {
         get { tab == .installed ? installedSort : onlineSort }
@@ -106,7 +125,6 @@ final class ModManager {
     var selected: Set<String> = []
     var showComponents = false
     var showPrerequisites = false
-    var showReferences = false
     var working: Bool { phase != nil }
     var hasAttention: Bool { inventory?.items.contains { $0.changed || $0.stale || $0.dependencyIssue } == true }
     var managed: [ModInventory.Item] { inventory?.items.filter(\.managed) ?? [] }
@@ -173,7 +191,8 @@ final class ModManager {
                 .contains(where: { inventory[$0]?.enabled == false })
         else { return false }
         let permitted = entry.bundled || online?.canDownload(catalog: catalog, build: inventory.build) == true
-        return permitted && inventory.build == entry.gameBuild && inventory[entry.installID] == nil &&
+        let dataOnly = entry.files.isEmpty && entry.gameBuild == nil && online != nil
+        return permitted && (inventory.build == entry.gameBuild || dataOnly) && inventory[entry.installID] == nil &&
             !inventory.pending && !inventory.external && !hasAttention && !hasImport
     }
 
@@ -234,7 +253,8 @@ final class ModManager {
                     // packages. This path is confined to the private Debug copy.
                     let folder = ModLocalStore.file("Review", cache: true)
                     do {
-                        localImport = try await service.analyzeBatch([folder], catalog: catalog, adding: nil, staged: nil)
+                        localImport = try await service.analyzeBatch([folder], catalog: catalog, adding: nil, staged: nil,
+                                                                     offers: recommendations.offers)
                         tab = .local
                     } catch { failure = .init(.invalid) }
                 }
@@ -425,22 +445,35 @@ final class ModManager {
         change(.favorite(entry.id, preferences.favorites[entry.id] == nil ? entry.version : nil))
     }
 
-    func measureCache(clear: Bool = false) async {
-        guard !working, canLoadMedia else { return }
-        do { cacheBytes = try await service.cacheBytes(clear: clear) }
-        catch { storageError = true }
+    enum Clear { case downloads, artwork }
+
+    var temporaryBytes: Int {
+        (staged?.size ?? 0) + (localImport?.size ?? 0)
+    }
+
+    func measureCache(clear: Clear? = nil) async {
+        guard !working, !measuring, canLoadMedia else { return }
+        measuring = true
+        defer { measuring = false }
+        do {
+            downloads = try await service.downloadUsage(clear: clear == .downloads)
+            guard canLoadMedia, !Task.isCancelled else { return }
+            artwork = try await ModImageCache.shared.usage(clear: clear == .artwork)
+        } catch is CancellationError { return }
+        catch { failure = error as? ModFailure ?? .init(.damaged) }
     }
 
     func cacheOnly(_ offer: ModOffer) {
         guard let catalog, !offer.entry.bundled, compatibility(of: offer) != .incompatible else { return }
         start(.downloading, retrying: { [weak self] in self?.cacheOnly(offer) }) { [self] in
             if let entry = offer.listing, offer.canDownload(catalog, build: inventory?.build) {
-                _ = try await service.online(entry, catalog: catalog, build: inventory?.build, progress: reporter)
+                do { _ = try await service.online(entry, catalog: catalog, build: inventory?.build, progress: reporter) }
+                catch is ModVariantReview { /* Fully verified, choose only when installing. */ }
             } else if offer.entry.component {
                 _ = try await service.addingDependency(to: nil, catalog: catalog, wanted: [offer.id], progress: reporter)
             } else { throw ModFailure(.unsupported) }
             cachedName = offer.entry.name
-            cacheBytes = try await service.cacheBytes()
+            downloads = try await service.downloadUsage(clear: false)
         }
     }
 
@@ -465,6 +498,71 @@ final class ModManager {
             return
         }
         run(.profile, ids: profile.order, enabledIDs: profile.enabled)
+    }
+
+    func exportShare(_ profile: ModProfile? = nil) {
+        guard let catalog, let inventory, !working else { return }
+        var listings = savedListings
+        for offer in recommendations.offers where offer.listing != nil { listings[offer.entry.installID] = offer.listing }
+        do {
+            let value = try ModShare.make(inventory: inventory, catalog: catalog, listings: listings, profile: profile)
+            let data = try JSONEncoder().encode(value)
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.json]
+            panel.nameFieldStringValue = "HD2-MOD.json"
+            panel.begin { [weak self] result in
+                guard result == .OK, let file = panel.url, file.isFileURL else { return }
+                do { try data.write(to: file, options: .atomic) }
+                catch { self?.failure = .init(.space) }
+            }
+        } catch { failure = error as? ModFailure ?? .init(.invalid) }
+    }
+
+    func importShare() {
+        guard !working, !hasImport else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.resolvesAliases = false
+        panel.begin { [weak self] result in
+            guard let self, result == .OK, let file = panel.url, !self.hasImport else { return }
+            self.readShare(file)
+        }
+    }
+
+    func readShare(_ file: URL) {
+        guard !working, !hasImport else { return }
+        tab = .local
+        showProfiles = false
+        start(.reading) { [self] in
+            let value = try await service.readShare(file)
+            try Task.checkCancellation()
+            sharedProfile = value
+        }
+    }
+
+    var sharePlan: ModSharePlan? {
+        guard let sharedProfile, let catalog else { return nil }
+        let blocked = recommendations.offers.filter { compatibility(of: $0) == .incompatible }.map(\.entry.installID)
+        return ModSharePlan(share: sharedProfile, inventory: inventory, catalog: catalog,
+                            offers: recommendations.offers, blocked: incompatibleIDs.union(blocked), staged: staged)
+    }
+
+    func continueShare() {
+        guard live, let inventory, !inventory.pending, let catalog, let plan = sharePlan,
+              plan.allowed, previewIssue == nil, !working else { return }
+        if plan.missing.isEmpty {
+            run(.profile, ids: plan.share.order, enabledIDs: plan.share.enabled)
+        } else if staged != nil {
+            run(.install, ids: plan.share.order, enabledIDs: plan.share.enabled)
+        } else {
+            start(.downloading, retrying: { [weak self] in self?.continueShare() }) { [self] in
+                let payload = try await service.resolve(plan, catalog: catalog, inventory: inventory,
+                                                        offers: recommendations.offers, progress: reporter)
+                try Task.checkCancellation()
+                guard self.inventory?.token == inventory.token else { throw ModFailure(.stale) }
+                staged = payload
+            }
+        }
     }
 
     func refresh() {
@@ -528,16 +626,21 @@ final class ModManager {
     }
 
     func refilterCategories() {
-        if !category.isEmpty { filterItems() }
+        filterItems()
     }
 
-    private func filterItems() {
+    func filterItems() {
         var rows: [ModInventory.Item] = [], deps: [ModInventory.Item] = []
+        let pending = filter == .updates ? Set(updates.filter { !$0.ignored }.map(\.id)) : []
         for item in inventory?.items ?? [] {
+            if filter == .updates && !pending.contains(item.id) { continue }
             if favoritesOnly && preferences.favorites[item.sourceID ?? item.id] == nil { continue }
             guard category.isEmpty || category == categoryKey(for: item),
                   query.isEmpty || item.name.localizedCaseInsensitiveContains(query) ||
-                      item.author.localizedCaseInsensitiveContains(query), matchesStatus(item),
+                      item.author.localizedCaseInsensitiveContains(query) ||
+                      scopeForItem(item).targets.contains(where: { target in
+                          target.terms.contains { $0.localizedCaseInsensitiveContains(query) }
+                      }), matchesStatus(item),
                   platform == nil || platform == source(of: item) else { continue }
             if catalog?[item.id]?.component == true { deps.append(item) } else { rows.append(item) }
         }
@@ -562,10 +665,18 @@ final class ModManager {
     }
 
     func analyze(_ urls: [URL], entry: String? = nil, replacing: String? = nil) {
+        guard sharedProfile == nil else { return }
+        if urls.count == 1, let file = urls.first, file.pathExtension.lowercased() == "json",
+           file.lastPathComponent.lowercased() != "manifest.json", entry == nil, replacing == nil, !hasImport {
+            readShare(file)
+            return
+        }
         guard !urls.isEmpty, !working, let catalog, !hasImport || (entry == nil && replacing == nil) else { return }
         tab = .local
         start(.reading) { [self] in
-            var result = try await service.analyzeBatch(urls, catalog: catalog, adding: localImport, staged: staged)
+            let offers = entry == nil && replacing == nil ? recommendations.offers : []
+            var result = try await service.analyzeBatch(urls, catalog: catalog, adding: localImport, staged: staged,
+                                                        offers: offers)
             try Task.checkCancellation()
             if let entry {
                 guard let spec = catalog[entry] ?? recommendations.offers.first(where: { $0.id == entry })?.entry
@@ -618,6 +729,7 @@ final class ModManager {
 
     func clearImport() {
         scanRequested = false
+        sharedProfile = nil
         localImport = nil
         staged = nil
         clearDecision()
@@ -640,6 +752,10 @@ final class ModManager {
               app.credentialConnectionStatus == "connected", op == .scan || live,
               !NativeLocalization.isolatedUXSmoke else { failure = .init(.disconnected); return }
         if op != .scan && op != .recover && inventory?.pending == true { failure = .init(.recovery); return }
+        if op == .install && sharedProfile != nil {
+            guard let plan = sharePlan, plan.allowed, plan.share.order == ids, plan.share.enabled == enabledIDs,
+                  staged != nil, previewIssue == nil else { failure = .init(.stale); return }
+        }
         if (op == .enable && !incompatibleIDs.isDisjoint(with: ids)) ||
             (op == .profile && !incompatibleIDs.isDisjoint(with: enabledIDs ?? [])) ||
             (op == .reapply && managed.contains(where: { $0.enabled && incompatibleIDs.contains($0.id) })) {
@@ -661,19 +777,21 @@ final class ModManager {
         scanRequested = false
         start(.checking, audible: op != .scan, request: request, retrying: { [weak self] in
             guard let self else { return }
-            if let online, self.staged == nil { self.retryOnline(online.id) }
+            if self.sharedProfile != nil { self.continueShare() }
+            else if let online, self.staged == nil { self.retryOnline(online.id) }
             else if let builtin, self.staged == nil { self.run(.install, builtin: builtin) }
             else if self.staged != nil { self.run(.install) }
         }) { [self] in
             let (loaderAdded, _) = try await transact(request, app: app, root: root, generation: generation,
                                                    captured: captured, input: staged, online: online, builtin: builtin)
+            if online != nil, staged != nil, applying == nil { return }
+            if op == .profile && sharedProfile?.order == ids && sharedProfile?.enabled == enabledIDs {
+                clearImport()
+                tab = .installed
+            }
             if op == .install {
                 showComponents = applying?.packages.allSatisfy { catalog?[$0.id]?.component == true } == true
                 clearImport()
-                query = ""
-                category = ""
-                filter = .all
-                platform = nil
                 tab = .installed
                 firstSetup = loaderAdded
             }
@@ -687,10 +805,33 @@ final class ModManager {
         batchSummary = nil
     }
 
+    func skipImport(_ row: UUID?, package: String) {
+        guard !working else { return }
+        if let row { selectBatchRow(row, enabled: false); return }
+        guard let staged, staged.packages.contains(where: { $0.id == package }), let catalog else { return }
+        if staged.packages.count == 1 { clearImport(); return }
+        start(.reading) { [self] in
+            var batch = try await service.stagedChoices(staged, catalog: catalog)
+            for other in batch.rows where other.choice?.package.id == package {
+                batch.select(other.id, enabled: false)
+            }
+            localImport = batch
+            self.staged = nil
+        }
+    }
+
     func chooseVariant(_ id: UUID, index: Int?) {
         guard !working else { return }
         localImport?.pick(id, index: index)
         batchSummary = nil
+    }
+
+    func confirmMatch(_ id: UUID, offer: ModOffer) {
+        guard !working else { return }
+        do {
+            try localImport?.confirmMatch(id, offer: offer)
+            batchSummary = nil
+        } catch { failure = error as? ModFailure ?? .init(.stale) }
     }
 
     private func finishStep(_ outcome: ModHistory.Install, catalog: ModCatalog) async {
@@ -765,10 +906,18 @@ final class ModManager {
         var prepared = op == .install ? input : nil
         if let online {
             guard let catalog, let offer = recommendations.offers.first(where: { $0.id == online.id }),
-                  offer.listing?.sha256 == online.sha256, canInstallDirectly(offer.entry, online: online)
+                  offer.listing?.sha256 == online.sha256, offer.listing?.providerFile == online.providerFile,
+                  offer.listing?.version == online.version, offer.listing?.downloadURL == online.downloadURL,
+                  offer.canDownload(catalog, build: inventory?.build), canInstallDirectly(offer.entry, online: online)
             else { throw ModFailure(.stale) }
             phase = .downloading
             prepared = try await service.online(online, catalog: catalog, build: inventory?.build, progress: reporter)
+            if let payload = prepared, let package = payload.packages.first, package.id.hasPrefix("asset-"),
+               relationships(scopeForPackage(package, in: payload), preview: false).contains(where: { $0.level != .inactive }) {
+                staged = payload
+                tab = .local
+                return (false, nil)
+            }
         }
         if let builtin {
             guard let catalog, let entry = catalog[builtin], canInstallDirectly(entry) else { throw ModFailure(.stale) }
@@ -857,6 +1006,11 @@ final class ModManager {
             do {
                 try await operation()
                 if audible { InterfaceSound.shared.finish(taskID: id, succeeded: true) }
+            } catch let review as ModVariantReview {
+                if !hasImport {
+                    localImport = review.batch
+                    tab = .local
+                } else { failure = .init(.options) }
             } catch {
                 result = Task.isCancelled || error is CancellationError ? .cancelled : .failed
                 if let applying {

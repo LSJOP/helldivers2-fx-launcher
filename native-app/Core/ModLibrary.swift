@@ -41,6 +41,7 @@ struct ModProfile: Codable, Identifiable, Equatable, Sendable {
 
 struct ModPreferences: Codable, Sendable {
     var favorites: [String: String] = [:]
+    var viewed: [String] = []
     var ignored: [String: String] = [:]
     var profiles: [ModProfile] = []
 }
@@ -93,6 +94,8 @@ actor ModLibrary {
     func preferences(target: String?) throws -> ModPreferences {
         var prefs = ModPreferences()
         prefs.favorites = try read("favorites.json", as: [String: String].self) ?? [:]
+        // A damaged optional history must not hide profiles or favorites.
+        prefs.viewed = Array(((try? read("viewed.json", as: [String].self)) ?? []).prefix(100))
         if let target, ModDirectory.validSHA(target) {
             prefs.profiles = try read(target + ".profiles", as: [ModProfile].self) ?? []
             prefs.ignored = try read(target + ".ignored", as: [String: String].self) ?? [:]
@@ -102,9 +105,20 @@ actor ModLibrary {
 
     enum Change: Sendable {
         case favorite(String, String?), ignore(String, String?), profile(ModProfile), remove(UUID)
+        case view(String), clearViewed
     }
     func update(_ change: Change, target: String?) throws -> ModPreferences {
         var preferences = try preferences(target: target)
+        switch change {
+        case .view, .clearViewed:
+            if case let .view(id) = change {
+                guard !id.isEmpty, id.utf8.count <= 128 else { throw ModFailure(.invalid) }
+                preferences.viewed = [id] + preferences.viewed.filter { $0 != id }.prefix(99)
+            } else { preferences.viewed = [] }
+            try ModLocalStore.save(preferences.viewed, to: root.appending(path: "viewed.json"))
+            return preferences
+        default: break
+        }
         if case let .favorite(id, version) = change {
             preferences.favorites[id] = version
             try ModLocalStore.save(preferences.favorites, to: root.appending(path: "favorites.json"))
@@ -124,7 +138,7 @@ actor ModLibrary {
                 preferences.profiles[i] = profile
             } else { preferences.profiles.append(profile) }
         case let .remove(id): preferences.profiles.removeAll { $0.id == id }
-        case .favorite: break
+        case .favorite, .view, .clearViewed: break
         }
         try ModLocalStore.save(preferences.profiles, to: root.appending(path: target + ".profiles"))
         return preferences

@@ -23,6 +23,11 @@ actor ModHistory {
         // Older receipts describe one atomic installation for the archive.
         // With independent rows, one archive can have mixed outcomes.
         var packageResults: [String: Install]?
+        // Locally observed transfer identity, never an executable trust pin.
+        var archiveSHA256: String?
+        var providerFileID: Int?
+        var providerChecksum: String?
+        var contentSHA256: String?
 
         mutating func finish(_ keys: Set<String>, result: Install, now: Date) {
             if packages.count > 1 {

@@ -958,6 +958,47 @@ class Transaction(unittest.TestCase):
         self.call("profile", a, b, "mdl3", enabledIDs=[a, b, "mdl3"])
         self.assertEqual(original, {p.name: p.read_bytes() for p in self.data.iterdir()})
 
+    def test_shared_profile_is_atomic_and_does_not_replace(self):
+        first = self.asset("Original", 14)
+        second = self.asset("Other", 15)
+        third = self.asset("Unrelated", 16)
+        self.call("install", upload=("Original", "Unrelated"))
+        before = {p.name: p.read_bytes() for p in self.data.iterdir()}
+        with self.assertRaisesRegex(self.error, "invalid"):
+            self.call("install", first, second, upload=("Other",), enabledIDs=["unknown"])
+        self.assertEqual(before, {p.name: p.read_bytes() for p in self.data.iterdir()})
+        with self.assertRaisesRegex(self.error, "conflict"):
+            self.call("install", first, second, upload=("Original", "Other"), enabledIDs=[second])
+        result = self.call("install", second, first, upload=("Other",), enabledIDs=[second])
+        self.assertEqual([(x["id"], x["enabled"]) for x in result["items"]],
+                         [(second, True), (first, False), (third, False)])
+        self.assertTrue(all(x["filesOK"] for x in result["items"]))
+
+    def test_prune_preserves_previous_and_last_restorable(self):
+        a = self.asset("Shared", 7)
+        first = self.parts["Shared"][1]
+        self.call("install", upload=("Shared",))
+        for version in ("2.0", "3.0"):
+            self.asset("Shared", 7, version)
+            self.call("install", upload=("Shared",))
+        tx = self.inventory()
+        report = tx.report()
+        self.assertEqual(report["storage"]["reclaimable"], len(first))
+        self.assertEqual(report["storage"]["prunable"], [a])
+        self.assertEqual(report["storage"]["backups"], len(first) * 2)
+        self.assertEqual(report["storage"]["installed"], len(self.parts["Shared"][1]))
+        original = self.data / "unmanaged"
+        original.write_bytes(b"not owned")
+        pruned = self.call("pruneHistory", a)
+        self.assertEqual([r["version"] for r in pruned["items"][0]["backups"]], ["2.0"])
+        self.assertEqual(pruned["storage"]["reclaimable"], 0)
+        self.assertFalse(tx.object(digest(first)).exists())
+        self.assertEqual(self.call("rollback", a)["items"][0]["version"], "2.0")
+        self.assertEqual(original.read_bytes(), b"not owned")
+        record = copy.deepcopy(tx.db["mods"][a])
+        record["previous"]["build"] = "12345678"
+        self.assertEqual(tx.retained_history(a, record), record["history"])
+
     def test_version_history_cleanup_and_damaged_backup(self):
         a = self.asset("A", 7)
         raw = self.parts["A"][1]

@@ -377,6 +377,31 @@ class Inventory:
                    if owner == key and self.live.get(name) != before]
         return bool(changed) and all(name not in self.live for name in changed)
 
+    def retained_history(self, key, item):
+        # Preserve the immediate rollback, the most recent usable rollback
+        # when the build changed, and all original adoption backups.
+        records = versions(item)
+        keep = next((v for v in records if self.may_restore(key, v)), None)
+        return [v for v in item.get("history", []) if v is keep]
+
+    def storage(self):
+        # Count unique managed content. Never walk the game tree to answer
+        # a storage question, or count a shared component for each client.
+        active, backups, keep, prunable = {}, {}, set(), []
+        for key, item in self.db["mods"].items():
+            active.update((f["sha"], f["bytes"]) for f in item["files"])
+            keep.update(item.get("backup", {}).values())
+            protected = self.retained_history(key, item)
+            if len(protected) < len(item.get("history", [])):
+                prunable.append(key)
+            for version in versions(item):
+                backups.update((f["sha"], f["bytes"]) for f in version["files"])
+                if version is item.get("previous") or version in protected:
+                    keep.update(f["sha"] for f in version["files"])
+        history = set(backups) - set(active)
+        return dict(installed=sum(active.values()), backups=sum(backups[k] for k in history),
+                    reclaimable=sum(backups[k] for k in history - keep), prunable=sorted(prunable))
+
     def report(self):
         items = []
         mods = self.db["mods"]
@@ -438,7 +463,7 @@ class Inventory:
                               localized=False, order=len(items), origin="unknown",
                               size=self.live[name][1] if name in self.live else -1, requiredBy=[], files=[name]))
         return dict(target=self.target, build=self.build, free=shutil.disk_usage(self.data).free,
-                    items=items, token=self.token, pending=self.pending or self.has_inbox(),
+                    items=items, storage=self.storage(), token=self.token, pending=self.pending or self.has_inbox(),
                     external=bool(self.foreign or self.unknown),
                     canUndoOrder=bool(self.db["undo"]) and sorted(self.db["undo"]) == sorted(self.db["order"]),
                     canResetOrder=self.db.get("defaultOrder", self.db["order"]) != self.db["order"],
@@ -480,6 +505,20 @@ class Inventory:
                 display_sync(self.root)
             finally:
                 staged.unlink(missing_ok=True)
+
+    def apply_profile(self, db, foreign, ids, enabled):
+        mods, order = db["mods"], db["order"]
+        check(ids and len(ids) == len(set(ids)) and set(ids) <= set(mods), "stale")
+        check(isinstance(enabled, list) and len(enabled) == len(set(enabled)) and
+              set(enabled) <= set(ids), "invalid")
+        desired = ids + [k for k in order if k not in ids]
+        resolved = deployment_order(desired, mods, foreign, self.catalog)
+        check([k for k in resolved if k in ids] == ids, "order")
+        check(set(resolve(mods, foreign, self.catalog, enabled)) & set(mods) == set(enabled), "shared")
+        order[:] = resolved
+        for k, item in mods.items():
+            item["enabled"] = k in enabled
+        return enabled
 
     def install(self, db, request, upload):
         packages = request["packages"]
@@ -582,7 +621,15 @@ class Inventory:
                 check(op in ("reapply", "disableAll", "restore") or
                       (key in ids and op in ("disable", "remove", "repair")), "changed", name)
         if op == "install":
+            shared_profile = request.get("enabledIDs") is not None
+            if shared_profile:
+                # Profile sharing can add missing entries, never replace
+                # existing files. Activation belongs to this same transaction.
+                incoming = {p["id"] for p in request["packages"]}
+                check(incoming == set(ids) - set(mods) and incoming.isdisjoint(foreign), "conflict")
             roots = self.install(db, request, upload)
+            if shared_profile:
+                roots = self.apply_profile(db, foreign, ids, request["enabledIDs"])
         elif op == "repair":
             check(self.repairable(ids[0]), "changed", mods[ids[0]]["name"])
             roots = ids
@@ -636,19 +683,11 @@ class Inventory:
                 else:
                     item["enabled"] = False
         elif op == "profile":
-            enabled = request.get("enabledIDs")
-            check(isinstance(enabled, list) and len(enabled) == len(set(enabled)) and
-                  set(enabled) <= set(ids), "invalid")
-            # Resolve all roots for cycles. An incomplete profile must never
-            # silently activate a disabled dependency or reorder a saved pair.
-            desired = ids + [k for k in order if k not in ids]
-            resolved = deployment_order(desired, mods, foreign, self.catalog)
-            check([k for k in resolved if k in ids] == ids, "order")
-            check(set(resolve(mods, foreign, self.catalog, enabled)) & set(mods) == set(enabled), "shared")
-            order[:] = resolved
-            for k, item in mods.items():
-                item["enabled"] = k in enabled
-            roots = enabled
+            roots = self.apply_profile(db, foreign, ids, request.get("enabledIDs"))
+        elif op == "pruneHistory":
+            for key in ids:
+                item = mods[key]
+                item["history"] = self.retained_history(key, item)
         elif op == "clearBackups":
             item = mods[ids[0]]
             item.pop("previous", None)

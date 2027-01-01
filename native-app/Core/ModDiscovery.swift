@@ -134,13 +134,18 @@ struct ModOffer: Identifiable, Sendable {
             if uniqueSource { sources.insert(entry.source) }
             if let digest { hashes.insert(digest) }
             let key = listing?.platform == .gamebanana ? "gb-" + entry.source.lastPathComponent : entry.id
-            let metrics = snapshot.batches.compactMap { $0.metrics[key] }
+            var metrics = snapshot.batches.compactMap { $0.metrics[key] }
             var details = listing
             if let listing, listing.platform == .gamebanana, let rows = banana[entry.source] {
                 details = GameBananaMods.enrich(listing, rows: rows, metrics: metrics, providerOnly: fromAPI)
             }
+            if let listing, listing.platform == .github, entry.files.isEmpty {
+                let (resolved, metric) = GitHubMods.enrich(listing, batches: snapshot.batches)
+                details = resolved
+                if let metric { metrics.append(metric) }
+            }
             let reference = fromAPI ? (details?.reference ?? entry) : entry
-            var offer = Self(entry: reference, listing: details, size: listing?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
+            var offer = Self(entry: reference, listing: details, size: details?.fileSize ?? entry.downloadBytes ?? entry.displaySize,
                              publishedAt: listing?.publishedAt, updatedAt: listing?.updatedAt)
             for metric in metrics { offer.attach(metric, providerOnly: fromAPI) }
             for batch in snapshot.batches {
@@ -198,7 +203,8 @@ struct ModUpdate: Identifiable, Sendable {
                 return true
             }
             let permitted = offer.newerVersion == nil && !local.changed &&
-                entry.gameBuild == inventory.build && offer.listing?.discontinued != true &&
+                (entry.gameBuild == inventory.build || (entry.gameBuild == nil && entry.files.isEmpty)) &&
+                offer.listing?.discontinued != true &&
                 offer.listing?.unavailable != true && !incompatible.contains(local.id) &&
                 incompatible.isDisjoint(with: dependencies) && healthy &&
                 offer.compatibility(inventory.build) != .incompatible &&

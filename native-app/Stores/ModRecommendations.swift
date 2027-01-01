@@ -103,26 +103,33 @@ extension ModManager {
     var filtered: Bool { favoritesOnly || !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
 
     var results: [ModOffer] {
+        let pending = filter == .updates ? Set(updates.filter { !$0.ignored }.map(\.id)) : []
+        let visited = feed == .viewed ? Dictionary(preferences.viewed.enumerated().map { ($1, $0) },
+                                                   uniquingKeysWith: min) : [:]
         let entries = recommendations.offers.filter { offer in
             let entry = offer.entry
+            if filter == .updates && !pending.contains(entry.installID) { return false }
             if favoritesOnly && preferences.favorites[entry.id] == nil { return false }
             guard (platform == nil || platform == offer.platform), category.isEmpty || category == offer.categoryKey,
                   matchesStatus(inventory?[entry.installID]) else { return false }
             if !query.isEmpty {
                 let text = [entry.name, entry.author, offer.platform.brand, offer.listing?.summary.en ?? "",
-                            offer.listing?.summary.zhCN ?? ""]
+                            offer.listing?.summary.zhCN ?? ""] + (offer.listing?.replacements.flatMap(\.terms) ?? [])
                 if !text.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return false }
             }
             switch feed {
             case .hot: return offer.rank != nil && compatibility(of: offer) != .incompatible
             case .recent: return offer.publishedAt != nil || offer.updatedAt != nil
-            case .featured: return true
+            case .viewed: return visited[offer.id] != nil
+            case .featured, .favorites: return true
             }
         }
         if onlineSort == .standard {
             switch feed {
             case .hot: return ModSort.popularity.sort(entries)
             case .recent: return ModSort.updated.sort(entries)
+            case .viewed: return entries.sorted { (visited[$0.id] ?? .max) < (visited[$1.id] ?? .max) }
+            case .featured where !filtered: return entries.filter(\.recommended) + entries.filter { !$0.recommended }
             default: return entries
             }
         }
@@ -131,7 +138,7 @@ extension ModManager {
 
     func matchesStatus(_ item: ModInventory.Item?) -> Bool {
         switch filter {
-        case .all: true
+        case .all, .updates: true
         case .enabled: item?.enabled == true
         case .disabled: item?.enabled == false
         case .absent: inventory != nil && item == nil

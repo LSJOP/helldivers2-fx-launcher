@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 struct ModProgress: Sendable {
     let name: String
@@ -28,9 +29,8 @@ private final class ModDownload: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
-        guard let url = request.url, url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
-              (source == .github && url.host == "release-assets.githubusercontent.com") ||
-              (source == .gamebanana && url.host == "files.gamebanana.com")
+        guard let url = request.url, let previous = response.url,
+              ModTransfer.acceptsRedirect(source, from: previous, to: url)
         else { completionHandler(nil); return }
         completionHandler(URLRequest(url: url))
     }
@@ -63,15 +63,47 @@ struct ModTransfer: Sendable {
     let source: ModPlatform
     let url: URL
     let bytes: Int
-    let digest: String
+    var digest: String
+    var provider: ModProviderFile?
+    var suffix: String { provider?.suffix ?? ModArchive.containerSuffix(url.path) ?? "zip" }
 
-    func verify(_ file: URL) throws {
-        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize == bytes,
-              try CoreHash.sha256File(file, limit: bytes) == digest else { throw ModFailure(.download) }
+    static func acceptsRedirect(_ source: ModPlatform, from: URL, to: URL) -> Bool {
+        guard to.scheme == "https", to.port == nil, to.user == nil, to.password == nil, to.fragment == nil,
+              let host = to.host else { return false }
+        if source == .github { return host == "release-assets.githubusercontent.com" }
+        guard source == .gamebanana, to.path.hasPrefix("/mods/"),
+              to.pathComponents.count == 3, ModArchive.containerSuffix(to.path) != nil else { return false }
+        if from.host == "gamebanana.com" { return host == "files.gamebanana.com" }
+        return from.host == "files.gamebanana.com" && from.path == to.path &&
+            host.wholeMatch(of: #/filecache[0-9]{1,3}\.gamebanana\.com/#) != nil
     }
 
-    func read(_ destination: URL, progress: @escaping ModProgress.Report) async throws {
+    @discardableResult func verify(_ file: URL) throws -> String {
+        let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values.isRegularFile == true, values.isSymbolicLink != true, values.fileSize == bytes else {
+            throw ModFailure(.download)
+        }
+        if let provider {
+            // GameBanana publishes MD5, not SHA-256. Use it only as a transport
+            // check against the public file response. Pin SHA-256 on first use.
+            guard source == .gamebanana, provider.url == url, provider.bytes == bytes else { throw ModFailure(.unsafe) }
+            var checksum = Insecure.MD5()
+            var hash = SHA256()
+            try ModArchive.read(file, limit: bytes) {
+                hash.update(data: $0)
+                checksum.update(data: $0)
+            }
+            let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
+            guard checksum.finalize().map({ String(format: "%02x", $0) }).joined() == provider.checksum,
+                  digest.isEmpty || digest == actual else { throw ModFailure(.download) }
+            return actual
+        }
+        guard ModDirectory.validSHA(digest), try CoreHash.sha256File(file, limit: bytes) == digest
+        else { throw ModFailure(.download) }
+        return digest
+    }
+
+    @discardableResult func read(_ destination: URL, progress: @escaping ModProgress.Report) async throws -> String {
         let (stream, completion) = AsyncThrowingStream<Void, Error>.makeStream()
         let delegate = ModDownload(name: name, size: bytes, source: source, file: destination,
                                    report: progress, completion: completion)
@@ -88,37 +120,43 @@ struct ModTransfer: Sendable {
             for try await _ in stream {}
         } onCancel: { task.cancel() }
         try Task.checkCancellation()
-        try verify(destination)
+        let sha = try verify(destination)
         progress(.init(name: name, received: Int64(bytes), expected: Int64(bytes)))
+        return sha
     }
 }
 
 /// Isolated from inventory, user downloads, compatibility receipts and Guest backups.
 struct ModArchiveCache: Sendable {
+    private static let owner = "com.lsjop.hd2fx.mod-cache-sha256"
     let root: URL
     init(root: URL = ModLocalStore.file("Downloads", cache: true)) { self.root = root }
 
-    private func location(_ digest: String) throws -> URL {
-        guard ModDirectory.validSHA(digest) else { throw ModFailure(.unsafe) }
+    private func location(_ transfer: ModTransfer) throws -> URL {
+        guard ModDirectory.validSHA(transfer.digest), ModArchive.containerSuffix("file." + transfer.suffix) == transfer.suffix
+        else { throw ModFailure(.unsafe) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
               root.resolvingSymlinksInPath().standardizedFileURL.path == root.standardizedFileURL.path
         else { throw ModFailure(.unsafe) }
-        return root.appending(path: digest + ".zip")
+        return root.appending(path: transfer.digest + "." + transfer.suffix)
     }
 
     func hit(_ transfer: ModTransfer) -> URL? {
-        guard let file = try? location(transfer.digest), (try? transfer.verify(file)) != nil else { return nil }
+        guard let file = try? location(transfer), (try? transfer.verify(file)) != nil else { return nil }
         return file
     }
 
     func store(_ file: URL, for transfer: ModTransfer) throws {
-        let final = try location(transfer.digest)
+        let final = try location(transfer)
         let temporary = root.appending(path: UUID().uuidString)
         try FileManager.default.copyItem(at: file, to: temporary)
         defer { try? FileManager.default.removeItem(at: temporary) }
         try transfer.verify(temporary)
+        // A corrupt cache entry still belongs to us. On volumes without
+        // extended attributes cleanup requires the actual digest instead.
+        _ = transfer.digest.withCString { setxattr(temporary.path, Self.owner, $0, 64, 0, XATTR_NOFOLLOW) }
         if FileManager.default.fileExists(atPath: final.path) {
             let values = try final.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
             guard values.isRegularFile == true, values.isSymbolicLink != true else { throw ModFailure(.unsafe) }
@@ -127,20 +165,20 @@ struct ModArchiveCache: Sendable {
     }
 
     @discardableResult func measure(clear: Bool = false) throws -> Int {
-        guard FileManager.default.fileExists(atPath: root.path) else { return 0 }
-        var bytes = 0
-        guard try root.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true,
-              root.resolvingSymlinksInPath().standardizedFileURL.path == root.standardizedFileURL.path
-        else { throw ModFailure(.unsafe) }
-        for file in try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) {
-            guard file.pathExtension == "zip", ModDirectory.validSHA(file.deletingPathExtension().lastPathComponent)
-            else { continue }
-            let value = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            guard value.isRegularFile == true, value.isSymbolicLink != true else { continue }
-            if clear { guard unlink(file.path) == 0 else { throw ModFailure(.damaged) } }
-            else { bytes += value.fileSize ?? 0 }
+        try usage(clear: clear).bytes
+    }
+
+    func usage(clear: Bool) throws -> ModCacheUsage {
+        try ModCacheUsage.inspect(root, clear: clear) { name in
+            guard let suffix = ModArchive.containerSuffix(name) else { return false }
+            return ModDirectory.validSHA(String(name.dropLast(suffix.count + 1)))
+        } owned: { url, bytes in
+            let digest = ModArchive.baseName(url)
+            var marker = [UInt8](repeating: 0, count: 64)
+            let count = getxattr(url.path, Self.owner, &marker, 64, 0, XATTR_NOFOLLOW)
+            return (count == 64 && String(decoding: marker, as: UTF8.self) == digest) ||
+                (try? CoreHash.sha256File(url, limit: bytes)) == digest
         }
-        return bytes
     }
 }
 
@@ -181,44 +219,73 @@ extension ModGuestService {
 
     func online(_ listing: ModListing, catalog: ModCatalog, build: String?,
                 progress: @escaping ModProgress.Report) async throws -> ModImport {
-        guard listing.canDownload(catalog: catalog, build: build), let url = listing.downloadURL,
-              let bytes = listing.fileSize, let digest = listing.sha256 else { throw ModFailure(.version) }
+        guard listing.canDownload(catalog: catalog, build: build), let url = listing.downloadURL ?? listing.providerFile?.url,
+              let bytes = listing.fileSize ?? listing.providerFile?.bytes else { throw ModFailure(.version) }
+        var digest = listing.sha256 ?? ""
+        if let provider = listing.providerFile {
+            let events = await history.current().events
+            digest = events.first {
+                $0.source == .gamebanana && $0.modID == listing.id && $0.providerFileID == provider.file &&
+                    $0.providerChecksum == provider.checksum && $0.bytes == bytes && $0.archiveSHA256 != nil
+            }?.archiveSHA256 ?? ""
+        }
         let transfer = ModTransfer(id: listing.id, name: listing.name, version: listing.version, source: listing.platform,
-                                   url: url, bytes: bytes, digest: digest)
+                                   url: url, bytes: bytes, digest: digest, provider: listing.providerFile)
         return try await download(transfer, progress: progress) { file in
             try ModImporter.online(file, listing: listing, catalog: catalog)
         }
     }
 
-    private func download(_ transfer: ModTransfer, progress: @escaping ModProgress.Report,
+    private func download(_ original: ModTransfer, progress: @escaping ModProgress.Report,
                           analyze: (URL) throws -> ModImport) async throws -> ModImport {
+        var transfer = original
         let token = UUID()
-        func receipt(_ outcome: ModHistory.Download, packages: [String] = []) -> ModHistory.Event {
+        func receipt(_ outcome: ModHistory.Download, batch: ModImport? = nil) -> ModHistory.Event {
             .init(id: token, modID: transfer.id, name: transfer.name, version: transfer.version,
-                  source: transfer.source, bytes: transfer.bytes, date: Date(), download: outcome, packages: packages)
+                  source: transfer.source, bytes: transfer.bytes, date: Date(), download: outcome,
+                  packages: batch?.packages.map(\.id) ?? [], archiveSHA256: batch == nil ? nil : transfer.digest,
+                  providerFileID: transfer.provider?.file, providerChecksum: transfer.provider?.checksum,
+                  contentSHA256: batch?.contents.count == 1 ? batch?.contents.first : nil)
         }
         do {
-            if let file = downloads.hit(transfer) {
-                try Task.checkCancellation()
-                var batch = try analyze(file)
-                try Task.checkCancellation()
-                batch.downloadIDs.insert(token)
-                await history.record(receipt(.cached, packages: batch.packages.map(\.id)))
-                return batch
+            let scratch: ModScratch?
+            let file: URL
+            if let hit = downloads.hit(transfer) {
+                scratch = nil
+                file = hit
+            } else {
+                let folder = try ModScratch()
+                scratch = folder
+                try folder.checkSpace(Int64(transfer.bytes))
+                file = folder.directory.appendingPathComponent("author." + transfer.suffix)
+                transfer.digest = try await transfer.read(file, progress: progress)
             }
-            let scratch = try ModScratch()
-            try scratch.checkSpace(Int64(transfer.bytes))
-            let file = scratch.directory.appendingPathComponent("author.zip")
-            try await transfer.read(file, progress: progress)
+            defer { withExtendedLifetime(scratch) {} }
             try Task.checkCancellation()
-            var batch = try withExtendedLifetime(scratch) { try analyze(file) }
+            let outcome: ModHistory.Download = scratch == nil ? .cached : .verified
+            var result: ModImport
+            do { result = try analyze(file) }
+            catch var review as ModVariantReview {
+                try Task.checkCancellation()
+                if scratch != nil { try downloads.store(file, for: transfer) }
+                try Task.checkCancellation()
+                for index in review.batch.rows[0].choices.indices {
+                    review.batch.rows[0].choices[index].payload.downloadIDs.insert(token)
+                }
+                var event = receipt(outcome, batch: review.batch.rows[0].choices[0].payload)
+                // The archive covers all options, not a particular variant.
+                event.contentSHA256 = nil
+                await history.record(event)
+                throw review
+            }
             try Task.checkCancellation()
-            try downloads.store(file, for: transfer)
+            if scratch != nil { try downloads.store(file, for: transfer) }
             try Task.checkCancellation()
-            batch.downloadIDs.insert(token)
-            await history.record(receipt(.verified, packages: batch.packages.map(\.id)))
-            return batch
-        } catch {
+            result.downloadIDs.insert(token)
+            await history.record(receipt(outcome, batch: result))
+            return result
+        } catch let review as ModVariantReview { throw review }
+        catch {
             let cancelled = Task.isCancelled || error is CancellationError
             await history.record(receipt(cancelled ? .cancelled : .failed))
             if cancelled { throw CancellationError() }
@@ -228,10 +295,39 @@ extension ModGuestService {
     }
 }
 
+struct ModVariantReview: Error {
+    var batch: ModBatch
+}
+
 extension ModImporter {
     static func online(_ file: URL, listing: ModListing, catalog: ModCatalog) throws -> ModImport {
-        var batch = try analyze([file], catalog: catalog)
+        var batch: ModImport
+        do { batch = try analyze([file], catalog: catalog) }
+        catch let failure as ModFailure where failure.code == .options && catalog[listing.id] == nil {
+            // Only a single unambiguous family of mutually exclusive options
+            // can inherit the online ID. Never choose a variant silently.
+            var reader = ModBatchReader(catalog: catalog)
+            var variants = try reader.read([file])
+            guard variants.rows.count == 1, variants.rows[0].choices.count > 1,
+                  variants.rows[0].invalid == nil else { throw failure }
+            for index in variants.rows[0].choices.indices {
+                var choice = variants.rows[0].choices[index]
+                choice.payload = try associate(choice.payload, listing: listing, catalog: catalog)
+                variants.rows[0].choices[index] = choice
+            }
+            variants.rows[0].source = listing.name
+            throw ModVariantReview(batch: variants)
+        }
+        return try associate(batch, listing: listing, catalog: catalog)
+    }
+
+    private static func associate(_ input: ModImport, listing: ModListing, catalog: ModCatalog) throws -> ModImport {
+        var batch = input
         guard batch.packages.count == 1, var package = batch.packages.first else { throw ModFailure(.unsupported) }
+        guard listing.contentSHA256.map({ $0 == batch.contents.first }) != false,
+              listing.fileSHA256.map({ $0.sorted() == package.files.map(\.sha).sorted() }) != false else {
+            throw ModFailure(.version, listing.name)
+        }
         if let entry = catalog[listing.id] {
             guard entry.role == "online", package.id == entry.id, package.version == listing.version else {
                 throw ModFailure(.version)
@@ -239,6 +335,10 @@ extension ModImporter {
         } else {
             // A mutable directory may associate only data patches already
             // accepted by the local type allowlist. Never relabel a plugin.
+            if let declared = batch.localIdentity?.declaredVersion, !listing.version.isEmpty,
+               declared != listing.version && ModVersion.label(declared) != ModVersion.label(listing.version) {
+                throw ModFailure(.version, listing.name)
+            }
             guard package.id.hasPrefix("asset-"), (package.requires ?? [:]).allSatisfy({
                 listing.dependencies[$0.key] == $0.value
             }) else { throw ModFailure(.version) }
@@ -247,8 +347,8 @@ extension ModImporter {
             batch.resources[package.id] = resources
             package.name = listing.name
             package.author = listing.author
-            package.version = listing.version
-            package.category = listing.category
+            if !listing.version.isEmpty { package.version = listing.version }
+            if listing.category != "unknown" { package.category = listing.category }
             package.requires = listing.dependencies
             batch.packages[0] = package
         }

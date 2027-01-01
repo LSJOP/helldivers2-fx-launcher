@@ -151,7 +151,30 @@ private struct ModBatchEntry: View {
         if !requirements.isEmpty {
             Text(copy.requirements(requirements, catalog: manager.catalog)).font(TacticalTypography.caption)
         }
+        if choice.match != nil, let offer = manager.offer(for: package.id) {
+            TacticalActionRow {
+                Label(offer.platform.brand + " · " + copy("ui.mod.linked"), systemImage: "link")
+                if !offer.latest.isEmpty { Text(copy("ui.mod.latestVersion") + " · " + offer.latest) }
+                TacticalLink(title: copy("ui.mod.source"), destination: offer.entry.source)
+            }.font(TacticalTypography.caption)
+            if !copy.summary(offer).isEmpty { Text(copy.summary(offer)).font(TacticalTypography.caption) }
+        } else if !choice.candidates.isEmpty {
+            Menu(copy("ui.mod.candidates")) {
+                ForEach(manager.recommendations.offers.filter { choice.candidates.contains($0.id) }) { offer in
+                    Button([offer.entry.name, offer.entry.author, offer.platform.brand].joined(separator: " · ")) {
+                        manager.confirmMatch(row.id, offer: offer)
+                    }
+                }
+            }.fixedSize().disabled(manager.working || row.installed)
+        }
+        if package.id.hasPrefix("asset-") && !row.installed {
+            ModTargetDetails(manager: manager, copy: copy, scope: manager.scopeForPackage(package, in: choice.payload),
+                             preview: true, available: available, rowID: row.id)
+        }
         DisclosureGroup(row.source) {
+            if let offer = manager.offer(for: package.id), let listing = offer.listing, !listing.images.isEmpty {
+                ModPhotoStrip(listing: listing, manager: manager, copy: copy)
+            }
             if let info = manager.entry(for: package.id), !info.usage.isEmpty {
                 Text(copy(info.usage)).fixedSize(horizontal: false, vertical: true)
             }
@@ -182,9 +205,7 @@ private struct ModBatchEntry: View {
         } else if assessment.replacing.contains(row.id), let old = manager.inventory?[choice.package.id] {
             warning(copy("ui.mod.replace") + " · " + old.name + " " + old.version)
         }
-        if let names = assessment.overlaps[row.id] {
-            warning(copy("ui.mod.overlapNote") + " " + names.sorted().joined(separator: ", "))
-        } else if assessment.unindexed.contains(row.id) {
+        if assessment.unindexed.contains(row.id) {
             Text(copy("ui.mod.finalCheck")).font(TacticalTypography.caption).foregroundStyle(.secondary)
         }
     }

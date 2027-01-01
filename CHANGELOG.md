@@ -14,6 +14,8 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 - Filter mods by function. Each of the 12 categories has its own cover color and artwork in both themes.
 - Expand a card to see the full preview, dependencies and verification history. The other column stays in place.
 - Mod photos fill more of the cover. Eligible GameBanana previews stay available offline. Unconfirmed versions stay hidden.
+- Browse 12, 24 or 48 mods per page and search by equipment. Supported downloads and local imports show replacement targets and potential conflicts.
+- Share a mod profile without sharing the files. Check updates, revisit recently viewed mods and clear old backups while keeping a rollback copy.
 <!-- highlights-en:end -->
 
 ## Beta releases
