@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2027-01-01T12:14:53Z",
+  "updatedAt": "2027-01-01T12:17:11Z",
   "items": [
     {
       "id": "session",
@@ -3335,6 +3335,271 @@
           "kind": "backpack",
           "name": "Autocannon Pack",
           "model": "AC-8"
+        }
+      ]
+    },
+    {
+      "id": "nexus-16761",
+      "platform": "nexus",
+      "name": "P(roject)-33 Missile Pistol Recolor",
+      "summary": {
+        "en": "Offers nine selectable cosmetic finishes for the original P-33 Missile Pistol without changing statistics or its audio.",
+        "zhCN": "为原版 P-33 Missile Pistol 提供九种外观配色选项，不修改武器数值或音效。"
+      },
+      "author": "ThousandShades",
+      "authorURL": "https://www.nexusmods.com/users/240346250",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/16761",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-09-30T00:40:51Z",
+      "updatedAt": "2026-12-31T20:03:40Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Missile Pistol",
+          "model": "P-33"
+        }
+      ]
+    },
+    {
+      "id": "nexus-17887",
+      "platform": "nexus",
+      "name": "Pristine Vintages Collection (LUT)",
+      "summary": {
+        "en": "Refreshes weathered vintage-style weapon finishes and improves their wood textures while preserving the original weapon functions.",
+        "zhCN": "整理复古武器的做旧配色、改进木纹贴图并保留原武器功能。"
+      },
+      "author": "ECyberboi",
+      "authorURL": "https://www.nexusmods.com/users/32629035",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.2.1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/17887",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-10-25T14:02:06Z",
+      "updatedAt": "2027-01-01T11:21:37Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-15025",
+      "platform": "nexus",
+      "name": "LUT Realistic Attachments",
+      "summary": {
+        "en": "Reskins the existing magazines, grips, laser modules and muzzle attachment models to preserve compatibility with stock weapon paint.",
+        "zhCN": "为已有的弹匣、握把、激光模块及枪口附件模型重新处理外观，支持原游戏武器涂装。"
+      },
+      "author": "oikawanazuna",
+      "authorURL": "https://www.nexusmods.com/users/72661563",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "0.1.5",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/15025",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-08-12T10:16:02Z",
+      "updatedAt": "2026-12-15T22:14:44Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19614",
+      "platform": "nexus",
+      "name": "Chaosdiver Primaries",
+      "summary": {
+        "en": "Offers black, red and silver cosmetic finishes for the stock primary weapons, with clean and weathered appearances.",
+        "zhCN": "为原版主武器提供黑红银主题配色，可选洁净或战损外观。"
+      },
+      "author": "Dragoness573",
+      "authorURL": "https://www.nexusmods.com/users/176302515",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19614",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-12T09:39:18Z",
+      "updatedAt": "2026-12-16T07:26:49Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19777",
+      "platform": "nexus",
+      "name": "LAS-72 Partisan replaces CE-96 Lasgun",
+      "summary": {
+        "en": "Replaces the CE-96 Lasgun with a separately created LAS-72 Partisan-style laser subgun model; some stock paint options may display differently.",
+        "zhCN": "把 CE-96 Lasgun 换成作者独立拼制的 LAS-72 Partisan 激光枪外观；某些原版涂装表现可能不同。"
+      },
+      "author": "TalismanH",
+      "authorURL": "https://www.nexusmods.com/users/54012147",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.0.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19777",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-16T05:45:11Z",
+      "updatedAt": "2026-12-16T05:45:11Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Lasgun",
+          "model": "CE-96"
+        }
+      ]
+    },
+    {
+      "id": "nexus-3665",
+      "platform": "nexus",
+      "name": "Smaller 3rd Person Reticle Replacements",
+      "summary": {
+        "en": "Reduces the size of the existing third-person sight, hit indicators and lock brackets for large displays; does not add target positions or automate aim.",
+        "zhCN": "为大屏缩小原有第三人称准星、命中标记和锁定框，不新增目标位置、不自动瞄准。"
+      },
+      "author": "ECHO-505",
+      "authorURL": "https://www.nexusmods.com/users/109771893",
+      "cover": "circle.dotted",
+      "category": "hud",
+      "functionalCategory": "hud",
+      "recommended": false,
+      "version": "3.8",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/3665",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2025-03-19T05:08:12Z",
+      "updatedAt": "2026-12-09T04:38:17Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19486",
+      "platform": "nexus",
+      "name": "SEAF Trooper Replacement - Divisio XVII",
+      "summary": {
+        "en": "Retextures the four existing SEAF trooper roles in black fabric and deep-blue plating and gives the CM-09 Bonesnapper a matching Delta operator appearance.",
+        "zhCN": "将四类 SEAF 士兵换成黑色织物、深蓝装甲的军团主题，并为 CM-09 Bonesnapper 提供配套 Delta 外观。"
+      },
+      "author": "easymoney2k4",
+      "authorURL": "https://www.nexusmods.com/users/85190073",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "character",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 1013118,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19486",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-08T22:07:18Z",
+      "updatedAt": "2026-12-08T22:07:18Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Bonesnapper",
+          "model": "CM-09"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19575",
+      "platform": "nexus",
+      "name": "Helldrivers lut edits",
+      "summary": {
+        "en": "Retextures the Pacesetter and Dragoon kits and their racing capes; the Pacesetter gains a carbon-fiber style finish.",
+        "zhCN": "将 Pacesetter、Dragoon 套装及两条竞速主题披风重新配色，Pacesetter 增添碳纤维材质表现。"
+      },
+      "author": "Flash",
+      "authorURL": "https://www.nexusmods.com/users/277289635",
+      "cover": "paintbrush",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 353407,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19575",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-11T04:01:33Z",
+      "updatedAt": "2026-12-11T04:01:33Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Pacesetter",
+          "model": "KDM-763"
+        },
+        {
+          "kind": "armor",
+          "name": "Dragoon",
+          "model": "KDM-73"
+        },
+        {
+          "kind": "cape",
+          "name": "Vector of Victory"
+        },
+        {
+          "kind": "cape",
+          "name": "Podium of Prosperity"
         }
       ]
     }

@@ -238,3 +238,20 @@
 | nexus-20376 / weapon / 1 | [AC-8M Autocannon - Steel and Canvas](https://www.nexusmods.com/helldivers2/mods/20376) · [yinxingren](https://www.nexusmods.com/users/183121086) | 原作者明确视觉模型/动画，公开近期项目v1，无变更数值声明或运行前置；原图/安装包未授权镜像，包大小留空。 |
 
 本批均为此前已独立核对原作者发布页的15个原创外观设计、配色集合和模型修整；不新发任何 Nexus 自动化请求。区分项目版本与附件版本（18846/19692/20358/19765），不把多选附件大小冒充完整包。保留原发布页手动获取，不自动部署、不改数值或新增运行前置，兼容性未知。拒绝已知可选反作弊不支持组件的 BFA、过大而未核验客户端导入的 Joseon，以及图像重分发未经许可/旧版无近期适配证据的项目。
+
+## 在线目录扩充第 7 批（2027-01-01 UTC）
+
+新增 8 个独立原始发布条目：92 → 100。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-16761 / weapon / 1.2 | [P(roject)-33 Missile Pistol Recolor](https://www.nexusmods.com/helldivers2/mods/16761) · [ThousandShades](https://www.nexusmods.com/users/240346250) | 原作者近期公开版本1.2，官方已核项目状态；九种颜色合一条，精确当前附件未取得，不填包大小、哈希和图。 |
+| nexus-17887 / weapon / 1.2.1 | [Pristine Vintages Collection (LUT)](https://www.nexusmods.com/helldivers2/mods/17887) · [ECyberboi](https://www.nexusmods.com/users/32629035) | 官方公开v1.2.1，在本日更新，原作者说明仅原版材质重配色；缺可归属逐件原武器及附件字节、图许可。 |
+| nexus-15025 / weapon / 0.1.5 | [LUT Realistic Attachments](https://www.nexusmods.com/helldivers2/mods/15025) · [oikawanazuna](https://www.nexusmods.com/users/72661563) | 官方近日项目v0.1.5，作者公开说明仅附件外观替换，不增加照准或额外战场信息。未核实可绑定资源键或原包。 |
+| nexus-19614 / weapon / 1 | [Chaosdiver Primaries](https://www.nexusmods.com/helldivers2/mods/19614) · [Dragoness573](https://www.nexusmods.com/users/176302515) | 该作者公开发布v1，与先前 ChaosDrivers 装甲作品不同，此为武器材质主题；两个样式不拆计数。不虚构逐件键或包大小。 |
+| nexus-19777 / weapon / 1.0.0 | [LAS-72 Partisan replaces CE-96 Lasgun](https://www.nexusmods.com/helldivers2/mods/19777) · [TalismanH](https://www.nexusmods.com/users/54012147) | 独立近期原作者发布 v1.0.0，针对 CE-96 的特定新造型，发布时间晚于该作者激光武器合集的12月8日版本；仅原始作品入口、未取得包字节比对，不把同目标包推荐为可同时安装。多个外观目标重叠须择一。 |
+| nexus-3665 / hud / 3.8 | [Smaller 3rd Person Reticle Replacements](https://www.nexusmods.com/helldivers2/mods/3665) · [ECHO-505](https://www.nexusmods.com/users/109771893) | 原作者公开更新适配8.0.0，改现有界面图形尺寸而非实际瞄准/命中逻辑，不设精选。FX未实测，未取包/图。 |
+| nexus-19486 / character / 1 | [SEAF Trooper Replacement - Divisio XVII](https://www.nexusmods.com/helldivers2/mods/19486) · [easymoney2k4](https://www.nexusmods.com/users/85190073) | 不同作者独立设计且多出玩家CM-09原装备目标，与AIF等SEAF外观件可能冲突；主76099 VERIFIED/1,013,118B。不增加敌情或玩法信息。 |
+| nexus-19575 / armor / 1 | [Helldrivers lut edits](https://www.nexusmods.com/helldivers2/mods/19575) · [Flash](https://www.nexusmods.com/users/277289635) | 原作者Flash、同一原帖上传账户flashking12已核；主76627 VERIFIED/353,407B。不同作者与设计材料，非既有ChaosDrivers或统一配色的重复文件；外观目标重叠应择一。 |
+
+达到本轮目录扩容目标。8项为先前逐站核对的正式原作者游戏MOD：关注原游戏模型、现有显示图形及独立配色设计；仅按不同原始作品 ID 计数，近似版本/同一帖的颜色或附件不拆分，同装备替换需择一，未把未经许可或未经当前版本证明的资源计数。Nexus原帖均仅作用户访问入口；本轮之后停止任何未经许可的自动/API大规模取数，也不把平台数据、图片或下载统计作为镜像库再托管。需正式注册或权限的未来平台接入另行评估。外部工具 AnimFixer 及此前存在平台隔离附件的 Cape Studio 暂列待核候选、不算MOD（不运行或自动安装）。已有 GameBanana 原图与全部旧版本校验记录保留；没有新合规图库/仓库图片上传。
