@@ -250,22 +250,23 @@ struct ModEvidenceDetails: View {
     let id: String
     let item: ModInventory.Item?
     let target: String?
-    var showFileStatus = true
+    var listedRequirements: [String: String]?
 
     var body: some View {
         let records = manager.recommendations.evidence.history(id, target: manager.inventory?.target)
         VStack(alignment: .leading, spacing: 6) {
             if let target { Text(copy("ui.mod.target") + " · " + target) }
-            if showFileStatus {
-                let result = item?.filesOK.map { copy($0 ? "ui.mod.verified" : "ui.mod.fileAbnormal") } ?? copy("ui.mod.unchecked")
+            if let item {
+                let result = item.filesOK.map { copy($0 ? "ui.mod.verified" : "ui.mod.fileAbnormal") } ?? copy("ui.mod.unchecked")
                 Text(copy("ui.mod.fileStatus") + " · " + result)
             }
             if let inventory = manager.inventory {
                 Text(verbatim: "Build \(inventory.build)  ·  FX \(inventory.fxVersion ?? copy("ui.366"))")
             }
-            if let deps = item?.requires, !deps.isEmpty {
-                Text(deps.keys.sorted().map { (manager.catalog?[$0]?.name ?? $0) + " " + (deps[$0] ?? "") }
-                    .joined(separator: "  ·  "))
+            if let deps = item?.requires, !deps.isEmpty, deps != listedRequirements {
+                let versions = deps.keys.sorted().map { (manager.catalog?[$0]?.name ?? $0) + " " + (deps[$0] ?? "") }
+                    .joined(separator: "  ·  ")
+                Text(listedRequirements == nil ? versions : copy("ui.mod.installed") + " · " + versions)
             }
             if !records.isEmpty {
                 DisclosureGroup(copy("ui.mod.evidence") + " · " + String(records.count)) {

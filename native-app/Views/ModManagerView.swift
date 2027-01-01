@@ -389,12 +389,14 @@ struct ModCopy {
     func requirements(_ entry: ModCatalog.Entry, catalog: ModCatalog?) -> String {
         requirements(entry.requires, catalog: catalog)
     }
-    func requirements(_ required: [String: String], catalog: ModCatalog?) -> String {
+    func requiredIDs(_ required: [String: String], catalog: ModCatalog?) -> [String] {
         let direct = Array(required.keys)
-        let ids = Set(direct).union(catalog?.dependencies(of: direct) ?? []).sorted { lhs, rhs in
+        return Set(direct).union(catalog?.dependencies(of: direct) ?? []).sorted { lhs, rhs in
             lhs != rhs && (lhs == "mdl3" || (rhs != "mdl3" && lhs < rhs))
         }
-        let labels = ids.map { catalog?[$0]?.name ?? $0 }
+    }
+    func requirements(_ required: [String: String], catalog: ModCatalog?) -> String {
+        let labels = requiredIDs(required, catalog: catalog).map { catalog?[$0]?.name ?? $0 }
         return labels.isEmpty ? "" : self("ui.mod.required") + " · " + labels.joined(separator: " + ")
     }
     func category(_ value: String) -> String {

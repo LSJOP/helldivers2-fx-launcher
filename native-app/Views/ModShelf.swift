@@ -238,7 +238,7 @@ private struct ModCard: View {
                 heading("ui.news.compatibility")
                 status
                 ModEvidenceDetails(manager: manager, copy: copy, id: entry.id, item: item,
-                                   target: offer.listing?.gameBuild ?? entry.gameBuild, showFileStatus: item != nil)
+                                   target: offer.listing?.gameBuild ?? entry.gameBuild, listedRequirements: entry.requires)
                 if !entry.bundled && (entry.license == "author" || offer.platform == .nexus) {
                     Text(copy(entry.license == "author" ? "ui.mod.authorOnly" : "ui.mod.nexus"))
                         .font(TacticalTypography.caption).foregroundStyle(c.muted)
@@ -285,8 +285,8 @@ private struct ModCard: View {
     }
 
     @ViewBuilder private var dependencies: some View {
-        let required = entry.requires.keys.sorted()
-        let optional = (entry.recommends ?? []).filter { entry.requires[$0] == nil && manager.catalog?[$0] != nil }
+        let required = copy.requiredIDs(entry.requires, catalog: manager.catalog)
+        let optional = (entry.recommends ?? []).filter { !required.contains($0) && manager.catalog?[$0] != nil }
         if !required.isEmpty || !optional.isEmpty {
             VStack(alignment: .leading, spacing: 7) {
                 heading("ui.mod.components")
@@ -334,13 +334,15 @@ private struct ModCard: View {
                     ForEach(entries) { other in
                         Button {
                             manager.tab = .featured
-                            manager.feed = .featured
                             manager.query = other.entry.name
                             manager.expanded.insert(other.id)
                             manager.platform = nil
                             manager.category = ""
                             manager.filter = .all
                             manager.favoritesOnly = false
+                            if manager.feed != .featured && !manager.results.contains(where: { $0.id == other.id }) {
+                                manager.feed = .featured
+                            }
                         } label: {
                             HStack(spacing: 4) {
                                 Text(other.entry.name).lineLimit(3).multilineTextAlignment(.leading)
