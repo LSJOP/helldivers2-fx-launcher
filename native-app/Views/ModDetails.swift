@@ -58,6 +58,36 @@ struct ModPhoto: View {
         let slot = showCount ? 0 : fullIndex
         let key = Key(candidates: candidates, fallbackKeys: listing?.fallbackKeys(fullIndex: slot) ?? [id + "-thumb"],
                       sync: manager.recommendations.snapshot.lastSuccess, online: manager.canLoadMedia)
+        Group {
+            if showCount, let listing {
+                // Keep the loader mounted for a later refresh, but do not
+                // duplicate the category banner when there is no preview.
+                VStack(alignment: .leading, spacing: 6) {
+                    if !failed {
+                        content
+                            .frame(width: compact ? 122 : nil, height: 120)
+                            .clipShape(.rect(cornerRadius: 6))
+                        if let loaded, loaded.origin?.platform ?? (key.candidates.first?.platform == true) {
+                            ModPhotoCredit(listing: listing, compact: compact)
+                        }
+                    }
+                }
+                .padding(.trailing, compact && !failed ? 13 : 0)
+            } else {
+                content
+            }
+        }
+        .task(id: key) {
+            if loaded?.origin?.platform == true && !key.candidates.contains(where: \.platform) { loaded = nil }
+            let value = await ModImageCache.shared.load(key.candidates, sync: key.sync,
+                pixels: slot == nil ? 960 : 2400, online: key.online, fallbackKeys: key.fallbackKeys)
+            guard !Task.isCancelled else { return }
+            loaded = value
+            failed = value == nil
+        }
+    }
+
+    private var content: some View {
         GeometryReader { geometry in
             Group {
                 if let loaded {
@@ -80,6 +110,8 @@ struct ModPhoto: View {
                         }.buttonStyle(.plain).accessibilityLabel(copy("ui.mod.previewImage"))
                             .accessibilityIdentifier((showCount ? "mods.strip." : "mods.photo.") + id)
                     } else { photo }
+                } else if showCount {
+                    ProgressView().controlSize(.small)
                 } else if fullIndex != nil, let listing {
                     if failed { ModIconCover(id: id, function: listing.function, tokenName: listing.cover) }
                     else { ProgressView().controlSize(.small) }
@@ -87,15 +119,6 @@ struct ModPhoto: View {
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
-        }
-        .task(id: key) {
-            failed = false
-            if loaded?.origin?.platform == true && !key.candidates.contains(where: \.platform) { loaded = nil }
-            let value = await ModImageCache.shared.load(key.candidates, sync: key.sync,
-                pixels: slot == nil ? 960 : 2400, online: key.online, fallbackKeys: key.fallbackKeys)
-            guard !Task.isCancelled else { return }
-            loaded = value
-            failed = value == nil
         }
     }
 }
@@ -134,15 +157,15 @@ private struct ModBannerPhoto: View {
     }
 
     private var subject: some View {
-        // Favour the upper part of portraits, then approach a centered crop
-        // for landscape screenshots. Limit magnification on tall originals.
+        // Favour the upper part of portraits. Leave room for the lower
+        // part of the subject on landscape screenshots.
         let landscape = min(1, max(0, (aspect - 0.86) / 0.64))
         let width = min(size.width, size.height * aspect * 4.5,
-                        max(size.width * 0.68, size.height * aspect * 1.55))
+                        max(size.width * (0.68 - 0.04 * landscape), size.height * aspect * 1.55))
         let height = width / aspect
-        let top = max(0, height - size.height) * (0.12 + 0.42 * landscape)
-        let shift = min(size.width * 0.16, (size.width - width) / 2)
-        let inset = width < size.width * 0.68
+        let top = max(0, height - size.height) * (0.12 + 0.51 * landscape)
+        let shift = min(size.width * 0.18, (size.width - width) / 2)
+        let inset = width < size.width * 0.64
         return image.scaledToFill().frame(width: width, height: height)
             .offset(y: -top)
             .frame(width: width, height: size.height, alignment: .top).clipped()
@@ -156,7 +179,7 @@ private struct ModBannerPhoto: View {
     }
 }
 
-struct ModPhotoCredit: View {
+private struct ModPhotoCredit: View {
     let listing: ModListing
     var compact = false
     var body: some View {
@@ -176,10 +199,6 @@ struct ModPhotoStrip: View {
     var body: some View {
         if listing.thumbnail != nil {
             ModPhoto(id: listing.id, listing: listing, manager: manager, copy: copy, showCount: true, compact: compact)
-                .frame(width: compact ? 122 : nil, height: 120)
-                .background { ModIconCover(id: listing.id, function: listing.function, tokenName: listing.cover) }
-                .clipShape(.rect(cornerRadius: 6))
-            if !compact { ModPhotoCredit(listing: listing) }
         }
     }
 }

@@ -120,10 +120,6 @@ private struct ModCard: View {
         guard let catalog = manager.catalog else { return false }
         return offer.canDownload(catalog, build: manager.inventory?.build)
     }
-    private var label: String {
-        let source = entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)
-        return source + " · " + copy.category(offer.categoryKey)
-    }
 
     // Align folded action bars for a wrapped title or a dependency line.
     // Never use an open card's details or pad a peer to an arbitrary height.
@@ -134,7 +130,7 @@ private struct ModCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ModCover(offer: offer, category: label, manager: manager, copy: copy)
+            ModCover(offer: offer, manager: manager, copy: copy)
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(alignment: .firstTextBaseline) {
@@ -269,7 +265,7 @@ private struct ModCard: View {
         let photo = offer.listing.flatMap { $0.thumbnail == nil ? nil : $0 }
         let hasText = !summary.isEmpty || !usage.isEmpty || !notes.isEmpty
         if hasText || photo != nil {
-            HStack(alignment: .top, spacing: 13) {
+            HStack(alignment: .top, spacing: 0) {
                 if let photo {
                     ModPhotoStrip(listing: photo, manager: manager, copy: copy, compact: hasText)
                 }
@@ -281,7 +277,6 @@ private struct ModCard: View {
                         if !notes.isEmpty {
                             Text(copy("ui.mod.changes") + " · " + notes).foregroundStyle(c.muted)
                         }
-                        if let photo { ModPhotoCredit(listing: photo, compact: true) }
                     }
                     .font(TacticalTypography.body).fixedSize(horizontal: false, vertical: true)
                 }
@@ -339,6 +334,7 @@ private struct ModCard: View {
                     ForEach(entries) { other in
                         Button {
                             manager.tab = .featured
+                            manager.feed = .featured
                             manager.query = other.entry.name
                             manager.expanded.insert(other.id)
                             manager.platform = nil
@@ -347,12 +343,13 @@ private struct ModCard: View {
                             manager.favoritesOnly = false
                         } label: {
                             HStack(spacing: 4) {
-                                Text(other.entry.name).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(other.entry.name).lineLimit(3).multilineTextAlignment(.leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
                             }
                             .font(TacticalTypography.caption).foregroundStyle(c.accent)
-                            .padding(.horizontal, 8).frame(minHeight: 37)
+                            .padding(.horizontal, 8).padding(.vertical, 6)
+                            .frame(minHeight: 37, maxHeight: .infinity)
                             .background(c.accent.opacity(0.08), in: .rect(cornerRadius: 5))
                             .contentShape(.rect)
                         }
@@ -360,6 +357,7 @@ private struct ModCard: View {
                         .accessibilityIdentifier("mods.related." + entry.id + "." + other.id)
                     }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -424,9 +422,21 @@ private struct ModCard: View {
 
 private struct ModCover: View {
     let offer: ModOffer
-    let category: String
     let manager: ModManager
     let copy: ModCopy
+
+    private var badge: some View {
+        let source = (offer.entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)).uppercased()
+        let category = copy.category(offer.categoryKey).uppercased()
+        return ViewThatFits(in: .horizontal) {
+            Text(source + " · " + category).fixedSize()
+            Text(source + "\n" + category).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(TacticalTypography.caption.weight(.bold)).tracking(1.1)
+        .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5)
+        .background(.black.opacity(0.68))
+        .overlay(alignment: .leading) { Rectangle().fill(offer.function.tint).frame(width: 2) }
+    }
 
     var body: some View {
         ModIconCover(id: offer.id, function: offer.function, tokenName: offer.listing?.cover)
@@ -435,11 +445,10 @@ private struct ModCover: View {
                 ModPhoto(id: offer.id, listing: offer.listing, manager: manager, copy: copy)
             }
             .overlay(alignment: .leading) {
-                Text(category.uppercased()).font(TacticalTypography.caption.weight(.bold)).tracking(1.1)
-                    .foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(.black.opacity(0.68))
-                    .overlay(alignment: .leading) { Rectangle().fill(offer.function.tint).frame(width: 2) }
-                    .padding(.leading, 16).padding(.trailing, 66).allowsHitTesting(false)
+                GeometryReader { proxy in
+                    badge.frame(width: proxy.size.width * 0.52, height: proxy.size.height, alignment: .leading)
+                        .padding(.leading, 16)
+                }.allowsHitTesting(false)
             }
             .frame(height: 86).clipped()
             .accessibilityElement(children: .contain)
