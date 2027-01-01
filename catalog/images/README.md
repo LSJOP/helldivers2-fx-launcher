@@ -119,7 +119,7 @@
 | nexus-20049 / armor / 1.0.0 | [Decorated Hero - Five Commemorative Capes](https://www.nexusmods.com/helldivers2/mods/20049) · [digitalKaizer](https://www.nexusmods.com/users/32798390) | 正式 1.0.0 原作者原创主题外观；未核实逐个原披风名，不猜。宣传有 AI media 标记，不把宣传图当实际效果图、不搬图。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
 | nexus-13724 / armor / 1.9 | [Jack's Custom Cape Remover - JCCR (December Update)](https://www.nexusmods.com/helldivers2/mods/13724) · [JackR5](https://www.nexusmods.com/users/112096108) | 原作者近期 December Update 1.9；仅本地外观。未取得单套部署原件及独立图许可。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
 | nexus-20400 / visual / 1.1 | [Motor Pool - Vehicle Liveries](https://www.nexusmods.com/helldivers2/mods/20400) · [PseudoAegle](https://www.nexusmods.com/users/264429559) | 原作者公开描述及附件页证实是原创静态载具配色，区别于动态生物群系迷彩；官方匿名 Nexus GraphQL 最新发布 v1.1（旧索引 v1.0），多附件故不猜包大小或指纹，不搬图。 |
-| nexus-20491 / utility / 0.1.2 | [HD2 Cape Studio - Browser Cape Designer and 4K Mod Exporter](https://www.nexusmods.com/helldivers2/mods/20491) · [IjichiNijikaaa](https://www.nexusmods.com/users/221542740) | Nexus 官方匿名 API 确认当前 v0.1.2 及发布者 daiana1，与[实际原作者仓库](https://github.com/IjichiNijikaaa/HD2-Cape-Studio)明确是同一工具；GitHub 无 Release，合并成一个来源，不假作直接可安装 MOD。 |
+| nexus-20491 / 已撤出 | 原条目撤出，不使用附件链接 | 官方 Nexus 文件接口深度核查：源码附件80304 VERIFIED，但另一个主分类演示附件80069（Kessoku Band demo）处于 QUARANTINED。本轮撤出目录且不引导下载隔离附件、不回收旧ID；实际纯浏览器工具另候独立安全来源核验。 |
 | nexus-20331 / visual / 1 | [Supply Pack Appearance Mod](https://www.nexusmods.com/helldivers2/mods/20331) · [mlains2](https://www.nexusmods.com/users/240145364) | 近期公开作者说明与扫描状态核实；Nexus 官方匿名 GraphQL userByName 返回作者 memberId 240145364。原装备由原作者指出；没有实际部署包或图库外部展示许可。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
 | nexus-19662 / audio / 1.1 | [WAR TAPES - A Cinematic Reverb Audio Mix](https://www.nexusmods.com/helldivers2/mods/19662) · [VAXIStaa](https://www.nexusmods.com/users/2616663) | 近期 v1.1 原作者公开页与账号核实，原游戏录音重混而非外部受保护录音；纯声音体验。不放音乐、不下载/镜像受限素材，兼容未实测。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
 | nexus-9747 / audio / 1.3.9 | [Better Feedback Sounds](https://www.nexusmods.com/helldivers2/mods/9747) · [SoaringSimurgh](https://www.nexusmods.com/users/240314507) | v1.3.9 近期更新、修复原拾取声音，原作者页确认；只调整旧提示反馈音量，不提供隐藏数据。原资源键未验证，图不适用。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
@@ -129,3 +129,40 @@
 | nexus-19490 / armor / 1 | [ChaosDrivers - Helldrivers Armor Overhaul](https://www.nexusmods.com/helldivers2/mods/19490) · [Dragoness573](https://www.nexusmods.com/profile/Dragoness573) | 当日更新 v1、原作者/原帖核对，原装备明确。不重复纳入同作者相同主题近似色变，未取得布料/纹理资源键与图库授权。 |
 
 公开 Nexus GraphQL 对 11 项进行当前正式状态、原作者 ID、版本与 UTC 时间交叉核对，3 项此前通过公开原帖及实际作者主页核对。新增的披风、头盔、装甲、武器、载具、音效、现有方向键图标来自不同发布条目；Cape Studio 是一个跨平台浏览器制作工具，GitHub/Nexus 同项目仅保留一个参考条目。无授权实图则维持分类图案。Nexus 用户主页均为核实的实际发布帐号。旧版本或未查明依赖、增强敌情/瞄准、版权不明的资源暂不收录。
+
+## 在线目录扩充第 3 批（2027-01-01 UTC）
+
+新增 15 个独立原始发布条目：33 → 47。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-19967 / visual / 0.6.1 | [HMMWV (Humvee) Series - FRV Replacer](https://www.nexusmods.com/helldivers2/mods/19967) · [ATUI1](https://www.nexusmods.com/users/233911683) | 官方匿名 API published、v0.6.1 及作者原帖明确原对象；原创模型，未用游戏外搬运资源，没取得本版完整原包或获准图库。与同原载具模型/材质修改可能冲突。 官方文件接口 M102 v0.6.1 与 M103 v0.5 的两个主分类文件均为VERIFIED，保持作品不拆分、不写单一包大小。 |
+| nexus-20406 / visual / 1 | [Holster Offset](https://www.nexusmods.com/helldivers2/mods/20406) · [HetM86](https://www.nexusmods.com/users/72860358) | 官方 API published v1/作者ID，公开源安全扫描及近期玩家正常游戏使用反馈；不保证实测，未取包或获准图片。 官方文件接口主附件扫描 VERIFIED；项目版本1与附件文件版本4/名称V1.2不同，保留正式项目版本并不冒称对应单一包校验。 |
+| nexus-20345 / armor / 1 | [B-02 Hellrider Armor](https://www.nexusmods.com/helldivers2/mods/20345) · [JRR96](https://www.nexusmods.com/users/46123512) | 作者公开说明原创设计及安全扫描，官方当前 v1，原装甲和头盔明确。两个附件是同一完整 MOD，不拆计数，不猜整包大小。 官方文件接口79548/79549/79809/79943均为VERIFIED。 |
+| nexus-20360 / visual / 1 | [Hip Gear Offset](https://www.nexusmods.com/helldivers2/mods/20360) · [HetM86](https://www.nexusmods.com/users/72860358) | 原帖明确仅外观，官方 v1/无运行前置；与枪套位置修改不同。隐藏样本容器可能不易辨认，注明默认方案；不承诺 FX 安装。 |
+| nexus-20012 / armor / 2.6 | [Stone-Wrought Corps](https://www.nexusmods.com/helldivers2/mods/20012) · [Venom2953](https://www.nexusmods.com/users/223010538) | 官方匿名 API 确认最新 2.6（搜索旧摘要1/2.4及旧日志2.5不回写），原作者描述为配色，确切单件清单未明不猜。 官方文件接口主附件 80128 v2.6 为 VERIFIED，精确 12,495,608 B，未下载字节因此 SHA 及资源键留空。 |
+| nexus-19726 / hud / 1 | [Xbox Button Prompts for DualSens](https://www.nexusmods.com/helldivers2/mods/19726) · [Chen](https://www.nexusmods.com/users/242131571) | 公开官方 v1、页面说明贴图替换，当前 FX DualSense 功能未实测；不使用原站图库。 |
+| nexus-7310 / audio / 1 | [Silent Officers and More](https://www.nexusmods.com/helldivers2/mods/7310) · [MrGhostsWildRide](https://www.nexusmods.com/users/77584863) | 官方发布更新在 12-08，作者提及 Arsenal 个性化选项，不是专门运行前置。不搬运音频与图片；无新增战术提示。 |
+| nexus-20003 / hud / 1 | [Colorblind Mini-Map and Drop Map](https://www.nexusmods.com/helldivers2/mods/20003) · [ewok69em](https://www.nexusmods.com/users/27699440) | 官方当前 mod 版本1（作者正文旧变更称1.5），原界面配色替换，无新增探测或隐藏敌情。原帖及作者ID核对。 |
+| nexus-15529 / hud / 3 | [Hide Kill Counter](https://www.nexusmods.com/helldivers2/mods/15529) · [MSFMiller](https://www.nexusmods.com/users/32721345) | 官方 published 最新v3，既有HUD元素显示调整；无包直链/图库授权。 |
+| nexus-19095 / hud / 4.1 | [Quieter Completion Text](https://www.nexusmods.com/helldivers2/mods/19095) · [SirJose501](https://www.nexusmods.com/users/57540906) | 作者公开说明适配 8.0.1；仅任务完成HUD文本变体，不修改玩法、环境遮挡或新增情报。FX未实测。 |
+| nexus-14527 / hud / 2 | [Fancy Titles](https://www.nexusmods.com/helldivers2/mods/14527) · [contemporaryy](https://www.nexusmods.com/users/218868993) | 官方 v2、作者原文为现有称号文字和图标表现，不改变等级或解锁。 |
+| nexus-19955 / hud / 1 | [Arabic Translation for Helldivers 2](https://www.nexusmods.com/helldivers2/mods/19955) · [ORX35](https://www.nexusmods.com/users/296547681) | 公开 v1、作者主页、无新增信息仅本地化，不再分发字体/文本文件。 |
+| nexus-15234 / audio / 2.0 | [SEAF Radio Voice Effect](https://www.nexusmods.com/helldivers2/mods/15234) · [CRONOGEO](https://www.nexusmods.com/users/17672429) | 公开 v2.0 作者原描述为原声滤镜、无外部音乐引用；未取原包，未验证资源键/图库授权。 |
+| nexus-4254 / audio / 1.0 | [Talon Shot enhanced](https://www.nexusmods.com/helldivers2/mods/4254) · [Aviator161](https://www.nexusmods.com/users/4349427) | 原帖明确仅现有射击声编辑、无新增感知提示；公开当前v1.0。具体音频资源键/文件SHA未获。 |
+| nexus-20222 / audio / 1 | [no gas cough](https://www.nexusmods.com/helldivers2/mods/20222) · [crowni8ght12](https://www.nexusmods.com/users/255376285) | 公开作者原帖、官方published v1；对游戏原有角色音频做静音，不搬运外部素材、不添加战场信息。 |
+
+全部新条目采用近期作者原帖与官方 Nexus 匿名 GraphQL published 状态/精确时间/作者ID；有条件的候选还经官方文件扫描状态与精确字节核查。旧版兼容未知、改变载具载荷、预测弹道、额外敌情/探测、未经证明的他作资源或扫描隔离项目不加入。原作者标明单纯界面表现或已有地图信息配色的资源经单独核对，无新战斗信息，暂不设精选。
+
+已撤出新条目（安全与有效性变更；不回收ID）：
+- nexus-20491：官方 Nexus 文件接口深度核查：源码附件80304 VERIFIED，但另一个主分类演示附件80069（Kessoku Band demo）处于 QUARANTINED。本轮撤出目录且不引导下载隔离附件、不回收旧ID；实际纯浏览器工具另候独立安全来源核验。
+
+官方元数据复核校正（只调整本次扩充中的新条目，不改变既有14项、安装或兼容记录）：
+- nexus-19517：官方匿名 API 最新 v2.0（已取代先前网页索引 v1.1），主文件80233扫描VERIFIED、精确100,941,957 B；保持原作者页入口、SHA空值及兼容未实测。
+- nexus-20063：通过官方API核对原版本/UTC秒级时间，原包与兼容策略不动。
+- nexus-19860：通过官方API核对v2及UTC秒级时间。
+- nexus-19783：通过官方API核对v1及UTC秒级时间。
+- nexus-19896：通过官方API核对v1.0及UTC秒级时间。
+- nexus-20512：官方API核对原作者数字ID及UTC秒级时间。
+- nexus-10741：官方API核对原作者数字ID及UTC秒级时间。
+- nexus-19490：官方API核对原作者数字ID及UTC秒级时间。
