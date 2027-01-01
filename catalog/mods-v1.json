@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2026-12-31T23:07:40Z",
+  "updatedAt": "2027-01-01T09:18:55Z",
   "items": [
     {
       "id": "session",
@@ -380,6 +380,47 @@
       "coverURL": null,
       "thumbnailURL": null,
       "previewImages": null
+    },
+    {
+      "id": "gb-558725",
+      "platform": "gamebanana",
+      "name": "chaos diver e girl",
+      "summary": {
+        "en": "A commissioned custom Chaos Diver helmet recolor with red cat-ear styling. Cosmetic only; current-game compatibility is unverified. Source artwork: ash the medic (CC BY-NC-ND 4.0).",
+        "zhCN": "定制混沌潜兵头盔外观，采用红色猫耳造型；仅外观替换，当前游戏构建兼容性尚未验证。原图：ash the medic（CC BY-NC-ND 4.0）。"
+      },
+      "author": "ash the medic",
+      "authorURL": "https://gamebanana.com/members/4002068",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": 9838535,
+      "originalURL": "https://gamebanana.com/mods/558725",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2024-11-27T15:04:02Z",
+      "updatedAt": "2024-12-17T01:58:13Z",
+      "coverURL": "https://images.gamebanana.com/img/ss/mods/67474f84c20fb.jpg",
+      "thumbnailURL": "https://images.gamebanana.com/img/ss/mods/530-90_67474f84c20fb.jpg",
+      "previewImages": [
+        "https://images.gamebanana.com/img/ss/mods/67474f883abe7.jpg",
+        "https://images.gamebanana.com/img/ss/mods/67474f961f430.jpg",
+        "https://images.gamebanana.com/img/ss/mods/6760daacd3a21.jpg"
+      ],
+      "imageVersion": "gb-558725-20270101-01",
+      "imageUpdatedAt": "2027-01-01T09:18:55Z",
+      "thumbnailVersion": "0cd64c92c05d14fffb02676a750a8307cd99680180ff8be4ea83fac9b3fdafa5",
+      "coverVersion": "9d2bb315eabbd362adfaed2441ccae8c40f2b783dd0db5a2286d28c0842251ba",
+      "previewVersions": [
+        "be79b79ccc3e94f58fdba096afdeb86e79ff1d45695fa01827a53aabb011ffe8",
+        "60de4e97ef0ed89017944c0ba2d6a3a44696ae4ee2c9766ba588e467b17b4ad9",
+        "ce25cf1849a33ae8a0a16da6be4ee38e668bfd6534d2b2ab6123aca2bd69cabf"
+      ]
     }
   ]
 }
