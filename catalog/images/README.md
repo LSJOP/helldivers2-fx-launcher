@@ -214,3 +214,27 @@
 | nexus-6276 / armor / 25.0 | [Helldivers Unified Armoury](https://www.nexusmods.com/helldivers2/mods/6276) · [bangboom5](https://www.nexusmods.com/users/62889976) | 作者原帖明确原版色彩/网格搭配；近期正式主79010 VERIFIED/276,518,978 B，超过旧客户端自动直下256MiB门禁，保留原作者页手动入口。联名辅助包不重复入库。 |
 
 本批15项均来自已逐项核对的原作者发布页，项目日期、版本和必要作者事实由此前的公开官方响应校对。当前主附件核实为VERIFIED（仅平台状态），不声称下载安装、运行或游戏兼容性。所有内容均为编辑筛选及自撰双语简介，链接原作者发布页；不复制平台原文、原素材、统计数据库或第三方图片。因平台明确限制不再新增批量/自动查询，不将批量候选池复制到目录。旧版披风1533由作者FAQ明确仍兼容8.0.1，仍标FX未实测。
+
+## 在线目录扩充第 6 批（2027-01-01 UTC）
+
+新增 15 个独立原始发布条目：77 → 92。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-20234 / character / 1 | [Tetra Group - Black Division](https://www.nexusmods.com/helldivers2/mods/20234) · [Rhuzlavian](https://www.nexusmods.com/users/165700328) | 原作者确认基于原版游戏 Null Cipher/无线电设计自制，非他作游戏提取。最新主79555 VERIFIED/129,565,263B，现版 FX未知，不猜单件映射/图许可。 |
+| nexus-19848 / armor / 1.0.0 | [PS-35 Targe replaces PS-01 Interplanetary Soldier](https://www.nexusmods.com/helldivers2/mods/19848) · [Dunlop](https://www.nexusmods.com/users/54012147) | 原帖和正式主77742 VERIFIED/67,845,015B；仅外观拼模，项目当前未实测。 |
+| nexus-18400 / armor / 3 | [Accurate DP-00 Tactical Colors](https://www.nexusmods.com/helldivers2/mods/18400) · [Scarpheon](https://www.nexusmods.com/users/139582528) | 作者说明重新配色而非移植初代资产，当前主78597 VERIFIED/1,992,689B；作者采用 Arsenal/Echelon 导入，旧HD2MM不兼容，不保证FX导入。 |
+| nexus-18846 / armor / 1 | [Arkturus425's Wrathdiver Armor Emporium](https://www.nexusmods.com/helldivers2/mods/18846) · [Arkturus425](https://www.nexusmods.com/users/198927764) | 当前AIO主77500 VERIFIED，多个独立样式附件同作品，不混用大小或拆分计数。仅作者原始资料。 官网作品字段v1，主要AIO附件标2.0；不把附件版本替代作品版本。 |
+| nexus-19692 / armor / 1 | [Super Earth Fire Brigade](https://www.nexusmods.com/helldivers2/mods/19692) · [MrMorganator](https://www.nexusmods.com/users/178029648) | 作者原帖明确四款装备外观，当前主77306 VERIFIED，另包含可选器材/载具配色，不拆不同样式或虚构总包装大小。 官网作品字段v1，主附件标7，保持作品版本，单件大小未写。 |
+| nexus-20358 / character / 1 | [Batkiller's Concept Armor](https://www.nexusmods.com/helldivers2/mods/20358) · [ModGamer99](https://www.nexusmods.com/users/228362361) | 原作者自制甲片，AI协助建模，不把宣传渲染冒作实图；主79790 VERIFIED，含其他披风方案不重复。 官网作品字段v1，主附件标3，多个版本选项不虚填单一包版本或大小。 |
+| nexus-19765 / armor / 2 | [1918 French Army Styled Entrenched Division LUT](https://www.nexusmods.com/helldivers2/mods/19765) · [RaizerBlade](https://www.nexusmods.com/users/73714228) | 原作者主77726/77449均VERIFIED、两种色彩属于同一作品，安装Arsenal仅桌面导入。未确认逐件装备型号不猜。 官网作品字段v2，主要附件v1及另一个主分类v2两种蓝色均保留作者原页。 |
+| nexus-20357 / armor / 1 | [Hoodless PS-01 Interplanetary Solider](https://www.nexusmods.com/helldivers2/mods/20357) · [PlainFurniture](https://www.nexusmods.com/users/23778059) | 保留原作者标题拼写，单主79590 VERIFIED/2,985,806B，独立几何外观修正。无装饰/游戏数据改动。 |
+| nexus-19914 / armor / 1 | [DP-40 but SILVER TRIM](https://www.nexusmods.com/helldivers2/mods/19914) · [slimeyz008](https://www.nexusmods.com/users/200111918) | 官方近版主77976 VERIFIED/303,562B，独立原作者精确目标，外观配色无数值变化。 |
+| nexus-19916 / armor / 2 | [242nd SEAF A.R.F. Armor](https://www.nexusmods.com/helldivers2/mods/19916) · [AMisteMan](https://www.nexusmods.com/users/103372768) | 作者原帖明确为原创组织主题外观，主78560 VERIFIED/2,217,276B；装备未逐一确认，不虚构键或完整对象清单。 |
+| nexus-20519 / character / 1 | [AIF - Apostated SEAF soldiers](https://www.nexusmods.com/helldivers2/mods/20519) · [Furebel and DinkyAxe](https://www.nexusmods.com/users/184711713) | 作者原帖为四类友军角色视觉改造、来源原创；主80189 VERIFIED/36,588,517B，与覆盖同一SEAF角色数据的外观包可能冲突；不新增战术情报或人机性能。 |
+| nexus-4749 / weapon / 2.3 | [Helldiverized Weapon Archive](https://www.nexusmods.com/helldivers2/mods/4749) · [HOWLER-1](https://www.nexusmods.com/users/189617007) | 作者公开近期v2.3原帖，作用对象与同作者装甲/披风独立；桌面管理器互选，只保留原发布页。不填不明单选项包大小或资源键。 |
+| nexus-13176 / weapon / 1.3.0 | [R-48 Ravager replaces CB-9 Exploding Crossbow (LUT Compatible)](https://www.nexusmods.com/helldivers2/mods/13176) · [TalismanH](https://www.nexusmods.com/users/54012147) | 近期原帖原作者组合游戏内资源的模型设计；原帖公开版本1.3.0，实际附件字节/图授权未明，只引回原作者。 |
+| nexus-12189 / weapon / V2.2.2 | [R-64PSR Sentinel Precision Support Rifle (LUTS)](https://www.nexusmods.com/helldivers2/mods/12189) · [Limit1997](https://www.nexusmods.com/users/24987014) | 作者说明针对8.0.0外观修复，目标 R-63CS明确，公开项目V2.2.2。暂不猜包SHA/大小、当前兼容未实测。 |
+| nexus-20376 / weapon / 1 | [AC-8M Autocannon - Steel and Canvas](https://www.nexusmods.com/helldivers2/mods/20376) · [yinxingren](https://www.nexusmods.com/users/183121086) | 原作者明确视觉模型/动画，公开近期项目v1，无变更数值声明或运行前置；原图/安装包未授权镜像，包大小留空。 |
+
+本批均为此前已独立核对原作者发布页的15个原创外观设计、配色集合和模型修整；不新发任何 Nexus 自动化请求。区分项目版本与附件版本（18846/19692/20358/19765），不把多选附件大小冒充完整包。保留原发布页手动获取，不自动部署、不改数值或新增运行前置，兼容性未知。拒绝已知可选反作弊不支持组件的 BFA、过大而未核验客户端导入的 Joseon，以及图像重分发未经许可/旧版无近期适配证据的项目。

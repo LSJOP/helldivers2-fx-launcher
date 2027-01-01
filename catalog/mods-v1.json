@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2027-01-01T12:12:07Z",
+  "updatedAt": "2027-01-01T12:14:53Z",
   "items": [
     {
       "id": "session",
@@ -2835,6 +2835,508 @@
       "coverURL": null,
       "thumbnailURL": null,
       "previewImages": null
+    },
+    {
+      "id": "nexus-20234",
+      "platform": "nexus",
+      "name": "Tetra Group - Black Division",
+      "summary": {
+        "en": "Reworks selected armor and helmet visuals into the author's Black Division tactical style, with a detachable radio-pack appearance option.",
+        "zhCN": "把指定装甲与头盔改为作者制作的 Black Division 战术风格，提供可独立停用的配套无线电背包外观。"
+      },
+      "author": "Rhuzlavian",
+      "authorURL": "https://www.nexusmods.com/users/165700328",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "character",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 129565263,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20234",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-25T18:53:37Z",
+      "updatedAt": "2026-12-27T20:43:42Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19848",
+      "platform": "nexus",
+      "name": "PS-35 Targe replaces PS-01 Interplanetary Soldier",
+      "summary": {
+        "en": "Gives PS-01 armor a custom Fireteam Epsilon silhouette with a shield-effect chestplate. This is a model appearance, not a new shield ability.",
+        "zhCN": "将 PS-01 星球间士兵装甲换成原创 Fireteam Epsilon 外观，胸甲整合护盾视觉表现，不宣称增加护盾性能或被动。"
+      },
+      "author": "Dunlop",
+      "authorURL": "https://www.nexusmods.com/users/54012147",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1.0.0",
+      "fileSize": 67845015,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19848",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-17T18:52:49Z",
+      "updatedAt": "2026-12-17T18:52:49Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Interplanetary Soldier",
+          "model": "PS-01"
+        }
+      ]
+    },
+    {
+      "id": "nexus-18400",
+      "platform": "nexus",
+      "name": "Accurate DP-00 Tactical Colors",
+      "summary": {
+        "en": "Recolors the DP-00 Tactical armor to evoke the earlier game's tactical palette without modifying the mesh.",
+        "zhCN": "把 DP-00 Tactical 装甲调回系列初代风格配色，不改变原有网格。"
+      },
+      "author": "Scarpheon",
+      "authorURL": "https://www.nexusmods.com/users/139582528",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "3",
+      "fileSize": 1992689,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/18400",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-11-05T09:38:14Z",
+      "updatedAt": "2026-12-22T17:55:09Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Tactical",
+          "model": "DP-00"
+        }
+      ]
+    },
+    {
+      "id": "nexus-18846",
+      "platform": "nexus",
+      "name": "Arkturus425's Wrathdiver Armor Emporium",
+      "summary": {
+        "en": "Adds coordinated purple and Damascus-inspired armor finishes, visor colors and weathered appearance variants.",
+        "zhCN": "为多套装甲提供紫色与大马士革风格配色、面罩颜色和磨损变化，可选多种外观方案。"
+      },
+      "author": "Arkturus425",
+      "authorURL": "https://www.nexusmods.com/users/198927764",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/18846",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-11-13T06:04:46Z",
+      "updatedAt": "2026-12-22T05:19:23Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19692",
+      "platform": "nexus",
+      "name": "Super Earth Fire Brigade",
+      "summary": {
+        "en": "Recolors four fire-service armor sets with firefighter-inspired finishes and separately selectable helmet and armor appearances.",
+        "zhCN": "为四套消防相关装甲添加消防队主题配色，头盔和装甲外观可独立选择；不改变抗性或其他游戏属性。"
+      },
+      "author": "MrMorganator",
+      "authorURL": "https://www.nexusmods.com/users/178029648",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19692",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-14T15:34:58Z",
+      "updatedAt": "2026-12-15T04:13:04Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Salamander"
+        },
+        {
+          "kind": "armor",
+          "name": "Fire Fighter"
+        },
+        {
+          "kind": "armor",
+          "name": "Heatseeker"
+        },
+        {
+          "kind": "armor",
+          "name": "Draconaught"
+        }
+      ]
+    },
+    {
+      "id": "nexus-20358",
+      "platform": "nexus",
+      "name": "Batkiller's Concept Armor",
+      "summary": {
+        "en": "Adds a modular HX-01 Nightwatch cosmetic set to four B-01 variants across both body types, with selectable plates and helmet styling.",
+        "zhCN": "为四款 B-01 的两种体型加入作者原创 HX-01 Nightwatch 外观，可选择胸肩、前臂护板及深色发光面罩造型。"
+      },
+      "author": "ModGamer99",
+      "authorURL": "https://www.nexusmods.com/users/228362361",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "character",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20358",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-28T03:52:08Z",
+      "updatedAt": "2026-12-29T02:44:15Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Tactical",
+          "model": "B-01"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19765",
+      "platform": "nexus",
+      "name": "1918 French Army Styled Entrenched Division LUT",
+      "summary": {
+        "en": "Recolors Entrenched Division armor in French 1918-inspired blue-gray uniforms, offering two visual palette variants.",
+        "zhCN": "为沟壕战争债券装甲提供受1918年法军制服启发的灰蓝系配色，可选两种蓝色外观。"
+      },
+      "author": "RaizerBlade",
+      "authorURL": "https://www.nexusmods.com/users/73714228",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19765",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-15T23:19:01Z",
+      "updatedAt": "2026-12-17T17:01:07Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-20357",
+      "platform": "nexus",
+      "name": "Hoodless PS-01 Interplanetary Solider",
+      "summary": {
+        "en": "Removes the raised hood from the PS-01 torso on both body types. Other chest-mesh replacements may conflict.",
+        "zhCN": "去除 PS-01 胸背的连帽隆起，两种体型均适用；其他胸部网格替换可能冲突。"
+      },
+      "author": "PlainFurniture",
+      "authorURL": "https://www.nexusmods.com/users/23778059",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 2985806,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20357",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-28T03:33:25Z",
+      "updatedAt": "2026-12-28T03:33:25Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Interplanetary Soldier",
+          "model": "PS-01"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19914",
+      "platform": "nexus",
+      "name": "DP-40 but SILVER TRIM",
+      "summary": {
+        "en": "Changes the original DP-40 gold trim and visor to a chrome-silver finish, keeping the rest of the outfit unchanged.",
+        "zhCN": "将 DP-40 的金色饰边及面罩调整为银铬色，保留原有装甲其余外观。"
+      },
+      "author": "slimeyz008",
+      "authorURL": "https://www.nexusmods.com/users/200111918",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 303562,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19914",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-19T02:05:29Z",
+      "updatedAt": "2026-12-19T02:05:29Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "model": "DP-40"
+        },
+        {
+          "kind": "helmet",
+          "model": "DP-40"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19916",
+      "platform": "nexus",
+      "name": "242nd SEAF A.R.F. Armor",
+      "summary": {
+        "en": "Gives selected warbond and medic armor sets a coordinated original A.R.F. team finish.",
+        "zhCN": "为多款战争债券装甲及医护装甲统一作者社区原创 A.R.F. 主题涂装。"
+      },
+      "author": "AMisteMan",
+      "authorURL": "https://www.nexusmods.com/users/103372768",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": 2217276,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19916",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-19T02:07:11Z",
+      "updatedAt": "2026-12-22T14:30:14Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-20519",
+      "platform": "nexus",
+      "name": "AIF - Apostated SEAF soldiers",
+      "summary": {
+        "en": "Restyles the four existing SEAF trooper roles with distinct insignia, revised armor models and coordinated gear colors.",
+        "zhCN": "将四类已有 SEAF 士兵角色改为作者主题外观，提供不同徽记、重做装甲几何及配套持具颜色。"
+      },
+      "author": "Furebel and DinkyAxe",
+      "authorURL": "https://www.nexusmods.com/users/184711713",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "character",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 36588517,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20519",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-31T01:21:28Z",
+      "updatedAt": "2026-12-31T01:21:28Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-4749",
+      "platform": "nexus",
+      "name": "Helldiverized Weapon Archive",
+      "summary": {
+        "en": "Unifies selected stock weapon colors around the Liberator palette, with optional coordinated decals.",
+        "zhCN": "将多款原版武器统一为 Liberator 风格配色，并可选择搭配徽贴。"
+      },
+      "author": "HOWLER-1",
+      "authorURL": "https://www.nexusmods.com/users/189617007",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "2.3",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/4749",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2025-05-09T23:04:41Z",
+      "updatedAt": "2026-12-17T23:13:32Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-13176",
+      "platform": "nexus",
+      "name": "R-48 Ravager replaces CB-9 Exploding Crossbow (LUT Compatible)",
+      "summary": {
+        "en": "Replaces the CB-9 Exploding Crossbow with a custom Ravager appearance kitbashed from the game's stock HMG chassis, keeping paint compatibility.",
+        "zhCN": "将 CB-9 Exploding Crossbow 换成作者用游戏原有重机枪部件重组的 Ravager 外观，保留涂装兼容。"
+      },
+      "author": "TalismanH",
+      "authorURL": "https://www.nexusmods.com/users/54012147",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.3.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/13176",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-04-27T23:27:26Z",
+      "updatedAt": "2026-12-08T18:23:36Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Exploding Crossbow",
+          "model": "CB-9"
+        }
+      ]
+    },
+    {
+      "id": "nexus-12189",
+      "platform": "nexus",
+      "name": "R-64PSR Sentinel Precision Support Rifle (LUTS)",
+      "summary": {
+        "en": "Gives the Diligence Counter Sniper the author's Sentinel silhouette through updated mesh and texture work.",
+        "zhCN": "为 Diligence Counter Sniper 重做 Sentinel 外观及配套纹理。"
+      },
+      "author": "Limit1997",
+      "authorURL": "https://www.nexusmods.com/users/24987014",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "V2.2.2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/12189",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-03-20T02:03:52Z",
+      "updatedAt": "2026-12-11T08:40:52Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Diligence Counter Sniper",
+          "model": "R-63CS"
+        }
+      ]
+    },
+    {
+      "id": "nexus-20376",
+      "platform": "nexus",
+      "name": "AC-8M Autocannon - Steel and Canvas",
+      "summary": {
+        "en": "Gives the AC-8 a worn steel appearance with a matching canvas ammo pack and an animated reload cover.",
+        "zhCN": "为 AC-8 自动炮添加做旧钢制外壳、配套帆布弹药包及开合盖外观动画。"
+      },
+      "author": "yinxingren",
+      "authorURL": "https://www.nexusmods.com/users/183121086",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20376",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-28T12:27:06Z",
+      "updatedAt": "2026-12-29T12:20:01Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Autocannon",
+          "model": "AC-8"
+        },
+        {
+          "kind": "backpack",
+          "name": "Autocannon Pack",
+          "model": "AC-8"
+        }
+      ]
     }
   ]
 }
