@@ -27,6 +27,7 @@ struct ModPhoto: View {
     let copy: ModCopy
     var fullIndex: Int?
     var showCount = false
+    var compact = false
     @State private var loaded: ModImageCache.Photo?
     @State private var failed = false
 
@@ -45,24 +46,11 @@ struct ModPhoto: View {
     @ViewBuilder private func render(_ image: CGImage, in size: CGSize) -> some View {
         let picture = Image(decorative: image, scale: 1).resizable()
         let aspect = CGFloat(image.width) / CGFloat(image.height)
-        if fullIndex != nil || showCount || aspect < 0.18 {
+        if fullIndex != nil || showCount {
             picture.scaledToFit().frame(width: size.width, height: size.height)
                 .background(Color(white: 0.055))
-        } else if aspect < 1.4, size.width > size.height * 2 {
-            // A portrait cropped to the entire 5:1 banner loses the subject.
-            // Keep the category plate on the left and the upper body on the right.
-            let width = min(size.width, max(size.width * 0.53, size.height * aspect * 1.6))
-            let height = width / aspect
-            picture.scaledToFill().frame(width: width, height: height)
-                .offset(y: -max(0, height - size.height) * 0.125)
-                .frame(width: width, height: size.height, alignment: .top).clipped()
-                .mask {
-                    LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .white, location: 0.17)],
-                                   startPoint: .leading, endPoint: .trailing)
-                }
-                .frame(width: size.width, height: size.height, alignment: .trailing)
         } else {
-            picture.scaledToFill().frame(width: size.width, height: size.height).clipped()
+            ModBannerPhoto(image: picture, aspect: aspect, size: size)
         }
     }
 
@@ -81,7 +69,8 @@ struct ModPhoto: View {
                         } label: {
                             photo.overlay(alignment: .bottomTrailing) {
                                 if showCount {
-                                    Label(copy("ui.mod.previewImage") + " · " + String(listing.images.count),
+                                    Label(compact ? String(listing.images.count) :
+                                            copy("ui.mod.previewImage") + " · " + String(listing.images.count),
                                           systemImage: "arrow.up.left.and.arrow.down.right")
                                         .font(TacticalTypography.caption).padding(6)
                                         .foregroundStyle(.white).background(.black.opacity(0.75), in: .rect(cornerRadius: 4))
@@ -111,12 +100,70 @@ struct ModPhoto: View {
     }
 }
 
-private struct ModPhotoCredit: View {
+/// Only the banner is cropped. For narrow sources, extend the same decoded
+/// image behind the label so the foreground can keep more of the subject.
+private struct ModBannerPhoto: View {
+    let image: Image
+    let aspect: CGFloat
+    let size: CGSize
+
+    var body: some View {
+        let ratio = size.width / max(1, size.height)
+        ZStack {
+            if aspect >= ratio * 0.72 && aspect <= ratio * 1.45 {
+                image.scaledToFill().frame(width: size.width, height: size.height)
+            } else {
+                image.scaledToFill().frame(width: size.width, height: size.height).clipped()
+                    .blur(radius: 12, opaque: true).opacity(0.78)
+                if aspect > ratio {
+                    image.scaledToFit().frame(width: size.width, height: size.height)
+                } else {
+                    subject
+                }
+            }
+        }
+        .frame(width: size.width, height: size.height).clipped()
+        .background(Color(white: 0.055))
+        .overlay {
+            LinearGradient(stops: [
+                .init(color: .black.opacity(0.81), location: 0),
+                .init(color: .black.opacity(0.48), location: 0.30),
+                .init(color: .clear, location: 0.62)
+            ], startPoint: .leading, endPoint: .trailing)
+        }
+    }
+
+    private var subject: some View {
+        // Favour the upper part of portraits, then approach a centered crop
+        // for landscape screenshots. Limit magnification on tall originals.
+        let landscape = min(1, max(0, (aspect - 0.86) / 0.64))
+        let width = min(size.width, size.height * aspect * 4.5,
+                        max(size.width * 0.68, size.height * aspect * 1.55))
+        let height = width / aspect
+        let top = max(0, height - size.height) * (0.12 + 0.42 * landscape)
+        let shift = min(size.width * 0.16, (size.width - width) / 2)
+        let inset = width < size.width * 0.68
+        return image.scaledToFill().frame(width: width, height: height)
+            .offset(y: -top)
+            .frame(width: width, height: size.height, alignment: .top).clipped()
+            .mask {
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0), .init(color: .white, location: 0.23),
+                    .init(color: .white, location: 0.86), .init(color: inset ? .clear : .white, location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
+            }
+            .offset(x: shift)
+    }
+}
+
+struct ModPhotoCredit: View {
     let listing: ModListing
+    var compact = false
     var body: some View {
         if let license = listing.platformPreview?.license, let link = license.link {
-            TacticalLink(title: ModPlatform.gamebanana.brand + " · " + listing.author + " · " + license.title,
-                         destination: link)
+            let credit = ModPlatform.gamebanana.brand + " · " + listing.author + " · " + license.title
+            TacticalLink(title: compact ? license.title : credit, destination: link)
+                .help(credit).accessibilityLabel(credit)
         }
     }
 }
@@ -125,13 +172,14 @@ struct ModPhotoStrip: View {
     let listing: ModListing
     let manager: ModManager
     let copy: ModCopy
+    var compact = false
     var body: some View {
         if listing.thumbnail != nil {
-            ModPhoto(id: listing.id, listing: listing, manager: manager, copy: copy, showCount: true)
-                .frame(height: 120)
+            ModPhoto(id: listing.id, listing: listing, manager: manager, copy: copy, showCount: true, compact: compact)
+                .frame(width: compact ? 122 : nil, height: 120)
                 .background { ModIconCover(id: listing.id, function: listing.function, tokenName: listing.cover) }
                 .clipShape(.rect(cornerRadius: 6))
-            ModPhotoCredit(listing: listing)
+            if !compact { ModPhotoCredit(listing: listing) }
         }
     }
 }
@@ -183,13 +231,16 @@ struct ModEvidenceDetails: View {
     let id: String
     let item: ModInventory.Item?
     let target: String?
+    var showFileStatus = true
 
     var body: some View {
         let records = manager.recommendations.evidence.history(id, target: manager.inventory?.target)
         VStack(alignment: .leading, spacing: 6) {
             if let target { Text(copy("ui.mod.target") + " · " + target) }
-            let result = item?.filesOK.map { copy($0 ? "ui.mod.verified" : "ui.mod.fileAbnormal") } ?? copy("ui.mod.unchecked")
-            Text(copy("ui.mod.fileStatus") + " · " + result)
+            if showFileStatus {
+                let result = item?.filesOK.map { copy($0 ? "ui.mod.verified" : "ui.mod.fileAbnormal") } ?? copy("ui.mod.unchecked")
+                Text(copy("ui.mod.fileStatus") + " · " + result)
+            }
             if let inventory = manager.inventory {
                 Text(verbatim: "Build \(inventory.build)  ·  FX \(inventory.fxVersion ?? copy("ui.366"))")
             }

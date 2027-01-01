@@ -75,6 +75,7 @@ private struct CoverPlate {
     private let ink = Color(.sRGB, red: 0.04, green: 0.065, blue: 0.09)
     private var alternate: Bool { seed & 1 != 0 }
     private var variant: UInt32 { (seed >> 4) % 3 }
+    private var pattern: UInt32 { (seed >> 8) % 3 }
     private typealias Vertex = (CGFloat, CGFloat)
 
     func draw(_ kind: ModFunction, id: String, width: CGFloat) {
@@ -83,11 +84,17 @@ private struct CoverPlate {
         case .network: radar(width: width)
         case .time: timer()
         case .hud:
-            if id == "supplies" || (id != "session" && variant == 1) { supplies() } else { sights(optics: false) }
+            if id == "supplies" || (id != "session" && variant == 1) { supplies() }
+            else if variant == 0 { commandDisplay() }
+            else { sights(optics: false) }
         case .weapon:
-            if variant == 0 { magazine() } else { sights(optics: true) }
-        case .armor: armor()
-        case .character: visor()
+            if pattern == 1 { equipmentProfile() }
+            else if variant == 0 { magazine() }
+            else { sights(optics: true) }
+        case .armor:
+            if pattern == 1 { plateCarrier() } else { armor() }
+        case .character:
+            if pattern == 0 { sideScan() } else { visor() }
         case .audio: spectrum(width: width)
         case .visual: orbit()
         case .framework:
@@ -279,6 +286,46 @@ private struct CoverPlate {
         }
     }
 
+    // A row of input tiles with a stepped status bar, distinct from the
+    // original supply readout and the central aiming reticle.
+    private func commandDisplay() {
+        let row: [Vertex] = [(0, -1), (1, 0), (0, 1), (-1, 0), (0, -1)]
+        for (index, direction) in row.enumerated() {
+            let x = CGFloat(index - 2) * 27
+            let bright = index < 3
+            trace([(x - 11, -11), (x + 7, -11), (x + 11, -7), (x + 11, 11), (x - 11, 11)],
+                  bright ? 0.95 : 0.48, 1.1, fill: bright ? 0.18 : 0.03)
+            let (dx, dy) = direction
+            let arrow: [Vertex] = [(x - dy * 6, dx * 6), (x + dx * 6, dy * 6), (x + dy * 6, -dx * 6)]
+            trace(arrow, bright ? 1 : 0.6, 2.2)
+            trace([(x - dx * 6, -dy * 6), (x + dx * 4, dy * 4)], bright ? 1 : 0.6, 2.2)
+        }
+        trace([(-84, 11), (-84, -17), (-77, -24), (-14, -24), (-9, -19), (64, -19)], 0.65, 1)
+        trace([(-65, 19), (66, 19), (78, 7), (78, -10)], 0.56, 1)
+        for i in 0..<15 { box(-65 + CGFloat(i) * 8.8, 23, 6, 3, i < 9 ? 0.83 : 0.2) }
+        node(-14, -24, 1.8)
+        node(78, 7, 1.5)
+    }
+
+    private func equipmentProfile() {
+        // Broad contour, offset tag and registration marks.
+        trace([(-73, -8), (-50, -8), (-41, -14), (29, -14), (44, -8), (44, 2),
+               (19, 3), (12, 10), (-34, 10), (-46, 3), (-73, 13)], 0.93, 1.5, fill: 0.22)
+        trace([(-56, -3), (-45, -3), (-39, 1), (-56, 5)], 0.74, 1, fill: 0.05)
+        trace([(-24, -14), (-20, -22), (-4, -22), (1, -14)], 0.92, 1.4, fill: 0.23)
+        trace([(-31, 10), (-35, 24), (-25, 24), (-19, 10)], 0.87, 1.2, fill: 0.18)
+        trace([(-6, 10), (-2, 25), (12, 24), (8, 10)], 0.9, 1.2, fill: 0.3)
+        box(44, -6, 24, 4, 0.81)
+        box(67, -8, 11, 8, 0.63)
+        for i in 0..<7 { box(4 + CGFloat(i) * 5, -8, 3, 6, 0.68) }
+        for i in 0..<31 { box(-75 + CGFloat(i) * 5, 30, 1, i % 5 == 0 ? 6 : 2, 0.58) }
+        trace([(-48, -12), (-62, -26), (-86, -26)], 0.46, 1)
+        trace([(38, 7), (49, 18), (82, 18)], 0.52, 1)
+        node(-62, -26, 1.4)
+        node(49, 18, 1.6)
+        box(-32, -7, 22, 2, 0.83)
+    }
+
     private func sights(optics: Bool) {
         cornerMarks(optics ? 46 : 62, 30)
         if optics {
@@ -371,6 +418,54 @@ private struct CoverPlate {
         } else if variant == 2 {
             for x in [-4, 0, 4] { box(CGFloat(x) - 1, 13, 2, 9, 0.78) }
         }
+    }
+
+    private func plateCarrier() {
+        for side: CGFloat in [-1, 1] {
+            let s = side
+            trace([(s * 2, -17), (s * 10, -20), (s * 14, -32), (s * 26, -30),
+                   (s * 31, -16), (s * 25, -4), (s * 33, 5), (s * 30, 27),
+                   (s * 19, 32), (s * 2, 29)], 0.94, 1.6, fill: 0.20)
+            trace([(s * 13, -21), (s * 23, -19), (s * 20, -9), (s * 8, -8)], 0.75, 1.2)
+            for i in 0..<3 { box(min(7 * s, 23 * s), CGFloat(i) * 5 - 5, 16, 2, 0.44) }
+            for i in 0..<2 {
+                let x = s * (10 + CGFloat(i) * 12)
+                trace([(x - 5, 9), (x + 5, 9), (x + 5, 23), (x - 5, 23)], 0.9, 1, fill: 0.28)
+                box(x - 5, 12, 10, 2, 0.83)
+            }
+            // Staggered side plates make a different silhouette from the honeycomb.
+            for i in 0..<3 {
+                let x = s * (43 + CGFloat(i) * 13)
+                trace([(x, -15), (x + s * 8, -10), (x + s * 5, 12), (x - s * 3, 17)],
+                      0.74 - Double(i) * 0.16, 1.3, fill: 0.16)
+            }
+            for y: CGFloat in [-24, 24] {
+                trace([(s * 38, y), (s * 77, y), (s * 86, y * 0.64)], 0.54)
+                node(s * 77, y, 1.5)
+            }
+        }
+        node(0, -14, 1.7)
+    }
+
+    private func sideScan() {
+        // Side elevation against a broken scanning arc and registration ticks.
+        arc(37, 104, 257, 0.71, 1.5)
+        arc(40, 290, 359, 0.49, 1)
+        trace([(-31, 31), (-26, 21), (-13, 15), (-12, 7), (-23, -4), (-21, -19),
+               (-10, -29), (8, -29), (21, -18), (22, -8), (18, -5), (23, 5),
+               (18, 7), (15, 17), (5, 17), (4, 22), (21, 31)], 0.96, 1.55, fill: 0.19)
+        trace([(-6, -11), (19, -15), (27, -10), (23, -5), (6, -1), (-2, -3)],
+              0.98, 1.4, fill: 0.52)
+        ring(6, 0.93, 1.5, center: (-10, -5))
+        trace([(-10, 2), (-7, 11), (10, 14)], 0.86, 1.3)
+        trace([(-22, 19), (-3, 27), (2, 31)], 0.7, 1.9)
+        for i in -4...4 {
+            box(48, CGFloat(i) * 6, i % 2 == 0 ? 17 : 8, 1, 0.64)
+            box(-84, CGFloat(i) * 6, i % 2 == 0 ? 19 : 12, 1, 0.5)
+        }
+        trace([(-64, -9), (68, -9), (80, 3)], 0.61)
+        node(-10, -5, 1.7)
+        node(47, -9, 1.8)
     }
 
     private func visor() {
