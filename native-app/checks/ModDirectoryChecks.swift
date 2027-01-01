@@ -227,20 +227,31 @@ private func expect(_ ok: Bool, _ name: String) throws {
         let ranked = try GameBananaMods.parseIndex(index, ranked: true)
         let recent = try GameBananaMods.parseIndex(index, ranked: false)
         let counts = try GameBananaMods.parseDetails(stats)
+        try expect(ranked.items.map(\.id) == ["gb-12"] && recent.items.map(\.id) == ["gb-12"],
+                   "both provider feeds exclude obsolete posts")
         try expect(GameBananaMods.details.batchQuery?([ranked, recent]) == "12", "one batch")
         let all = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [curated, ranked, recent, counts]))
-        let gb = all.filter { $0.platform == .gamebanana }
-        try expect(gb.count == 1 && gb[0].downloads == 123 && gb[0].rank == 1 &&
+        // The maintained directory may include other posts from this provider.
+        let source = ranked.items[0].originalURL
+        let gb = all.filter { $0.entry.source == source }
+        try expect(gb.count == 1 && gb[0].platform == .gamebanana && gb[0].downloads == 123 && gb[0].rank == 1 &&
                    gb[0].compatibility(nil) == .unknown && !gb[0].canDownload(catalog, build: nil), "popularity is not compatibility")
+        let posts = all.filter { $0.platform == .gamebanana }
+        let expected = Set(curated.items.filter { $0.platform == .gamebanana }.map(\.originalURL)).union([source])
+        try expect(posts.count == expected.count && Set(posts.map(\.entry.source)) == expected &&
+                   posts.filter { $0.entry.source != source }.allSatisfy { $0.rank == nil && $0.downloads == nil },
+                   "distinct curated posts survive without inheriting another post's statistics")
         try expect(ModSort.downloads.sort(all).first?.id == "gb-12" && ModSort.popularity.sort(all).first?.id == "gb-12",
                    "rank/downloads, unknown last")
-        try expect(ModSort.size.sort(all).first?.id == "mdl3" && ModSort.name.sort(all).first?.entry.name == all.map(\.entry.name)
+        try expect(ModSort.size.sort(all).first?.size == all.compactMap(\.size).max() &&
+                   ModSort.name.sort(all).first?.entry.name == all.map(\.entry.name)
             .min(by: { $0.localizedStandardCompare($1) == .orderedAscending }), "size/name")
         try expect(ModSort.published.sort(all).first?.publishedAt == all.compactMap(\.publishedAt).max() &&
             ModSort.updated.sort(all).first?.updatedAt == all.compactMap(\.updatedAt).max(), "date sorting")
         try expect(all.filter { $0.id == "reminder" }.count == 1 && all.first?.id == curated.items.first?.id, "curated order")
         guard let mdl = catalog["mdl3"], let url = mdl.download, let digest = mdl.packageSHA,
               let size = mdl.downloadBytes else { throw Check.failed("missing GitHub pin") }
+        try expect(all.first { $0.id == mdl.id }?.size == size, "preserve pinned MDL3 download size")
         let releases = Data("""
         [{"draft":false,"assets":[{"browser_download_url":"\(url.absoluteString)","size":\(size),"download_count":12,
         "digest":"sha256:\(digest)"},{"browser_download_url":"https://github.com/other","size":\(size),
