@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2027-01-01T12:07:56Z",
+  "updatedAt": "2027-01-01T12:09:54Z",
   "items": [
     {
       "id": "session",
@@ -1804,6 +1804,574 @@
       "coverURL": null,
       "thumbnailURL": null,
       "previewImages": null
+    },
+    {
+      "id": "nexus-13031",
+      "platform": "nexus",
+      "name": "Laser Weapon Replacer AIO",
+      "summary": {
+        "en": "Rebuilds eight handheld laser weapons, the Laser Sentry and the Rover with the author's original kitbashed models. Conflicts are possible with other replacements of those assets.",
+        "zhCN": "将八种手持激光装备、激光哨戒炮和 Rover 更换为作者拼模制作的外观；同一模型或材质的替换包可能冲突。"
+      },
+      "author": "Dunlop",
+      "authorURL": "https://www.nexusmods.com/users/54012147",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.6.0",
+      "fileSize": 183798013,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/13031",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-04-20T22:10:51Z",
+      "updatedAt": "2026-12-08T18:21:07Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Dagger",
+          "model": "LAS-7"
+        },
+        {
+          "kind": "weapon",
+          "name": "Scythe"
+        },
+        {
+          "kind": "weapon",
+          "name": "Quasar Cannon",
+          "model": "LAS-99"
+        },
+        {
+          "kind": "other",
+          "name": "Laser Sentry"
+        },
+        {
+          "kind": "backpack",
+          "name": "Guard Dog Rover",
+          "model": "AX/LAS-5"
+        }
+      ]
+    },
+    {
+      "id": "nexus-12937",
+      "platform": "nexus",
+      "name": "Plasma Weapon Replacer AIO",
+      "summary": {
+        "en": "Gives six plasma weapons custom kitbashed models with optionally changed display names and descriptions; the author credits the sight assets' creator.",
+        "zhCN": "为六种等离子武器提供作者拼模外观，可选名称及简介替换；原作者已署名并说明相关瞄具授权。"
+      },
+      "author": "Dunlop",
+      "authorURL": "https://www.nexusmods.com/users/54012147",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.3.0",
+      "fileSize": 162293050,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/12937",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-04-16T18:36:10Z",
+      "updatedAt": "2026-12-08T18:21:47Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Loyalist",
+          "model": "PLAS-15"
+        },
+        {
+          "kind": "weapon",
+          "name": "Scorcher",
+          "model": "PLAS-1"
+        },
+        {
+          "kind": "weapon",
+          "name": "Purifier"
+        },
+        {
+          "kind": "weapon",
+          "name": "Punisher Plasma"
+        },
+        {
+          "kind": "weapon",
+          "name": "Accelerator Rifle",
+          "model": "PLAS-39"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19706",
+      "platform": "nexus",
+      "name": "MG-73 Cutlass Edge - MG-43 Machine Gun Replacer",
+      "summary": {
+        "en": "Replaces the original MG-43 appearance with the author's custom MG-73 Cutlass Edge model and textures.",
+        "zhCN": "用作者自制的 MG-73 Cutlass Edge 模型与贴图更换 MG-43 原有武器外观。"
+      },
+      "author": "TrulyTurdmanJones",
+      "authorURL": "https://www.nexusmods.com/users/19609164",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.00",
+      "fileSize": 72425481,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19706",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-15T14:45:28Z",
+      "updatedAt": "2026-12-15T14:45:28Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Machine Gun",
+          "model": "MG-43"
+        }
+      ]
+    },
+    {
+      "id": "nexus-9269",
+      "platform": "nexus",
+      "name": "Slim n' long weapons",
+      "summary": {
+        "en": "Reshapes selected stock weapon silhouettes with slimmer or longer forms while retaining stock paint compatibility; complex patterns can stretch.",
+        "zhCN": "将部分原版武器轮廓做细长化外形调整，保留原配色兼容；复杂图案可能轻微变形。"
+      },
+      "author": "SPAI",
+      "authorURL": "https://www.nexusmods.com/users/79365558",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/9269",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2025-11-08T07:34:52Z",
+      "updatedAt": "2026-12-19T05:02:07Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19164",
+      "platform": "nexus",
+      "name": "Liberator Non-Bullpup",
+      "summary": {
+        "en": "Converts the visual silhouettes of four Liberator variants to a conventional magazine-ahead-of-trigger design while preserving native paint, sounds and stats.",
+        "zhCN": "将四款 Liberator 变体外观改为传统前置弹匣轮廓，保留原配色、音效及武器数值。"
+      },
+      "author": "randomizer3",
+      "authorURL": "https://www.nexusmods.com/users/6982518",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.44",
+      "fileSize": 34441658,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19164",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-11-24T10:14:03Z",
+      "updatedAt": "2026-12-09T02:35:09Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-20134",
+      "platform": "nexus",
+      "name": "CQC-63 Crysknife Sheath Fixed",
+      "summary": {
+        "en": "Adds a reworked Dune-inspired leather sheath texture to the CQC-63 Crysknife without replacing the weapon's gameplay function.",
+        "zhCN": "为 CQC-63 Crysknife 重做沙丘主题皮革刀鞘贴图，不改变武器功能。"
+      },
+      "author": "endeavourxj",
+      "authorURL": "https://www.nexusmods.com/users/76998168",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20134",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-23T17:08:49Z",
+      "updatedAt": "2026-12-23T17:08:49Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Crysknife",
+          "model": "CQC-63"
+        }
+      ]
+    },
+    {
+      "id": "nexus-20182",
+      "platform": "nexus",
+      "name": "Gilded Guns",
+      "summary": {
+        "en": "Recolors selected weapons with red wood, blued steel, gold and ruby accents. The collection does not cover every weapon.",
+        "zhCN": "为部分武器添加红木、蓝钢、黄金和红宝石搭配的外观配色，非全武器覆盖。"
+      },
+      "author": "Xzoteus",
+      "authorURL": "https://www.nexusmods.com/users/301655247",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 44204377,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20182",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-24T18:54:50Z",
+      "updatedAt": "2026-12-24T18:54:50Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-19369",
+      "platform": "nexus",
+      "name": "SEAF B-2 Supply Pack over B-1 Supply Pack (LUTs)",
+      "summary": {
+        "en": "Restyles the B-1 Supply Pack as a modified SEAF soft pack in four variants; its side containers visibly empty as supplies are used.",
+        "zhCN": "将 B-1 补给背包换为作者改制的 SEAF 软质背包，共四种外观；侧边盒子按原补给消耗进度变空。"
+      },
+      "author": "Limit1997",
+      "authorURL": "https://www.nexusmods.com/users/24987014",
+      "cover": "shippingbox",
+      "category": "visual",
+      "functionalCategory": "visual",
+      "recommended": false,
+      "version": "1.0.0",
+      "fileSize": 49352880,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19369",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-04T21:21:55Z",
+      "updatedAt": "2026-12-04T21:21:55Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "backpack",
+          "name": "Supply Pack",
+          "model": "B-1"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19736",
+      "platform": "nexus",
+      "name": "Super Earth EMS",
+      "summary": {
+        "en": "Applies an EMS rescue livery across medic armor, two capes, the supply pack, the M-103 and Hellpods. Other items sharing the Mobile White material may also recolor.",
+        "zhCN": "为医疗兵装甲、两条披风、补给包、M-103 与空降舱应用医疗救援涂装；共享 Mobile White 材质的物品也可能变色。"
+      },
+      "author": "MrMorganator",
+      "authorURL": "https://www.nexusmods.com/users/178029648",
+      "cover": "cross.case",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1.1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19736",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-15T09:48:20Z",
+      "updatedAt": "2026-12-15T09:48:20Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "cape",
+          "name": "Stars and Suffrage"
+        },
+        {
+          "kind": "cape",
+          "name": "Blazing Samaritan"
+        },
+        {
+          "kind": "backpack",
+          "name": "Supply Pack",
+          "model": "B-1"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Supply FRV",
+          "model": "M-103"
+        }
+      ]
+    },
+    {
+      "id": "nexus-11254",
+      "platform": "nexus",
+      "name": "Jump Pack Thrusters Swap (VFX)",
+      "summary": {
+        "en": "Uses the hover pack's stock thruster effect on the jump pack. It changes only the exhaust presentation, not flight or thrust.",
+        "zhCN": "将跳跃背包的喷流外观改为悬浮背包同款，只调整原有喷流表现，不改推力或飞行。"
+      },
+      "author": "WolfNyan",
+      "authorURL": "https://www.nexusmods.com/users/111401813",
+      "cover": "sparkles",
+      "category": "visual",
+      "functionalCategory": "visual",
+      "recommended": false,
+      "version": "1.0",
+      "fileSize": 98136,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/11254",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-02-17T22:56:17Z",
+      "updatedAt": "2026-12-31T20:20:22Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "backpack",
+          "name": "Jump Pack",
+          "model": "LIFT-850"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19606",
+      "platform": "nexus",
+      "name": "Chaosdiver 'Star-22'",
+      "summary": {
+        "en": "Gives the AD-26 helmet, Tanker, Frontier Marshal and Lawmaker armor a coordinated regimental armor finish with worn or clean variants.",
+        "zhCN": "将 AD-26 头盔及 Tanker、Frontier Marshal、Lawmaker 装甲统一为军团主题外观，提供洁净和战损变体。"
+      },
+      "author": "Derpenscruben",
+      "authorURL": "https://www.nexusmods.com/users/9360689",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 3534059,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19606",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-12T02:27:14Z",
+      "updatedAt": "2026-12-12T02:27:14Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "helmet",
+          "name": "AD-26"
+        },
+        {
+          "kind": "armor",
+          "name": "Tanker"
+        },
+        {
+          "kind": "armor",
+          "name": "Frontier Marshal"
+        },
+        {
+          "kind": "armor",
+          "name": "Lawmaker"
+        }
+      ]
+    },
+    {
+      "id": "nexus-16527",
+      "platform": "nexus",
+      "name": "Tau Armor DP 8 Mountain Scaled",
+      "summary": {
+        "en": "Replaces DP-8 armor and helmet with a creator-licensed T'au Fire Warrior fan-made model in two color schemes, and optionally the IX-Voidwalker helmet.",
+        "zhCN": "将 DP-8 装甲和头盔替换为原模型作者许可的钛族火战士同人模型，两套配色可选；另可替换 IX-Voidwalker 军官头盔。"
+      },
+      "author": "UnicornModder",
+      "authorURL": "https://www.nexusmods.com/users/48809448",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "character",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/16527",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-30T16:05:11Z",
+      "updatedAt": "2026-12-30T16:05:11Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Mountain Scaled",
+          "model": "DP-8"
+        },
+        {
+          "kind": "helmet",
+          "name": "Mountain Scaled",
+          "model": "DP-8"
+        },
+        {
+          "kind": "helmet",
+          "name": "Voidwalker",
+          "model": "IX-Voidwalker"
+        }
+      ]
+    },
+    {
+      "id": "nexus-18739",
+      "platform": "nexus",
+      "name": "Control-Style Stratagem Title MDL3",
+      "summary": {
+        "en": "Shows an adjustable Chinese or English title when existing local or squad stratagem beacons land; text size, duration and scope can be configured. Requires MDL3 and HD2 Data Hub.",
+        "zhCN": "战略配备信标落地时显示可调中英文标题，可设置字号、时长以及自己/小队范围；需要 MDL3 与 HD2 Data Hub。"
+      },
+      "author": "CosmoDz",
+      "authorURL": "https://www.nexusmods.com/users/139303308",
+      "cover": "text.bubble",
+      "category": "hud",
+      "functionalCategory": "hud",
+      "recommended": false,
+      "version": "1.2.0",
+      "fileSize": 1734571,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/18739",
+      "downloadURL": null,
+      "dependencies": {
+        "mdl3": "3.6.0-dev.1",
+        "hub": "0.7.5"
+      },
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-11-10T09:30:20Z",
+      "updatedAt": "2026-12-31T20:48:41Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-20312",
+      "platform": "nexus",
+      "name": "HD2_Generator_HP_Fix_Multilingual",
+      "summary": {
+        "en": "Restores the existing official-English generator-health UI string to supported localizations including Chinese and French.",
+        "zhCN": "补回英文原版界面已有、中文法文等本地化缺失的发电机血量字符串，不新增额外检测或信息。"
+      },
+      "author": "YomiNoHikari",
+      "authorURL": "https://www.nexusmods.com/users/265903402",
+      "cover": "character.bubble",
+      "category": "text",
+      "functionalCategory": "hud",
+      "recommended": false,
+      "version": "1",
+      "fileSize": 623471,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20312",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-27T09:36:39Z",
+      "updatedAt": "2026-12-27T09:36:39Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null
+    },
+    {
+      "id": "nexus-20473",
+      "platform": "nexus",
+      "name": "Dune Solid Color Shields",
+      "summary": {
+        "en": "Provides separately selectable pulse and break colors for the existing PS-01 and PS-26 shield effects, preserving shield strength and recharge.",
+        "zhCN": "分别调整 PS-01、PS-26 装甲原有护盾脉冲与碎裂色彩，不修改护盾强度或恢复。"
+      },
+      "author": "FkPhEw",
+      "authorURL": "https://www.nexusmods.com/users/248151884",
+      "cover": "shield",
+      "category": "visual",
+      "functionalCategory": "visual",
+      "recommended": false,
+      "version": "1.0",
+      "fileSize": 563738,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20473",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-29T18:29:38Z",
+      "updatedAt": "2026-12-29T18:29:38Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Interplanetary Soldier",
+          "model": "PS-01"
+        },
+        {
+          "kind": "armor",
+          "name": "Death Commando",
+          "model": "PS-26"
+        }
+      ]
     }
   ]
 }

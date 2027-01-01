@@ -166,3 +166,27 @@
 - nexus-20512：官方API核对原作者数字ID及UTC秒级时间。
 - nexus-10741：官方API核对原作者数字ID及UTC秒级时间。
 - nexus-19490：官方API核对原作者数字ID及UTC秒级时间。
+
+## 在线目录扩充第 4 批（2027-01-01 UTC）
+
+新增 15 个独立原始发布条目：47 → 62。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-13031 / weapon / 1.6.0 | [Laser Weapon Replacer AIO](https://www.nexusmods.com/helldivers2/mods/13031) · [Dunlop](https://www.nexusmods.com/users/54012147) | 官方匿名 API published、主附件76040/VERIFIED、183,798,013B；作者使用游戏原有模型组件拼制，原帖明确外观范围。未下载原包、不添直链/哈希。 |
+| nexus-12937 / weapon / 1.3.0 | [Plasma Weapon Replacer AIO](https://www.nexusmods.com/helldivers2/mods/12937) · [Dunlop](https://www.nexusmods.com/users/54012147) | 正式 API published 主76041/VERIFIED、162,293,050B，原作者配套素材署名与许可，独立于激光组合；缺原包实取及图许可。 |
+| nexus-19706 / weapon / 1.00 | [MG-73 Cutlass Edge - MG-43 Machine Gun Replacer](https://www.nexusmods.com/helldivers2/mods/19706) · [TrulyTurdmanJones](https://www.nexusmods.com/users/19609164) | 官方 published，原作者明确自制建模贴图，仅原始资源链接；暂不写图、原包 SHA、单包大小。 官方当前主附件 77378 VERIFIED，精确72,425,481 B，未获取原包字节所以不写SHA。 |
+| nexus-9269 / weapon / 1 | [Slim n' long weapons](https://www.nexusmods.com/helldivers2/mods/9269) · [SPAI](https://www.nexusmods.com/users/79365558) | 公开API近期更新、作者原帖为游戏原网格外形调整，不新增数值或功能；未核实全量逐件目标及部署指纹、图库。 官方主78008 VERIFIED（附件版本3与项目版1有差别，留空大小/校验）。 |
+| nexus-19164 / weapon / 1.44 | [Liberator Non-Bullpup](https://www.nexusmods.com/helldivers2/mods/19164) · [randomizer3](https://www.nexusmods.com/users/6982518) | 官方匿名 API published，原作者明确仅视觉网格且保留原声和数据，不与覆盖同一模型的组合同时装；无具体归属键/包。 官方当前主附件 76180 VERIFIED，精确34,441,658 B，未获取原包字节所以不写SHA。 |
+| nexus-20134 / weapon / 1 | [CQC-63 Crysknife Sheath Fixed](https://www.nexusmods.com/helldivers2/mods/20134) · [endeavourxj](https://www.nexusmods.com/users/76998168) | 官方公开版本、作者自制皮革贴图，不搬入外部游戏资产，图库未授权。 官方 4K/2K 两款附件78786/78787均VERIFIED；不重复计数或混填单一大小。 |
+| nexus-20182 / weapon / 1 | [Gilded Guns](https://www.nexusmods.com/helldivers2/mods/20182) · [Xzoteus](https://www.nexusmods.com/users/301655247) | 官方 API published近期原创涂装，未明确具体全部装备，保持原装备字段空、未取包或获准图。 官方当前主附件 78991 VERIFIED，精确44,204,377 B，未获取原包字节所以不写SHA。 |
+| nexus-19369 / visual / 1.0.0 | [SEAF B-2 Supply Pack over B-1 Supply Pack (LUTs)](https://www.nexusmods.com/helldivers2/mods/19369) · [Limit1997](https://www.nexusmods.com/users/24987014) | 作者明确适配12月8日游戏8.0.0、原版背包进度视觉不新增容量。官方主75636 VERIFIED/49,352,880B，未实取。 |
+| nexus-19736 / armor / 1.1 | [Super Earth EMS](https://www.nexusmods.com/helldivers2/mods/19736) · [MrMorganator](https://www.nexusmods.com/users/178029648) | 官方 API published主77349与77350均VERIFIED，同作品两附件不拆计数。作者明示外观救援涂装，无医疗数值增益。 |
+| nexus-11254 / visual / 1.0 | [Jump Pack Thrusters Swap (VFX)](https://www.nexusmods.com/helldivers2/mods/11254) · [WolfNyan](https://www.nexusmods.com/users/111401813) | 官方近期更新、主80337 VERIFIED/98,136B；投稿者 Ka1ser0 非原作者，原帖链接及官方 userByName 确认 WolfNyan。无新战场信息。 |
+| nexus-19606 / armor / 1 | [Chaosdiver 'Star-22'](https://www.nexusmods.com/helldivers2/mods/19606) · [Derpenscruben](https://www.nexusmods.com/users/9360689) | 公开官方发布状态与明确原装备，目标不同于先前混沌黑红银KDM改色；不搬图或把变体拆项。 官方当前主附件 76831 VERIFIED，精确3,534,059 B，未获取原包字节所以不写SHA。 |
+| nexus-16527 / character / 1 | [Tau Armor DP 8 Mountain Scaled](https://www.nexusmods.com/helldivers2/mods/16527) · [UnicornModder](https://www.nexusmods.com/users/48809448) | 原作者注明3D模型创作者 Egx7 提供许可（CC BY 4.0）；独立创作模型，不是游戏资产提取。仅保留原发布页、署名，不传播模型或图。 官方主80110 VERIFIED（附件版本3、项目版本1有差别，不混写文件大小/摘要）。 |
+| nexus-18739 / hud / 1.2.0 | [Control-Style Stratagem Title MDL3](https://www.nexusmods.com/helldivers2/mods/18739) · [CosmoDz](https://www.nexusmods.com/users/139303308) | 作者要求 MDL3 >=3.0.0-dev.43 与 HD2 Data Hub >=0.6.0；对应现有正式固定前置版本，不擅换，FX未实测。仅显示已存在的信标事件，不额外探测。 官方当前主附件 80339 VERIFIED，精确1,734,571 B，未获取原包字节所以不写SHA。 |
+| nexus-20312 / hud / 1 | [HD2_Generator_HP_Fix_Multilingual](https://www.nexusmods.com/helldivers2/mods/20312) · [YomiNoHikari](https://www.nexusmods.com/users/265903402) | 官方公开v1，作者说明仅本地化修复、英文原来就有信息；未取原包或图。 官方当前主附件 79441 VERIFIED，精确623,471 B，未获取原包字节所以不写SHA。 |
+| nexus-20473 / visual / 1.0 | [Dune Solid Color Shields](https://www.nexusmods.com/helldivers2/mods/20473) · [FkPhEw](https://www.nexusmods.com/users/248151884) | 官方公开近期 v1.0，作者明示仅色彩；绿色预览作者声明AI编辑，不作为实图收录。不填虚构装备资源键。 官方当前主附件 79962 VERIFIED，精确563,738 B，未获取原包字节所以不写SHA。 |
+
+本批15项的公开 Nexus GraphQL 项目状态与当前主附件平台扫描均已核对为 published/VERIFIED；VERIFIED 是平台安全扫描，不代表本项目已下载、导入或实机验证。只在精确当前单一附件明确时写 fileSize；多文件或项目/附件版本不一致者留空。所有新游戏资源保持原作者页手动入口，SHA及下载直链均空，当前兼容未知。已排除多银行重复键导致本版导入拒绝的 Kai's Special Cape（GitHub/Nexus 同作）、未授权移植及新的敌情/弹道、实时瞄准工具；未引入新运行前置，也未更换已经验证过的 MDL3/Hub 正式版本。
