@@ -24,9 +24,9 @@ An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX 
 
 Press **⌘3** to open **Mod Manager**. With FX closed you can browse the last synced installation, check compatibility records, save favorites and download to your Mac. Connect to the same FX environment and quit the game before changing files. All mods and components are optional.
 
-![Featured mods with search, sorting, source filters and the Mod sites menu](docs/images/en/v1.8.0/mods.jpg)
+![Featured mods with search, sorting, source filters and the Mod sites menu](docs/images/en/v1.8.1/mods.jpg)
 
-[Installed](docs/images/en/v1.8.0/installed.jpg) · [Local Import](docs/images/en/v1.8.0/import.jpg)
+[Installed](docs/images/en/v1.8.1/installed.jpg) · [Local Import](docs/images/en/v1.8.1/import.jpg)
 
 1. **Find a mod.** Open **Featured Mods**, choose **Featured**, **Popular** or **New & updated**, then search, filter by site or sort. Search by equipment name or model and choose 12, 24 or 48 mods per page. Expand a card to see its previews, requirements and verification history. Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
 2. **Review and install.** Download eligible GameBanana and GitHub files in the launcher. For other sources, use the author’s page. In **Local Import**, drop or select multiple archives, folders and patches with their companion files. Preview them even when FX is off. Check local matches and replacement targets, choose variants, review dependencies and conflicts, then select the mods to install. Connect to FX with the game closed to install the batch. Identical files are skipped and failed items can be retried separately. The two built-in tools share **FX HUD Kit**. The launcher can download and verify [MDL3 and HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or import the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
@@ -60,7 +60,7 @@ DXMT upscales the game picture. FX display settings affect the Guest desktop. Un
 
 ![Interface Settings with language, appearance, theme previews and visual effects](docs/images/en/v1.8.0/settings.jpg)
 
-These v1.8.0 windows show an isolated profile with FX stopped and network access disabled. Memory and swap cover the entire Mac.
+Mod Manager screenshots show v1.8.1. The Dashboard and Settings screenshots show v1.8.0. All were taken in an isolated profile with FX off and network access disabled. Memory and swap cover the entire Mac.
 
 ### Install or update
 
@@ -102,9 +102,9 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 按 **⌘3** 打开「MOD 管理」。即使 FX 已关闭，也可看上次同步的安装列表、查看兼容记录、收藏和下载。连接原来的 FX 并退出游戏后，才能更改游戏文件。所有 MOD 和前置组件默认不安装、不启用。
 
-![精选 MOD、搜索、排序、来源筛选和 MOD 网站入口](docs/images/zh-CN/v1.8.0/mods.jpg)
+![精选 MOD、搜索、排序、来源筛选和 MOD 网站入口](docs/images/zh-CN/v1.8.1/mods.jpg)
 
-[已安装](docs/images/zh-CN/v1.8.0/installed.jpg) · [本地导入](docs/images/zh-CN/v1.8.0/import.jpg)
+[已安装](docs/images/zh-CN/v1.8.1/installed.jpg) · [本地导入](docs/images/zh-CN/v1.8.1/import.jpg)
 
 1. **找 MOD**。打开「精选 MOD」，切换精选推荐、热门 MOD 或最新 MOD，再按平台筛选、搜索或排序。可按装备名称或型号搜索，每页显示 12、24 或 48 项。展开卡片即可查看预览、依赖和验证记录。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
 2. **预览并安装**。符合条件的 GameBanana 和 GitHub 文件可在启动器内下载。其他资源请前往作者页面。在「本地导入」拖入或多选压缩包、文件夹、补丁及配套文件。离线也能预览。核对本地匹配结果及替换对象，遇到互斥方案时选定一项，检查依赖和冲突，再勾选要安装的 MOD。退出游戏，启动并连接 FX 后批量安装。已安装的相同文件会跳过，失败项可单独重试。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
@@ -138,7 +138,7 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 
 ![界面设置中的语言、外观、主题预览和动态视觉效果](docs/images/zh-CN/v1.8.0/settings.jpg)
 
-以上截图来自 v1.8.0 的隔离环境。拍摄时 FX 未运行，网络访问已关闭。内存和交换空间显示整台 Mac 的用量。
+MOD 管理截图来自 v1.8.1，总览和设置沿用 v1.8.0 截图。均在隔离环境中拍摄，FX 未运行，网络访问已关闭。内存和交换空间显示整台 Mac 的用量。
 
 ### 安装或更新
 

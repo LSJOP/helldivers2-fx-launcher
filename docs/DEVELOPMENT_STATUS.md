@@ -1,8 +1,8 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.8.1 · 2027010102 · MOD 管理，待确认
+## v1.8.1 · 2027010102 · Stable 候选
 
-`feature/mod-manager` 客户端源码 `c6bb2f0` 已完成[本轮开发和隔离验收](reports/v1.7.0-mod-manager.md#mod-library-v181)，[台账](DEVELOPMENT_TASKS.md#mods181)记录实际覆盖范围和待验证项。保留 v1.8.0 正式发布，未改线上目录或 Release。
+[源码 39eea34](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39eea3447904d685052cb58a1ee462cee9524224) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53130899376) · [签名与增量包](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable181) · [MOD 管理实窗](reports/v1.7.0-mod-manager.md#build181)。[本版台账](DEVELOPMENT_TASKS.md#mods181)记录已复用的验收、目录范围和待验证项。
 
 ## v1.8.0 · 2027010101 · Stable 已发布
 

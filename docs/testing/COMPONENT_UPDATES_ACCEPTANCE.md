@@ -2,6 +2,14 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable181"></a>
+
+## v1.8.0 → v1.8.1 · 2027010102
+
+- [源码 39eea34](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39eea3447904d685052cb58a1ee462cee9524224) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53130899376)。沿用 Stable Ed25519 公钥，两种清单及归档签名通过。已核对产品身份、麦克风说明、十种语言、内置组件、发布摘要和 SHA-256。DMG 404,437,276 B，完整 ZIP 400,843,689 B。
+- 隔离环境中的 v1.8.0（2027010101）更新解析器拒绝改动过的清单。从有效索引读到五条中英文摘要，仅取 45,681,897 B 的 Core，复用 RF-FEX 与 Proton-JE，重建 450,632,407 B 完整目标文件树。签名和完整包回退均通过，重建与完整 ZIP 的 App 签名一致。
+- 复用[MOD 管理验收](../reports/v1.7.0-mod-manager.md#build181)。未执行原地升级，未启动 FX 或游戏，未改动已有安装。回退保留 [v1.8.0](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0)。私有证据位于 `evidence/mod-181/v1.8.1-2027010102/` 下的 `acceptance.json`、`sign.log`、`checks/probe-staged.log` 和 `size-delta.json`。
+
 <a id="stable180"></a>
 
 ## v1.7.0 → v1.8.0 · 2027010101

@@ -2146,6 +2146,102 @@
       "runtime_state": "Signed Stable ZIP in a private, disconnected profile. FX off and network disabled. mods-local.",
       "sha256": "bc8285e1d36d3ab0b9a5d71e7dbf1ea15f85d7582e40523e5bb25536980334f1",
       "path": "docs/images/zh-CN/v1.8.0/import.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:30:41.988649+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods.",
+      "sha256": "0305f8c9600f58d83db998b09ec99b6871077ddb844847c20d497f37d37293c7",
+      "path": "docs/images/en/v1.8.1/mods.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:31:23.645573+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods-installed.",
+      "sha256": "68f74801258ceb0eecfb9cce9126de4784c39ddb77e5c59edd6695f472213c4f",
+      "path": "docs/images/en/v1.8.1/installed.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:31:24.614573+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods-local.",
+      "sha256": "1b66091e14cb9bcfaa4168c1f2e48c0bb761dd1dafea846acc14230e9bbef57e",
+      "path": "docs/images/en/v1.8.1/import.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:30:34.126305+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods.",
+      "sha256": "77480f7d33b0e2c41487719637ebdb13080daf26d0cc329e1047d6b5f97bdbd2",
+      "path": "docs/images/zh-CN/v1.8.1/mods.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:30:35.088569+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods-installed.",
+      "sha256": "a004f9e9bc2c4aea2b50c55abbac52a5d51338582a3f51f132e21f180a30b7d5",
+      "path": "docs/images/zh-CN/v1.8.1/installed.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.8.1",
+      "app_build": "2027010102",
+      "source_base_commit": "39eea3447904d685052cb58a1ee462cee9524224",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-01T11:30:36.045491+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods-local.",
+      "sha256": "625b199711a587847812fc100e3c57156d360419f1b027ade6b419dca49ae6f3",
+      "path": "docs/images/zh-CN/v1.8.1/import.jpg"
     }
   ],
   "proton_fx_standalone_selector_review": {

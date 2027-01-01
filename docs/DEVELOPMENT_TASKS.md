@@ -5,9 +5,11 @@
 <a id="mods181"></a>
 ## v1.8.1 · 2027010102 · MOD 浏览、下载与管理
 
-- 2027-01-01（UTC+8），`feature/mod-manager` 客户端源码 `c6bb2f0e9280d17f8363774c61f56aad4c002092`，未发布。沿用 v1.8.0 与 `6762d06`。卡片精修及离线能力保留，补齐分页、受限直下、装备与资源冲突、本地匹配、分享、更新提醒、最近浏览和空间管理。同步中英文说明和 10 种语言。
+- 2027-01-01（UTC+8），`feature/mod-manager` 客户端源码 `c6bb2f0e9280d17f8363774c61f56aad4c002092`。沿用 v1.8.0 与 `6762d06`。卡片精修及离线能力保留，补齐分页、合规直连下载、装备与资源冲突、本地匹配、分享、更新提醒、最近浏览和空间管理。同步中英文说明和 10 种语言。
 - [研发与验收记录](reports/v1.7.0-mod-manager.md#v181-针对性验收)包含两个真实 GameBanana 包的隔离安装、失败恢复、重复识别、卸载及离线实窗。`evidence/mod-181/browse/verified.json` 汇总 53 项检查和 10 个视觉区域。`pin-assets.log` 记录最后一次纯平台逻辑变动后的应用包保护检查。
-- [目录字段](reports/v1.7.0-mod-manager.md#v181-可选识别字段)向后兼容，线上只读核对至 `94334e5`。已验证目录引用的 GameBanana JPEG。自托管 Raw WebP 尚缺真实样本，本机未安装英译简中语言包。未启动 FX 或游戏。等用户确认后再按正式版流程接续。
+- [目录字段](reports/v1.7.0-mod-manager.md#v181-可选识别字段)向后兼容，正式候选沿用 `142ae9d` 的原始 JSON。已验证目录引用的 GameBanana JPEG。自托管 Raw WebP 尚缺真实样本，本机未安装英译简中语言包。未启动 FX 或游戏。
+- [首次构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53129800707)发现目录去重测试把不同的 GameBanana 原帖计作同一个样本。已改为按原帖核对去重、热度和兼容性，目录测试六组通过。修复仅涉及测试，未改动客户端和目录数据。
+- 已获正式发布授权。[源码 39eea34](https://github.com/LSJOP/helldivers2-fx-launcher/commit/39eea3447904d685052cb58a1ee462cee9524224) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53130899376) · [签名、增量与回退](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable181) · [中英文实窗](reports/v1.7.0-mod-manager.md#build181)。沿用本版已有验收。
 
 <a id="mods180"></a>
 ## v1.8.0 · 2027010101 · MOD 管理、界面设置、首次引导和环境检查
