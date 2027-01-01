@@ -190,3 +190,27 @@
 | nexus-20473 / visual / 1.0 | [Dune Solid Color Shields](https://www.nexusmods.com/helldivers2/mods/20473) · [FkPhEw](https://www.nexusmods.com/users/248151884) | 官方公开近期 v1.0，作者明示仅色彩；绿色预览作者声明AI编辑，不作为实图收录。不填虚构装备资源键。 官方当前主附件 79962 VERIFIED，精确563,738 B，未获取原包字节所以不写SHA。 |
 
 本批15项的公开 Nexus GraphQL 项目状态与当前主附件平台扫描均已核对为 published/VERIFIED；VERIFIED 是平台安全扫描，不代表本项目已下载、导入或实机验证。只在精确当前单一附件明确时写 fileSize；多文件或项目/附件版本不一致者留空。所有新游戏资源保持原作者页手动入口，SHA及下载直链均空，当前兼容未知。已排除多银行重复键导致本版导入拒绝的 Kai's Special Cape（GitHub/Nexus 同作）、未授权移植及新的敌情/弹道、实时瞄准工具；未引入新运行前置，也未更换已经验证过的 MDL3/Hub 正式版本。
+
+## 在线目录扩充第 5 批（2027-01-01 UTC）
+
+新增 15 个独立原始发布条目：62 → 77。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-19791 / weapon / 1 | [PLAMFORT Weapon System](https://www.nexusmods.com/helldivers2/mods/19791) · [KIMSPY](https://www.nexusmods.com/users/79365558) | 原作者项目与正式主78658 VERIFIED/86,437,433 B；与 Dunlop 等离子组合有同型号潜在冲突，但作者及原创造型独立。未验证实机或原包SHA。 |
+| nexus-20296 / visual / 1.0 | [Hall of the Fallen](https://www.nexusmods.com/helldivers2/mods/20296) · [EndFfranxsFf](https://www.nexusmods.com/users/69718803) | 官方主79351 VERIFIED/101,241,684 B，作者原帖为本机舰船内部视觉改造；共用材质可能影响其他房间，和同舰布局修改冲突。无包SHA/图库。 |
+| nexus-19695 / armor / 1 | [Better goggles for Dune P-26 Death Commando helmets](https://www.nexusmods.com/helldivers2/mods/19695) · [PlainFurniture](https://www.nexusmods.com/users/23778059) | 作者明确头盔外观材质修改，不改变游戏视野/数据；原游戏型号 PS-26（标题 P-26 为原帖拼写）。主77342 VERIFIED/2,919,225 B。 |
+| nexus-20410 / armor / 1 | [Bulwark Helmet Edit](https://www.nexusmods.com/helldivers2/mods/20410) · [Humbug0](https://www.nexusmods.com/users/241898039) | 官方主79750 VERIFIED/595,453 B，原作者说明视觉造型，不编造头盔编号、键及获准图片。 |
+| nexus-12693 / audio / 1.5.1 | [The Cat 2 Helldiver Voice Pack](https://www.nexusmods.com/helldivers2/mods/12693) · [SunsBetweenStardust](https://www.nexusmods.com/users/29699120) | 作者明确真人原始录音与团队署名，未调用外部音乐。官方当前项目1.5.1，主RAR附件1.5.2/VERIFIED，不混写包大小和项目版本。 |
+| nexus-14887 / audio / 1 | [Fandiver Voice Pack (RU)](https://www.nexusmods.com/helldivers2/mods/14887) · [Olegushka243](https://www.nexusmods.com/users/277626421) | 作者确认自录而非搬运别作录音；项目v1、主附件v6 VERIFIED，留包大小空。无原包/图库，不转载声音。 |
+| nexus-19600 / audio / 1 | [Fandiver Dispatcher Voice Pack (RU)](https://www.nexusmods.com/helldivers2/mods/19600) · [Olegushka243](https://www.nexusmods.com/users/277626421) | 正式项目v1、主文件v2 VERIFIED；同作者但真实独立 NPC 声音对象，不把同语音槽变体重复收。作者仅自报HD2MM导入。 |
+| nexus-19581 / audio / 1 | [Orbital Strike Warning - Voice Replacement Chinese Alert](https://www.nexusmods.com/helldivers2/mods/19581) · [AVIRSxSirin](https://www.nexusmods.com/users/199360349) | 作者对个人非商业模组包注明署名许可；本次依然只引用原帖，不下载录音，不转载。三个主附件同版本 VERIFIED，单包大小留空。 |
+| nexus-20235 / audio / 1 | [Franxs Vanilla Weapons and Stratagems Sound Rework](https://www.nexusmods.com/helldivers2/mods/20235) · [EndFfranxsFf](https://www.nexusmods.com/users/69718803) | 作者原文只重混本作原声音源、Build 27243501；官方主79150 VERIFIED/691,776,647 B。取现有游戏版本的独立作品，HellForge专版不重复；非本项目实测。 |
+| nexus-13439 / hud / 3 | [Better Enemy variant Icons UI mod](https://www.nexusmods.com/helldivers2/mods/13439) · [Lazey12](https://www.nexusmods.com/users/163027958) | 原作者公开原图标替换，无新敌人定位/隐藏信息；项目v3，具体主附件v8 VERIFIED，留单包大小空。 |
+| nexus-16432 / hud / 1.1 | [Alternative Titles](https://www.nexusmods.com/helldivers2/mods/16432) · [W0LF007](https://www.nexusmods.com/users/62968841) | 官方项目v1.1，主文件v1.3 VERIFIED；纯原有显示文字，和既有称号图标着色方案作用不同，不写包大小。 |
+| nexus-2002 / hud / 3.0.9 | [Better Map Markers](https://www.nexusmods.com/helldivers2/mods/2002) · [SoaringSimurgh](https://www.nexusmods.com/users/240314507) | 近版公开 v3.0.9 主75925 VERIFIED/2,137,835 B；作者描述的是既有地图符号改画，不注入新敌情或地图坐标。 |
+| nexus-7439 / visual / 7.0 | [Hip Backpack](https://www.nexusmods.com/helldivers2/mods/7439) · [protogenHC](https://www.nexusmods.com/users/214280868) | 原帖作者自称me、实际发布账户 protogenHC；官方主77167 VERIFIED/82,844,010 B，仅改变装备显示位置，原功能容量不变。 |
+| nexus-1533 / armor / 1.1 | [Black Sash Cape - Will of the People - Stars and Suffrage](https://www.nexusmods.com/helldivers2/mods/1533) · [StirFriedNoodles](https://www.nexusmods.com/users/68580263) | 版本日期虽旧，[作者置顶FAQ](https://www.nexusmods.com/helldivers2/mods/1533?tab=posts)明确声称 Wings of Annihilation 8.0.1 可用，索引近期可读；不伪造FAQ编辑日期或 FX 实测。两附件4735/4736 VERIFIED、不同原对象同作品。 |
+| nexus-6276 / armor / 25.0 | [Helldivers Unified Armoury](https://www.nexusmods.com/helldivers2/mods/6276) · [bangboom5](https://www.nexusmods.com/users/62889976) | 作者原帖明确原版色彩/网格搭配；近期正式主79010 VERIFIED/276,518,978 B，超过旧客户端自动直下256MiB门禁，保留原作者页手动入口。联名辅助包不重复入库。 |
+
+本批15项均来自已逐项核对的原作者发布页，项目日期、版本和必要作者事实由此前的公开官方响应校对。当前主附件核实为VERIFIED（仅平台状态），不声称下载安装、运行或游戏兼容性。所有内容均为编辑筛选及自撰双语简介，链接原作者发布页；不复制平台原文、原素材、统计数据库或第三方图片。因平台明确限制不再新增批量/自动查询，不将批量候选池复制到目录。旧版披风1533由作者FAQ明确仍兼容8.0.1，仍标FX未实测。
