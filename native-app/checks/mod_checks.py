@@ -589,7 +589,7 @@ class Transaction(unittest.TestCase):
         manual = self.data / (BANK + ".patch_0")
         manual.write_bytes(b"third party")
         preview.write_text(json.dumps(self.call("scan")))
-        run_import([renamed], preview=preview, code="conflict")
+        run_import([renamed], preview=preview, code="unindexed")
         self.assertEqual(manual.read_bytes(), b"third party")
 
     def test_no_incidental_removal_of_unrelated_components(self):
@@ -848,7 +848,7 @@ class Transaction(unittest.TestCase):
         self.call("remove", a, b, c)
         self.assertFalse(any(self.data.iterdir()))
         dest.write_bytes(b"external")
-        with self.assertRaisesRegex(self.error, "conflict"):
+        with self.assertRaisesRegex(self.error, "unindexed"):
             self.call("install", upload=("C",), acceptOverlap=True)
         self.assertEqual(dest.read_bytes(), b"external")
 

@@ -70,7 +70,7 @@ struct ModImport: Sendable {
             let banks = Set(package.files.map { String($0.key.prefix(16)) })
             if let unknown = inventory.items.first(where: {
                 $0.origin == "unknown" && banks.contains(String($0.name.prefix(16)).lowercased())
-            }) { return .init(.conflict, unknown.name) }
+            }) { return .init(.unindexed, unknown.name) }
         }
         return newContent ? nil : .init(.duplicate, packages.first?.name ?? "")
     }

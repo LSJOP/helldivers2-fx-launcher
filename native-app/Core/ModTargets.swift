@@ -87,6 +87,33 @@ extension ModListing {
     }
 }
 
+/// Built once per catalog snapshot. Sharing just one texture or a bank is
+/// insufficient to label an unrecognized patch with another author's model.
+struct ModTargetIndex: Sendable {
+    private let entries: [ModReplacement]
+
+    init(_ offers: [ModOffer] = []) {
+        var byKey = [String: ModReplacement]()
+        var ambiguous = Set<String>()
+        var candidates = [ModReplacement]()
+        for offer in offers {
+            for item in offer.listing?.replacementTargets ?? [] {
+                guard let keys = item.resourceKeys, !keys.isEmpty else { continue }
+                for key in keys {
+                    if let prior = byKey[key], !prior.sameEquipment(item) { ambiguous.insert(key) }
+                    else { byKey[key] = item }
+                }
+                candidates.append(item)
+            }
+        }
+        entries = candidates.filter { ambiguous.isDisjoint(with: $0.resourceKeys ?? []) }
+    }
+
+    func matches(_ keys: Set<String>) -> [ModReplacement] {
+        entries.filter { $0.resourceKeys.map { keys.isSuperset(of: $0) } == true }
+    }
+}
+
 struct ModScope: Sendable {
     struct Relationship: Sendable {
         enum Level { case exact, possible, unknown, inactive }
@@ -102,23 +129,18 @@ struct ModScope: Sendable {
     let measured: Bool
     let targets: [ModReplacement]
 
-    init(id: String, name: String, actual: Set<String>?, listing: ModListing?, offers: [ModOffer] = []) {
+    init(id: String, name: String, actual: Set<String>?, listing: ModListing?, index: ModTargetIndex = .init()) {
         self.id = id
         self.name = name
         measured = actual?.isEmpty == false
         keys = actual ?? listing?.declaredKeys ?? []
         var found = listing?.replacements.filter {
             guard let refs = $0.resourceKeys, !refs.isEmpty, let actual else { return true }
-            return !actual.isDisjoint(with: refs)
+            return actual.isSuperset(of: refs)
         } ?? []
         if let actual, !actual.isEmpty {
-            // Require explicit per-object keys. A shared bank is never a map.
-            for offer in offers {
-                for item in offer.listing?.replacementTargets ?? [] where
-                    item.resourceKeys.map({ !actual.isDisjoint(with: $0) }) == true &&
-                    !found.contains(where: { $0.sameEquipment(item) }) {
-                    found.append(item)
-                }
+            for item in index.matches(actual) where !found.contains(where: { $0.sameEquipment(item) }) {
+                found.append(item)
             }
         }
         targets = found

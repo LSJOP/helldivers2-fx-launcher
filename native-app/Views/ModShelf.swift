@@ -245,7 +245,7 @@ private struct ModCard: View {
                 let keys = item?.version == entry.version ? item?.resourceKeys.map(Set.init) : nil
                 ModTargetDetails(manager: manager, copy: copy,
                                  scope: ModScope(id: entry.installID, name: entry.name, actual: keys,
-                                                 listing: offer.listing, offers: manager.recommendations.offers))
+                                                 listing: offer.listing, index: manager.recommendations.targetIndex))
             }
             dependencies
             VStack(alignment: .leading, spacing: 6) {

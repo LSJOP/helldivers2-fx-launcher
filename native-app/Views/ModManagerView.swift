@@ -500,6 +500,7 @@ struct ModCopy {
         case .changed: "ui.mod.errChanged"
         case .running: "ui.mod.running"
         case .conflict, .overlap: "ui.mod.errConflict"
+        case .unindexed: "ui.mod.unindexedBank"
         case .missing: "ui.mod.errMissing"
         case .cycle: "ui.mod.errCycle"
         case .version: "ui.mod.errVersion"

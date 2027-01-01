@@ -330,6 +330,14 @@ private func expect(_ ok: Bool, _ name: String) throws {
         draft.resources[local.id] = [key]
         let offer = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [.init(items: [listing], catalogBuild: "12345")]))
             .first { $0.id == listing.id }!
+        var multi = listing
+        multi.replacementTargets = [.init(kind: .armor, model: "B-02", resourceKeys: [key, other])]
+        let alternate = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [.init(items: [multi], catalogBuild: "12345")]))
+            .first { $0.id == multi.id }!
+        try expect(ModTargetIndex([alternate]).matches([key]).isEmpty &&
+                   ModTargetIndex([offer, alternate]).matches([key]).isEmpty &&
+                   ModTargetIndex([alternate]).matches([key, other]).first?.model == "B-02",
+                   "partial or ambiguous resources do not identify equipment")
         let matcher = ModMatcher([offer], history: .init())
         var batch = ModBatch(rows: [.init(source: "Cape", choices: [.init(name: "Choice", payload: draft)])])
         matcher.enrich(&batch, from: 0)

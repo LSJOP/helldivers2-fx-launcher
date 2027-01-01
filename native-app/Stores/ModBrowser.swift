@@ -33,7 +33,9 @@ extension ModManager {
 
     func resumeSection() {
         gallery = nil
-        restoreOffset = offsets[section]
+        // A new tab starts at the page header. Only a deliberate page
+        // turn or jump to a related item targets the list anchor.
+        restoreOffset = offsets[section] ?? 0
         scrollTicket &+= 1
         filterItems()
     }

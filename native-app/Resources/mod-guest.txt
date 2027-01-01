@@ -793,7 +793,9 @@ class Inventory:
             banks = {f["key"][:16] for f in item["files"]}
             for bank in banks:
                 other = next((n for n in self.unknown if n.lower().startswith(bank + ".patch")), None)
-                check(not other, "conflict", other or "")
+                # A manual patch may occupy an unknown slot. Protect the file
+                # without claiming that its unparsed resources overlap.
+                check(not other, "unindexed", other or "")
                 if bank not in counters:
                     counters[bank] = 0
             index = set()

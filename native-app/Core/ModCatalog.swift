@@ -82,7 +82,7 @@ struct ModFailure: Error, Sendable {
     enum Code: String, Sendable {
         case catalog, unsafe, invalid, large, unsupported, options, incomplete, script, download
         case duplicate, space, target, busy, changed, running, conflict, overlap, missing, cycle, version
-        case order, shared, update, recovery, restored, disconnected, stale, damaged, config
+        case order, shared, update, recovery, restored, disconnected, stale, damaged, config, unindexed
     }
 
     let code: Code

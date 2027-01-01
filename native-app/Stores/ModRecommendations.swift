@@ -11,9 +11,11 @@ final class ModRecommendations {
     private(set) var offers: [ModOffer] = [] {
         didSet {
             offersByInstallID = Dictionary(offers.map { ($0.entry.installID, $0) }, uniquingKeysWith: { first, _ in first })
+            targetIndex = ModTargetIndex(offers)
         }
     }
     private(set) var offersByInstallID: [String: ModOffer] = [:]
+    private(set) var targetIndex = ModTargetIndex()
     private let verification = ModVerificationStore()
     private(set) var evidence = ModEvidence()
     private(set) var refreshing = false

@@ -6,13 +6,13 @@ extension ModManager {
         let current = offer(for: item.id)?.listing
         let record = current?.version == item.version ? current : (saved?.version == item.version ? saved : nil)
         return ModScope(id: item.id, name: item.name, actual: item.resourceKeys.map(Set.init),
-                        listing: record, offers: recommendations.offers)
+                        listing: record, index: recommendations.targetIndex)
     }
 
     func scopeForPackage(_ package: ModPackage, in payload: ModImport) -> ModScope {
         let listing = offer(for: package.id)?.listing
         return ModScope(id: package.id, name: package.name, actual: payload.resources[package.id],
-                        listing: listing?.version == package.version ? listing : nil, offers: recommendations.offers)
+                        listing: listing?.version == package.version ? listing : nil, index: recommendations.targetIndex)
     }
 
     func relationships(_ scope: ModScope, preview: Bool) -> [ModScope.Relationship] {
@@ -97,15 +97,9 @@ struct ModTargetDetails: View {
                 } label: {
                     Text(verbatim: label).fixedSize(horizontal: false, vertical: true)
                 }
-                if !risks.isEmpty {
-                    let certain = risks.contains { $0.level == .exact }
-                    Button { expanded.toggle() } label: {
-                        Label(copy(certain ? "ui.mod.exactConflict" : "ui.mod.possibleConflict") +
-                              " · " + risks.map(\.name).prefix(3).joined(separator: ", ") +
-                              (risks.count > 3 ? " …" : ""), systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-                    }.buttonStyle(.plain)
-                } else if !unknown.isEmpty {
+                signal(risks.filter { $0.level == .exact }, title: "ui.mod.exactConflict")
+                signal(risks.filter { $0.level == .possible }, title: "ui.mod.possibleConflict")
+                if !unknown.isEmpty {
                     Text(copy("ui.mod.noIndex") + " · \(unknown.count)").foregroundStyle(.secondary)
                 }
             }
@@ -114,6 +108,16 @@ struct ModTargetDetails: View {
                     .disabled(manager.working)
             }
         }.font(TacticalTypography.caption).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func signal(_ rows: [ModScope.Relationship], title: String) -> some View {
+        if !rows.isEmpty {
+            Button { expanded.toggle() } label: {
+                Label(copy(title) + " · " + rows.map(\.name).prefix(3).joined(separator: ", ") +
+                      (rows.count > 3 ? " …" : ""), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }.buttonStyle(.plain)
+        }
     }
 
     private func relationView(_ relation: ModScope.Relationship) -> some View {
