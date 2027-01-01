@@ -5,6 +5,8 @@
 <a id="mods181"></a>
 ## v1.8.1 · 2027010102 · MOD 浏览、下载与管理
 
+- [v1.8.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.1) 已发布并设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53132494377)与[公开更新检查](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable181)通过。GitHub 浅色、深色和窄屏布局已核对，语言入口、图片和正式下载地址有效。
+
 - 2027-01-01（UTC+8），`feature/mod-manager` 客户端源码 `c6bb2f0e9280d17f8363774c61f56aad4c002092`。沿用 v1.8.0 与 `6762d06`。卡片精修及离线能力保留，补齐分页、合规直连下载、装备与资源冲突、本地匹配、分享、更新提醒、最近浏览和空间管理。同步中英文说明和 10 种语言。
 - [研发与验收记录](reports/v1.7.0-mod-manager.md#v181-针对性验收)包含两个真实 GameBanana 包的隔离安装、失败恢复、重复识别、卸载及离线实窗。`evidence/mod-181/browse/verified.json` 汇总 53 项检查和 10 个视觉区域。`pin-assets.log` 记录最后一次纯平台逻辑变动后的应用包保护检查。
 - [目录字段](reports/v1.7.0-mod-manager.md#v181-可选识别字段)向后兼容，正式候选沿用 `142ae9d` 的原始 JSON。已验证目录引用的 GameBanana JPEG。自托管 Raw WebP 尚缺真实样本，本机未安装英译简中语言包。未启动 FX 或游戏。
