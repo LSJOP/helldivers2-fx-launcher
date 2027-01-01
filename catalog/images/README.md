@@ -4,7 +4,7 @@
 
 ## 已核查资源 / Artwork status
 
-截至 2027-01-01 UTC：在线目录 14 项，真实封面 1、缩略图 1、额外预览图 3，均来自同一 MOD 的 GameBanana 官方 CDN（5 个链接，实测共 311,900 B）；实际仓库图片二进制 0（0 B）。第三方原图仅在平台和作者允许展示时引用，不因原页面公开就认定有复用许可。前置组件和无适合效果图的项目继续使用客户端分类图案。
+2027-01-01 UTC 首次接入真实图片时的目录为 14 项、真实封面 1、缩略图 1、额外预览图 3，均来自同一 MOD 的 GameBanana 官方 CDN（5 个链接，实测共 311,900 B）；实际仓库图片二进制 0（0 B）。第三方原图仅在平台和作者允许展示时引用，不因原页面公开就认定有复用许可。前置组件和无适合效果图的项目继续使用客户端分类图案。
 
 | MOD ID | 功能分类 | 作者与原发布页 | 图片审核状态 |
 |---|---|---|---|
@@ -106,3 +106,26 @@
 | nexus-19896 / visual / 1.0 | [PseudoAegle · BOM-30 Stone Burner Explosion Recolored](https://www.nexusmods.com/helldivers2/mods/19896)（2026-12-18，站内公开版本和扫描状态） | BOM-30 爆炸配色；独立于箱体外观 MOD。作者明确不改变数值或作用范围。图片授权未明。 |
 
 以上五项使用此前核实的作者主页（Code042、PseudoAegle），作者源中可核对装备名的已填写，未获取当前版本完整原 ZIP，故不写包大小、下载直链、文件 SHA 或资源键、不声称实机兼容。AR-107 Legacy 同作者同原武器的近似变体暂不重复收录；尚未完成平台扫描或下载未开放的 Mercdivers 载具涂装不收录。Nexus 目前原作者页面通过公开索引核实，未尝试绕过授权或扫描限制。
+
+## 在线目录扩充第 2 批（2027-01-01 UTC）
+
+新增 14 个独立原始发布条目：19 → 33。旧 ID、安装与兼容性资料逐项保留。新条目兼容未实测，获准有效原图以外不搬图，不把外部工具冒充可直接安装的游戏补丁。
+
+| ID / 功能分类 / 版本 | 作者、原始发布页 | 审核依据与缺口 |
+|---|---|---|
+| nexus-11239 / armor / 1.1 | [B-01 Tactical Uniformity Project - Helmet Overhaul](https://www.nexusmods.com/helldivers2/mods/11239) · [Strelitzia and Plain Furniture](https://www.nexusmods.com/users/102165173) | 近期 1.1 正式原帖和发布者主页已核查；作者提及配套装甲为推荐而非运行前置。未核实逐件原头盔型号、包/图权限，留空。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-4580 / armor / 2.3 | [Helldiverized Armor Archive](https://www.nexusmods.com/helldivers2/mods/4580) · [HOWLER-1](https://www.nexusmods.com/users/189617007) | 官方近期 v2.3；Arsenal 是作者要求的桌面导入工具而非游戏运行组件，本目录不保证 FX 安装。缺逐件对象/包和图库授权。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-5565 / armor / 2.3 | [Helldiverized Cape Archive](https://www.nexusmods.com/helldivers2/mods/5565) · [HOWLER-1](https://www.nexusmods.com/users/189617007) | 近期 v2.3；与同作者装甲合集作用对象不同，不重复。桌面管理器仅导入流程；未获包/图授权。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-20049 / armor / 1.0.0 | [Decorated Hero - Five Commemorative Capes](https://www.nexusmods.com/helldivers2/mods/20049) · [digitalKaizer](https://www.nexusmods.com/users/32798390) | 正式 1.0.0 原作者原创主题外观；未核实逐个原披风名，不猜。宣传有 AI media 标记，不把宣传图当实际效果图、不搬图。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-13724 / armor / 1.9 | [Jack's Custom Cape Remover - JCCR (December Update)](https://www.nexusmods.com/helldivers2/mods/13724) · [JackR5](https://www.nexusmods.com/users/112096108) | 原作者近期 December Update 1.9；仅本地外观。未取得单套部署原件及独立图许可。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-20400 / visual / 1.1 | [Motor Pool - Vehicle Liveries](https://www.nexusmods.com/helldivers2/mods/20400) · [PseudoAegle](https://www.nexusmods.com/users/264429559) | 原作者公开描述及附件页证实是原创静态载具配色，区别于动态生物群系迷彩；官方匿名 Nexus GraphQL 最新发布 v1.1（旧索引 v1.0），多附件故不猜包大小或指纹，不搬图。 |
+| nexus-20491 / utility / 0.1.2 | [HD2 Cape Studio - Browser Cape Designer and 4K Mod Exporter](https://www.nexusmods.com/helldivers2/mods/20491) · [IjichiNijikaaa](https://www.nexusmods.com/users/221542740) | Nexus 官方匿名 API 确认当前 v0.1.2 及发布者 daiana1，与[实际原作者仓库](https://github.com/IjichiNijikaaa/HD2-Cape-Studio)明确是同一工具；GitHub 无 Release，合并成一个来源，不假作直接可安装 MOD。 |
+| nexus-20331 / visual / 1 | [Supply Pack Appearance Mod](https://www.nexusmods.com/helldivers2/mods/20331) · [mlains2](https://www.nexusmods.com/users/240145364) | 近期公开作者说明与扫描状态核实；Nexus 官方匿名 GraphQL userByName 返回作者 memberId 240145364。原装备由原作者指出；没有实际部署包或图库外部展示许可。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-19662 / audio / 1.1 | [WAR TAPES - A Cinematic Reverb Audio Mix](https://www.nexusmods.com/helldivers2/mods/19662) · [VAXIStaa](https://www.nexusmods.com/users/2616663) | 近期 v1.1 原作者公开页与账号核实，原游戏录音重混而非外部受保护录音；纯声音体验。不放音乐、不下载/镜像受限素材，兼容未实测。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-9747 / audio / 1.3.9 | [Better Feedback Sounds](https://www.nexusmods.com/helldivers2/mods/9747) · [SoaringSimurgh](https://www.nexusmods.com/users/240314507) | v1.3.9 近期更新、修复原拾取声音，原作者页确认；只调整旧提示反馈音量，不提供隐藏数据。原资源键未验证，图不适用。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-5887 / hud / 8.0.0 | [WASD Stratagem and Terminal Icons](https://www.nexusmods.com/helldivers2/mods/5887) · [notacaine](https://www.nexusmods.com/users/186691095) | 当前游戏大更新后的 v8.0.0 原作者文件页/用户页核对；仅替换已有方向键图标，与实际按键/自动输入无关。无可靠原包数据或图片展示授权，不写直链或地图/装备键。 官方匿名 Nexus GraphQL v2 已核对 published 状态、精确作者ID及版本和UTC时间。 |
+| nexus-20512 / weapon / 1 | [Ceremonial AR-23L Liberator Legacy](https://www.nexusmods.com/helldivers2/mods/20512) · [ECyberboi](https://www.nexusmods.com/profile/ECyberboi) | 原作者近期正式发布和作者主页核对；刺刀外观而非新增玩法。未确认包或图片展示授权。 |
+| nexus-10741 / armor / 3.5.2 | [Helldivers II SR-64 Cinderblock Helmet Rework](https://www.nexusmods.com/helldivers2/mods/10741) · [Actius2](https://www.nexusmods.com/profile/Actius2) | 3.5.2 更新后原帖与作者主页核对，原头盔明确、无装备键；图许可未明。 |
+| nexus-19490 / armor / 1 | [ChaosDrivers - Helldrivers Armor Overhaul](https://www.nexusmods.com/helldivers2/mods/19490) · [Dragoness573](https://www.nexusmods.com/profile/Dragoness573) | 当日更新 v1、原作者/原帖核对，原装备明确。不重复纳入同作者相同主题近似色变，未取得布料/纹理资源键与图库授权。 |
+
+公开 Nexus GraphQL 对 11 项进行当前正式状态、原作者 ID、版本与 UTC 时间交叉核对，3 项此前通过公开原帖及实际作者主页核对。新增的披风、头盔、装甲、武器、载具、音效、现有方向键图标来自不同发布条目；Cape Studio 是一个跨平台浏览器制作工具，GitHub/Nexus 同项目仅保留一个参考条目。无授权实图则维持分类图案。Nexus 用户主页均为核实的实际发布帐号。旧版本或未查明依赖、增强敌情/瞄准、版权不明的资源暂不收录。
