@@ -60,3 +60,36 @@
 没有合适图片或授权不明，保持图片字段为空。不创建图片占位符。发现临时网络错误时保留之前有效资源。
 
 图片变更时按图片摘要更新对应独立版本（`thumbnailVersion`、`coverVersion`、`previewVersions`），同步共享 `imageVersion` 和 `imageUpdatedAt`，再更新目录顶层 `updatedAt`。预览版本数量、顺序与 `previewImages` 一致；版本字段采用 1–80 B 字符串，时间统一 UTC ISO 8601 秒级格式。无实际变化不修改时间戳或提交文件。维护图片不能更改 MOD 版本、包摘要、下载链接、依赖、安装与兼容验证记录。
+
+## 装备与本地匹配资料（2027-01-01 UTC）
+
+本次在线条目仍为 14 项、10 个功能分类。仅新增展示与内容匹配元数据；原条目 ID、顺序、原作者、来源、版本、依赖、下载地址、包大小、包摘要、Build、兼容性、历史实测、图片字段均不变。原作者页面声明的被替换装备仅作搜索和可能冲突参考，不能取代实际资源匹配。部署指纹按真实导入成员计算，含零字节配套文件及重复摘要，不含说明、图片、作者清单、工具或安装程序。版本和包原始身份不匹配时不得复用指纹。
+
+| MOD id / 版本 | 装备证据及范围 | `fileSHA256` 项数 / `contentSHA256` | 依据与限制 |
+|---|---|---|---|
+| `session` / 1.1.0 | 无可靠单件装备映射，留空 | 3 / `b6679961eecb78cc7e8770f70819cdb3d6523a3bbb94cba6f6bd4a18dd817806` | 已发布 v1.8.0 与开发 v1.8.1 内置固定成员表逐项一致，并匹配该版本原包 SHA / 作者 / 来源 / 依赖；历史 7 项真实导入门禁已通过。本轮使用固定表，不声称重新取得该 ZIP。 |
+| `supplies` / 1.1.0 | 无可靠单件装备映射，留空 | 3 / `afc4edff10373733f3e23b67930f2dfaca8709bb0a658315681c1f0ecac2a11f` | 已发布 v1.8.0 与开发 v1.8.1 内置固定成员表逐项一致，并匹配该版本原包 SHA / 作者 / 来源 / 依赖；历史 7 项真实导入门禁已通过。本轮使用固定表，不声称重新取得该 ZIP。 |
+| `ping` / 0.1.3 | 无可靠单件装备映射，留空 | 3 / `24d180a94e1055f14048042e8e61f3e2e571302ce416f8ed88b5c2bbea0a5ded` | 已发布 v1.8.0 与开发 v1.8.1 内置固定成员表逐项一致，并匹配该版本原包 SHA / 作者 / 来源 / 依赖；历史 7 项真实导入门禁已通过。本轮使用固定表，不声称重新取得该 ZIP。 |
+| `reminder` / 1.0.0 | 无可靠单件装备映射，留空 | 3 / `a2f09eb89964ffcf50d30efb3a6518aeadef003fdbeb438b02e3abe34b7760ee` | 本次读取原始固定 ZIP（2,293 B），原包 SHA 与旧目录一致，3 成员实测完全吻合；原作者 manifest 的 Name/Author/ModVersion/GUID 匹配。 |
+| `mdl3` / 3.6.0-dev.1 | 无可靠单件装备映射，留空 | 2 / `d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c` | 本次匿名读取作者 A8FQ 原 ZIP（15,976,602 B、原包 SHA 与目录一致）；与正式及开发内置清单逐个部署成员和字节数比对。取各自独立部署选项，非整包全部内容。未给共享 GUID 强行分配两个身份。 |
+| `camo` / 2 | 32/89（部分，见下文） | — | 原作者 v2 描述及分组原装备列表；没有可确认的单一选项原 ZIP，不能生成指纹或资源键。 |
+| `hudkit` / 1.0.0 | 无可靠单件装备映射，留空 | 3 / `2c8cf19623eb4f694bdefba19e5f22538f3624cc5bd717d4c02ed3d8ef63da0d` | 已发布 v1.8.0 与开发 v1.8.1 内置固定成员表逐项一致，并匹配该版本原包 SHA / 作者 / 来源 / 依赖；历史 7 项真实导入门禁已通过。本轮使用固定表，不声称重新取得该 ZIP。 |
+| `hub` / 0.7.5 | 无可靠单件装备映射，留空 | 3 / `10c65307350a58442c183d78eb93769d0843bff0e45941a032c3cf61369e8abf` | 本次匿名读取作者 A8FQ 原 ZIP（15,976,602 B、原包 SHA 与目录一致）；与正式及开发内置清单逐个部署成员和字节数比对。取各自独立部署选项，非整包全部内容。未给共享 GUID 强行分配两个身份。 |
+| `skaian-stratagem-icons` / 10.0 | 无可靠单件装备映射，留空 | — | 作者 v10.0 为战略配备 HUD 图标重绘，不是实际装备外观替换；没有取得原 ZIP，暂不写装备、指纹或资源键。 |
+| `helmet-voice-filter-remover` / 1.6 | 无可靠单件装备映射，留空 | — | 原作者说明为声音滤镜效果，未确认该精确版本的真实部署音频资源或装备，不填。 |
+| `adaptive-biome-camo-weapons` / 1.1 | 无可靠单件装备映射，留空 | — | 作者 v1.1 文件页明确替换 Forest Camo，但未列可确认的个别原武器型号；没有取得原 ZIP，不写泛化装备或资源键。 |
+| `adaptive-biome-camo-armor-vehicles` / 1.0 | 17 项（8 套装甲、9 辆载具） | — | 作者 v1.0 明列装甲及载具；无合法已取得的同版本部署包，不填内容指纹、资源键。 |
+| `jolly-divers` / 1.0.0 | 无可靠单件装备映射，留空 | — | 文本资源，无明确单件装备及可核对的同版本部署文件，暂不填。 |
+| `gb-558725` / 2 | 原帖仅说明定制头盔，原被替换型号未知；5 个资源键仅条目级。 | 3 / `db31f70b2ad95424041805b78811abe9281bc8fea6ed0b8b4b6dceae62bede3a` | Codex 已有官方原包下载校验、实际 Swift 导入及隔离安装扫描证据，3 部署成员、5 个资源键；仅文件匹配，游戏兼容性仍未实测。 |
+
+**可核对资料**
+
+- 固定版本成员与历史门禁：正式 [v1.8.0 内置 ModCatalog](https://github.com/LSJOP/helldivers2-fx-launcher/blob/v1.8.0/native-app/Resources/mod-catalog.json) 和 [研发验收](https://github.com/LSJOP/helldivers2-fx-launcher/blob/v1.8.0/docs/reports/v1.7.0-mod-manager.md)。最新 v1.8.1 研发中的固定成员表与正式版相同。四项未重新下载的原包（ping、session、supplies、hudkit）使用既有实际验收及两版本固定成员清单，不伪称本轮解包。
+- [W.C.S. Reborn / Code042 原作者 v2](https://www.nexusmods.com/helldivers2/mods/19846?tab=description)：作者发布页列出 89 件游戏原装备，多种文件/迷彩选项。受每条 32 对象限制，按作者分组选择 8 主武器、8 副武器、4 近战、8 背包、4 支援武器；不是完整清单，不推断未列项不支持。不绑定文件或资源键。名称与型号使用作者列出的值；不复制作者 MOD 文件。
+- [Adaptive Biome Camo - Some Armor and Vehicles / PseudoAegle v1.0](https://www.nexusmods.com/helldivers2/mods/20335)：原作者明确 8 套装甲、4 机甲、3 FRV、2 坦克的标准涂装。作者页面 Maelstorm 拼写按[游戏官方 TD-110 Maelstrom 和 M-104 Incinerator FRV 名称](https://arrowhead.zendesk.com/hc/en-us/articles/29563053705500-I-didn-t-get-a-campaign-reward)校正。其余车型不猜编号。
+- [Adaptive Biome Camo - Primary Weapons v1.1 文件页](https://www.nexusmods.com/helldivers2/mods/19626?tab=files)：原版涂装 Forest Camo 为 v1.1 附件明确替换项，未明确逐件主武器，不将用于启发的 SS-33 装甲写为装备目标；未改变现有简介或版本。
+- [gb-558725 原发布页](https://gamebanana.com/mods/558725)：Codex v1.8.1 已保存的实际公共下载校验（研发记录 public-download / VerifyPublicPin）确认原 ZIP 9,838,535 B，SHA-256 `4396f904979b72b8576d84808eeb603a17a5850846dd80b4aad3bb7415c2c965`；与平台原 MD5 `2afc14fb296170245bd47160c776139c`匹配。实际导入包的 3 部署成员为主补丁 33,696 B、GPU 29,016,544 B、空 stream 0 B，隔离安装扫描的文件摘要和 5 个资源类型/ID 键一致；合成摘要为 `db31f70b2ad95424041805b78811abe9281bc8fea6ed0b8b4b6dceae62bede3a`。本轮原下载接口返回 403，不绕过限制；复用同版本现有已校验 Codex 证据。该 SHA 是审核资料，旧清单安装字段 `sha256: null` 及 `downloadURL: null` 不改动；不因此标为已实测游戏兼容，且不猜原头盔型号。
+- 原作者 [FX Break Reminder 固定 ZIP](https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder-1.0.0.zip) 的 `manifest.json` 确认原作者 HD2FX / 1.0.0 / FX Break Reminder 对应 GUID `312e1601-9c52-5c42-8978-352565f862fd`。
+
+本次重验已有五个 GameBanana JPEG 原图均为匿名 HTTP 200、无重定向、有效静态解码、对应独立 SHA-256 完全一致；计 311,900 B（仓库图片二进制仍 0 B）。图片许可及URL/时间戳均不改，现有 13 个无图条目的素材/授权缺口仍按上表保留。未收录无可靠当前版本、授权或第三方权利不清的新资源。
+
