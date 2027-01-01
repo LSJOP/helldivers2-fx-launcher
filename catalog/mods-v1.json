@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2027-01-01T10:47:59Z",
+  "updatedAt": "2027-01-01T12:00:43Z",
   "items": [
     {
       "id": "session",
@@ -717,6 +717,241 @@
         "cd4238c6a0c69e32/99abb58e422fd4d1",
         "e0a48d0be9a7453f/7b23e3c0ab4cf618",
         "eac0b497876adedf/f82348e1b4b969d1"
+      ]
+    },
+    {
+      "id": "nexus-20063",
+      "platform": "nexus",
+      "name": "Ironclad Democracy - 20 Colors",
+      "summary": {
+        "en": "Recolors the three Ironclad Democracy armor sets and matching helmets and capes; 20 selectable accent colors for each piece.",
+        "zhCN": "为钢铁民主主题的 3 套装甲、头盔及披风提供独立的 20 色配色选项。"
+      },
+      "author": "Code042",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/256658989",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/20063",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-22T10:30:00Z",
+      "updatedAt": "2026-12-22T10:30:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Tanker",
+          "model": "BFM-16"
+        },
+        {
+          "kind": "helmet",
+          "name": "Tanker",
+          "model": "BFM-16"
+        },
+        {
+          "kind": "armor",
+          "name": "Ironclad",
+          "model": "BFM-220"
+        },
+        {
+          "kind": "helmet",
+          "name": "Ironclad",
+          "model": "BFM-220"
+        },
+        {
+          "kind": "armor",
+          "name": "Reformer",
+          "model": "BFM-77"
+        },
+        {
+          "kind": "helmet",
+          "name": "Reformer",
+          "model": "BFM-77"
+        },
+        {
+          "kind": "cape",
+          "name": "Standard of Rapid Evacuation"
+        },
+        {
+          "kind": "cape",
+          "name": "Shroud of the Juggernaut"
+        },
+        {
+          "kind": "cape",
+          "name": "Tread of Liberty"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19860",
+      "platform": "nexus",
+      "name": "Dune recolor",
+      "summary": {
+        "en": "Recolors the game's two Dune collaboration armor sets, matching helmets and capes in 20 independently selectable schemes; appearance only.",
+        "zhCN": "为游戏原有《沙丘》联动的两套装甲、头盔及披风提供 20 色独立配色，不改变玩法。"
+      },
+      "author": "Code042",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/256658989",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19860",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-17T21:25:00Z",
+      "updatedAt": "2026-12-17T21:29:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Death Commando",
+          "model": "PS-26"
+        },
+        {
+          "kind": "helmet",
+          "name": "Death Commando",
+          "model": "PS-26"
+        },
+        {
+          "kind": "armor",
+          "name": "Interplanetary Soldier",
+          "model": "PS-01"
+        },
+        {
+          "kind": "helmet",
+          "name": "Interplanetary Soldier",
+          "model": "PS-01"
+        },
+        {
+          "kind": "cape",
+          "name": "Herald of Death"
+        },
+        {
+          "kind": "cape",
+          "name": "Conqueror's Mantle"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19517",
+      "platform": "nexus",
+      "name": "AR-107 Replaces AR-2 Coyote",
+      "summary": {
+        "en": "Replaces the AR-2 Coyote with a custom AR-107 visual model. Version 1.1 adds a blue SEAF color and short magazine appearance options; no stat changes.",
+        "zhCN": "把 AR-2 Coyote 的外观替换为作者制作的 AR-107 模型，1.1 增加 SEAF 蓝色与短弹匣外观选项，不改变游戏数值。"
+      },
+      "author": "PseudoAegle",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
+      "cover": "paintbrush",
+      "category": "weapon",
+      "functionalCategory": "weapon",
+      "recommended": false,
+      "version": "1.1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19517",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-09T20:06:00Z",
+      "updatedAt": "2026-12-10T13:36:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Coyote",
+          "model": "AR-2"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19783",
+      "platform": "nexus",
+      "name": "Mercdivers PMC Stone Burner",
+      "summary": {
+        "en": "Adds the fictional Mercdivers PMC emblem to the BOM-30 Stone Burner case and gives its exterior a lighter finish. Only the case exterior is changed.",
+        "zhCN": "为 BOM-30 Stone Burner 的箱体背面添加虚构 Mercdivers PMC 标识，并重新处理外壳配色；仅外观变化。"
+      },
+      "author": "Code042",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/256658989",
+      "cover": "paintbrush",
+      "category": "visual",
+      "functionalCategory": "visual",
+      "recommended": false,
+      "version": "1",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19783",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-16T10:46:00Z",
+      "updatedAt": "2026-12-16T10:46:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "other",
+          "name": "Stone Burner",
+          "model": "BOM-30"
+        }
+      ]
+    },
+    {
+      "id": "nexus-19896",
+      "platform": "nexus",
+      "name": "BOM-30 Stone Burner Explosion Recolored",
+      "summary": {
+        "en": "Recolors the Stone Burner explosion, transitioning from a bright flash through warm amber and red to its original blue aftermath. No damage or area changes are claimed.",
+        "zhCN": "调整 BOM-30 Stone Burner 的爆炸视觉色调，从亮白逐渐变为琥珀、深红，再恢复原有蓝色余效；作者明确不改伤害和作用范围。"
+      },
+      "author": "PseudoAegle",
+      "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
+      "cover": "sparkles",
+      "category": "visual",
+      "functionalCategory": "visual",
+      "recommended": false,
+      "version": "1.0",
+      "fileSize": null,
+      "originalURL": "https://www.nexusmods.com/helldivers2/mods/19896",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2026-12-18T16:34:00Z",
+      "updatedAt": "2026-12-18T16:34:00Z",
+      "coverURL": null,
+      "thumbnailURL": null,
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "other",
+          "name": "Stone Burner",
+          "model": "BOM-30"
+        }
       ]
     }
   ]

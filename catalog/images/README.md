@@ -92,3 +92,17 @@
 - 原作者 [FX Break Reminder 固定 ZIP](https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder-1.0.0.zip) 的 `manifest.json` 确认原作者 HD2FX / 1.0.0 / FX Break Reminder 对应 GUID `312e1601-9c52-5c42-8978-352565f862fd`。
 
 本次重验已有五个 GameBanana JPEG 原图均为匿名 HTTP 200、无重定向、有效静态解码、对应独立 SHA-256 完全一致；计 311,900 B（仓库图片二进制仍 0 B）。图片许可及URL/时间戳均不改，现有 13 个无图条目的素材/授权缺口仍按上表保留。未收录无可靠当前版本、授权或第三方权利不清的新资源。
+
+## 在线目录扩充第 1 批（2027-01-01 UTC）
+
+新增 5 个独立原作者发布条目：14 → 19。既有项目及图片许可全部保留；新增资源为近期发布的纯外观项目，保持当前游戏兼容性未实测，原发布页按需手动下载。Nexus 页面的文件许可不等于图库外部展示许可；无可信授权、无稳定实图时保留分类图案，不镜像 MOD 文件、图片或素材。
+
+| ID / 功能分类 / 版本 | 作者、原发布及版本依据 | 原装备依据 / 图片缺口 |
+|---|---|---|
+| nexus-20063 / armor / 2 | [Code042 · Ironclad Democracy - 20 Colors](https://www.nexusmods.com/helldivers2/mods/20063)（2026-12-22，站内公开版本与扫描状态） | 原文明确 BFM-16、BFM-220、BFM-77 装甲与头盔、三条披风。文件转载及资产使用受限，未有独立截图外链授权。 |
+| nexus-19860 / armor / 2 | [Code042 · Dune recolor](https://www.nexusmods.com/helldivers2/mods/19860?tab=description)（2026-12-17，站内公开版本与扫描状态） | 作者明确 PS-26 和 PS-01 装甲/头盔与两条披风，来源为原版游戏已发布联动装备配色，不是外部 IP 模型搬运。图片授权未明。 |
+| nexus-19517 / weapon / 1.1 | [PseudoAegle · AR-107](https://www.nexusmods.com/helldivers2/mods/19517?tab=files)（2026-12-10，最新公开主文件版本 1.1，原作者说明仅模型变化） | 原装备 AR-2 Coyote；文件转载/资产使用受限，未核实图库外部展示许可。 |
+| nexus-19783 / visual / 1 | [Code042 · Mercdivers PMC Stone Burner](https://www.nexusmods.com/helldivers2/mods/19783?tab=description)（2026-12-16，站内公开版本和扫描状态） | BOM-30 箱体外观变化；不是其它爆炸视觉效果 MOD。图片授权未明。 |
+| nexus-19896 / visual / 1.0 | [PseudoAegle · BOM-30 Stone Burner Explosion Recolored](https://www.nexusmods.com/helldivers2/mods/19896)（2026-12-18，站内公开版本和扫描状态） | BOM-30 爆炸配色；独立于箱体外观 MOD。作者明确不改变数值或作用范围。图片授权未明。 |
+
+以上五项使用此前核实的作者主页（Code042、PseudoAegle），作者源中可核对装备名的已填写，未获取当前版本完整原 ZIP，故不写包大小、下载直链、文件 SHA 或资源键、不声称实机兼容。AR-107 Legacy 同作者同原武器的近似变体暂不重复收录；尚未完成平台扫描或下载未开放的 Mercdivers 载具涂装不收录。Nexus 目前原作者页面通过公开索引核实，未尝试绕过授权或扫描限制。
