@@ -2,7 +2,7 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2026-12-31T22:05:00Z",
+  "updatedAt": "2027-01-01T10:47:59Z",
   "items": [
     {
       "id": "session",
@@ -16,6 +16,7 @@
       "authorURL": "https://github.com/LSJOP",
       "cover": "stopwatch",
       "category": "hud",
+      "functionalCategory": "time",
       "recommended": true,
       "version": "1.1.0",
       "fileSize": 2499,
@@ -31,7 +32,13 @@
       "updatedAt": "2026-12-31T15:53:11Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "5e3b6a32f5351dbdacd4a6a767a89d68e42b426601b8f10dd8acb50832025092",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "contentSHA256": "b6679961eecb78cc7e8770f70819cdb3d6523a3bbb94cba6f6bd4a18dd817806"
     },
     {
       "id": "supplies",
@@ -45,6 +52,7 @@
       "authorURL": "https://github.com/LSJOP",
       "cover": "shippingbox",
       "category": "hud",
+      "functionalCategory": "hud",
       "recommended": true,
       "version": "1.1.0",
       "fileSize": 3837,
@@ -61,7 +69,13 @@
       "updatedAt": "2026-12-31T15:53:11Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "f20fdee501ce44bc8e8c312b2647fc62c57c432027b8a1f92f6b4a1a4b29f965",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "contentSHA256": "afc4edff10373733f3e23b67930f2dfaca8709bb0a658315681c1f0ecac2a11f"
     },
     {
       "id": "ping",
@@ -75,6 +89,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/191106309",
       "cover": "antenna.radiowaves.left.and.right",
       "category": "hud",
+      "functionalCategory": "network",
       "recommended": true,
       "version": "0.1.3",
       "fileSize": 8124,
@@ -90,7 +105,13 @@
       "updatedAt": "2026-12-12T16:30:00Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370"
+      ],
+      "contentSHA256": "24d180a94e1055f14048042e8e61f3e2e571302ce416f8ed88b5c2bbea0a5ded"
     },
     {
       "id": "reminder",
@@ -104,6 +125,7 @@
       "authorURL": "https://github.com/LSJOP",
       "cover": "cup.and.saucer",
       "category": "hud",
+      "functionalCategory": "utility",
       "recommended": true,
       "version": "1.0.0",
       "fileSize": 2293,
@@ -119,7 +141,14 @@
       "updatedAt": "2026-12-31T18:26:05Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "d4481bc4d725f3fca68cb4b912a2cd2d0608b8401532490da6b61df7acfb11a1",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "contentSHA256": "a2f09eb89964ffcf50d30efb3a6518aeadef003fdbeb438b02e3abe34b7760ee",
+      "manifestGUID": "312e1601-9c52-5c42-8978-352565f862fd"
     },
     {
       "id": "mdl3",
@@ -133,6 +162,7 @@
       "authorURL": "https://github.com/Zer0TheObserver",
       "cover": "square.stack.3d.up",
       "category": "framework",
+      "functionalCategory": "framework",
       "recommended": false,
       "version": "3.6.0-dev.1",
       "fileSize": 15976602,
@@ -146,7 +176,12 @@
       "updatedAt": "2026-12-19T12:49:49Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "2644c32088322a1953228ade0d7c53157a89c05736c806c8e076efff33091d41",
+        "95815c1497022506cc49148f6b8ad6226439c5af8073afe806d5d887fa713c28"
+      ],
+      "contentSHA256": "d1303793898fc9847c27af32655cec52759c3f1cccccc1639864d88f7897097c"
     },
     {
       "id": "camo",
@@ -160,6 +195,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/256658989",
       "cover": "paintbrush",
       "category": "weapon",
+      "functionalCategory": "weapon",
       "recommended": false,
       "version": "2",
       "fileSize": null,
@@ -173,7 +209,169 @@
       "updatedAt": "2026-12-17T18:32:00Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "weapon",
+          "name": "Assault Rifle",
+          "model": "StA-52"
+        },
+        {
+          "kind": "weapon",
+          "name": "Accelerator Rifle",
+          "model": "PLAS-39"
+        },
+        {
+          "kind": "weapon",
+          "name": "SMG",
+          "model": "StA-11"
+        },
+        {
+          "kind": "weapon",
+          "name": "SMG",
+          "model": "M7S"
+        },
+        {
+          "kind": "weapon",
+          "name": "Assault Rifle",
+          "model": "MA5C"
+        },
+        {
+          "kind": "weapon",
+          "name": "Shotgun",
+          "model": "M90A"
+        },
+        {
+          "kind": "weapon",
+          "name": "Hot-Shot Marksman Rifle",
+          "model": "R/40-K"
+        },
+        {
+          "kind": "weapon",
+          "name": "Lasgun",
+          "model": "CE-96"
+        },
+        {
+          "kind": "weapon",
+          "name": "Peacemaker",
+          "model": "P-2"
+        },
+        {
+          "kind": "weapon",
+          "name": "Redeemer",
+          "model": "P-19"
+        },
+        {
+          "kind": "weapon",
+          "name": "Senator",
+          "model": "P-4"
+        },
+        {
+          "kind": "weapon",
+          "name": "Verdict",
+          "model": "P-113"
+        },
+        {
+          "kind": "weapon",
+          "name": "Bushwhacker",
+          "model": "SG-22"
+        },
+        {
+          "kind": "weapon",
+          "name": "Grenade Pistol",
+          "model": "GP-31"
+        },
+        {
+          "kind": "weapon",
+          "name": "Crisper",
+          "model": "P-72"
+        },
+        {
+          "kind": "weapon",
+          "name": "Dagger",
+          "model": "LAS-7"
+        },
+        {
+          "kind": "weapon",
+          "name": "One True Flag",
+          "model": "CQC-1"
+        },
+        {
+          "kind": "weapon",
+          "name": "Saber",
+          "model": "CQC-2"
+        },
+        {
+          "kind": "weapon",
+          "name": "Combat Hatchet",
+          "model": "CQC-5"
+        },
+        {
+          "kind": "weapon",
+          "name": "Stun Lance",
+          "model": "CQC-19"
+        },
+        {
+          "kind": "backpack",
+          "name": "Supply Pack",
+          "model": "B-1"
+        },
+        {
+          "kind": "backpack",
+          "name": "Recoilless Rifle Pack",
+          "model": "GR-8"
+        },
+        {
+          "kind": "backpack",
+          "name": "Autocannon Pack",
+          "model": "AC-8"
+        },
+        {
+          "kind": "backpack",
+          "name": "Airburst Rocket Launcher Pack",
+          "model": "RL-77"
+        },
+        {
+          "kind": "backpack",
+          "name": "Jump Pack",
+          "model": "LIFT-850"
+        },
+        {
+          "kind": "backpack",
+          "name": "Hover Pack",
+          "model": "LIFT-860"
+        },
+        {
+          "kind": "backpack",
+          "name": "Warp Pack",
+          "model": "LIFT-182"
+        },
+        {
+          "kind": "backpack",
+          "name": "Shield Generator Pack",
+          "model": "SH-32"
+        },
+        {
+          "kind": "weapon",
+          "name": "Spear",
+          "model": "FAF-14"
+        },
+        {
+          "kind": "weapon",
+          "name": "Autocannon",
+          "model": "AC-8"
+        },
+        {
+          "kind": "weapon",
+          "name": "Anti-Materiel Rifle",
+          "model": "APW-1"
+        },
+        {
+          "kind": "weapon",
+          "name": "Recoilless Rifle",
+          "model": "GR-8"
+        }
+      ]
     },
     {
       "id": "hudkit",
@@ -187,6 +385,7 @@
       "authorURL": "https://github.com/LSJOP",
       "cover": "square.stack.3d.up",
       "category": "framework",
+      "functionalCategory": "framework",
       "recommended": false,
       "version": "1.0.0",
       "fileSize": 2407,
@@ -202,7 +401,13 @@
       "updatedAt": "2026-12-31T15:53:11Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "d6872d145d8563e51852d8e4e93edbf5ee899e234888e92bdae99d6be96895a8",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "contentSHA256": "2c8cf19623eb4f694bdefba19e5f22538f3624cc5bd717d4c02ed3d8ef63da0d"
     },
     {
       "id": "hub",
@@ -216,6 +421,7 @@
       "authorURL": "https://github.com/Zer0TheObserver",
       "cover": "square.stack.3d.up",
       "category": "data",
+      "functionalCategory": "data",
       "recommended": false,
       "version": "0.7.5",
       "fileSize": null,
@@ -231,7 +437,13 @@
       "updatedAt": "2026-12-19T12:49:49Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "fileSHA256": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "c3d3b7d0eb91ccb0b06ff5b1e825edae6dfc1c4e57251459a42a6419e48e8d88"
+      ],
+      "contentSHA256": "10c65307350a58442c183d78eb93769d0843bff0e45941a032c3cf61369e8abf"
     },
     {
       "id": "skaian-stratagem-icons",
@@ -245,6 +457,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/6936802",
       "cover": "square.grid.2x2",
       "category": "hud",
+      "functionalCategory": "hud",
       "recommended": false,
       "version": "10.0",
       "fileSize": null,
@@ -272,6 +485,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/68308402",
       "cover": "speaker.wave.2",
       "category": "audio",
+      "functionalCategory": "audio",
       "recommended": false,
       "version": "1.6",
       "fileSize": null,
@@ -299,6 +513,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
       "cover": "paintbrush",
       "category": "weapon",
+      "functionalCategory": "weapon",
       "recommended": false,
       "version": "1.1",
       "fileSize": null,
@@ -326,6 +541,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/264429559",
       "cover": "paintbrush",
       "category": "armor",
+      "functionalCategory": "armor",
       "recommended": false,
       "version": "1.0",
       "fileSize": null,
@@ -339,7 +555,87 @@
       "updatedAt": "2026-12-27T16:24:00Z",
       "coverURL": null,
       "thumbnailURL": null,
-      "previewImages": null
+      "previewImages": null,
+      "replacementTargets": [
+        {
+          "kind": "armor",
+          "name": "Sharpshooter",
+          "model": "TG-8"
+        },
+        {
+          "kind": "armor",
+          "name": "Demo-Trooper",
+          "model": "TG-122"
+        },
+        {
+          "kind": "armor",
+          "name": "Street Scout",
+          "model": "SR-24"
+        },
+        {
+          "kind": "armor",
+          "name": "Scorpion",
+          "model": "DS-191"
+        },
+        {
+          "kind": "armor",
+          "name": "Mountain-Scaled",
+          "model": "DP-8"
+        },
+        {
+          "kind": "armor",
+          "name": "Guerilla Gorilla",
+          "model": "CE-101"
+        },
+        {
+          "kind": "armor",
+          "name": "Focal Point",
+          "model": "SS-15"
+        },
+        {
+          "kind": "armor",
+          "name": "Mimetic Marshal",
+          "model": "SS-33"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Patriot"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Emancipator"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Lumberer"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Breakthrough"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Gunner FRV"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Incinerator FRV",
+          "model": "M-104"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Supply FRV"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Bastion"
+        },
+        {
+          "kind": "vehicle",
+          "name": "Maelstrom",
+          "model": "TD-110"
+        }
+      ]
     },
     {
       "id": "jolly-divers",
@@ -353,6 +649,7 @@
       "authorURL": "https://www.nexusmods.com/helldivers2/users/218173238",
       "cover": "text.bubble",
       "category": "text",
+      "functionalCategory": "other",
       "recommended": false,
       "version": "1.0.0",
       "fileSize": null,
@@ -367,6 +664,60 @@
       "coverURL": null,
       "thumbnailURL": null,
       "previewImages": null
+    },
+    {
+      "id": "gb-558725",
+      "platform": "gamebanana",
+      "name": "chaos diver e girl",
+      "summary": {
+        "en": "A commissioned custom Chaos Diver helmet recolor with red cat-ear styling. Cosmetic only; current-game compatibility is unverified. Source artwork: ash the medic (CC BY-NC-ND 4.0).",
+        "zhCN": "定制混沌潜兵头盔外观，采用红色猫耳造型；仅外观替换，当前游戏构建兼容性尚未验证。原图：ash the medic（CC BY-NC-ND 4.0）。"
+      },
+      "author": "ash the medic",
+      "authorURL": "https://gamebanana.com/members/4002068",
+      "cover": "shield.lefthalf.filled",
+      "category": "armor",
+      "functionalCategory": "armor",
+      "recommended": false,
+      "version": "2",
+      "fileSize": 9838535,
+      "originalURL": "https://gamebanana.com/mods/558725",
+      "downloadURL": null,
+      "dependencies": {},
+      "gameBuild": null,
+      "compatibility": "unknown",
+      "sha256": null,
+      "publishedAt": "2024-11-27T15:04:02Z",
+      "updatedAt": "2024-12-17T01:58:13Z",
+      "coverURL": "https://images.gamebanana.com/img/ss/mods/67474f84c20fb.jpg",
+      "thumbnailURL": "https://images.gamebanana.com/img/ss/mods/530-90_67474f84c20fb.jpg",
+      "previewImages": [
+        "https://images.gamebanana.com/img/ss/mods/67474f883abe7.jpg",
+        "https://images.gamebanana.com/img/ss/mods/67474f961f430.jpg",
+        "https://images.gamebanana.com/img/ss/mods/6760daacd3a21.jpg"
+      ],
+      "imageVersion": "gb-558725-20270101-01",
+      "imageUpdatedAt": "2027-01-01T09:18:55Z",
+      "thumbnailVersion": "0cd64c92c05d14fffb02676a750a8307cd99680180ff8be4ea83fac9b3fdafa5",
+      "coverVersion": "9d2bb315eabbd362adfaed2441ccae8c40f2b783dd0db5a2286d28c0842251ba",
+      "previewVersions": [
+        "be79b79ccc3e94f58fdba096afdeb86e79ff1d45695fa01827a53aabb011ffe8",
+        "60de4e97ef0ed89017944c0ba2d6a3a44696ae4ee2c9766ba588e467b17b4ad9",
+        "ce25cf1849a33ae8a0a16da6be4ee38e668bfd6534d2b2ab6123aca2bd69cabf"
+      ],
+      "fileSHA256": [
+        "36ef47f51a4029d59deae32c8795efb616059fd280bb87bfdbc9200af8b1cac7",
+        "ae64bd9218d753db30e2977660ab57840b1e4b0ccea62f3873dba960cad33a6e",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "contentSHA256": "db31f70b2ad95424041805b78811abe9281bc8fea6ed0b8b4b6dceae62bede3a",
+      "resourceKeys": [
+        "cd4238c6a0c69e32/10825c415072c739",
+        "cd4238c6a0c69e32/8cef397c8783feb9",
+        "cd4238c6a0c69e32/99abb58e422fd4d1",
+        "e0a48d0be9a7453f/7b23e3c0ab4cf618",
+        "eac0b497876adedf/f82348e1b4b969d1"
+      ]
     }
   ]
 }

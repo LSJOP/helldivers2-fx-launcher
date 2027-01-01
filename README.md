@@ -20,7 +20,7 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### Mod Manager in v1.8.0
+### Mod Manager in v1.8.1
 
 Press **⌘3** to open **Mod Manager**. With FX closed you can browse the last synced installation, check compatibility records, save favorites and download to your Mac. Connect to the same FX environment and quit the game before changing files. All mods and components are optional.
 
@@ -28,15 +28,13 @@ Press **⌘3** to open **Mod Manager**. With FX closed you can browse the last s
 
 [Installed](docs/images/en/v1.8.0/installed.jpg) · [Local Import](docs/images/en/v1.8.0/import.jpg)
 
-1. **Find a mod.** Open **Featured Mods**, choose **Featured**, **Popular** or **New & updated**, then search, filter by site or sort. Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
-2. **Review and install.** In **Local Import**, drop or select multiple archives, folders and patches with their companion files. Preview them even when FX is off. Choose any variants, check dependencies and conflicts, then select the mods to install. Connect to FX with the game closed to install the batch. Identical files are skipped and failed items can be retried separately. The two built-in tools share **FX HUD Kit**. The launcher can download and verify [MDL3 and HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or import the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
-3. **Manage or remove.** Under **Installed**, switch profiles, repair missing files, update individually or in batches, skip a version or roll back to a saved copy. **Vanilla mode** disables managed mods. Existing manual installations stay read-only until you explicitly take them over.
+1. **Find a mod.** Open **Featured Mods**, choose **Featured**, **Popular** or **New & updated**, then search, filter by site or sort. Search by equipment name or model and choose 12, 24 or 48 mods per page. Expand a card to see its previews, requirements and verification history. Choose the built-in **FX Session Clock** or **FX Supply HUD**. Get [HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) from its author. **Mod sites** opens [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1), [GameBanana](https://gamebanana.com/mods/games/20276), [GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) or the [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html) in your browser.
+2. **Review and install.** Download eligible GameBanana and GitHub files in the launcher. For other sources, use the author’s page. In **Local Import**, drop or select multiple archives, folders and patches with their companion files. Preview them even when FX is off. Check local matches and replacement targets, choose variants, review dependencies and conflicts, then select the mods to install. Connect to FX with the game closed to install the batch. Identical files are skipped and failed items can be retried separately. The two built-in tools share **FX HUD Kit**. The launcher can download and verify [MDL3 and HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) on demand or import the original ZIP. After initial MDL3 setup, quit the game fully and launch again.
+3. **Manage or remove.** Under **Installed**, filter by **Updates available**, update individually or in batches, skip a version or roll back to a saved copy. Use **More actions** to share a profile without mod files or review storage use. **Vanilla mode** disables managed mods. Existing manual installations stay read-only until you explicitly take them over.
 
-After the first visit, the launcher checks for recommendations every 12 hours and pauses during play. Manual refresh has a 60-second cooldown. Refreshing never modifies your installation. Site totals and your verified downloads are separate. Download history and local compatibility observations stay on your Mac. See the [offline, recovery and verification guide](docs/reports/v1.7.0-mod-manager.md#mod-library-v180).
+After the first visit, the launcher checks for recommendations every 12 hours and pauses during play. Manual refresh has a 60-second cooldown. Refreshing never modifies your installation. Site totals and your verified downloads are separate. Download history and local compatibility observations stay on your Mac. See the [guide to compatible downloads, profiles and recovery](docs/reports/v1.7.0-mod-manager.md#mod-library-v181).
 
-**Third-party mods may cause game crashes or account bans. Only install files from trusted sources.** Earlier in-game checks used build 27243501. The v1.8.0 installation tests used an isolated directory with real mod packages. Recheck compatibility after game updates. Only supported resource patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
-
-> **v1.8.1 is in development.** Browse by page, find replacements by equipment, match local files and share profiles. See [development notes](docs/reports/v1.7.0-mod-manager.md#mod-library-v181) for download and installation limits.
+**Third-party mods may cause game crashes or account bans. Only install files from trusted sources.** Earlier in-game checks used build 27243501. We tested v1.8.1 installation and removal with real mod packages in an isolated folder. Recheck compatibility after game updates. Only supported resource patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
 
 ### Graphics and frame generation
 
@@ -78,7 +76,7 @@ Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signi
 
 Bridge transitions can still pause. One DX12 launch exited early. The retry reached the ship. If that happens, switch to DirectX 11. The official screen rate can include generated frames. It does not measure input latency. [Compatibility notes](docs/COMPATIBILITY.md)
 
-To roll back, quit the game. Restore adopted files and disable or uninstall the remaining managed mods before closing FX and the launcher. Replace the app with the [v1.7.0 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
+To roll back, quit the game. Restore adopted files and disable or uninstall the remaining managed mods before closing FX and the launcher. Replace the app with the [v1.8.0 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
 
 If a custom `umask 077` changes permissions while macOS extracts an update, verification stops before the installed app is replaced. Use the [latest DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) in this case.
 
@@ -100,7 +98,7 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.8.0 的 MOD 管理
+### v1.8.1 的 MOD 管理
 
 按 **⌘3** 打开「MOD 管理」。即使 FX 已关闭，也可看上次同步的安装列表、查看兼容记录、收藏和下载。连接原来的 FX 并退出游戏后，才能更改游戏文件。所有 MOD 和前置组件默认不安装、不启用。
 
@@ -108,15 +106,13 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 [已安装](docs/images/zh-CN/v1.8.0/installed.jpg) · [本地导入](docs/images/zh-CN/v1.8.0/import.jpg)
 
-1. **找 MOD**。打开「精选 MOD」，切换精选推荐、热门 MOD 或最新 MOD，再按平台筛选、搜索或排序。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
-2. **预览并安装**。在「本地导入」拖入或多选压缩包、文件夹、补丁及配套文件。离线也能预览。遇到互斥方案时选定一项，核对依赖和冲突，再勾选要安装的 MOD。退出游戏，启动并连接 FX 后批量安装。已安装的相同文件会跳过，失败项可单独重试。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
-3. **管理与卸载**。在「已安装」切换配置方案，修复缺失文件，逐个或批量更新，忽略指定版本，或回滚到保留的版本。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
+1. **找 MOD**。打开「精选 MOD」，切换精选推荐、热门 MOD 或最新 MOD，再按平台筛选、搜索或排序。可按装备名称或型号搜索，每页显示 12、24 或 48 项。展开卡片即可查看预览、依赖和验证记录。可选内置的 **FX Session Clock** 游戏计时器或 **FX Supply HUD** 补给面板。[HD2 Ping Overlay](https://www.nexusmods.com/helldivers2/mods/17434) 请从作者处下载。点击「MOD 网站」可在浏览器中打开 [Nexus Mods](https://www.nexusmods.com/helldivers2/mods/top?offset=-1)、[GameBanana](https://gamebanana.com/mods/games/20276)、[GitHub](https://github.com/search?q=%22Helldivers+2%22+HUD+archived%3Afalse&type=repositories) 或 [Modding Wiki](https://boxofbiscuits97.github.io/HD2-Modding-Wiki/user/overview.html)。
+2. **预览并安装**。符合条件的 GameBanana 和 GitHub 文件可在启动器内下载。其他资源请前往作者页面。在「本地导入」拖入或多选压缩包、文件夹、补丁及配套文件。离线也能预览。核对本地匹配结果及替换对象，遇到互斥方案时选定一项，检查依赖和冲突，再勾选要安装的 MOD。退出游戏，启动并连接 FX 后批量安装。已安装的相同文件会跳过，失败项可单独重试。两个内置工具共用 **FX HUD Kit**。缺少 [MDL3 或 HD2 Data Hub](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) 时可按需下载并校验，也可导入作者原版 ZIP。首次配置 MDL3 后，请完全退出游戏再启动一次。
+3. **管理与卸载**。在「已安装」筛选「有更新」的 MOD，逐个或批量更新，忽略指定版本，或回滚到保留的版本。通过「更多操作」分享不含 MOD 文件的配置方案或查看存储空间。「原版模式」可一键停用全部受管 MOD。已有手动安装在你明确接管前保持只读。
 
-目录在首次打开后按 12 小时周期检查，手动刷新间隔 60 秒，游戏期间暂停。刷新不会改变安装内容。平台下载量和本机下载次数分开显示。本机历史与实测记录保存在 Mac 上。详见[离线使用、版本恢复与验证范围](docs/reports/v1.7.0-mod-manager.md#mod-library-v180)。
+目录在首次打开后按 12 小时周期检查，手动刷新间隔 60 秒，游戏期间暂停。刷新不会改变安装内容。平台下载量和本机下载次数分开显示。本机历史与实测记录保存在 Mac 上。详见[下载范围、配置分享与恢复说明](docs/reports/v1.7.0-mod-manager.md#mod-library-v181)。
 
 **第三方 MOD 可能导致游戏崩溃或账号封禁，请仅安装可信来源的文件。** 既有游戏实测对应构建 27243501。本版用真实资源包在隔离目录验证安装，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
-
-> **v1.8.1 开发中，尚未发布。** 新增分页、按装备查找替换方案、本地文件匹配及配置分享。下载和安装范围见[开发记录](docs/reports/v1.7.0-mod-manager.md#mod-library-v181)。
 
 ### 图形模式与插帧
 
@@ -158,7 +154,7 @@ DXMT 超分作用于游戏画面，FX 显示设置作用于 Guest 桌面。因�
 
 舰桥转场仍可能停顿。一次 DX12 启动提前退出，重试后进入舰桥。如遇此问题可切回 DirectX 11。FX 记录的屏幕帧率可包含生成帧，不能据此推断操作输入延迟。[兼容性说明](docs/COMPATIBILITY.md)
 
-如需回滚，请先退出游戏，交还已接管的文件，再停用或卸载其余受管 MOD。退出 FX 和启动器后，使用 [v1.7.0 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.7.0) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
+如需回滚，请先退出游戏，交还已接管的文件，再停用或卸载其余受管 MOD。退出 FX 和启动器后，使用 [v1.8.0 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
 
 使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用[最新正式版 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) 更新。
 

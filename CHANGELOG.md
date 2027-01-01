@@ -8,16 +8,6 @@ v1.0.4 (2026111601) was published on 2026-11-16. Real cross-version in-app upgra
 
 ## Unreleased
 
-### v1.8.1
-
-<!-- highlights-en:start -->
-- Filter mods by function. Each of the 12 categories has its own cover color and artwork in both themes.
-- Expand a card to see the full preview, dependencies and verification history. The other column stays in place.
-- Mod photos fill more of the cover. Eligible GameBanana previews stay available offline. Unconfirmed versions stay hidden.
-- Browse 12, 24 or 48 mods per page and search by equipment. Supported downloads and local imports show replacement targets and potential conflicts.
-- Share a mod profile without sharing the files. Check updates, revisit recently viewed mods and clear old backups while keeping a rollback copy.
-<!-- highlights-en:end -->
-
 ## Beta releases
 
 ### v1.6.4-beta.17
@@ -244,6 +234,22 @@ The two border effects now move local compositing layers rather than redrawing e
 - First separately installed Beta build, with FX instance recall and distinct update targets.
 
 ## Releases
+
+### v1.8.1 — 2027-01-01
+
+<!-- highlights-en:start -->
+- Filter mods by function. Each of the 12 categories has its own cover color and artwork in both themes.
+- Expand a card to see the full preview, dependencies and verification history. The other column stays in place.
+- Mod photos fill more of the cover. Eligible GameBanana previews stay available offline. Unconfirmed versions stay hidden.
+- Browse 12, 24 or 48 mods per page and search by equipment. Supported downloads and local imports show replacement targets and potential conflicts.
+- Share a mod profile without sharing the files. Check updates, revisit recently viewed mods and clear old backups while keeping a rollback copy.
+<!-- highlights-en:end -->
+
+**Downloading and installing.** Eligible public GameBanana files and verified GitHub Releases assets can be downloaded in the launcher. For Nexus Mods, restricted files or multiple download choices, open the author's page and use Local Import. Matching uses local checksums and catalog information. Your files stay on your Mac.
+
+**Before applying a profile**, review missing mods, dependencies and conflicts. Two patches in the same archive can affect different resources. Unknown targets stay unconfirmed. See the [MOD guide](docs/reports/v1.7.0-mod-manager.md#mod-library-v181) for details. Real mod packages were checked in isolation. In-game compatibility varies by game build.
+
+Third-party mods may cause game crashes or account bans. Only install files from trusted sources.
 
 ### v1.8.0 — 2027-01-01
 
