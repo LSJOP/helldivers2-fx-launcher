@@ -1,8 +1,8 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.8.1 · 2027010102 · MOD 卡片与在线图片，未发布
+## v1.8.1 · 2027010102 · MOD 管理，待确认
 
-`feature/mod-manager` 客户端源码 `bed877d` 已完成[卡片精修和增量实窗验收](reports/v1.7.0-mod-manager.md#v181-针对性验收)。保留 v1.8.0 正式发布。豆包维护的目录已补齐 13 项分类，GitHub WebP 待有真实资源后验证。[本版台账](DEVELOPMENT_TASKS.md#mods181)记录源码与证据。
+`feature/mod-manager` 客户端源码 `c6bb2f0` 已完成[本轮开发和隔离验收](reports/v1.7.0-mod-manager.md#mod-library-v181)，[台账](DEVELOPMENT_TASKS.md#mods181)记录实际覆盖范围和待验证项。保留 v1.8.0 正式发布，未改线上目录或 Release。
 
 ## v1.8.0 · 2027010101 · Stable 已发布
 

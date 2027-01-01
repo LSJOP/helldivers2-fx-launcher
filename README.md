@@ -36,6 +36,8 @@ After the first visit, the launcher checks for recommendations every 12 hours an
 
 **Third-party mods may cause game crashes or account bans. Only install files from trusted sources.** Earlier in-game checks used build 27243501. The v1.8.0 installation tests used an isolated directory with real mod packages. Recheck compatibility after game updates. Only supported resource patches and verified versions of listed plugins can be installed. See the [catalog, installation examples and recovery notes](docs/reports/v1.7.0-mod-manager.md).
 
+> **v1.8.1 is in development.** Browse by page, find replacements by equipment, match local files and share profiles. See [development notes](docs/reports/v1.7.0-mod-manager.md#mod-library-v181) for download and installation limits.
+
 ### Graphics and frame generation
 
 **DirectX 11** uses DXMT with Proton-FX Compatible. Choose Performance (1080p), Balanced (1440p) or Quality (2160p). All three keep Native 100% with upscaling off. The first two request FX MetalFX 2×. Quality uses original frames. You can also customize the game resolution and render scale. The next DX11 launch applies your changes. The launcher leaves the FX desktop, Steam settings and other graphics options alone.
@@ -113,6 +115,8 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 目录在首次打开后按 12 小时周期检查，手动刷新间隔 60 秒，游戏期间暂停。刷新不会改变安装内容。平台下载量和本机下载次数分开显示。本机历史与实测记录保存在 Mac 上。详见[离线使用、版本恢复与验证范围](docs/reports/v1.7.0-mod-manager.md#mod-library-v180)。
 
 **第三方 MOD 可能导致游戏崩溃或账号封禁，请仅安装可信来源的文件。** 既有游戏实测对应构建 27243501。本版用真实资源包在隔离目录验证安装，游戏更新后请重新检查兼容性。仅支持可识别的资源补丁及通过校验的指定版本插件。详见[精选清单、安装演示与恢复说明](docs/reports/v1.7.0-mod-manager.md)。
+
+> **v1.8.1 开发中，尚未发布。** 新增分页、按装备查找替换方案、本地文件匹配及配置分享。下载和安装范围见[开发记录](docs/reports/v1.7.0-mod-manager.md#mod-library-v181)。
 
 ### 图形模式与插帧
 

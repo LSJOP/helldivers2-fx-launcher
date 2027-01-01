@@ -2,7 +2,7 @@
 
 ## v1.8.1 · 2027010102 · 本地开发
 
-从[本版记录](DEVELOPMENT_TASKS.md#mods181)接续，客户端源码 `bed877d`。沿用[双主题与卡片精修证据](reports/v1.7.0-mod-manager.md#v181-针对性验收)，保留豆包维护的目录及图片库。真实 GitHub WebP 尚待资源上线。中英文更新说明保持未发布，等待用户确认。
+从[本版记录](DEVELOPMENT_TASKS.md#mods181)接续，客户端源码 `c6bb2f0`。复用[卡片、分页与真实包隔离验收](reports/v1.7.0-mod-manager.md#v181-针对性验收)。豆包独立维护目录，仓库自托管 WebP 上线后再补对应验证。等待用户确认，未发布。
 
 ## v1.8.0 Stable · 2027010101
 
