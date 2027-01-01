@@ -437,6 +437,20 @@ private func expect(_ ok: Bool, _ name: String) throws {
                    merged.listing?.cardImages.map(\.url.lastPathComponent) == ["curated.webp", "thumb.jpg"] &&
                    merged.listing?.summary.zhCN == "说明" && merged.entry.category == "visual" &&
                    !merged.canDownload(catalog, build: nil), "curated identity and art before API, unchanged policy")
+        let fileFields = #""_idRow":44,"_nFilesize":8192,"_sFile":"item.zip","_sDownloadUrl":"https://gamebanana.com/dl/44","_sMd5Checksum":"0123456789abcdef0123456789abcdef","_bHasContents":true,"_sAnalysisState":"done","_sAnalysisResult":"ok","_sAvState":"done","_sAvResult":"clean","_bIsArchived":false"#
+        let verified = stats.replacingOccurrences(of: #""_bIsArchived":false"#, with: fileFields)
+        func withFile(_ text: String, _ row: ModListing) throws -> ModOffer {
+            try offer(GameBananaMods.parseDetails(Data(text.utf8)), .init(items: [row], catalogBuild: "27243501"))
+        }
+        var pinned = edited
+        pinned.sha256 = String(repeating: "a", count: 64)
+        let direct = try withFile(verified, pinned)
+        try expect(direct.canDownload(catalog, build: nil) && direct.listing?.providerFile?.file == 44 &&
+                   direct.listing?.sha256 == pinned.sha256, "a catalog hash survives public endpoint resolution")
+        let incomplete = verified.replacingOccurrences(of: #""_sAvState":"done""#, with: #""_sAvState":"pending""#)
+        try expect(try !withFile(incomplete, pinned).canDownload(catalog, build: nil), "no public link before file checks finish")
+        pinned.allowProviderDownload = false
+        try expect(try !withFile(verified, pinned).canDownload(catalog, build: nil), "provider download opt-out")
         edited.usePlatformImages = false
         try expect(try curated().listing?.images.map(\.lastPathComponent) == ["curated.webp"], "explicit opt-out")
         edited.usePlatformImages = true

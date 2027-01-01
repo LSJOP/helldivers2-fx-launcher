@@ -349,9 +349,10 @@ extension GameBananaMods {
         }
         result.originalDescription = detail?.originalDescription
         let labels = Set((rows.map(\.version) + [item.version, detail?.version ?? ""]).compactMap(ModVersion.label))
+        // A maintainer may supply the digest without hard-coding a transient
+        // file URL. The transfer must also satisfy that stronger pin.
         if labels.count <= 1, detail?.versionConflict != true, item.allowProviderDownload != false,
-           let file = detail?.providerFile,
-           file.matches(result), item.downloadURL == nil, item.sha256 == nil {
+           let file = detail?.providerFile, file.matches(result), item.downloadURL == nil {
             result.providerFile = file
         }
         // Directory veto always wins. For API-only rows the author, source,
