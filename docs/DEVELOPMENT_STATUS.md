@@ -2,7 +2,7 @@
 
 ## v1.8.1 · 2027010102 · MOD 卡片与在线图片，未发布
 
-`feature/mod-manager` 的客户端源码 `8d3c45b` 已完成[双主题实窗与缓存验收](reports/v1.7.0-mod-manager.md#v181-针对性验收)。保留已发布的 v1.8.0。在线目录由豆包维护，首批仓库图片尚未上线。[本轮记录](DEVELOPMENT_TASKS.md#mods181)包含测试边界和证据位置。
+`feature/mod-manager` 客户端源码 `bed877d` 已完成[卡片精修和增量实窗验收](reports/v1.7.0-mod-manager.md#v181-针对性验收)。保留 v1.8.0 正式发布。豆包维护的目录已补齐 13 项分类，GitHub WebP 待有真实资源后验证。[本版台账](DEVELOPMENT_TASKS.md#mods181)记录源码与证据。
 
 ## v1.8.0 · 2027010101 · Stable 已发布
 
