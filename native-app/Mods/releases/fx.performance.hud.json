@@ -9,7 +9,7 @@
   "requires": {},
   "compatibility": "targeted",
   "changelog": {
-    "zhCN": "Apple Silicon 独立版。极简、标准和详细模式可显示 FX 游戏提交与实际呈现 FPS、MetalFX 状态和目标倍率。启动 FX 后、进入游戏前手动运行 watch。目标 FX 1.15.1、游戏 Build 27243501。新独立入口和战斗避让未经实机验证，读数过期显示未知。此包不通过启动器安装。",
-    "en": "Standalone for Apple Silicon. Minimal, Standard and Detailed modes display submitted and presented FPS, MetalFX state and target multiplier. Run watch after opening FX and before starting the game. Targets FX 1.15.1 and game build 27243501. The standalone entry and combat placement have not been tested in game. Stale readings show as unknown. Manual installation only."
+    "zhCN": "FX Launcher v1.8.2 起支持的受管宿主。通过 MOD 管理安装、启用和配置，跟随游戏会话启动与退出。显示 FX 游戏提交与实际呈现帧率、MetalFX 状态及目标倍率。适用 FX 1.15.1、游戏 Build 27243501。与手动版 v1.3.0 分开安装，请勿同时运行。",
+    "en": "Managed host for FX Launcher v1.8.2 or later. Install, enable and configure in MOD Manager. Follows the game session and shows submitted and presented FPS, MetalFX status and target multiplier. For FX 1.15.1 and game build 27243501. Do not run the standalone v1.3.0 alongside this host."
   }
 }

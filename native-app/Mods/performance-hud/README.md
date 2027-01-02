@@ -1,4 +1,12 @@
-# FX Performance HUD 1.3.0
+# FX Performance HUD
+
+## 1.3.1 · 受管候选 / Managed candidate
+
+供 FX Launcher v1.8.2 及更高版本通过 MOD 管理发现、安装、启用和配置。受管包使用会话绑定的 `run` 接口，启用后随游戏启停。仅在正式目录提供兼容版本时开放安装，当前等待受管实机及战斗验证。此前手动版只供排障和高级备用，请勿同时运行两个版本。
+
+Designed for MOD Manager in FX Launcher v1.8.2 or later. When enabled, the managed host follows the game through the session-bound `run` interface. Installation requires a compatible release in the official catalog. Managed gameplay and combat checks are pending. The older manual build is for troubleshooting and advanced use only. Do not run both versions together.
+
+## 1.3.0 · 手动备用 / Standalone fallback
 
 [下载独立版 / Download](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0)
 
