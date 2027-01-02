@@ -24,7 +24,7 @@
 
 按 **⌘3** 打开「MOD 管理」。即使 FX 已关闭，也可看上次同步的安装列表、查看兼容记录、收藏和下载。连接原来的 FX 并退出游戏后，才能更改游戏文件。所有 MOD 和前置组件默认不安装、不启用。
 
-**FX 官方**仅指 FX Launcher 团队自主开发维护，不代表游戏官方认证。唯一的自研 MOD [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0-dev.1) 独立发布，目前仅供 DEV 验证，正式渠道暂不提供。Session Clock、Supply HUD、HUD Kit 和 Reminder 为第三方 MOD，原安装和验证记录保留。[来源和授权](THIRD_PARTY_NOTICES.md#mod-catalog)确认前暂停分发。
+**FX 官方**仅指 FX Launcher 团队自主开发维护，不代表游戏官方认证。唯一的自研 MOD [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) 已发布 [1.3.0 独立版](native-app/Mods/performance-hud/README.md)，面向 FX 1.15.1，进入游戏前手动运行 `watch`。启动器 v1.8.2 不会安装此独立包。Session Clock、Supply HUD、HUD Kit 和 Reminder 为第三方 MOD，原安装和验证记录保留。[来源和授权](THIRD_PARTY_NOTICES.md#mod-catalog)确认前暂停分发。
 
 ![精选 MOD、搜索、排序、来源筛选和 MOD 网站入口](docs/images/zh-CN/v1.8.1/mods.jpg)
 
