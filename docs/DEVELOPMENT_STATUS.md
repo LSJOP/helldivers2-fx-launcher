@@ -1,5 +1,9 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
+## v1.9.0 · MOD 专项待集成
+
+启动器代码 `40fdb13`，HUD 受管候选 `7c2c22f`。正式版仍为 v1.8.2。缓存安装与隔离 FX 部署已验证。HUD 正式安装尚未开放，详见[专项台账与验收边界](DEVELOPMENT_TASKS.md#mods190)。
+
 ## FX Performance HUD 1.3.0 · 独立发布
 
 [2027-01-02T11:22:44Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) · [源码 b321b89](https://github.com/LSJOP/helldivers2-fx-launcher/commit/b321b897afa91e468ed696088f52fc31aa3e8658) · [云端任务](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53289231027)排队超过十分钟后取消，按现有规则改用 Mac mini 构建并以原项目密钥签署清单 · [手动安装与运行](../native-app/Mods/performance-hud/README.md)。公开包 458384 字节，SHA-256 `3f145ffef01b7bd2a1c99dada3f2e24b65c41990ff848d8657016328a63700ac`。公开下载、签名、隔离安装与配置检查通过。

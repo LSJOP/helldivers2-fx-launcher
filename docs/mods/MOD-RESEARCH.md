@@ -37,6 +37,10 @@ Ping ZIP 的 SHA-256 为 `4e0c3bd1a0b2ca070a0e231bbc125623067ac8894e4f3a01c5c756
 
 [原生协议 1](../../native-app/Mods/performance-hud/README.md)沿用 V1.3 的窗口、日志和绘制方案。宿主与 Lua 前置无依赖，设置、锁、版本选择和下载缓存由本地安装边界管理。真实窗口及事务测试范围见[专项台账](../DEVELOPMENT_TASKS.md#mods182)。不得把历史舰桥或离线测试升级为新宿主实机通过。
 
+### 受管上架 · 1.3.1 候选
+
+[1.3.0 独立版](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0)只提供手动入口 `watch`。启动器使用受管会话 `run`。原发布不可更换资产或冒充受管包。签名目录只为已注册且满足来源、渠道、接口、构建和兼容条件的版本提供安装权限。客户端内建的身份卡可以在目录缺失或安装暂停时展示，但没有安装权限。战斗验收待完成，按[正式上架与产品验收](MOD-RELEASE.md#正式上架与产品验收)分别记录各阶段。
+
 ### 2027-01-02 · 归属修正
 
 以维护者确认的第三方归属为准。`d642033`、`fb05e83`、`c4d5686` 记录的是旧打包资料，不能证明作者身份或再分发许可。保留 [本地识别信息](../../native-app/Resources/mod-catalog.json) 中的 `session`、`supplies`、`hudkit` 和 `reminder`。计时与补给 1.0.0 有 Build 27243501 历史记录，1.1.0 和 HUD Kit 有部署记录，Reminder 有隔离目录安装记录。维护者确认四者均有安装验证。安装验证不推导出新环境战斗兼容。HD2 Ping Overlay 继续由原作者渠道分发。
