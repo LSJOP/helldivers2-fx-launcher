@@ -1,5 +1,11 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
+## v1.8.2 · 2027010201 · Stable 已发布
+
+[正式版](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2) · [源码 10a19de](https://github.com/LSJOP/helldivers2-fx-launcher/commit/10a19deff11d8cb11dd775ed524e6370329cb7ae) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53285653912) · [发布验证](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53286916965) · [校验清单](https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.8.2/SHA256SUMS.txt)。公开时间 2027-01-02T10:53:57Z。已核实 Latest、11 项资产、两种更新清单及签名、旧版保留、双语说明和 README。v1.8.1 的更新检查器从公开接口识别到 v1.8.2。未执行旧版原地升级。
+
+[FX Performance HUD 1.3.0-dev.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0-dev.1) 是当前唯一 FX 官方 MOD，独立预发布，清单已验签。隔离下载及安装通过。DEV 与 Stable 渠道分离，战斗避让、宿主集成实机回归待测。四个第三方旧包停止分发，保留校验记录和安装标识。见[专项台账](DEVELOPMENT_TASKS.md#mods182)与[归属规范](mods/AGENTS.md)。
+
 ## v1.8.1 · 2027010102 · Stable 已发布
 
 2027-01-01（UTC+8），[v1.8.1](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.1) 已设为 Latest。[发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53132494377)通过。11 项公开资产摘要与签名制品一致。v1.8.0 从公开索引识别 Core 更新，双语 README 和更新日志已同步。
