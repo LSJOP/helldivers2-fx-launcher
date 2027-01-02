@@ -2,6 +2,17 @@
 
 当前专项触发条件见[发布规则](../NATIVE_UPDATES.md#update-acceptance-scope--更新专项验收)。复用下列历史结果前核对更新机制、输入和测试环境。
 
+<a id="stable190"></a>
+
+## v1.8.2 → v1.9.0 · 2027010202
+
+[2027-01-02T13:07:54Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.9.0) · [源码 9bc8936](https://github.com/LSJOP/helldivers2-fx-launcher/commit/9bc893620058e4a994188cd43f5de6a9181d15e2) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53298108681) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53301065159)
+
+- 复用同一 ARM64 候选。GitHub 上 11 项资产的字节数及 SHA-256 与签名阶段一致。匿名核对小文件全文和大文件起始片段、总长度。Stable 公钥沿用 v1.8.2，兼容清单与组件清单均通过 Ed25519 验证。应用为 ad hoc 签名，未做 Apple 公证。
+- v1.8.2 更新服务从公开源识别了 Stable 构建 `2027010202`、组件清单和五条双语摘要。隔离测试拒绝篡改的清单，仅请求 47,820,884 B 的 Core 包，复用 RF-FEX 和 Proton-JE。重建结果与 402,982,676 B 完整包的 287 个路径、文件类型、权限、内容、六个符号链接目标和签名一致。完整包回退另行验证。
+- 第一次隔离测试使用非默认 `umask 077`，仅提供 Core 的测试环境在请求回退包时返回 `missingAsset`。同一制品在 `022` 下通过测试，未验证其他自定义权限设置。未更改系统设置或用户安装，未执行原地升级。[v1.8.2 回滚包](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2)与历史 Beta 资产保留。
+- 本地证据见 `evidence/delivery-190/v1.9.0-2027010202/` 内的 `acceptance.json`、`checks/probe-staged*.log`、`checks/tree.log`、`checks/public-client.log` 和 `verify-public.log`。
+
 <a id="stable181"></a>
 
 ## v1.8.0 → v1.8.1 · 2027010102

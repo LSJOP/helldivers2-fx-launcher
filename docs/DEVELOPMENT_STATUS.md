@@ -1,14 +1,16 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.9.0 · 2027010202 · Stable 统一候选
+## v1.9.0 · 2027010202 · Stable 已发布
 
-基线 `ac2ee79`，MOD 至 `a943213`，网络合入 `12a032b`。沿用标准 FX 网络、独立 MOD 目录和 v1.8.2 回滚路径。HUD 受管安装尚未开放。见[集成台账及验收边界](DEVELOPMENT_TASKS.md#mods190)。
+[2027-01-02T13:07:54Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.9.0) · [源码 9bc8936](https://github.com/LSJOP/helldivers2-fx-launcher/commit/9bc893620058e4a994188cd43f5de6a9181d15e2) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53298108681) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53301065159)
+
+网络诊断与 MOD 管理合并发布，已核实 GitHub Latest 指向 v1.9.0。[v1.8.2](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2) 可回滚，从 v1.8.2 升级且两个组件可复用时，[增量更新](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable190)只需 47,820,884 B。保留标准 FX 网络和原 MOD 目录。HUD 受管安装仍待独立验收。见[集成台账与限制](DEVELOPMENT_TASKS.md#mods190)及[中文实窗](images/zh-CN/v1.9.0/network.jpg)。
 
 ## FX Performance HUD 1.3.0 · 独立发布
 
 [2027-01-02T11:22:44Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) · [源码 b321b89](https://github.com/LSJOP/helldivers2-fx-launcher/commit/b321b897afa91e468ed696088f52fc31aa3e8658) · [云端任务](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53289231027)排队超过十分钟后取消，按现有规则改用 Mac mini 构建并以原项目密钥签署清单 · [手动安装与运行](../native-app/Mods/performance-hud/README.md)。公开包 458384 字节，SHA-256 `3f145ffef01b7bd2a1c99dada3f2e24b65c41990ff848d8657016328a63700ac`。公开下载、签名、隔离安装与配置检查通过。
 
-GitHub 普通 Release，保留 v1.8.2 Latest 和旧版 DEV。独立命令只观察已打开的 FX 1.15.1 和之后出现的游戏事件。兼容级别 `targeted`，入口、战斗避让与全屏连续性尚未获实机验证。独立包不进入启动器受管目录，不能据此授予 Stable 安装或自动更新。后续按实机证据单独评估受管版本。
+该独立 Release 发布时保留了当时的 v1.8.2 Latest 和旧版 DEV。独立命令只观察已打开的 FX 1.15.1 和之后出现的游戏事件。兼容级别 `targeted`，入口、战斗避让与全屏连续性尚未获实机验证。独立包不进入启动器受管目录，不能据此授予 Stable 安装或自动更新。后续按实机证据单独评估受管版本。
 
 ## v1.8.2 · 2027010201 · Stable 已发布
 

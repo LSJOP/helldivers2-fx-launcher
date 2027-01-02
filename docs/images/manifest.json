@@ -2242,6 +2242,230 @@
       "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, network disabled. Wings of Annihilation, mods-local.",
       "sha256": "625b199711a587847812fc100e3c57156d360419f1b027ade6b419dca49ae6f3",
       "path": "docs/images/zh-CN/v1.8.1/import.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:23.617656+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, dashboard.",
+      "sha256": "7114c84710048c38d6872a7f7848827412d71cd9e1001a4e574bb406feb5833a",
+      "path": "docs/images/en/v1.9.0/network.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:24.954291+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, diagnostics.",
+      "sha256": "7fef10a9cfd0fbe14316b65165f42c384e2e1f54b675366f696b044633cf555b",
+      "path": "docs/images/en/v1.9.0/diagnostics.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:25.768701+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, incidents.",
+      "sha256": "4b4c104f329b42af87102bf97fc51116c8707d923b02e0dbd801b0e0c2843588",
+      "path": "docs/images/en/v1.9.0/timeline.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:27.746651+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods.",
+      "sha256": "9121a2e1bb8376550ec7c8d4641b3b3f9bbf1d68159792a86ab68d1607327a0f",
+      "path": "docs/images/en/v1.9.0/mods.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:28.907954+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, official.",
+      "sha256": "5d78b6f7bb94d2fa6129349c5a84df7483a7ec1595393823eb93033a098b9e70",
+      "path": "docs/images/en/v1.9.0/official.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:29.889269+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods-installed.",
+      "sha256": "f2904b83f5a9ffc6e705423b5506e45f332a30182f26e96c98ba66dfd398c9c6",
+      "path": "docs/images/en/v1.9.0/installed.jpg"
+    },
+    {
+      "language": "en",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:30.859475+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods-local.",
+      "sha256": "97b0862518a453324927ec6ea77ade2e0e458ceb32da8005c707ec35a7cc7219",
+      "path": "docs/images/en/v1.9.0/import.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:06.841616+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, dashboard.",
+      "sha256": "858935a6fa5477b8631e3107070ed24c12f59070b2838c1d3393e473f908ee8d",
+      "path": "docs/images/zh-CN/v1.9.0/network.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:08.162153+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, diagnostics.",
+      "sha256": "d48ed9597d04e3dc68e7faff5361a2e8331acf2b082cb885e524bc27c3f2c204",
+      "path": "docs/images/zh-CN/v1.9.0/diagnostics.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:08.985262+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, incidents.",
+      "sha256": "ca01c7b6ea7a86f12ba318acb8251d9dfdd0a3d529fc93b4fb10dbe480552944",
+      "path": "docs/images/zh-CN/v1.9.0/timeline.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:12.265899+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods.",
+      "sha256": "dc8414af0557f757f7388e8bf1643fda03734c10ed79f10ef1441b17778dc4c1",
+      "path": "docs/images/zh-CN/v1.9.0/mods.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:13.433982+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, official.",
+      "sha256": "ff924dcad183e43529e3fd7b949f7e6b769ad1dfcec3ebec44a84115920043ee",
+      "path": "docs/images/zh-CN/v1.9.0/official.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:14.456114+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods-installed.",
+      "sha256": "6c51a8c4b0c1b1d7c8e6621bbb9a33111d9d0aa461bd7e3be0c69d043b98e7a7",
+      "path": "docs/images/zh-CN/v1.9.0/installed.jpg"
+    },
+    {
+      "language": "zh-CN",
+      "app_version": "1.9.0",
+      "app_build": "2027010202",
+      "source_base_commit": "9bc893620058e4a994188cd43f5de6a9181d15e2",
+      "capture_bundle_identifier": "com.lsjop.helldivers2fx.native.phase1",
+      "pixels": [
+        2360,
+        1700
+      ],
+      "visual_review": "PASS",
+      "captured_at": "2027-01-02T12:53:15.438056+00:00",
+      "runtime_state": "Signed Stable ZIP, private clean profile, FX disconnected, outbound network disabled. Wings of Annihilation, mods-local.",
+      "sha256": "f0984d6a078dacbbfdf621074bd9ea8b595f2f4744ab7025ddd1e68df9c035e1",
+      "path": "docs/images/zh-CN/v1.9.0/import.jpg"
     }
   ],
   "proton_fx_standalone_selector_review": {

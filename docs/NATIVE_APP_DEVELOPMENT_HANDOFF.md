@@ -1,8 +1,10 @@
 # 绝地潜兵 2 FX 启动器接续开发交接
 
-## v1.9.0 · MOD 专项待统一合并
+## v1.9.0 Stable · 2027010202
 
-以[专项台账](DEVELOPMENT_TASKS.md#mods190)为准。保留网络专项的并行变更。统一集成时核对共享视图、文档索引和多语言键，按实际差异验收。应用版本、双语更新日志和发布由统一发布会话处理。HUD 另按受管宿主验证结果走独立发布，保留 v1.3.0 手动版。
+[2027-01-02T13:07:54Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.9.0) · [源码 9bc8936](https://github.com/LSJOP/helldivers2-fx-launcher/commit/9bc893620058e4a994188cd43f5de6a9181d15e2) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53298108681) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53301065159)
+
+从包含 `9bc8936` 的远端 `dev/dot` 接续，保留尚未合入的本地网络研究历史。见[集成台账](DEVELOPMENT_TASKS.md#mods190)和[签名更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable190)。标准网络未切换后端。本次未验证真实对局、实体 NAS 或系统 IPv6 实写。HUD 保留 v1.3.0 手动版，受管 1.3.1 在完成随游戏启停、全屏连续性、战斗避让和正式客户端安装更新验证后再按独立流程评估上架。
 
 ## v1.8.1 Stable · 2027010102
 

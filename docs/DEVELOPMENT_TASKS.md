@@ -5,13 +5,18 @@
 <a id="mods190"></a>
 ## v1.9.0 · 网络与 MOD 管理
 
+[2027-01-02T13:07:54Z](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.9.0) · [源码 9bc8936](https://github.com/LSJOP/helldivers2-fx-launcher/commit/9bc893620058e4a994188cd43f5de6a9181d15e2) · [ARM64 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53298108681) · [发布校验](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53301065159) · [更新验收](testing/COMPONENT_UPDATES_ACCEPTANCE.md#stable190)
+
 - 从公开基线 `ac2ee79` 独立接续。共享规则 V1.2.0 见 `e56448b` 和[交付规范](mods/MOD-RELEASE.md)，受管 HUD 1.3.1 候选为 `7c2c22f`，启动器功能为 `40fdb13`。交付记录为 `a943213`。
-- 网络来源 `a39693c`，报告 `93997e9`，从公开基线采用 `network-only-ac2ee79.patch`，独立合入 `12a032b`。两项交付仅语言表重叠，十语言逐键核对均保留 13 项 MOD 和 152 项网络变化。详见[网络与系统 IPv6](STEAMOS_NETWORK_SETTINGS.md)。
+- 网络来源 `a39693c`，报告 `93997e9`，从公开基线采用 `network-only-ac2ee79.patch`，独立合入 `12a032b`。两项交付仅语言表重叠，逐键核对未发现同键异值。十种语言各保留 13 项 MOD 改动，另有网络改动各 152 项（简体中文、英文）、162 项（德文）或 163 项（其余七种语言）。详见[网络与系统 IPv6](STEAMOS_NETWORK_SETTINGS.md)。
 - 复用网络回环、97 项网络检查、50 项系统 IPv6 隔离断言和无 NAS 记录器检查。未验证此轮真实对局、多人 P2P、实体 NAS 或 Mac IPv6 实写。正式版沿用标准 gvproxy-eim 和包装脚本，实验转发器、物理桥接、共享网络及双网卡留在独立研发分支。
 - 原 GameBanana #558725 v2 记录为下载已校验、未请求安装。现在把检查后的安装请求交给原导入及事务引擎，按 FX 环境、游戏构建、来源、版本、包摘要及前置约束恢复。失败、取消和等待均与部署成功分开。仅精确匹配的已管文件可显式原版本重装。受限来源保留作者入口和授权选取。
 - 隔离 macOS / FX 1.15.1 / 游戏 Build 27243501。真实缓存副本通过 Finder 定位，离线任务恢复和取消已检查。连接后自动部署三个文件并启用，单独卸载后 MDL3、Data Hub 和 Ping Overlay 的八个补丁及原游戏文件匹配原记录。运行中拦截、故障回滚及重试用事务夹具验证。未变更正式游戏配置。
-- 断网或无可装版本时，精选推荐及 FX 官方仍显示唯一原创 HUD。只有受信任的适配版本能提供安装权限。隔离 DEV 通过签名 1.3.0-dev.1 的下载、排队、安装、启停设置、配置与卸载保留配置。1.3.0 手动版 `watch` 不具备受管 `run` 契约。1.3.1 候选仅完成本地构建和接口检查。正式客户端上架、实际随游戏启停、全屏连续性及战斗避让待验证。未开放 Stable 受管安装，未修改在线目录和 Latest。
+- 断网或无可装版本时，精选推荐及 FX 官方仍显示唯一原创 HUD。只有受信任的适配版本能提供安装权限。隔离 DEV 通过签名 1.3.0-dev.1 的下载、排队、安装、启停设置、配置与卸载保留配置。1.3.0 手动版 `watch` 不具备受管 `run` 契约。1.3.1 候选仅完成本地构建和接口检查。正式客户端上架、实际随游戏启停、全屏连续性及战斗避让待验证。未开放 Stable 受管安装。在线目录及两份独立 HUD Release 的内容均与启动器发布前一致。
 - 复用本地忽略目录 `evidence/managed-hud-131/` 的运行截图、回执和定向检查。实测后补充队列唤醒、过期任务隔离、重试及按钮提示，已增量编译，未重复启动虚拟机。
+- 集成测试模拟了十次游戏启停，包括进程短暂消失、主动探测暂停与恢复、离线标记、最近八场保存及 MOD 安装条件。启动资源、图形模式脚本、官方性能读取和更新助手均与 v1.8.2 相同。相关自动化检查通过，本次未运行游戏或实测帧生成。
+- 签名版在隔离、断网、未运行 FX 的环境截取 15 张中英文实窗。[网络摘要](images/zh-CN/v1.9.0/network.jpg)显示证据不足，[详细诊断](images/zh-CN/v1.9.0/diagnostics.jpg)及[异常时间线](images/zh-CN/v1.9.0/timeline.jpg)可进入，[FX 官方筛选](images/zh-CN/v1.9.0/official.jpg)显示唯一 HUD。图像资源 44 项和映射 33 项通过校验。
+- v1.7.0 固定坐标检查报告了 HUD 插入后的封面换位和总览下移。新增网络操作行后，启动按钮和 FX 控件均下移 26 pt，启动按钮仍高 40 pt，切换网络和内存时位置相同。按实际位置复核 21 处，封面与已发布的 v1.8.1 原图比较，结果均在原阈值内。保留旧检查结果与基准。私有证据在统一工作树的 `evidence/delivery-190/`，含 `merged.json`、`check-integration.log`、`visual*.log` 和 `layout-evidence.json`。
 
 <a id="mods182"></a>
 ## v1.8.2 · MOD 独立交付与来源
