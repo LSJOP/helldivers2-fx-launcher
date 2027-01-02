@@ -15,7 +15,7 @@ struct ContentView: View {
     private var page: Page { step?.page ?? state.selection ?? .dashboard }
     private var sidebarWidth: CGFloat { compactSidebar ? 64 : 240 }
     private var managesRecommendations: Bool {
-        state.welcome.windows.first == windowID && state.welcome.step == nil && state.canRequestFXAction
+        state.welcome.windows.first == windowID && state.welcome.step == nil && (state.canRequestFXAction || mods.recommendations.userRequested)
     }
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -107,7 +107,7 @@ struct ContentView: View {
         }
         .task(id: managesRecommendations ? mods.recommendations.revision : nil) {
             guard managesRecommendations else { return }
-            await mods.recommendations.schedule(mods.catalog, state: state)
+            await mods.recommendations.schedule(mods.factoryCatalog, state: state)
         }
         .onChange(of: state.canRequestFXAction) {
             if !state.canRequestFXAction { mods.invalidateSnapshot() }

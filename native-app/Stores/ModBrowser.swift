@@ -9,6 +9,7 @@ extension ModManager {
         var query = ""
         var category = ""
         var platform: ModPlatform?
+        var officialOnly = false
         var filter: Filter = .all
         var favoriteItems = false
         var page = 1
@@ -86,6 +87,10 @@ extension ModManager {
     var filter: Filter {
         get { selection.filter }
         set { set(\.filter, newValue) }
+    }
+    var officialOnly: Bool {
+        get { selection.officialOnly }
+        set { set(\.officialOnly, newValue) }
     }
     var platform: ModPlatform? {
         get { selection.platform }

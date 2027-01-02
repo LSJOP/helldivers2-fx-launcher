@@ -65,6 +65,9 @@ struct ModImport: Sendable {
             newContent = true
             if let installed = inventory[package.id] {
                 if !installed.managed { return .init(.conflict, installed.name) }
+                if catalog[package.id]?.official == true && !ModVersion.newer(package.version, than: installed.version) {
+                    return .init(.version, installed.name)
+                }
                 if installed.changed { return .init(.changed, installed.name) }
             }
             let banks = Set(package.files.map { String($0.key.prefix(16)) })

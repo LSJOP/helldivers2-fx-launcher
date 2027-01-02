@@ -75,6 +75,8 @@ enum FXGamePerformance {
         fileprivate let device: dev_t
         fileprivate let inode: ino_t
         fileprivate let offset: off_t
+        var hudSession: String { "--session=\(device):\(inode):\(offset)" }
+        var hudDXMT: Bool { renderer == .dxmt && rendererConfirmed }
         private var observedProcess: String?
         private var displayProcess: String?
         private var client: String?

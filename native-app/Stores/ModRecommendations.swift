@@ -5,6 +5,7 @@ import Observation
 /// network. Game dispatch cancels even an in-flight request or a long sleep.
 @MainActor @Observable
 final class ModRecommendations {
+    @ObservationIgnored weak var manager: ModManager?
     private let refresh = ModRefresh(feeds: ModFeed.standard)
     private(set) var revision: UUID?
     private(set) var snapshot = ModFeedSnapshot()
@@ -54,6 +55,8 @@ final class ModRecommendations {
         revision = UUID()
     }
 
+    var userRequested: Bool { manual }
+
     func request() -> Bool {
         guard revision != nil, !refreshing, !manual, snapshot.manualAvailable <= Date() else { return false }
         manual = true
@@ -64,7 +67,27 @@ final class ModRecommendations {
     private func receive(_ value: ModFeedSnapshot, catalog: ModCatalog) async {
         evidence = await verification.synchronize(value.batches.flatMap(\.verifications))
         snapshot = value
-        offers = ModOffer.collect(catalog: catalog, snapshot: value)
+        if let manager {
+            await manager.receiveReleases(value)
+        } else { offers = ModOffer.collect(catalog: catalog, snapshot: value) }
+    }
+
+    func rebuild(_ base: ModCatalog, selected: [String:FXModRelease], build: String?) {
+        let published = selected.values.sorted { $0.id < $1.id }.map { release in
+            let target = build.flatMap { release.builds.contains($0) ? $0 : nil } ?? release.builds[0]
+            let pin = base[release.id]
+            var offer = ModOffer(entry: release.entry(pin, build: target),
+                                 listing: release.listing(for: pin, build: target),
+                                 size: release.bytes, publishedAt: release.publishedAt,
+                                 updatedAt: release.publishedAt, release: release)
+            for batch in snapshot.batches {
+                if let metric = batch.releaseFiles[release.downloadURL], metric.digest == release.sha256,
+                   metric.fileSize == release.bytes { offer.downloads = metric.downloads; break }
+            }
+            return offer
+        }
+        let others = ModOffer.collect(catalog: base, snapshot: snapshot).filter { selected[$0.id] == nil }
+        offers = published + others
     }
 
     func record(_ result: ModVerification.Result, item: ModInventory.Item, inventory: ModInventory) async throws {
@@ -73,13 +96,13 @@ final class ModRecommendations {
 
     func schedule(_ catalog: ModCatalog?, state: AppState) async {
         guard let catalog, let revision, !NativeLocalization.isolatedUXSmoke else { return }
-        guard state.canRequestFXAction else {
+        guard state.canRequestFXAction || (manual && state.gameRunningForUpdate == true) else {
             manual = false
             refreshing = false
             return
         }
         defer { if revision == self.revision { refreshing = false } }
-        while !Task.isCancelled && state.canRequestFXAction && revision == self.revision {
+        while !Task.isCancelled && (state.canRequestFXAction || manual) && revision == self.revision {
             let wait = snapshot.nextAutomatic.timeIntervalSinceNow
             if !manual, wait > 0 {
                 do { try await Task.sleep(for: .seconds(min(wait, ModRefresh.interval)), tolerance: .seconds(1)) }
@@ -87,12 +110,14 @@ final class ModRecommendations {
                 continue
             }
             let requested = manual
-            manual = false
             refreshing = true
             let value = await refresh.refresh(catalog: catalog, manual: requested)
-            guard !Task.isCancelled, state.canRequestFXAction, revision == self.revision else { return }
+            guard !Task.isCancelled, state.canRequestFXAction || requested, revision == self.revision else { return }
             await receive(value, catalog: catalog)
+            manual = false
             refreshing = false
+            guard state.canRequestFXAction else { return }
+            manager?.considerAutomaticUpdates()
             // Rapid suspend/resume may race a cancelled request winding down.
             if value.nextAutomatic <= Date() {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -102,7 +127,7 @@ final class ModRecommendations {
 }
 
 extension ModManager {
-    var filtered: Bool { favoritesOnly || !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
+    var filtered: Bool { officialOnly || favoritesOnly || !query.isEmpty || !category.isEmpty || filter != .all || platform != nil }
 
     var results: [ModOffer] {
         let pending = filter == .updates ? Set(updates.filter { !$0.ignored }.map(\.id)) : []
@@ -110,10 +135,11 @@ extension ModManager {
                                                    uniquingKeysWith: min) : [:]
         let entries = recommendations.offers.filter { offer in
             let entry = offer.entry
+            if officialOnly && !entry.official { return false }
             if filter == .updates && !pending.contains(entry.installID) { return false }
             if favoritesOnly && preferences.favorites[entry.id] == nil { return false }
             guard (platform == nil || platform == offer.platform), category.isEmpty || category == offer.categoryKey,
-                  matchesStatus(inventory?[entry.installID]) else { return false }
+                  matchesStatus(entry.hostHUD ? hostItem : inventory?[entry.installID]) else { return false }
             if !query.isEmpty {
                 let text = [entry.name, entry.author, offer.platform.brand, offer.listing?.summary.en ?? "",
                             offer.listing?.summary.zhCN ?? ""] + (offer.listing?.replacements.flatMap(\.terms) ?? [])

@@ -56,11 +56,10 @@ def worker():
     return env
 
 
-def run_import(paths, payload=None, code=None, skip="", bundled=None, preview=None, missing=None, resume=None):
+def run_import(paths, payload=None, code=None, skip="", preview=None):
     env = dict(os.environ)
-    for key, value in (("BUNDLED", bundled), ("PREVIEW", preview), ("MISSING", missing), ("RESUME", resume)):
-        if value is not None:
-            env["MOD_FIXTURE_" + key] = str(value)
+    if preview is not None:
+        env["MOD_FIXTURE_PREVIEW"] = str(preview)
     env["MOD_FIXTURE_SKIP"] = skip
     if payload:
         env["MOD_FIXTURE_PAYLOAD"] = str(payload)
@@ -340,7 +339,7 @@ class Transaction(unittest.TestCase):
             payload = b""
             for f in spec["files"]:
                 data = (key.encode() if f["bytes"] else b"")
-                if not ORIGINALS:
+                if not ORIGINALS or spec["role"] in ("legacyPlugin", "legacySupport"):
                     f.update(sha=digest(data), bytes=len(data))
                 payload += data
             self.parts[key] = (dict(self.env["labels"](spec), files=spec["files"]), payload)
@@ -495,34 +494,58 @@ class Transaction(unittest.TestCase):
         self.assertEqual(cfg.read_text(), "return {}")
         self.assertFalse(any(self.inventory().root.glob("blob-*")))
 
-    def test_bundled_archive_scope_and_shared_components(self):
+    def test_no_bundled_third_party_archives(self):
         stage = runpy.run_path(str(APP / "script/stage_featured_mods.py"))["stage"]
-        stage(self.home, False)
-        stage(self.home, True)
-        self.assertFalse(any(self.data.iterdir()))
         folder = self.home / "Featured"
-        self.assertEqual(sorted(p.name for p in folder.iterdir()), ["hudkit.zip", "session.zip", "supplies.zip"])
-        self.assertLess(sum(p.stat().st_size for p in folder.iterdir()), 20_000_000)
-        preview = self.home / "scan.json"
-        for key, needed in (("hudkit", "mdl3"), ("session", "hudkit,mdl3"), ("supplies", "hub")):
-            path = folder / (key + ".zip")
-            preview.write_text(json.dumps(self.call("scan")))
-            out = self.home / (key + ".bin")
-            package, = run_import([self.home], out, bundled=key, preview=preview, missing=needed)
-            self.assertEqual(package["id"], key)
-            self.assertEqual([package], run_import([path]))
-            with zipfile.ZipFile(path) as z:
-                toc = z.read("Addon/9ba626afa44a3aa3.patch_0")
-                size, level = struct.unpack_from("<II", toc, 192)
-                self.assertEqual(level, 2)
-                self.assertEqual(toc[200:200 + size], (APP / "Mods" / (key + ".lua")).read_bytes())
-            next(e for e in self.catalog["items"] if e["id"] == key)["files"] = package["files"]
-            self.parts[key] = package, out.read_bytes()
-            if key == "hudkit":
-                continue
-            self.call("install", upload=(key, *needed.split(",")))
-            preview.write_text(json.dumps(self.call("scan")))
-            run_import([self.home], code="duplicate", bundled=key, preview=preview)
+        for verify in (False, True):
+            stage(self.home, verify)
+            self.assertFalse(folder.exists())
+        folder.mkdir()
+        for name in ("session.zip", "hudkit.zip", "supplies.zip", "reminder.zip", "unexpected"):
+            stale = folder / name
+            stale.write_bytes(b"fixture-stale")
+            for verify in (False, True):
+                with self.assertRaisesRegex(ValueError, "Unapproved Featured"):
+                    stage(self.home, verify)
+                self.assertEqual(stale.read_bytes(), b"fixture-stale")
+            stale.unlink()
+        folder.rmdir()
+        folder.symlink_to(self.data)
+        with self.assertRaisesRegex(ValueError, "Invalid app resource"):
+            stage(self.home, False)
+        self.assertFalse(any(self.data.iterdir()))
+
+    def test_legacy_archive_scope_and_shared_components(self):
+        # These synthetic payloads stand in for the old user-owned files.
+        # Simulate an old inventory and verify the reader never edits its labels.
+        self.call("install", upload=("session", "hudkit", "mdl3"))
+        self.call("install", upload=("supplies", "hub"))
+        inv = self.inventory()
+        old = inv.db
+        for key in ("session", "supplies", "hudkit"):
+            item = old["mods"][key]
+            item.update(author="HD2FX", name="FX " + item["name"])
+        receipt = inv.root / "inventory.json"
+        receipt.write_text(self.env["encoded"](old))
+        previous = receipt.read_bytes()
+        result = self.inventory().report()
+        self.assertEqual(receipt.read_bytes(), previous)
+        for item in result["items"]:
+            if item["id"] in ("session", "supplies", "hudkit"):
+                self.assertTrue(item["filesOK"])
+                self.assertEqual(item["author"], "Unverified")
+                self.assertFalse(item["name"].startswith("FX "))
+                self.assertFalse(item["changed"])
+        for key in ("session", "supplies", "hudkit", "reminder"):
+            spec = next(e for e in self.catalog["items"] if e["id"] == key)
+            self.assertIn(spec["role"], ("legacyPlugin", "legacySupport"))
+            self.assertNotEqual(spec["license"], "project")
+            self.assertFalse(spec.get("download"))
+            alias = copy.deepcopy(self.parts[key][0])
+            alias.update(author="HD2FX", name="FX " + alias["name"])
+            self.assertTrue(self.env["pinned"](alias, spec))
+            alias["files"][0]["sha"] = digest(b"fixture-foreign")
+            self.assertFalse(self.env["pinned"](alias, spec))
         self.assertEqual(self.inventory().db["order"], ["hub", "hudkit", "session", "supplies", "mdl3"])
         self.call("disable", "supplies")
         with self.assertRaisesRegex(self.error, "shared"):
@@ -531,8 +554,6 @@ class Transaction(unittest.TestCase):
         self.assertEqual(self.inventory().db["order"], ["hub", "hudkit", "supplies", "mdl3"])
         self.call("disableAll")
         self.assertFalse(any(self.data.iterdir()))
-        preview.write_text(json.dumps(self.call("scan")))
-        run_import([self.home], bundled="session", preview=preview, missing="", resume="hudkit,mdl3")
         self.call("enable", "supplies")
         self.assertEqual(len(list(self.data.iterdir())), 11)
         self.call("restore")
@@ -540,14 +561,6 @@ class Transaction(unittest.TestCase):
         self.call("remove", *self.inventory().db["order"])
         self.assertFalse(any(self.inventory().root.glob("blob-*")))
         self.assertFalse(self.call("scan")["items"])
-        path.write_bytes(path.read_bytes() + b"changed")
-        run_import([self.home], code="catalog", bundled=key)
-        with self.assertRaises(ValueError):
-            stage(self.home, True)
-        stage(self.home, False)
-        (folder / "unexpected.zip").write_bytes(b"foreign")
-        with self.assertRaises(ValueError):
-            stage(self.home, True)
 
     def test_runtime_receipt_preserves_modified_and_preexisting_files(self):
         paths = self.catalog["items"][1]["runtimeFiles"]

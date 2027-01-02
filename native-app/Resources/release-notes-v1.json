@@ -1,6 +1,32 @@
 [
   {
     "release": {
+      "version": "1.8.2",
+      "build": 2027010201,
+      "channel": "stable"
+    },
+    "date": "2027-01-02",
+    "url": "https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2",
+    "changes": [
+      {
+        "key": "ui.update.highlights.1.8.2.1",
+        "kind": "new",
+        "highlight": true
+      },
+      {
+        "key": "ui.update.highlights.1.8.2.2",
+        "kind": "improved",
+        "highlight": false
+      },
+      {
+        "key": "ui.update.highlights.1.8.2.3",
+        "kind": "fixed",
+        "highlight": false
+      }
+    ]
+  },
+  {
+    "release": {
       "version": "1.8.1",
       "build": 2027010102,
       "channel": "stable"

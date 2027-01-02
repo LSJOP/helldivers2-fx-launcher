@@ -2,6 +2,13 @@
 
 后续启动器任务从最新 `dev/dot` 接续，核对包含 `35c1019`。按[统一基线规则](../BETA_DEVELOPMENT_RULES.md#开发与验收)接入变更，历史版本只用于查证和回滚。
 
+<a id="mods182"></a>
+## v1.8.2 · MOD 独立交付与来源
+
+从 dev/dot 的 83bdafe、16ad7fb 提取 MOD 改动。撤回四个错误的原创归类与包，保留历史指纹。自动安装默认关闭，运行游戏时禁止替换。参见[专项规则](mods/AGENTS.md)。沿用全部五项外部共享 Skill。
+
+[Actions 构建](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53284422391)与[独立发布](https://github.com/LSJOP/helldivers2-fx-launcher/actions/runs/53284584387)对应 cc439fb。DEV 1.3.0-dev.1 通过真实 GitHub 下载、客户端验签、摘要及隔离安装，默认停用，Stable 不接收。兼容参数为隔离测试输入。新版宿主游戏生命周期、全屏持续读数和战斗遮挡未完成实测，不能提升为 Stable。保留原版 Ping Overlay。
+
 <a id="mods181"></a>
 ## v1.8.1 · 2027010102 · MOD 浏览、下载与管理
 

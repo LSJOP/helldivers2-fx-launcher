@@ -97,7 +97,7 @@ struct ModListing: Codable, Sendable, Identifiable {
                 !["framework", "data"].contains(category)
         }
         if let pinned = catalog[id] {
-            return pinned.role == "online" && pinned.packageSHA == digest &&
+            return (pinned.role == "online" || pinned.role == "signedSupport") && pinned.packageSHA == digest &&
                 pinned.archiveBytes == size && pinned.version == version && pinned.requires == dependencies
         }
         return !["framework", "data", "unknown"].contains(category)
@@ -198,7 +198,9 @@ private extension ModListing {
         if let local = catalog[id] {
             // A newer directory must not replace a signed entry. Clients with
             // another pin fall back to their own version of that entry.
-            guard local.name == name, local.author == author else { return false }
+            // Older caches use retired labels. Validate the rest of the feed,
+            // then drop such offers before discovery or update selection.
+            if !local.needsAttribution && (local.name != name || local.author != author) { return false }
         } else if platform == .launcher { return false }
         return true
     }
@@ -228,6 +230,7 @@ struct ModMetric: Sendable {
 
 struct ModFeedBatch: Sendable {
     var items: [ModListing] = []
+    var releases: FXReleaseIndex?
     var metrics: [String: ModMetric] = [:]
     var catalogBuild: String?
     var revision: Date?
@@ -244,6 +247,7 @@ struct ModFeedBatch: Sendable {
                 return false
             }
             if let pinned = catalog[$0.id], pinned.role != "reference" {
+                if pinned.needsAttribution { return false }
                 if ModVersion.newer($0.version, than: pinned.version) {
                     updates[$0.id] = $0
                     return false
@@ -254,7 +258,7 @@ struct ModFeedBatch: Sendable {
             }
             return true
         }
-        return Self(items: items, catalogBuild: directory.gameBuild, revision: directory.updatedAt,
+        return Self(items: items, releases: FXReleaseIndex(data), catalogBuild: directory.gameBuild, revision: directory.updatedAt,
                     verifications: (directory.verifications ?? []).filter(\.valid), advisories: updates)
     }
 }

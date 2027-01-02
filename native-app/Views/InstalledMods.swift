@@ -66,7 +66,7 @@ struct InstalledMods: View {
                     }.accessibilityIdentifier("mods.removeAll")
                 }.disabled(!available || inventory.pending)
             }
-            if inventory.items.isEmpty {
+            if inventory.items.isEmpty && manager.hostItem == nil {
                 ModEmpty(message: copy("ui.mod.empty"))
             } else if manager.visible.isEmpty && manager.components.isEmpty {
                 Text(copy("ui.mod.noResults")).foregroundStyle(.secondary)
@@ -111,15 +111,23 @@ struct InstalledMods: View {
                     }
                 }
             }
+        } else if let host = manager.hostItem {
+            if manager.visible.contains(where: { $0.id == host.id }) {
+                FXHUDInstalled(manager: manager, item: host, copy: copy, available: false)
+            } else { Text(copy("ui.mod.noResults")) }
         } else if !manager.working && !manager.scanFailed && manager.failure == nil {
             ModEmpty(message: copy("ui.mod.checkFirst"))
         }
     }
 
-    private func row(_ item: ModInventory.Item, _ updates: [ModUpdate], _ incompatible: Set<String>) -> some View {
+    @ViewBuilder private func row(_ item: ModInventory.Item, _ updates: [ModUpdate], _ incompatible: Set<String>) -> some View {
+        if item.id == FXModRelease.host {
+            FXHUDInstalled(manager: manager, item: item, copy: copy, available: available && manager.inventory?.pending != true)
+        } else {
         InstalledModRow(manager: manager, item: item, update: updates.first { $0.id == item.id },
                         blocked: incompatible.contains(item.id), copy: copy,
                         available: available && manager.inventory?.pending != true)
+        }
     }
 }
 
@@ -139,6 +147,8 @@ private struct ModEmpty: View {
 private struct InstalledModRow: View {
     @Bindable var manager: ModManager
     let item: ModInventory.Item
+    private var unconfirmed: Bool { manager.catalog?[item.id]?.needsAttribution == true }
+    private var displayName: String { unconfirmed ? manager.catalog?[item.id]?.name ?? item.name : item.name }
     let update: ModUpdate?
     let blocked: Bool
     let copy: ModCopy
@@ -199,15 +209,16 @@ private struct InstalledModRow: View {
                     Image(systemName: "lock").foregroundStyle(c.muted)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.name).font(TacticalTypography.module).textSelection(.enabled)
+                    Text(displayName).font(TacticalTypography.module).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
+                    if manager.official(item) { FXOfficialBadge(copy: copy) }
                 }
                 Spacer(minLength: 2)
                 if let offer = manager.offer(for: item.id) {
                     ModFavoriteButton(entry: offer.entry, manager: manager, copy: copy)
                 }
                 if item.managed {
-                    Toggle(copy("ui.mod.enable") + " " + item.name, isOn: enabled).labelsHidden().tacticalSwitch(size: .small)
+                    Toggle(copy("ui.mod.enable") + " " + displayName, isOn: enabled).labelsHidden().tacticalSwitch(size: .small)
                         .disabled(!available || item.changed || (item.stale && !item.enabled) ||
                             (!item.enabled && blocked))
                         .help(!available ? copy("ui.mod.offline") : copy("ui.mod.enable"))
@@ -216,7 +227,7 @@ private struct InstalledModRow: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text([copy.source(manager.source(of: item)), copy.category(manager.categoryKey(for: item)), item.author, item.version,
+                Text([unconfirmed ? copy("ui.mod.thirdParty") : copy.source(manager.source(of: item)), copy.category(manager.categoryKey(for: item)), unconfirmed ? "" : item.author, item.version,
                       item.size < 0 ? copy("ui.mod.sizeUnknown") : copy.size(item.size)]
                     .filter { !$0.isEmpty }.joined(separator: "  ·  "))
                     .font(TacticalTypography.caption).foregroundStyle(c.muted)
@@ -270,6 +281,7 @@ private struct InstalledModRow: View {
                 if showingDetails, item.id.hasPrefix("asset-") {
                     ModTargetDetails(manager: manager, copy: copy, scope: manager.scopeForItem(item))
                 }
+                if manager.official(item) { Text(copy("ui.mod.officialHelp")).foregroundStyle(.secondary) }
                 if let offer, offer.latest == item.version { Text(copy("ui.mod.current")) }
                 if let offer, offer.entry.version == item.version, !copy.summary(offer).isEmpty { Text(copy.summary(offer)) }
                 else if let listing { Text(listing.summary.value(copy.language)) }
@@ -278,7 +290,9 @@ private struct InstalledModRow: View {
                 if showingDetails, let listing, !listing.images.isEmpty {
                     ModPhotoStrip(listing: listing, manager: manager, copy: copy)
                 }
-                if let url = listing?.originalURL ?? offer?.entry.source, ModDirectory.safe(url) {
+                if unconfirmed {
+                    Text(copy("ui.mod.unconfirmedSource")).foregroundStyle(.secondary)
+                } else if let url = listing?.originalURL ?? offer?.entry.source, ModDirectory.safe(url) {
                     TacticalLink(title: copy("ui.mod.source"), destination: url)
                 }
                 if let backups = item.backups, !backups.isEmpty {

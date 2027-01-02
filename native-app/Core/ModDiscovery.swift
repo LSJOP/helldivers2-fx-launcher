@@ -61,6 +61,7 @@ enum ModSort: String, CaseIterable, Sendable {
 
 extension ModCatalog.Entry {
     var platform: ModPlatform {
+        if needsAttribution { return .local }
         if bundled { return .launcher }
         switch source.host {
         case "www.nexusmods.com": return .nexus
@@ -70,7 +71,7 @@ extension ModCatalog.Entry {
         }
     }
     var installID: String {
-        files.isEmpty ? "asset-" + CoreHash.sha256(Data(("reference|" + id).utf8)) : id
+        files.isEmpty && !hostHUD ? "asset-" + CoreHash.sha256(Data(("reference|" + id).utf8)) : id
     }
 }
 
@@ -81,9 +82,10 @@ struct ModOffer: Identifiable, Sendable {
     var size: Int?
     var publishedAt, updatedAt: Date?
     var newerVersion: String?
+    var release: FXModRelease?
     var advisory: ModListing?
     var latest: String { newerVersion ?? entry.version }
-    var releaseNotes: ModListing.Summary? { advisory?.changelog ?? listing?.changelog }
+    var releaseNotes: ModListing.Summary? { release?.changelog ?? advisory?.changelog ?? listing?.changelog }
     var id: String { entry.id }
     var platform: ModPlatform { listing?.platform ?? entry.platform }
     var recommended: Bool { listing?.recommended ?? (entry.bundled || entry.role == "plugin") }
@@ -126,7 +128,7 @@ struct ModOffer: Identifiable, Sendable {
         let banana = Dictionary(grouping: providerRows.filter { $0.platform == .gamebanana }, by: \.originalURL)
         func append(_ entry: ModCatalog.Entry, _ listing: ModListing?, fromAPI: Bool = false) {
             let digest = listing?.sha256 ?? entry.packageSHA
-            let uniqueSource = !entry.bundled && !entry.component &&
+            let uniqueSource = !entry.needsAttribution && !entry.bundled && !entry.component &&
                 (entry.source.pathComponents.count > 3 || entry.platform == .gamebanana)
             guard !ids.contains(entry.id), !uniqueSource || !sources.contains(entry.source),
                   entry.component || digest.map({ !hashes.contains($0) }) != false else { return }
@@ -149,7 +151,7 @@ struct ModOffer: Identifiable, Sendable {
                              publishedAt: listing?.publishedAt, updatedAt: listing?.updatedAt)
             for metric in metrics { offer.attach(metric, providerOnly: fromAPI) }
             for batch in snapshot.batches {
-                if let update = batch.advisories[entry.id], ModVersion.newer(update.version, than: offer.latest) {
+                if !entry.official, let update = batch.advisories[entry.id], ModVersion.newer(update.version, than: offer.latest) {
                     offer.advisory = update
                     offer.newerVersion = update.version
                 }
@@ -160,12 +162,13 @@ struct ModOffer: Identifiable, Sendable {
         // recommendations. Neither feed membership nor sorting edits inventory.
         for batch in snapshot.batches where batch.catalogBuild != nil {
             for item in batch.items {
+                if item.id == FXModRelease.host || catalog[item.id]?.needsAttribution == true { continue }
                 if let pin = catalog[item.id], pin.role != "reference" { append(pin, item) }
                 else { append(item.reference, item) }
             }
         }
         for entry in catalog.items where entry.role != "online" { append(entry, nil) }
-        for item in providerRows { append(item.reference, item, fromAPI: true) }
+        for item in providerRows where FXModRelease.slugs[item.id] == nil { append(item.reference, item, fromAPI: true) }
         return offers
     }
 }
@@ -191,7 +194,7 @@ struct ModUpdate: Identifiable, Sendable {
                           ignored: [String: String], incompatible: Set<String>) -> [Self] {
         offers.compactMap { offer in
             let entry = offer.entry
-            guard let local = inventory[entry.installID], local.managed,
+            guard !entry.needsAttribution, let local = inventory[entry.installID], local.managed,
                   ModVersion.newer(offer.latest, than: local.version) else { return nil }
             let dependencies = catalog.dependencies(of: [entry.id], declared: Array(entry.requires.keys))
             let healthy = dependencies.allSatisfy { id in
@@ -203,6 +206,9 @@ struct ModUpdate: Identifiable, Sendable {
                 return true
             }
             let permitted = offer.newerVersion == nil && !local.changed &&
+                (!entry.component || (local.requiredBy.isEmpty && !inventory.items.contains {
+                    ($0.requires ?? catalog[$0.id]?.requires ?? [:])[entry.id].map { $0 != entry.version } == true
+                })) &&
                 (entry.gameBuild == inventory.build || (entry.gameBuild == nil && entry.files.isEmpty)) &&
                 offer.listing?.discontinued != true &&
                 offer.listing?.unavailable != true && !incompatible.contains(local.id) &&

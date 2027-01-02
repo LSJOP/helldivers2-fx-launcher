@@ -85,7 +85,7 @@ actor ModGuestService {
             request.size = payload.size
             request.sha = try CoreHash.sha256File(payload.payload, limit: 1 << 30)
         }
-        let source = try Self.source(request)
+        let source = try Self.source(request, fx: LaunchService.fxVersion(app))
         func run(_ phase: String) throws -> Reply {
             try verify()
             let command = "/usr/bin/python3 -I -B - \(boot) \(host) \(phase) <<'HD2FX_MOD_WORKER'\n"
@@ -126,14 +126,15 @@ actor ModGuestService {
     /// Both workers ship as signed text. Reuse the existing guarded atomic
     /// primitives without dispatching any graphics action. Request bytes can
     /// only enter a JSON decoder, never a shell word or a Python expression.
-    static func source(_ request: ModRequest, bundle: Bundle = .main) throws -> String {
+    static func source(_ request: ModRequest, bundle: Bundle = .main, fx: String? = nil) throws -> String {
         func resource(_ name: String, _ ext: String) throws -> Data {
             guard let file = bundle.url(forResource: name, withExtension: ext) else { throw ModFailure(.catalog) }
             return try Data(contentsOf: file)
         }
         let graphics = try String(decoding: resource("graphics-mode-guest", "txt"), as: UTF8.self)
         let mods = try String(decoding: resource("mod-guest", "txt"), as: UTF8.self)
-        let catalog = try resource("mod-catalog", "json").base64EncodedString()
+        let catalog = try FXReleaseIndex.guestCatalog(resource("mod-catalog", "json"), packages: request.packages,
+                                                      build: request.expectedBuild, fx: fx).base64EncodedString()
         let input = try JSONEncoder().encode(request).base64EncodedString()
         guard !graphics.contains("HD2FX_MOD_WORKER"), !mods.contains("HD2FX_MOD_WORKER"),
               input.count <= 512 * 1024 else { throw ModFailure(.large) }

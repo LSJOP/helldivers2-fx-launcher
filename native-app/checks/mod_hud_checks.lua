@@ -1,6 +1,18 @@
--- Lua 5.1. Only in-tree original sources are executed.
--- Test data is synthetic. No game, author package, filesystem or network API
--- is exposed to the add-on environment.
+-- Optional Lua 5.1 check for explicitly supplied, reviewed, authorized sources.
+-- The directory must contain four plain-text files. Never read installed MODs
+-- or look up a previous copy in this repository automatically.
+local root = assert(arg and arg[1], "Pass the absolute path of an authorized source directory")
+assert(root:match("^/") and root ~= "/" and not arg[2], "Expected one absolute source directory")
+local function source_file(key)
+    local input = assert(io.open(root .. "/" .. key .. ".lua", "rb"))
+    local source = input:read(65537)
+    input:close()
+    assert(source and #source <= 65536 and source:byte(1) ~= 27 and not source:find("%z"),
+           "Expected a bounded text-only Lua source")
+    return assert(loadstring(source, "@" .. key .. ".lua"))
+end
+
+-- Only synthetic panel and player data are exposed to the add-on environment.
 local function load_hud(key)
     local frame = { w = 1920, h = 1080 }
     local panel = { draws = 0, clears = 0, destroyed = 0, textRuns = {}, font = true }
@@ -27,7 +39,7 @@ local function load_hud(key)
     local globals = { type = type, pcall = pcall, rawget = rawget, rawset = rawset,
                       math = { floor = math.floor, min = math.min }, string = { format = string.format } }
     globals._G = globals
-    local code = assert(loadfile((key == "reminder" and "../catalog/" or "Mods/") .. key .. ".lua"))
+    local code = source_file(key)
     setfenv(code, globals)
     local hud = code()
     hud.on_enable()
@@ -36,7 +48,7 @@ local function load_hud(key)
     assert(panel.draws == 0 and panel.destroyed == 0)
     globals.MDL3 = { gui = { api = 1, canvas = function() return panel end } }
     hud.on_enable()
-    local source = assert(loadfile("Mods/hudkit.lua"))
+    local source = source_file("hudkit")
     setfenv(source, globals)
     local kit = source()
     globals.HD2FXHUD = { api = 0 }
@@ -143,4 +155,4 @@ assert(panel.clears == 2)
 mod.on_disable()
 draw()
 assert(panel.destroyed == 1 and panel.draws == 5)
-print("PASS: original clock and supplies, synthesized local data, redraw limits, reset and cleanup")
+print("PASS authorized HUD sources, synthesized local data, redraw limits, reset and cleanup")

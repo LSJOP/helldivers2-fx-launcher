@@ -66,7 +66,8 @@ struct ModTransfer: Sendable {
     var digest: String
     var provider: ModProviderFile?
     var sourceIdentity: String?
-    var suffix: String { provider?.suffix ?? ModArchive.containerSuffix(url.path) ?? "zip" }
+    var nativeBinary: Bool { id == FXModRelease.host && source == .github && url.pathExtension == "bin" && provider == nil }
+    var suffix: String { nativeBinary ? "bin" : provider?.suffix ?? ModArchive.containerSuffix(url.path) ?? "zip" }
 
     static func acceptsRedirect(_ source: ModPlatform, from: URL, to: URL) -> Bool {
         guard to.scheme == "https", to.port == nil, to.user == nil, to.password == nil, to.fragment == nil,
@@ -134,7 +135,7 @@ struct ModArchiveCache: Sendable {
     init(root: URL = ModLocalStore.file("Downloads", cache: true)) { self.root = root }
 
     private func location(_ transfer: ModTransfer) throws -> URL {
-        guard ModDirectory.validSHA(transfer.digest), ModArchive.containerSuffix("file." + transfer.suffix) == transfer.suffix
+        guard ModDirectory.validSHA(transfer.digest), transfer.nativeBinary || ModArchive.containerSuffix("file." + transfer.suffix) == transfer.suffix
         else { throw ModFailure(.unsafe) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
@@ -171,10 +172,10 @@ struct ModArchiveCache: Sendable {
 
     func usage(clear: Bool) throws -> ModCacheUsage {
         try ModCacheUsage.inspect(root, clear: clear) { name in
-            guard let suffix = ModArchive.containerSuffix(name) else { return false }
+            guard let suffix = name.hasSuffix(".bin") ? "bin" : ModArchive.containerSuffix(name) else { return false }
             return ModDirectory.validSHA(String(name.dropLast(suffix.count + 1)))
         } owned: { url, bytes in
-            let digest = ModArchive.baseName(url)
+            let digest = url.pathExtension == "bin" ? url.deletingPathExtension().lastPathComponent : ModArchive.baseName(url)
             var marker = [UInt8](repeating: 0, count: 64)
             let count = getxattr(url.path, Self.owner, &marker, 64, 0, XATTR_NOFOLLOW)
             return (count == 64 && String(decoding: marker, as: UTF8.self) == digest) ||
@@ -191,7 +192,20 @@ extension ModGuestService {
         guard !wanted.isEmpty, wanted.allSatisfy({ catalog[$0]?.component == true }) else { throw ModFailure(.catalog) }
         let local = wanted.filter { catalog[$0]?.bundled == true }
         var parts = try local.sorted().map { try bundled($0, catalog: catalog) }
-        let remote = wanted.subtracting(local)
+        let signed = wanted.filter { catalog[$0]?.role == "signedSupport" }
+        for id in signed.sorted() {
+            guard let entry = catalog[id], entry.official, let url = entry.download,
+                  let size = entry.archiveBytes, let sha = entry.packageSHA else { throw ModFailure(.catalog) }
+            let transfer = ModTransfer(id: id, name: entry.name, version: entry.version,
+                                       source: .github, url: url, bytes: size, digest: sha)
+            parts.append(try await download(transfer, progress: progress) { file in
+                let batch = try ModImporter.analyze([file], catalog: catalog)
+                guard batch.packages.count == 1, batch.packages.first?.files == entry.files,
+                      batch.packages.first?.id == id else { throw ModFailure(.version) }
+                return batch
+            })
+        }
+        let remote = wanted.subtracting(local).subtracting(signed)
         if !remote.isEmpty {
             let included: Set<String> = ["mdl3", "hub"]
             guard remote.isSubset(of: included), let spec = catalog["mdl3"], let url = spec.download,

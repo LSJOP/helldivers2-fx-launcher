@@ -512,7 +512,7 @@ struct NativeReleaseService {
         let testTag = #"^v[0-9]+\.[0-9]+\.[0-9]+-update-test\.[1-9][0-9]*$"#
         let betaTag = Self.betaTagPattern
         let eligible = try releases.filter { release in
-            guard !release.draft else { return false }
+            guard !release.draft, !release.tag_name.hasPrefix("mod-") else { return false }
             let test = release.tag_name.range(of: testTag, options: .regularExpression) != nil
             if isTest { return test && release.prerelease }
             let beta = release.tag_name.range(of: betaTag, options: .regularExpression) != nil

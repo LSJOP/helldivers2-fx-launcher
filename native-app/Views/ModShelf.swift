@@ -107,7 +107,7 @@ private struct ModCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var c: TacticalColors { TacticalColors(scheme: scheme, theme: theme) }
     private var entry: ModCatalog.Entry { offer.entry }
-    private var item: ModInventory.Item? { manager.inventory?[entry.installID] }
+    private var item: ModInventory.Item? { entry.hostHUD ? manager.hostItem : manager.inventory?[entry.installID] }
     private var expanded: Bool { manager.expanded.contains(entry.id) }
     private var level: ModCompatibility { manager.compatibility(of: offer) }
     private var direct: Bool { available && manager.canInstallDirectly(entry, online: offer.listing) }
@@ -177,10 +177,11 @@ private struct ModCard: View {
 
     @ViewBuilder private var metadata: some View {
         HStack(alignment: .firstTextBaseline) {
+            if entry.official { FXOfficialBadge(copy: copy) }
             if expanded, let profile = offer.listing?.authorURL {
                 TacticalLink(title: entry.author, destination: profile)
                     .help(copy("ui.mod.authorPage"))
-            } else { Text(entry.author).foregroundStyle(c.muted) }
+            } else { Text(entry.needsAttribution ? copy("ui.mod.thirdParty") : entry.author).foregroundStyle(c.muted) }
             Spacer(minLength: 0)
             if let size = offer.size {
                 Text((entry.listedBytes == nil ? "" : "≈ ") + copy.size(size))
@@ -241,6 +242,16 @@ private struct ModCard: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 13) {
             overview
+            if entry.official {
+                Text(copy("ui.mod.officialHelp")).font(TacticalTypography.caption).foregroundStyle(c.muted)
+            }
+            if entry.needsAttribution {
+                Text(copy("ui.mod.unconfirmedSource")).foregroundStyle(c.muted)
+            }
+            if entry.hostHUD { FXHUDOptions(manager: manager, copy: copy) }
+            if let update = manager.updates.first(where: { $0.id == entry.installID }) {
+                ModUpdateRow(manager: manager, update: update, copy: copy, available: available)
+            }
             if entry.installID.hasPrefix("asset-") {
                 let keys = item?.version == entry.version ? item?.resourceKeys.map(Set.init) : nil
                 ModTargetDetails(manager: manager, copy: copy,
@@ -383,9 +394,21 @@ private struct ModCard: View {
                     manager.query = item?.name ?? ""
                     manager.category = ""
                     manager.platform = nil
+                    manager.officialOnly = false
                     manager.filter = .all
                     manager.favoritesOnly = false
                 }
+            } else if entry.needsAttribution {
+                TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
+                    manager.pick(entry: entry.id)
+                }.disabled(blocked || manager.hasImport)
+            } else if entry.hostHUD {
+                let embedded = manager.hostOffer?.local != nil
+                TacticalButton(title: copy(embedded ? "ui.mod.install" : manager.live ? "ui.mod.get" : "ui.mod.download"),
+                               symbol: embedded ? "plus" : "square.and.arrow.down", primary: true) {
+                    if manager.live { manager.installHost() } else { manager.cacheHost() }
+                }.disabled(blocked || manager.hasImport || (embedded && !available) || (manager.live && !manager.hostCompatible))
+                    .help(!manager.live ? copy("ui.mod.offline") : copy("ui.mod.hostSummary"))
             } else if !manager.canOffer(entry) {
                 Label(copy("ui.mod.depsBroken"), systemImage: "exclamationmark.triangle").font(TacticalTypography.caption)
             } else if entry.component || entry.bundled || canDownload {
@@ -423,11 +446,11 @@ private struct ModCard: View {
             }
             .buttonStyle(.plain).foregroundStyle(c.accent).font(TacticalTypography.body)
             .accessibilityIdentifier("mods.details." + entry.id)
-            if item != nil || entry.component || entry.bundled || canDownload {
+            if !entry.needsAttribution && (item != nil || entry.component || entry.bundled || canDownload || entry.hostHUD) {
                 TacticalLink(title: copy(entry.bundled ? "ui.mod.project" : "ui.mod.source"), destination: entry.source)
                     .frame(minHeight: TacticalControlMetrics.buttonHeight)
             }
-            if expanded, item == nil, !entry.bundled, level != .incompatible, manager.canOffer(entry) {
+            if expanded, item == nil, !entry.needsAttribution, !entry.hostHUD, !entry.bundled, level != .incompatible, manager.canOffer(entry) {
                 TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
                     manager.pick(entry: entry.id)
                 }.disabled(blocked || manager.hasImport)
@@ -442,7 +465,7 @@ private struct ModCover: View {
     let copy: ModCopy
 
     private var badge: some View {
-        let source = (offer.entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)).uppercased()
+        let source = (offer.entry.needsAttribution ? copy("ui.mod.thirdParty") : offer.entry.bundled ? copy("ui.mod.bundled") : copy.source(offer.platform)).uppercased()
         let category = copy.category(offer.categoryKey).uppercased()
         return ViewThatFits(in: .horizontal) {
             Text(source + " · " + category).fixedSize()

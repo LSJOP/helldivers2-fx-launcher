@@ -235,6 +235,14 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.8.2 — 2027-01-02
+
+<!-- highlights-en:start -->
+- FX Official identifies mods developed and maintained by the FX Launcher team. These mods have their own releases.
+- Automatic mod updates are off by default. If you opt in, compatible updates wait until you exit the game.
+- Session Clock, Supply HUD, HUD Kit and Reminder are third-party mods. Existing installations and verification history are preserved.
+<!-- highlights-en:end -->
+
 ### v1.8.1 — 2027-01-01
 
 <!-- highlights-en:start -->

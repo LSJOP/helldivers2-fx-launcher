@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 #if HD2_SHARED_CORE
 @testable import LauncherFixtureCore
 #endif
@@ -141,32 +142,49 @@ private func expect(_ ok: Bool, _ name: String) throws {
 
     private static func archive(_ catalog: ModCatalog, _ data: Data, _ root: URL) async throws {
         let dir = try ModDirectory.parse(data, catalog: catalog)
-        guard let row = dir.items.first(where: { $0.id == "reminder" }),
-              let url = row.downloadURL, let bytes = row.fileSize, let digest = row.sha256 else { throw Check.failed("online pin") }
+        let file = root.appending(path: "fixture.zip")
+        let zip = Process()
+        zip.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+        zip.arguments = ["-IB", "-c", """
+        import sys, runpy
+        m = runpy.run_path("checks/mod_checks.py")
+        m["write_zip"](sys.argv[1], [(m["BANK"] + ".patch_0", m["patch"](12))])
+        """, file.path]
+        try zip.run()
+        zip.waitUntilExit()
+        try expect(zip.terminationStatus == 0, "create local sample")
+        let payload = try Data(contentsOf: file)
+        let bytes = payload.count
+        let digest = SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        let url = URL(string: "https://github.com/example/mod/releases/download/v1/fixture.zip")!
+        let row = ModListing(id: "fixture", platform: .github, name: "Fixture",
+            summary: .init(en: "", zhCN: ""), author: "Example", authorURL: nil, cover: "clock",
+            category: "hud", recommended: false, version: "1.0.0", fileSize: bytes,
+            originalURL: URL(string: "https://github.com/example/mod/releases/tag/v1")!, downloadURL: url,
+            dependencies: ["hudkit":"1.0.0"], gameBuild: dir.gameBuild, compatibility: .targeted,
+            sha256: digest, publishedAt: nil, updatedAt: Date())
         try expect(row.canDownload(catalog: catalog, build: dir.gameBuild) &&
             !row.canDownload(catalog: catalog, build: "29999999"), "different builds")
-        let file = URL(fileURLWithPath: "../catalog/reminder-1.0.0.zip")
         let transfer = ModTransfer(id: row.id, name: row.name, version: row.version, source: row.platform,
                                    url: url, bytes: bytes, digest: digest)
         try transfer.verify(file)
         var batch = try ModImporter.online(file, listing: row, catalog: catalog)
-        try expect(batch.packages.map(\.id) == ["reminder"] &&
+        try expect(batch.packages.map(\.id) == [row.key] &&
             catalog.missing(for: batch.packages, installed: []) == ["hudkit", "mdl3"], "pinned package and transitive dependencies")
         let altered = root.appending(path: "altered.zip")
         var raw = try Data(contentsOf: file)
         raw[0] ^= 1
         try raw.write(to: altered)
         try expect((try? transfer.verify(altered)) == nil, "wrong digest")
-        let unsafe = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: url.absoluteString,
-            with: "https://github.com.evil.invalid/test.zip").utf8)
-        try expect((try? ModDirectory.parse(unsafe, catalog: catalog)) == nil, "foreign URL")
+        try expect(!ModDirectory.acceptsDownload(URL(string: "https://github.com.evil.invalid/test.zip")!,
+                    source: row.originalURL, platform: .github), "foreign URL")
         let ledger = root.appending(path: "download.json")
         let history = ModHistory(file: ledger)
         let token = UUID()
         batch.downloadIDs.insert(token)
         for result in [ModHistory.Download.cancelled, .failed, .local, .verified, .verified] {
             let event = ModHistory.Event(id: result == .verified ? token : UUID(), modID: row.id, name: row.name,
-                version: row.version, source: row.platform, bytes: bytes, date: Date(), download: result, packages: [row.id])
+                version: row.version, source: row.platform, bytes: bytes, date: Date(), download: result, packages: [row.key])
             await history.record(event)
         }
         await history.finish(batch, result: .failed, catalog: catalog)
@@ -210,8 +228,10 @@ private func expect(_ ok: Bool, _ name: String) throws {
                    Data(contentsOf: unrelated) == raw,
                    "clear only managed archive cache")
         let hidden = ModOffer.collect(catalog: catalog, snapshot: .init())
-        try expect(!hidden.contains(where: { $0.id == row.id }) && catalog[row.id] != nil &&
-            hidden.contains(where: { $0.entry.bundled }), "de-listing cannot remove installed receipts or signed bundles")
+        let retained = hidden.filter { $0.entry.needsAttribution }
+        try expect(Set(retained.map(\.id)) == ["session", "supplies", "hudkit", "reminder"] &&
+            retained.allSatisfy { !$0.entry.official && !$0.entry.bundled && $0.listing == nil },
+            "third-party pins retained without distribution")
     }
 
     private static func platforms(_ catalog: ModCatalog, _ data: Data) throws {
@@ -511,8 +531,6 @@ private func expect(_ ok: Bool, _ name: String) throws {
     /// output folder. The separate Guest test receives normalized bytes.
     private static func live(_ catalog: ModCatalog, folder: URL) async throws {
         let cache = folder.appending(path: "feeds-v1.json")
-        let service = ModGuestService(history: ModHistory(file: folder.appending(path: "history-v1.json")),
-                                      downloads: .init(root: folder.appending(path: "downloads")))
         let refresh = ModRefresh(feeds: ModFeed.standard, file: cache)
         let snapshot = await refresh.refresh(catalog: catalog, manual: false)
         let offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
@@ -521,26 +539,9 @@ private func expect(_ ok: Bool, _ name: String) throws {
             print(offer.id, offer.platform.rawValue, "bytes", offer.size ?? -1,
                   "downloads", offer.downloads ?? -1, "rank", offer.rank ?? -1)
         }
-        guard let listing = offers.first(where: { $0.id == "reminder" })?.listing else {
-            throw Check.failed("missing public listing")
-        }
-        let log: ModProgress.Report = { value in
-            if value.received == 0 || value.received >= value.expected ||
-               (value.received * 100 / value.expected).isMultiple(of: 20) {
-                print(value.name, value.received, "/", value.expected)
-            }
-        }
-        let addOn = try await service.online(listing, catalog: catalog, build: listing.gameBuild, progress: log)
-        let kit = try ModImporter.bundled("hudkit", catalog: catalog, resources: folder)
-        let both = try ModImport.join([addOn, kit])
-        let required = catalog.missing(for: both.packages, installed: [])
-        let staged = try await service.addingDependency(to: both, catalog: catalog, wanted: required, progress: log)
-        try expect(Set(staged.packages.map(\.id)) == ["reminder", "hudkit", "mdl3"], "live dependency resolution")
-        try JSONEncoder().encode(staged.packages).write(to: folder.appending(path: "packages.json"), options: .atomic)
-        try withExtendedLifetime(staged) { try FileManager.default.copyItem(at: staged.payload, to: folder.appending(path: "payload.bin")) }
-        let state = await service.history.current()
-        try expect(state.totals["mdl3"] == 1 && state.totals["reminder"] == 1, "live history")
-        print("PASS verified downloads, dependency resolution and staged bytes", staged.size)
+        try expect(!snapshot.batches.isEmpty && offers.filter { $0.entry.needsAttribution }.allSatisfy {
+            !$0.entry.official && $0.listing == nil
+        }, "current directory and third-party identity")
     }
 }
 
@@ -676,8 +677,7 @@ private extension ModDirectoryChecks {
         let old = inventory([item("session", version: "1.0.0"), item("supplies", version: "1.0.0"), loader])
         let offers = ModOffer.collect(catalog: catalog, snapshot: .init())
         let updates = ModUpdate.available(in: old, offers: offers, catalog: catalog, ignored: prefs.ignored, incompatible: [])
-        try expect(updates.count == 2 && updates.filter(\.ignored).map(\.id) == ["session"] &&
-                   updates.allSatisfy(\.canStage), "actionable bundled updates, skip exactly one version")
+        try expect(updates.isEmpty && prefs.ignored["session"] == "1.1.0", "retired offers cannot update installed copies")
         let blocked = ModUpdate.available(in: old, offers: offers, catalog: catalog, ignored: [:], incompatible: ["mdl3"])
         try expect(!blocked.contains(where: \.canStage), "preflight prevents incompatible dependency update")
         try expect(ModVersion.newer("v1.10", than: "1.2") && ModVersion.newer("1.2.3", than: "1.2.3-dev.1") &&

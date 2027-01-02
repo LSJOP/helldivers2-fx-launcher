@@ -12,6 +12,7 @@ GitHub 仓库保存技术事实、规则和验收证据；Dashi 跟踪进度、�
 | 架构和部署策略（不是实机兼容矩阵） | [Architecture](architecture/NATIVE_ENVIRONMENT_PROFILE_MATRIX.md) |
 | UI 交互、文案、实拍验收 | [UI design guidelines](UI_DESIGN_GUIDELINES.md) |
 | 当前状态、范围与证据、交接、功能查找 | [Status](DEVELOPMENT_STATUS.md) · [Ledger](DEVELOPMENT_TASKS.md) · [Handoff](NATIVE_APP_DEVELOPMENT_HANDOFF.md) · [Feature registry](FEATURE_REGISTRY.md) |
+| MOD 共享规则、HUD、跨项目接口与交付 | [MOD 专项入口与版本记录](mods/AGENTS.md) · [技术研究索引](mods/MOD-RESEARCH.md) |
 | MOD 管理、按需组件、在线图片与离线恢复 | [v1.8.0 更新与维护](reports/v1.7.0-mod-manager.md#mod-library-v180) · [v1.7.0 授权与验收](reports/v1.7.0-mod-manager.md#build170) |
 | 双主题视觉基准与增量回归 | [已验收窗口](visual-baselines/v1.7.0/manifest.json) · [资源清单](visual-baselines/v1.7.0/resources.json) · [项目 Skill](../.agents/skills/hd2fx-visual-regression/SKILL.md) |
 | 工程、构建、签名更新和发布 | [Native development](NATIVE_DEVELOPMENT.md) · [Native updates](NATIVE_UPDATES.md) · [Actions 维护](development/ACTIONS_MAINTENANCE.md) · [Changelog](../CHANGELOG.zh-CN.md) |

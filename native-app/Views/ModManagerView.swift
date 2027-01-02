@@ -176,7 +176,7 @@ struct ModManagerView: View {
                     websites(compact: false)
                     websites(compact: true)
                 }
-                ModRefreshButton(manager: manager, copy: copy, enabled: state.canRequestFXAction && !blocked)
+                ModRefreshButton(manager: manager, copy: copy, enabled: manager.canCheckManually && !tasks.busy)
                 more
             }
             .controlSize(.regular)
@@ -277,7 +277,7 @@ struct ModManagerView: View {
                     Text(copy("ui.mod.viewed")).tag(ModManager.Feed.viewed)
                 }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.feed")
             } else if let inventory = manager.inventory {
-                let count = inventory.items.filter { $0.origin != "unknown" && manager.catalog?[$0.id]?.component != true }.count
+                let count = inventory.items.filter { $0.origin != "unknown" && manager.catalog?[$0.id]?.component != true }.count + (manager.hostItem == nil ? 0 : 1)
                 Text(copy("ui.mod.installed") + " · " + String(count)).font(TacticalTypography.module)
                     .monospacedDigit().fixedSize().accessibilityIdentifier("mods.count")
             }
@@ -287,10 +287,16 @@ struct ModManagerView: View {
                 ForEach(copy.categories, id: \.self) { key in Text(copy.category(key)).tag(key) }
             }
             .labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.category")
-            Picker(copy("ui.mod.platforms"), selection: $manager.platform) {
-                Text(copy("ui.mod.platforms")).tag(nil as ModPlatform?)
+            Picker(copy("ui.mod.platforms"), selection: Binding(get: {
+                manager.officialOnly ? "official" : manager.platform?.rawValue ?? ""
+            }, set: { value in
+                manager.platform = ModPlatform(rawValue: value)
+                manager.officialOnly = value == "official"
+            })) {
+                Text(copy("ui.mod.platforms")).tag("")
+                Text(copy("ui.mod.official")).tag("official")
                 ForEach(ModPlatform.allCases.filter { $0 != .local || manager.tab == .installed }, id: \.self) { value in
-                    Text(copy.source(value)).tag(Optional(value))
+                    Text(copy.source(value)).tag(value.rawValue)
                 }
             }.labelsHidden().tacticalMenuPicker().fixedSize().accessibilityIdentifier("mods.platform")
             HStack(spacing: TacticalSpacing.small) {
@@ -349,6 +355,8 @@ struct ModManagerView: View {
 
     private var more: some View {
         Menu {
+            Toggle(copy("ui.mod.autoUpdates"), isOn: $manager.automaticUpdates)
+                .disabled(NativeLocalization.isolatedUXSmoke)
             if manager.tab == .installed { Toggle(copy("ui.mod.favorites"), isOn: $manager.favoritesOnly) }
             ModPageSize(manager: manager, copy: copy)
             if !manager.preferences.viewed.isEmpty {

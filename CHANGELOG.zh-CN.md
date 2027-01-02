@@ -235,6 +235,14 @@ M4 Pro 上的 1080p、120 Hz 单人舰桥短测中，两种实现都接近每秒
 
 ## 正式发布
 
+### v1.8.2 — 2027-01-02
+
+<!-- highlights-zh-CN:start -->
+- 「FX 官方」标识由 FX Launcher 团队自主开发维护的 MOD。这些 MOD 可独立发布。
+- MOD 自动更新默认关闭。开启后，兼容更新将在游戏退出后安装。
+- Session Clock、Supply HUD、HUD Kit 和 Reminder 已更正为第三方 MOD，保留原有安装和验证记录。
+<!-- highlights-zh-CN:end -->
+
 ### v1.8.1 — 2027-01-01
 
 <!-- highlights-zh-CN:start -->

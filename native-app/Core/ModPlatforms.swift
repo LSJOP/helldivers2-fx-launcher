@@ -30,13 +30,18 @@ enum GitHubMods {
     /// refresh. Neither scrolling nor opening details contacts the API.
     static func repository(_ index: Int) -> ModFeed {
         ModFeed(key: "github-assets-\(index)", address: "https://api.github.com/repos/", batchQuery: { batches in
-            let repos = Set(batches.filter { $0.catalogBuild != nil }.flatMap(\.items).compactMap { item -> String? in
+            var repos = Set(batches.filter { $0.catalogBuild != nil }.flatMap(\.items).compactMap { item -> String? in
                 guard item.platform == .github, item.downloadURL != nil || item.releaseAsset != nil,
                       let pair = coordinates(item.originalURL),
                       pair.repo.lowercased() != "zer0theobserver/mdl3-preview" else { return nil }
                 return pair.repo
             }).sorted()
-            return repos.indices.contains(index) ? repos[index] + "/releases?per_page=10" : nil
+            if batches.contains(where: { $0.releases?.published.isEmpty == false }) {
+                let owner = "LSJOP/helldivers2-fx-launcher"
+                repos.removeAll { $0.lowercased() == owner.lowercased() }
+                repos.insert(owner, at: 0)
+            }
+            return repos.indices.contains(index) ? repos[index] + (repos[index] == "LSJOP/helldivers2-fx-launcher" ? "/releases?per_page=50" : "/releases?per_page=10") : nil
         }) { try parse($0, catalog: $1) }
     }
 

@@ -15,6 +15,10 @@
 - Remove redundant state, obsolete interfaces, dead branches and dependencies along with retired UI. Hiding controls alone is insufficient. Migrate settings still needed by supported installations without maintaining a permanent chain of historical migrations.
 - Prefer official capabilities. Check [FX upstream](https://github.com/fxgl/steamac) for existing implementations and fixes. Prepare minimal reproducible cases and patches for general compatibility and presentation issues. Contribute upstream under the existing authorization and disclosure rules.
 
+## MOD development
+
+- Codex, 豆包 and all other contributors must apply the [shared MOD rules](docs/mods/AGENTS.md) to Mod Manager, original and third-party mods, prerequisites, catalogs, HUDs, data exchange and delivery, including research outside this tree. The linked entry owns the independent version and change history.
+
 ## Target, credentials and UI
 
 - Keep Featured Mods, Installed and Local Import in Mod Manager. Ship only reviewed original add-ons with verified provenance. Keep the catalog and archives pinned. Exclude obsolete-only mods and dependencies. Keep website links user-initiated and group shared components together. Mod management is optional and demand-driven. Never launch FX, enroll credentials or scan game files at startup for mods. Use the existing owned Guest transport and mutation guard, verify the physical image, Steam library, AppID 553850 and idle state, and protect external changes. Allow only reviewed pinned plugins and bounded data patches. Never run package installers, alter anti-cheat, bundle unlicensed assets or test on the play disk.

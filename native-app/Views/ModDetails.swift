@@ -388,8 +388,8 @@ struct ModUpdateRow: View {
                 if !update.ignored {
                     Text(copy("ui.mod.newVersion") + " · " + update.installed.version + " → " + version)
                     if update.canStage && !manager.live && !offer.entry.bundled {
-                        Button(copy("ui.mod.download")) { manager.cacheOnly(offer) }
-                            .disabled(!manager.canLoadMedia || manager.working)
+                        Button(copy("ui.mod.download")) { if offer.entry.hostHUD { manager.cacheHost() } else { manager.cacheOnly(offer) } }
+                            .disabled(!manager.canCheckManually || manager.working)
                     } else if update.canStage {
                         Button(copy("ui.mod.update")) { manager.stageUpdates([update.id]) }
                             .disabled(!available || manager.hasImport)
@@ -402,8 +402,9 @@ struct ModUpdateRow: View {
                 }
             }
             if !update.ignored, let changes = offer.releaseNotes {
-                Text(copy("ui.mod.changes") + " · " + changes.value(copy.language))
-                    .fixedSize(horizontal: false, vertical: true)
+                DisclosureGroup(copy("ui.mod.changes")) {
+                    Text(changes.value(copy.language)).fixedSize(horizontal: false, vertical: true)
+                }
             }
         }.font(TacticalTypography.caption)
     }

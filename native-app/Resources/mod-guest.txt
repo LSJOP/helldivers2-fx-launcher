@@ -167,7 +167,7 @@ def asset_ids(path, types):
         return result
 
 
-COMPONENT_ROLES = ("loader", "support", "builtinSupport")
+COMPONENT_ROLES = ("loader", "support", "builtinSupport", "legacySupport")
 
 
 def requirements(key, item, catalog):
@@ -219,7 +219,15 @@ def labels(item):
 
 
 def pinned(p, spec):
-    return all(p.get(k) == spec[k] for k in labels(spec)) and p["files"] == spec["files"]
+    if p["files"] != spec["files"]:
+        return False
+    if all(p.get(k) == spec[k] for k in labels(spec)):
+        return True
+    # Legacy labels are aliases only for existing, byte-identical records.
+    # Keep historical receipts and backups readable without changing ownership.
+    return (spec.get("role") in ("legacyPlugin", "legacySupport")
+            and p.get("author") == "HD2FX" and p.get("name") == "FX " + spec["name"]
+            and all(p.get(k) == spec[k] for k in ("id", "version", "category")))
 
 
 def installed_spec(item, current):
@@ -448,7 +456,10 @@ class Inventory:
             backups = [dict(id=version_id(v), version=v["version"], build=v["build"],
                             updatedAt=v.get("updatedAt"), size=sum(f["bytes"] for f in v["files"]),
                             restorable=self.may_restore(key, v)) for v in versions(item)]
-            items.append(dict(labels(item), origin="managed" if key in mods else "external",
+            display = labels(item)
+            if key in self.catalog and self.catalog[key]["role"] in ("legacyPlugin", "legacySupport"):
+                display.update(name=self.catalog[key]["name"], author=self.catalog[key]["author"])
+            items.append(dict(display, origin="managed" if key in mods else "external",
                               enabled=item["enabled"], changed=key in changed, stale=item.get("build", self.build) != self.build,
                               requires=deps, repairable=key in changed and self.repairable(key), dependencyIssue=bad,
                               installedAt=item.get("installedAt"), updatedAt=item.get("updatedAt"), banks=sorted(banks_of(item)),
@@ -521,6 +532,7 @@ class Inventory:
         return enabled
 
     def install(self, db, request, upload):
+        check(request.get("expectedBuild", self.build) == self.build, "stale")
         packages = request["packages"]
         check(1 <= len(packages) <= 32 and len({p["id"] for p in packages}) == len(packages), "duplicate")
         check(0 < request["size"] <= MAX and stamp(upload)[1:] == [request["size"], request["sha"]], "damaged")
@@ -566,6 +578,10 @@ class Inventory:
                 item.update(installedAt=prior.get("installedAt") if prior else now, updatedAt=now)
                 item.update(build=self.build, enabled=prior["enabled"] if prior else True)
                 if prior:
+                    if spec and spec["role"] in COMPONENT_ROLES and item["version"] != prior["version"]:
+                        for other_id, other in db["mods"].items():
+                            required = requirements(other_id, other, self.catalog).get(key)
+                            check(required is None or required == item["version"], "shared", other["name"])
                     retain_versions(item, prior)
                 else:
                     db["order"].append(key)

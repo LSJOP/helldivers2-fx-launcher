@@ -2,81 +2,8 @@
   "schema": 1,
   "game": 553850,
   "gameBuild": "27243501",
-  "updatedAt": "2027-01-01T12:17:11Z",
+  "updatedAt": "2027-01-02T10:36:00Z",
   "items": [
-    {
-      "id": "session",
-      "platform": "launcher",
-      "name": "FX Session Clock",
-      "summary": {
-        "en": "A compact clock shows time spent in this game session.",
-        "zhCN": "用小计时器显示本次游戏时长。"
-      },
-      "author": "HD2FX",
-      "authorURL": "https://github.com/LSJOP",
-      "cover": "stopwatch",
-      "category": "hud",
-      "functionalCategory": "time",
-      "recommended": true,
-      "version": "1.1.0",
-      "fileSize": 2499,
-      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
-      "downloadURL": null,
-      "dependencies": {
-        "hudkit": "1.0.0"
-      },
-      "gameBuild": "27243501",
-      "compatibility": "targeted",
-      "sha256": "a705f2bcddcf243ee6f673b785661071b577818c23e2c3469d0c05a7ed018f45",
-      "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z",
-      "coverURL": null,
-      "thumbnailURL": null,
-      "previewImages": null,
-      "fileSHA256": [
-        "5e3b6a32f5351dbdacd4a6a767a89d68e42b426601b8f10dd8acb50832025092",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-      ],
-      "contentSHA256": "b6679961eecb78cc7e8770f70819cdb3d6523a3bbb94cba6f6bd4a18dd817806"
-    },
-    {
-      "id": "supplies",
-      "platform": "launcher",
-      "name": "FX Supply HUD",
-      "summary": {
-        "en": "Shows your ammo or heat, stims and grenades together.",
-        "zhCN": "集中显示自己的弹药或热量、治疗针和手雷。"
-      },
-      "author": "HD2FX",
-      "authorURL": "https://github.com/LSJOP",
-      "cover": "shippingbox",
-      "category": "hud",
-      "functionalCategory": "hud",
-      "recommended": true,
-      "version": "1.1.0",
-      "fileSize": 3837,
-      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
-      "downloadURL": null,
-      "dependencies": {
-        "hudkit": "1.0.0",
-        "hub": "0.7.5"
-      },
-      "gameBuild": "27243501",
-      "compatibility": "targeted",
-      "sha256": "3cbe8ef4b87f725bf84ee80af7606fcbde27dc1145b4e7c1d3eba25db6f978d1",
-      "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z",
-      "coverURL": null,
-      "thumbnailURL": null,
-      "previewImages": null,
-      "fileSHA256": [
-        "f20fdee501ce44bc8e8c312b2647fc62c57c432027b8a1f92f6b4a1a4b29f965",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-      ],
-      "contentSHA256": "afc4edff10373733f3e23b67930f2dfaca8709bb0a658315681c1f0ecac2a11f"
-    },
     {
       "id": "ping",
       "platform": "nexus",
@@ -112,43 +39,6 @@
         "baa8549bbc08ef2ab8cb66ebba931dc7f6ef9e6d664b8e7317743cfc79557370"
       ],
       "contentSHA256": "24d180a94e1055f14048042e8e61f3e2e571302ce416f8ed88b5c2bbea0a5ded"
-    },
-    {
-      "id": "reminder",
-      "platform": "github",
-      "name": "FX Break Reminder",
-      "summary": {
-        "en": "Show a ten-second break reminder every 45 minutes of play.",
-        "zhCN": "游戏内每 45 分钟显示一次休息提醒，10 秒后自动隐藏。"
-      },
-      "author": "HD2FX",
-      "authorURL": "https://github.com/LSJOP",
-      "cover": "cup.and.saucer",
-      "category": "hud",
-      "functionalCategory": "utility",
-      "recommended": true,
-      "version": "1.0.0",
-      "fileSize": 2293,
-      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher/blob/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder.lua",
-      "downloadURL": "https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder-1.0.0.zip",
-      "dependencies": {
-        "hudkit": "1.0.0"
-      },
-      "gameBuild": "27243501",
-      "compatibility": "targeted",
-      "sha256": "585ba5e63e76079d9fa72da36f8f9dca2de6b9acb8b1e2a8b0a51148668c6d88",
-      "publishedAt": "2026-12-31T18:26:05Z",
-      "updatedAt": "2026-12-31T18:26:05Z",
-      "coverURL": null,
-      "thumbnailURL": null,
-      "previewImages": null,
-      "fileSHA256": [
-        "d4481bc4d725f3fca68cb4b912a2cd2d0608b8401532490da6b61df7acfb11a1",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-      ],
-      "contentSHA256": "a2f09eb89964ffcf50d30efb3a6518aeadef003fdbeb438b02e3abe34b7760ee",
-      "manifestGUID": "312e1601-9c52-5c42-8978-352565f862fd"
     },
     {
       "id": "mdl3",
@@ -372,42 +262,6 @@
           "model": "GR-8"
         }
       ]
-    },
-    {
-      "id": "hudkit",
-      "platform": "launcher",
-      "name": "FX HUD Kit",
-      "summary": {
-        "en": "Shared HUD drawing for FX Session Clock, FX Supply HUD and FX Break Reminder. Bundled with the launcher; no separate download.",
-        "zhCN": "为游戏计时、补给 HUD 和休息提醒绘制界面。启动器已内置，无需单独下载。"
-      },
-      "author": "HD2FX",
-      "authorURL": "https://github.com/LSJOP",
-      "cover": "square.stack.3d.up",
-      "category": "framework",
-      "functionalCategory": "framework",
-      "recommended": false,
-      "version": "1.0.0",
-      "fileSize": 2407,
-      "originalURL": "https://github.com/LSJOP/helldivers2-fx-launcher",
-      "downloadURL": null,
-      "dependencies": {
-        "mdl3": "3.6.0-dev.1"
-      },
-      "gameBuild": "27243501",
-      "compatibility": "targeted",
-      "sha256": "6191181100be1b31c36034827fb4337a6145995baae9e7942e1af8a7b591df0f",
-      "publishedAt": "2026-12-31T15:53:11Z",
-      "updatedAt": "2026-12-31T15:53:11Z",
-      "coverURL": null,
-      "thumbnailURL": null,
-      "previewImages": null,
-      "fileSHA256": [
-        "d6872d145d8563e51852d8e4e93edbf5ee899e234888e92bdae99d6be96895a8",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-      ],
-      "contentSHA256": "2c8cf19623eb4f694bdefba19e5f22538f3624cc5bd717d4c02ed3d8ef63da0d"
     },
     {
       "id": "hub",

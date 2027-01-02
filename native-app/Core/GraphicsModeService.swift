@@ -957,8 +957,12 @@ enum GraphicsModeService {
         }
         beforeDispatch(&value)
         stage("LaunchingGame")
-        request.emit("INFO", "Dispatching game", FXFrameRateDispatch.event(
-            fx: fx, disk: mutationDisk, boot: session.boot, renderer: mode.renderer, tool: mode.tool, context: request.context))
+        var dispatchEvidence = FXFrameRateDispatch.event(
+            fx: fx, disk: mutationDisk, boot: session.boot, renderer: mode.renderer, tool: mode.tool, context: request.context)
+        if let build = FXHUDStore.titleBuild(transport, context: request.context) {
+            dispatchEvidence["hud_build"] = .string(build)
+        }
+        request.emit("INFO", "Dispatching game", dispatchEvidence)
         let dispatch = try GuestService.launchGame(transport, session: session, context: request.context)
         let count = try GuestService.waitForGame(transport, attempts: 180, timeout: 240, context: request.context)
         value["main_menu"] = .string("unverified")

@@ -9,6 +9,20 @@ final class ModManager {
     enum Phase { case reading, checking, downloading, transferring, applying }
 
     private let service = ModGuestService()
+    private(set) var factoryCatalog: ModCatalog?
+    private var signedReleases: [FXModRelease] = []
+    private var authenticatedHistory: [FXModRelease] = []
+    private var hostPacks: [FXHUDStore.Pack] = []
+    private(set) var hostState = FXHUDStore.State()
+    private(set) var card = FXHUDCard()
+    private(set) var hostOffer: FXHUDStore.Pack?
+    @ObservationIgnored private var pendingAuto = false
+    @ObservationIgnored private var configSave: Task<Void, Never>?
+    var automaticUpdates = !NativeLocalization.isolatedUXSmoke && UserDefaults.standard.bool(forKey: "FXModAutoUpdate") {
+        didSet {
+            if !NativeLocalization.isolatedUXSmoke { UserDefaults.standard.set(automaticUpdates, forKey: "FXModAutoUpdate") }
+        }
+    }
     let recommendations = ModRecommendations()
     private(set) var history = ModHistory.Snapshot()
     private(set) var progress: ModProgress?
@@ -28,11 +42,17 @@ final class ModManager {
     private(set) var storageError = false
     private(set) var preferences = ModPreferences()
     var updates: [ModUpdate] {
-        guard let catalog, let inventory, !inventory.items.isEmpty else { return [] }
+        guard let catalog, let inventory else { return [] }
         let blocked = Set(recommendations.offers.filter { compatibility(of: $0) == .incompatible }
             .map { $0.entry.installID })
-        return ModUpdate.available(in: inventory, offers: recommendations.offers, catalog: catalog,
+        var changes = ModUpdate.available(in: inventory, offers: recommendations.offers, catalog: catalog,
                                    ignored: preferences.ignored, incompatible: blocked)
+        if let hostItem, let offer = offer(for: FXModRelease.host), let release = offer.release,
+           ModVersion.newer(release.version, than: hostItem.version) {
+            changes.append(.init(offer: offer, installed: hostItem, canStage: hostCompatible,
+                                 ignored: preferences.ignored[hostItem.id] == release.version))
+        }
+        return changes
     }
 
     var favoriteUpdates: [ModOffer] {
@@ -52,7 +72,7 @@ final class ModManager {
     var canLoadMedia: Bool { app?.welcome.step == nil && app?.canRequestFXAction == true && !NativeLocalization.isolatedUXSmoke }
     @ObservationIgnored private var scanRequested = false
     private(set) var catalog: ModCatalog?
-    private(set) var inventory: ModInventory? { didSet { dragSession = UUID(); filterItems() } }
+    private(set) var inventory: ModInventory? { didSet { dragSession = UUID(); rebuildReleases(); filterItems() } }
     private(set) var visible: [ModInventory.Item] = []
     private(set) var components: [ModInventory.Item] = []
     private(set) var staged: ModImport?
@@ -233,7 +253,10 @@ final class ModManager {
             return
         }
         if let catalog {
-            await recommendations.prepare(catalog)
+            recommendations.manager = self
+            if factoryCatalog == nil { factoryCatalog = catalog }
+            await recommendations.prepare(factoryCatalog ?? catalog)
+            await reloadHost()
             if !NativeLocalization.isolatedUXSmoke { history = await service.history.current() }
             filterItems()
         }
@@ -465,7 +488,7 @@ final class ModManager {
 
     func cacheOnly(_ offer: ModOffer) {
         guard let catalog, !offer.entry.bundled, compatibility(of: offer) != .incompatible else { return }
-        start(.downloading, retrying: { [weak self] in self?.cacheOnly(offer) }) { [self] in
+        start(.downloading, cacheOnly: true, retrying: { [weak self] in self?.cacheOnly(offer) }) { [self] in
             if let entry = offer.listing, offer.canDownload(catalog, build: inventory?.build) {
                 do { _ = try await service.online(entry, catalog: catalog, build: inventory?.build, progress: reporter) }
                 catch is ModVariantReview { /* Fully verified, choose only when installing. */ }
@@ -477,16 +500,49 @@ final class ModManager {
         }
     }
 
-    func stageUpdates(_ ids: [String]) {
+    func stageUpdates(_ ids: [String], automatic: Bool = false) {
         let choices = updates.filter { ids.contains($0.id) }
         guard live, let inventory, let catalog, !hasImport, choices.count == ids.count,
               choices.allSatisfy(\.canStage), !inventory.pending else { failure = .init(.version); return }
-        tab = .local
+        let guest = choices.filter { !$0.offer.entry.hostHUD }
         start(.downloading, retrying: { [weak self] in self?.stageUpdates(ids) }) { [self] in
-            let draft = try await service.updates(choices, catalog: catalog, build: inventory.build, progress: reporter)
+            let draft = guest.isEmpty ? nil : try await service.updates(guest, catalog: catalog, build: inventory.build, progress: reporter)
             try Task.checkCancellation()
-            guard live && self.inventory?.token == inventory.token else { throw ModFailure(.stale) }
-            staged = draft
+            guard live && self.inventory?.token == inventory.token, let app, app.canRequestFXAction,
+                  !automatic || automaticUpdates else { throw ModFailure(.stale) }
+            // A catalog refresh during a large download may have withdrawn a candidate.
+            let current = updates
+            for selected in choices {
+                guard current.contains(where: { value in
+                    value.id == selected.id && value.canStage && (!automatic || !value.ignored) &&
+                    value.offer.latest == selected.offer.latest &&
+                    value.offer.entry.packageSHA == selected.offer.entry.packageSHA &&
+                    value.offer.listing?.providerFile == selected.offer.listing?.providerFile
+                }) else { throw ModFailure(.stale) }
+            }
+            if let draft {
+                if let issue = blockedInstall(draft) ?? draft.previewIssue(in: inventory, catalog: catalog) { throw issue }
+                let review = !draft.reactivating(in: inventory, catalog: catalog).isEmpty ||
+                    !catalog.missing(for: draft.packages, installed: present).isEmpty ||
+                    draft.packages.contains { package in
+                        package.id.hasPrefix("asset-") && relationships(scopeForPackage(package, in: draft),
+                            preview: false).contains(where: { $0.level != .inactive })
+                    }
+                if review {
+                    guard !automatic else { return }
+                    if ids.contains(FXModRelease.host) { try await performHostInstall() }
+                    staged = draft
+                    tab = .local
+                    return
+                }
+            }
+            if ids.contains(FXModRelease.host) { try await performHostInstall(automatic: automatic) }
+            if let draft {
+                guard !automatic || automaticUpdates else { throw ModFailure(.stale) }
+                let request = ModRequest(operation: .install, token: inventory.token)
+                _ = try await transact(request, app: app, root: app.runtimeRoot, generation: connection,
+                                       captured: app.capturedFXAction(root: app.runtimeRoot), input: draft)
+            }
         }
     }
 
@@ -565,9 +621,14 @@ final class ModManager {
         }
     }
 
+    var canCheckManually: Bool {
+        guard let app, !NativeLocalization.isolatedUXSmoke else { return false }
+        return app.canRequestFXAction || app.gameRunningForUpdate == true
+    }
+
     func refresh() {
-        guard app?.canRequestFXAction == true, recommendations.request() else { return }
-        scanIfConnected()
+        guard let app, canCheckManually, recommendations.request() else { return }
+        if app.canRequestFXAction { scanIfConnected() }
     }
 
     func fetch(_ offer: ModOffer, direct: Bool) {
@@ -632,7 +693,8 @@ final class ModManager {
     func filterItems() {
         var rows: [ModInventory.Item] = [], deps: [ModInventory.Item] = []
         let pending = filter == .updates ? Set(updates.filter { !$0.ignored }.map(\.id)) : []
-        for item in inventory?.items ?? [] {
+        for item in (inventory?.items ?? []) + [hostItem].compactMap({ $0 }) {
+            if officialOnly && !official(item) { continue }
             if filter == .updates && !pending.contains(item.id) { continue }
             if favoritesOnly && preferences.favorites[item.sourceID ?? item.id] == nil { continue }
             guard category.isEmpty || category == categoryKey(for: item),
@@ -895,6 +957,8 @@ final class ModManager {
                           captured: [String: JSONValue], input: ModImport?, online: ModListing? = nil,
                           builtin: String? = nil, review: (boot: String, generation: String)? = nil)
         async throws -> (loaderAdded: Bool, reviewedGeneration: String?) {
+        var request = request
+        if request.operation == .install { request.expectedBuild = inventory?.build }
         let op = request.operation
         let bound = review == nil ? try await app.bindFXAction(captured).parameters : captured
         guard let boundScope = ModSnapshot.key(root: root, stamp: bound["expected_disk_stamp"]?.text),
@@ -984,11 +1048,11 @@ final class ModManager {
         return (loaderAdded, receipt.reviewedGeneration)
     }
 
-    private func start(_ initial: Phase, audible: Bool = false, request: ModRequest? = nil,
+    private func start(_ initial: Phase, cacheOnly: Bool = false, audible: Bool = false, request: ModRequest? = nil,
                        retrying: (@MainActor () -> Void)? = nil,
                        operation: @escaping @MainActor () async throws -> Void) {
         guard let app, !working, !app.tasks.busy else { return }
-        guard app.canRequestFXAction else {
+        guard app.canRequestFXAction || (cacheOnly && initial == .downloading && canCheckManually) else {
             failure = .init(.running)
             return
         }
@@ -1004,6 +1068,12 @@ final class ModManager {
                 operationID = nil
                 batchProgress = nil
                 stopBatch = false
+                if pendingAuto && live {
+                    Task { @MainActor [weak self] in
+                        await Task.yield()
+                        self?.considerAutomaticUpdates()
+                    }
+                }
             }
             var result = ModHistory.Install.succeeded
             do {
@@ -1048,3 +1118,163 @@ final class ModManager {
         }
     }
 }
+
+extension ModManager {
+    private var hostFX: String? {
+        if let v = app?.fxVersion, v.first?.isNumber == true { return v }
+        return inventory?.fxVersion
+    }
+    var hostCompatible: Bool {
+        hostOffer?.manifest.compatible(build: inventory?.build, fx: hostFX) == true
+    }
+    private var installedHost: FXHUDStore.Pack? { hostPacks.first { $0.version == hostState.current } }
+    var hostItem: ModInventory.Item? {
+        guard let pack = installedHost else { return nil }
+        let m = pack.manifest
+        return .init(id: m.id, name: m.name, version: m.version, author: m.author, category: "hud",
+            origin: "managed", content: m.sha256, enabled: hostState.enabled, changed: false,
+            stale: !m.compatible(build: inventory?.build, fx: hostFX), dependencyIssue: false,
+            rollback: hostState.versions.count > 1, adopted: false, localized: false, order: 0, size: m.bytes,
+            installedAt: nil, updatedAt: nil, banks: nil, files: [], requiredBy: [], requires: [:],
+            repairable: false, fileSHA256: [m.sha256], archiveSHA256: m.sha256)
+    }
+
+    func official(_ item: ModInventory.Item) -> Bool {
+        guard item.managed, !item.changed, let hashes = item.fileSHA256 else { return false }
+        if item.id == FXModRelease.host { return item.archiveSHA256 == installedHost?.manifest.sha256 && installedHost != nil }
+        guard let pin = factoryCatalog?[item.id], pin.official else { return false }
+        if item.version == pin.version && hashes == pin.files.map(\.sha).sorted() { return true }
+        return authenticatedHistory.contains { $0.matches(pin) && $0.version == item.version && $0.files.map(\.sha).sorted() == hashes }
+    }
+
+    func receiveReleases(_ snapshot: ModFeedSnapshot) async {
+        let rows = snapshot.batches.compactMap(\.releases)
+        do {
+            let additions = rows.flatMap(\.verified)
+            if !additions.isEmpty {
+                try await Task.detached { try FXReleaseIndex.retain(additions) }.value
+            }
+            signedReleases = rows.flatMap(\.published)
+            try await loadHostState()
+        } catch { storageError = true }
+        rebuildReleases()
+        filterItems()
+    }
+
+    private func loadHostState() async throws {
+        let snapshot = try await service.hudSnapshot()
+        hostState = snapshot.0
+        if configSave == nil { card = snapshot.1 }
+        hostPacks = snapshot.2
+        authenticatedHistory = snapshot.3
+    }
+    private func reloadHost() async {
+        do { try await loadHostState() } catch { storageError = true }
+        rebuildReleases()
+        filterItems()
+    }
+
+    private func rebuildReleases() {
+        guard let factoryCatalog else { return }
+        let (active, mapped) = FXReleaseIndex.resolve(base: factoryCatalog, published: signedReleases,
+                                                    inventory: inventory, fx: hostFX)
+        catalog = active
+        var picked = mapped
+        let remote = mapped[FXModRelease.host]
+        let discoveryOnly = inventory == nil || hostFX == nil
+        let choices = hostPacks.filter { pack in
+            let m = pack.manifest
+            if pack.local != nil { return true }
+            if discoveryOnly {
+                return (m.channel != "stable" || m.compatibility == .tested) &&
+                    !ModVersion.newer(m.minLauncher, than: FXModRelease.appVersion) &&
+                    signedReleases.contains { $0.native && $0.version == m.version && $0.sha256 == m.sha256 }
+            }
+            return pack.version == remote?.version && m.sha256 == remote?.sha256
+        }.sorted { ModVersion.newer($0.version, than: $1.version) }
+        hostOffer = choices.first { $0.manifest.compatible(build: inventory?.build, fx: hostFX) } ?? installedHost ?? choices.first
+        if let offer = hostOffer { picked[FXModRelease.host] = offer.manifest }
+        recommendations.rebuild(factoryCatalog, selected: picked, build: inventory?.build)
+    }
+
+    func setCard(_ next: FXHUDCard) {
+        guard next.valid else { return }
+        let resume = !card.options.visible && next.options.visible
+        card = next
+        configSave?.cancel()
+        configSave = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .milliseconds(140))
+                try Task.checkCancellation()
+                try FXHUDStore(embedded: []).set(next, resume: resume)
+            } catch is CancellationError { return }
+            catch { self?.failure = .init(.config) }
+            self?.configSave = nil
+        }
+    }
+
+    func changeHost(_ change: FXHUDStore.Mutation) {
+        guard !NativeLocalization.isolatedUXSmoke, app?.canRequestFXAction == true else { return }
+        start(.applying) { [self] in
+            hostState = try await service.changeHUD(change, state: hostState, build: inventory?.build, fx: hostFX)
+            await reloadHost()
+        }
+    }
+
+    func installHost() {
+        guard !NativeLocalization.isolatedUXSmoke else { return }
+        start(.downloading, retrying: { [weak self] in self?.installHost() }) { [self] in
+            try await performHostInstall()
+        }
+    }
+
+    private func performHostInstall(automatic: Bool = false) async throws {
+        guard hostCompatible, let pack = hostOffer, let inventory, live, !inventory.pending else { throw ModFailure(.version) }
+        let transfer = try await service.downloadHUD(pack, progress: reporter)
+        do {
+            try Task.checkCancellation()
+            guard !automatic || automaticUpdates, app?.canRequestFXAction == true,
+                  self.inventory?.token == inventory.token, hostCompatible,
+                  hostOffer?.manifest.sha256 == pack.manifest.sha256, live else { throw ModFailure(.stale) }
+            phase = .applying
+            hostState = try await service.changeHUD(.install(pack.version, transfer.file), state: hostState,
+                                                    build: inventory.build, fx: hostFX)
+            await service.history.finishHUD(transfer.event, result: .succeeded)
+            await reloadHost()
+        } catch {
+            await service.history.finishHUD(transfer.event, result: Task.isCancelled ? .cancelled : .failed)
+            throw error
+        }
+    }
+
+    func considerAutomaticUpdates() {
+        guard automaticUpdates, !NativeLocalization.isolatedUXSmoke, let app, app.canRequestFXAction,
+              !recommendations.snapshot.failed.contains("directory-v1"),
+              let time = recommendations.snapshot.lastSuccess, Date().timeIntervalSince(time) < ModRefresh.interval else {
+            pendingAuto = false
+            return
+        }
+        guard live, !working, !app.tasks.busy else { pendingAuto = true; return }
+        pendingAuto = false
+        guard !hasImport, confirmation == nil, !hasAttention, inventory?.external == false else { return }
+        let ids = updates.filter { update in
+            let offer = update.offer
+            return !update.ignored && update.canStage && !update.installed.adopted &&
+                !offer.entry.component && (offer.entry.official || offer.listing?.sha256 != nil) &&
+                (offer.entry.gameBuild == inventory?.build || offer.entry.hostHUD) &&
+                offer.listing?.unavailable != true
+        }.map(\.id)
+        if !ids.isEmpty { stageUpdates(ids, automatic: true) }
+    }
+}
+
+extension ModManager {
+    func cacheHost() {
+        guard let pack = hostOffer, pack.local == nil else { return }
+        start(.downloading, cacheOnly: true, retrying: { [weak self] in self?.cacheHost() }) { [self] in
+            _ = try await service.downloadHUD(pack, progress: reporter)
+            cachedName = pack.manifest.name
+        }
+    }
+}
+extension ModManager { func hostLaunchFailed() { failure = .init(.config) } }

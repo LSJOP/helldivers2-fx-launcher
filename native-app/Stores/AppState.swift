@@ -230,10 +230,13 @@ final class AppState: ObservableObject {
     }
     #endif
 
+    private var hudBuild: String?
+    private var hudHost: Process?
     private var frameRateAttempt: (attempt: FXGamePerformance.Attempt, lastSeen: Date?)?
     private var frameRateRead: Task<Void, Never>?
 
     private func beginFrameRateAttempt(_ event: [String: JSONValue]) {
+        hudBuild = event["hud_build"]?.text
         frameRateRead?.cancel()
         frameRateRead = nil
         frameRateAttempt = nil
@@ -276,6 +279,18 @@ final class AppState: ObservableObject {
                                                          live: processes.compactMap { $0.text })
             }
             frameRateAttempt?.lastSeen = Date()
+            if let build = hudBuild, let confirmed = frameRateAttempt?.attempt {
+                hudBuild = nil
+                if !NativeLocalization.isolatedUXSmoke && hudHost?.isRunning != true {
+                    Task { [weak self] in
+                        let host = await Task.detached(priority: .utility) {
+                            try? FXHUDStore().launch(confirmed, build: build)
+                        }.value
+                        self?.hudHost = host
+                        if host == nil { self?.review.mods.hostLaunchFailed() }
+                    }
+                }
+            }
         }
     }
 

@@ -12,7 +12,8 @@ struct ModCatalog: Decodable, Sendable {
         let requires: [String: String]
         let recommends: [String]?
         let conflicts: [String]
-        var component: Bool { role == "loader" || role == "support" || role == "builtinSupport" }
+        var component: Bool { role == "loader" || role == "support" || role == "builtinSupport" || role == "signedSupport" || role == "legacySupport" }
+        var needsAttribution: Bool { role == "legacyPlugin" || role == "legacySupport" }
         var bundled: Bool { role == "builtin" || role == "builtinSupport" }
         var package: ModPackage {
             ModPackage(id: id, name: name, version: version, author: author, category: category, files: files)
@@ -55,6 +56,8 @@ struct ModCatalog: Decodable, Sendable {
                   item.source.scheme == "https" && ["www.nexusmods.com", "github.com"].contains(item.source.host)
                   && item.requires.allSatisfy { catalog[$0.key]?.component == true && catalog[$0.key]?.version == $0.value }
                   && !catalog.dependencies(of: [item.id]).contains(item.id)
+                  && (!item.needsAttribution || (item.license == "unverified" && item.download == nil &&
+                      !item.files.isEmpty && item.packageSHA?.count == 64))
                   && (!item.bundled || (item.id.wholeMatch(of: #/^[a-z][a-z0-9-]{0,47}$/#) != nil
                       && item.license == "project" && item.download == nil && item.packageSHA?.count == 64
                       && (1..<5_000_000).contains(item.archiveBytes ?? 0) && !item.files.isEmpty))
@@ -151,6 +154,7 @@ struct ModRequest: Encodable, Sendable {
     var transfer = ""
     var size = 0
     var sha = ""
+    var expectedBuild: String?
     var backupID: String?
     var enabledIDs: [String]?
 }

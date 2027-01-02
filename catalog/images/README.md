@@ -8,13 +8,13 @@
 
 | MOD ID | 功能分类 | 作者与原发布页 | 图片审核状态 |
 |---|---|---|---|
-| `session` | time | [HD2FX · 原发布](https://github.com/LSJOP/helldivers2-fx-launcher) | 项目原创；目前版本没有已审阅、可公开的真实游戏计时效果图。等待可公开的当前版本截图。 |
-| `supplies` | hud | [HD2FX · 原发布](https://github.com/LSJOP/helldivers2-fx-launcher) | 项目原创；目前版本没有已审阅、可公开的真实游戏补给 HUD 效果图。等待可公开的当前版本截图。 |
+| `session` | time | 第三方，作者待核实 | 已撤回，保留历史指纹，禁止推断图片授权 |
+| `supplies` | hud | 第三方，作者待核实 | 已撤回，保留历史指纹，禁止推断图片授权 |
 | `ping` | network | [Fallsa · 原发布](https://www.nexusmods.com/helldivers2/mods/17434) | Fallsa 的文件转载及资源使用受限制；原页面图集未找到适用于外部客户端展示、缓存、裁切或再分发的明确图片许可。 |
-| `reminder` | utility | [HD2FX · 原发布](https://github.com/LSJOP/helldivers2-fx-launcher/blob/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder.lua) | 项目原创；尚无已审阅、可公开的游戏内休息提醒实际触发截图。 |
+| `reminder` | utility | 第三方，作者待核实 | 已撤回，保留历史指纹，禁止推断图片授权 |
 | `mdl3` | framework | [Zer0TheObserver · 原发布](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) | 作者 GitHub 发布页；前置加载器，无适合的独立真实效果图，未确认再分发图片许可。 |
 | `camo` | weapon | [Code042 · 原发布](https://www.nexusmods.com/helldivers2/mods/19846) | Code042 的文件转载及资源使用受限制；原页面图库没有可确认的外部展示或再分发授权。 |
-| `hudkit` | framework | [HD2FX · 原发布](https://github.com/LSJOP/helldivers2-fx-launcher) | 项目原创共享 HUD 绘制前置；没有独立可见效果，保留分类图案。 |
+| `hudkit` | framework | 第三方，作者待核实 | 已撤回，保留历史指纹，禁止推断图片授权 |
 | `hub` | data | [Zer0TheObserver · 原发布](https://github.com/Zer0TheObserver/MDL3-preview/releases/tag/A8FQ) | 与 MDL3 共用作者发布包；数据支持组件无独立可见效果，保留分类图案。 |
 | `skaian-stratagem-icons` | hud | [skaianDestiny · 原发布](https://www.nexusmods.com/helldivers2/mods/9356) | skaianDestiny 的文件转载及资源使用受限制；未确认原作者效果图的外部展示或再分发授权。 |
 | `helmet-voice-filter-remover` | audio | [FlolfyBat · 原发布](https://www.nexusmods.com/helldivers2/mods/5596) | FlolfyBat 的文件许可不能自动延伸至图库；音效变化无法用静态图片准确展示。 |
@@ -89,7 +89,7 @@
 - [Adaptive Biome Camo - Some Armor and Vehicles / PseudoAegle v1.0](https://www.nexusmods.com/helldivers2/mods/20335)：原作者明确 8 套装甲、4 机甲、3 FRV、2 坦克的标准涂装。作者页面 Maelstorm 拼写按[游戏官方 TD-110 Maelstrom 和 M-104 Incinerator FRV 名称](https://arrowhead.zendesk.com/hc/en-us/articles/29563053705500-I-didn-t-get-a-campaign-reward)校正。其余车型不猜编号。
 - [Adaptive Biome Camo - Primary Weapons v1.1 文件页](https://www.nexusmods.com/helldivers2/mods/19626?tab=files)：原版涂装 Forest Camo 为 v1.1 附件明确替换项，未明确逐件主武器，不将用于启发的 SS-33 装甲写为装备目标；未改变现有简介或版本。
 - [gb-558725 原发布页](https://gamebanana.com/mods/558725)：Codex v1.8.1 已保存的实际公共下载校验（研发记录 public-download / VerifyPublicPin）确认原 ZIP 9,838,535 B，SHA-256 `4396f904979b72b8576d84808eeb603a17a5850846dd80b4aad3bb7415c2c965`；与平台原 MD5 `2afc14fb296170245bd47160c776139c`匹配。实际导入包的 3 部署成员为主补丁 33,696 B、GPU 29,016,544 B、空 stream 0 B，隔离安装扫描的文件摘要和 5 个资源类型/ID 键一致；合成摘要为 `db31f70b2ad95424041805b78811abe9281bc8fea6ed0b8b4b6dceae62bede3a`。本轮原下载接口返回 403，不绕过限制；复用同版本现有已校验 Codex 证据。该 SHA 是审核资料，旧清单安装字段 `sha256: null` 及 `downloadURL: null` 不改动；不因此标为已实测游戏兼容，且不猜原头盔型号。
-- 原作者 [FX Break Reminder 固定 ZIP](https://raw.githubusercontent.com/LSJOP/helldivers2-fx-launcher/c4d5686c60cb797eaa0c397707f2d5114eb87ff2/catalog/reminder-1.0.0.zip) 的 `manifest.json` 确认原作者 HD2FX / 1.0.0 / FX Break Reminder 对应 GUID `312e1601-9c52-5c42-8978-352565f862fd`。
+- Reminder 旧包仅保留历史指纹，作者、下载渠道与授权待核实。
 
 本次重验已有五个 GameBanana JPEG 原图均为匿名 HTTP 200、无重定向、有效静态解码、对应独立 SHA-256 完全一致；计 311,900 B（仓库图片二进制仍 0 B）。图片许可及URL/时间戳均不改，现有 13 个无图条目的素材/授权缺口仍按上表保留。未收录无可靠当前版本、授权或第三方权利不清的新资源。
 

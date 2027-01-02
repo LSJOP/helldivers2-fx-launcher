@@ -16,7 +16,7 @@ actor ModHistory {
         let source: ModPlatform
         let bytes: Int
         let date: Date
-        let download: Download
+        var download: Download
         let packages: [String]
         var installation: Install = .notRequested
         var installedOn: Date?
@@ -101,6 +101,13 @@ actor ModHistory {
             let previous = state.totals[event.modID] ?? 0
             if (0..<Int.max).contains(previous) { state.totals[event.modID] = previous + 1 }
         }
+        save()
+    }
+
+    func finishHUD(_ transfer: UUID, result: Install) {
+        _ = current()
+        guard let index = state.events.firstIndex(where: { $0.id == transfer && $0.modID == FXModRelease.host }) else { return }
+        state.events[index].finish([FXModRelease.host], result: result, now: Date())
         save()
     }
 

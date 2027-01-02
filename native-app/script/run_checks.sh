@@ -47,6 +47,11 @@ check_mods() {
 }
 
 case "${1:-}" in
+  --mod-delivery)
+    [[ $# -eq 3 ]] || { echo "Usage: --mod-delivery <candidate-directory> <second-dev-executable>" >&2; exit 2; }
+    compile_core_check FXModChecks
+    ./build/FXModChecks "$2" "$3"
+    exit 0 ;;
   --mods)
     check_mods
     exit 0 ;;
