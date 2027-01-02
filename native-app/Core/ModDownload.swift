@@ -128,6 +128,44 @@ struct ModTransfer: Sendable {
     }
 }
 
+/// One physical archive may have several receipts. The newest receipt is for
+/// display only. Installation always rechecks the selected offer and payload.
+struct ModCachedArchive: Identifiable, Sendable {
+    let id: String
+    let event: ModHistory.Event
+    let bytes: Int
+    fileprivate let filename: String
+    fileprivate let receipts: [ModHistory.Event]
+
+    func matches(_ offer: ModOffer) -> Bool { matchingEvent(offer) != nil }
+
+    func matchingEvent(_ offer: ModOffer) -> ModHistory.Event? {
+        let entry = offer.entry
+        if entry.hostHUD {
+            guard let release = offer.release, release.native, release.sha256 == id,
+                  release.version == entry.version, release.bytes == bytes, filename == id + ".bin"
+            else { return nil }
+        } else if entry.component {
+            guard entry.packageSHA == id, !entry.bundled,
+                  (entry.downloadBytes ?? entry.archiveBytes ?? bytes) == bytes else { return nil }
+        } else {
+            guard let listing = offer.listing, listing.id == entry.id else { return nil }
+            return matchingEvent(listing)
+        }
+        return receipts.first {
+            $0.modID == entry.id && $0.source == entry.platform &&
+                $0.version == entry.version && $0.packages.contains(entry.id)
+        }
+    }
+
+    fileprivate func matchingEvent(_ listing: ModListing) -> ModHistory.Event? {
+        guard listing.id != FXModRelease.host, let url = listing.downloadURL ?? listing.providerFile?.url,
+              filename == id + "." + (listing.providerFile?.suffix ?? ModArchive.containerSuffix(url.path) ?? "zip")
+        else { return nil }
+        return receipts.first { $0.matchesArchive(listing) }
+    }
+}
+
 /// Isolated from inventory, user downloads, compatibility receipts and Guest backups.
 struct ModArchiveCache: Sendable {
     private static let owner = "com.lsjop.hd2fx.mod-cache-sha256"
@@ -170,10 +208,16 @@ struct ModArchiveCache: Sendable {
         try usage(clear: clear).bytes
     }
 
-    func usage(clear: Bool) throws -> ModCacheUsage {
+    private static func digest(_ name: String) -> String? {
+        guard let suffix = name.hasSuffix(".bin") ? "bin" : ModArchive.containerSuffix(name) else { return nil }
+        let digest = String(name.dropLast(suffix.count + 1))
+        return ModDirectory.validSHA(digest) && name == digest + "." + suffix ? digest : nil
+    }
+
+    func usage(clear: Bool, keeping: Set<String> = [], only: String? = nil) throws -> ModCacheUsage {
         try ModCacheUsage.inspect(root, clear: clear) { name in
-            guard let suffix = name.hasSuffix(".bin") ? "bin" : ModArchive.containerSuffix(name) else { return false }
-            return ModDirectory.validSHA(String(name.dropLast(suffix.count + 1)))
+            guard let digest = Self.digest(name), !keeping.contains(digest) else { return false }
+            return only == nil || name == only
         } owned: { url, bytes in
             let digest = url.pathExtension == "bin" ? url.deletingPathExtension().lastPathComponent : ModArchive.baseName(url)
             var marker = [UInt8](repeating: 0, count: 64)
@@ -182,9 +226,73 @@ struct ModArchiveCache: Sendable {
                 (try? CoreHash.sha256File(url, limit: bytes)) == digest
         }
     }
+
+    /// This metadata-only pass must not rehash the whole download directory.
+    /// Require a regular private file and a successful transfer receipt. Unknown
+    /// files, old receipts without a digest and ambiguous legacy suffixes cannot
+    /// be associated by name. Neither this list nor a receipt grants execution.
+    func archives(_ history: ModHistory.Snapshot) throws -> [ModCachedArchive] {
+        var receipts = [String: [ModHistory.Event]]()
+        for event in history.events {
+            if let digest = event.cachedDigest { receipts[digest, default: []].append(event) }
+        }
+        guard !receipts.isEmpty else { return [] }
+        let files = try ModCacheUsage.inspect(root, clear: false) { name in
+            guard let digest = Self.digest(name) else { return false }
+            return receipts[digest] != nil
+        } owned: { _, _ in true }.files
+        let grouped = Dictionary(grouping: files.keys, by: Self.digest)
+        var result = [ModCachedArchive]()
+        for (key, names) in grouped {
+            guard let digest = key, let events = receipts[digest] else { continue }
+            let matches = events.compactMap { event -> (ModHistory.Event, String)? in
+                guard let name = names.first(where: { name in
+                    guard files[name] == event.bytes, (event.modID == FXModRelease.host) == name.hasSuffix(".bin")
+                    else { return false }
+                    if let suffix = event.archiveSuffix { return name == digest + "." + suffix }
+                    return names.count == 1
+                }) else { return nil }
+                return (event, name)
+            }
+            guard let (latest, name) = matches.first else { continue }
+            result.append(.init(id: digest, event: latest, bytes: latest.bytes, filename: name,
+                                receipts: matches.compactMap { $0.1 == name ? $0.0 : nil }))
+        }
+        return result.sorted { $0.event.date > $1.event.date }
+    }
+
+    func verifiedFile(_ row: ModCachedArchive) throws -> URL {
+        guard Self.digest(row.filename) == row.id else { throw ModFailure(.unsafe) }
+        let info = try ModCacheUsage.inspect(root, clear: false, accepts: { $0 == row.filename },
+                                             owned: { _, bytes in bytes == row.bytes })
+        guard info.files[row.filename] == row.bytes else { throw ModFailure(.stale) }
+        let url = root.appending(path: row.filename)
+        var hash = SHA256()
+        try ModArchive.read(url, limit: row.bytes) { hash.update(data: $0) }
+        guard hash.finalize().map({ String(format: "%02x", $0) }).joined() == row.id else { throw ModFailure(.damaged) }
+        return url
+    }
 }
 
 extension ModGuestService {
+    func cachedArchives() async throws -> [ModCachedArchive] {
+        try downloads.archives(await history.current())
+    }
+
+    func cachedFile(_ row: ModCachedArchive) throws -> URL {
+        try downloads.verifiedFile(row)
+    }
+
+    func removeCached(_ row: ModCachedArchive) throws {
+        _ = try downloads.usage(clear: true, only: row.filename)
+        guard !FileManager.default.fileExists(atPath: downloads.root.appending(path: row.filename).path)
+        else { throw ModFailure(.changed) }
+    }
+
+    func clearUnusedCache(keeping: Set<String>) throws {
+        _ = try downloads.usage(clear: true, keeping: keeping)
+    }
+
     func cacheBytes(clear: Bool = false) throws -> Int { try downloads.measure(clear: clear) }
 
     func addingDependency(to input: ModImport?, catalog: ModCatalog, wanted: Set<String>,
@@ -232,27 +340,31 @@ extension ModGuestService {
         return try ModImport.join(parts)
     }
 
+    func onlineCached(_ row: ModCachedArchive, listing: ModListing, catalog: ModCatalog,
+                      build: String?) async throws -> ModImport {
+        try await online(listing, catalog: catalog, build: build, cached: row, progress: { _ in })
+    }
+
     func online(_ listing: ModListing, catalog: ModCatalog, build: String?,
+                cached: ModCachedArchive? = nil,
                 progress: @escaping ModProgress.Report) async throws -> ModImport {
+        if let cached, cached.matchingEvent(listing) == nil { throw ModFailure(.version, listing.name) }
         guard listing.canDownload(catalog: catalog, build: build), let url = listing.downloadURL ?? listing.providerFile?.url,
               let bytes = listing.fileSize ?? listing.providerFile?.bytes else { throw ModFailure(.version) }
-        var digest = listing.sha256 ?? ""
-        if digest.isEmpty, let provider = listing.providerFile {
+        var digest = listing.sha256 ?? cached?.id ?? ""
+        if digest.isEmpty, listing.providerFile != nil {
             let events = await history.current().events
-            digest = events.first {
-                $0.source == .gamebanana && $0.modID == listing.id && $0.providerFileID == provider.file &&
-                    $0.providerChecksum == provider.checksum && $0.bytes == bytes && $0.archiveSHA256 != nil
-            }?.archiveSHA256 ?? ""
+            digest = events.first { $0.matchesArchive(listing) }?.archiveSHA256 ?? ""
         }
         let transfer = ModTransfer(id: listing.id, name: listing.name, version: listing.version, source: listing.platform,
                                    url: url, bytes: bytes, digest: digest, provider: listing.providerFile,
                                    sourceIdentity: listing.sourceIdentity)
-        return try await download(transfer, progress: progress) { file in
+        return try await download(transfer, cachedOnly: cached != nil, progress: progress) { file in
             try ModImporter.online(file, listing: listing, catalog: catalog)
         }
     }
 
-    private func download(_ original: ModTransfer, progress: @escaping ModProgress.Report,
+    private func download(_ original: ModTransfer, cachedOnly: Bool = false, progress: @escaping ModProgress.Report,
                           analyze: (URL) throws -> ModImport) async throws -> ModImport {
         var transfer = original
         let token = UUID()
@@ -261,6 +373,7 @@ extension ModGuestService {
             return .init(id: token, modID: transfer.id, name: transfer.name, version: transfer.version,
                   source: transfer.source, bytes: transfer.bytes, date: Date(), download: outcome,
                   packages: batch?.packages.map(\.id) ?? [], archiveSHA256: batch == nil ? nil : transfer.digest,
+                  archiveSuffix: batch == nil ? nil : transfer.suffix,
                   providerFileID: transfer.provider?.file, providerChecksum: transfer.provider?.checksum,
                   contentSHA256: batch?.contents.count == 1 ? batch?.contents.first : nil,
                   sourceIdentity: transfer.sourceIdentity, requirements: item?.requires,
@@ -273,6 +386,9 @@ extension ModGuestService {
                 scratch = nil
                 file = hit
             } else {
+                // A selected cache entry may have disappeared or been replaced.
+                // Never substitute a network request for a local install.
+                guard !cachedOnly else { throw ModFailure(.stale, transfer.name) }
                 let folder = try ModScratch()
                 scratch = folder
                 try folder.checkSpace(Int64(transfer.bytes))

@@ -155,6 +155,7 @@ struct ModRequest: Encodable, Sendable {
     var size = 0
     var sha = ""
     var expectedBuild: String?
+    var reinstallID: String?
     var backupID: String?
     var enabledIDs: [String]?
 }

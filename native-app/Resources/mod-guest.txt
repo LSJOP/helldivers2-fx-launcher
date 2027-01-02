@@ -536,6 +536,15 @@ class Inventory:
         packages = request["packages"]
         check(1 <= len(packages) <= 32 and len({p["id"] for p in packages}) == len(packages), "duplicate")
         check(0 < request["size"] <= MAX and stamp(upload)[1:] == [request["size"], request["sha"]], "damaged")
+        reinstall = request.get("reinstallID")
+        if reinstall is not None:
+            check(len(packages) == 1 and packages[0]["id"] == reinstall and
+                  reinstall in db["mods"] and reinstall not in self.foreign and
+                  request.get("enabledIDs") is None, "stale")
+            old = db["mods"][reinstall]
+            check(old["build"] == self.build and old["version"] == packages[0]["version"] and
+                  old["files"] == packages[0]["files"] and
+                  old.get("requires", {}) == packages[0].get("requires", {}), "version")
         roots, changed = [], False
         with opened(upload) as src:
             for item in packages:
@@ -554,7 +563,8 @@ class Inventory:
                           {"armor", "visual", "weapon", "audio", "text", "hud"}, "invalid")
                     content = sorted(f["sha"] for f in item["files"])
                     for existing in db["mods"].values():
-                        check(sorted(f["sha"] for f in existing["files"]) != content, "duplicate", existing["name"])
+                        if reinstall is None or existing is not db["mods"][reinstall]:
+                            check(sorted(f["sha"] for f in existing["files"]) != content, "duplicate", existing["name"])
                 check(len({f["key"] for f in item["files"]}) == len(item["files"]), "duplicate")
                 for f in item["files"]:
                     check(PATCH.fullmatch(f["key"]) and 0 <= f["bytes"] <= MAX, "invalid")
@@ -568,6 +578,14 @@ class Inventory:
                     continue
                 prior = db["mods"].get(key)
                 if prior and prior["files"] == item["files"]:
+                    if key == reinstall:
+                        # Revalidate the exact managed payload and redeploy via
+                        # the normal transaction. Keep settings, order and backups.
+                        prior["updatedAt"] = time.time()
+                        changed = True
+                        if prior["enabled"]:
+                            roots.append(key)
+                        continue
                     check(spec and len(packages) > 1, "duplicate", item["name"])
                     if not prior["enabled"]:
                         roots.append(key)

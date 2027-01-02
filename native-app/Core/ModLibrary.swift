@@ -144,3 +144,59 @@ actor ModLibrary {
         return preferences
     }
 }
+
+/// A user request, not a grant to install a path or a URL. Resolve the current
+/// catalog, the verified local receipt and the live target again on every run.
+struct ModInstallTicket: Codable, Identifiable, Equatable, Sendable {
+    let id, name, version, digest, pin, root: String
+    let scope, target, build: String?
+    let reinstall: Bool
+    var review: Bool
+    var error: String?
+
+    init(offer: ModOffer, digest: String, root: String, scope: String?, inventory: ModInventory?,
+         reinstall: Bool, review: Bool) {
+        id = offer.id
+        name = offer.entry.name
+        version = offer.entry.version
+        self.digest = digest
+        pin = Self.fingerprint(offer)
+        self.root = CoreHash.sha256(Data(root.utf8))
+        self.scope = scope
+        target = inventory?.target
+        build = inventory?.build
+        self.reinstall = reinstall
+        self.review = review
+    }
+
+    static func fingerprint(_ offer: ModOffer) -> String {
+        let item = offer.listing
+        let provider = item?.providerFile
+        let source = item?.sourceIdentity ?? offer.entry.source.absoluteString
+        let identity = [offer.id, offer.entry.installID, offer.entry.version, offer.platform.rawValue, source]
+        let file = [item?.sha256 ?? offer.entry.packageSHA ?? "", provider?.checksum ?? "",
+                    String(provider?.file ?? 0), String(item?.fileSize ?? provider?.bytes ?? 0)]
+        let dependencies = offer.entry.requires.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }
+        let target = [item?.gameBuild ?? "", item?.compatibility.rawValue ?? "", item?.contentSHA256 ?? ""]
+        let values = identity + file + dependencies + target + (item?.fileSHA256 ?? []).sorted()
+        return CoreHash.sha256(Data(values.map { String($0.utf8.count) + ":" + $0 }.joined().utf8))
+    }
+
+    func sameTarget(root: String, scope: String?, inventory: ModInventory?) -> Bool {
+        self.root == CoreHash.sha256(Data(root.utf8)) &&
+            (self.scope == nil || self.scope == scope) &&
+            (target == nil || target == inventory?.target) && (build == nil || build == inventory?.build)
+    }
+
+    static var file: URL { ModLocalStore.file("pending-installs-v1.json") }
+    static func load(from url: URL = file) throws -> [Self] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let values = try ModLocalStore.read(url, limit: 512 << 10, as: [Self].self)
+        guard values.count <= 128, Set(values.map(\.id)).count == values.count,
+              values.allSatisfy({ ModDirectory.validSHA($0.digest) && ModDirectory.validSHA($0.pin) &&
+                  ModDirectory.validSHA($0.root) && !$0.id.isEmpty && $0.name.utf8.count <= 512 }) else {
+            throw ModFailure(.damaged)
+        }
+        return values
+    }
+}

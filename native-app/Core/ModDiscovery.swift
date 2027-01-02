@@ -88,7 +88,7 @@ struct ModOffer: Identifiable, Sendable {
     var releaseNotes: ModListing.Summary? { release?.changelog ?? advisory?.changelog ?? listing?.changelog }
     var id: String { entry.id }
     var platform: ModPlatform { listing?.platform ?? entry.platform }
-    var recommended: Bool { listing?.recommended ?? (entry.bundled || entry.role == "plugin") }
+    var recommended: Bool { listing?.recommended ?? (entry.hostHUD || entry.bundled || entry.role == "plugin") }
 
     func compatibility(_ build: String?) -> ModCompatibility {
         if let listing { return listing.compatibility.forBuild(build, intended: listing.gameBuild) }
@@ -120,6 +120,20 @@ struct ModOffer: Identifiable, Sendable {
         publishedAt = metric.publishedAt ?? publishedAt
         updatedAt = metric.updatedAt ?? updatedAt
         size = size ?? metric.fileSize
+    }
+
+    // A compiled identity is enough for discovery, never for installation.
+    // Only the signed release resolver can supply a transfer or an executable.
+    static let pendingHUD = Self(entry: .init(id: FXModRelease.host, name: "FX Performance HUD",
+        version: "", author: "FX Launcher", category: "hud", role: "nativeHUD",
+        summary: "ui.mod.hostSummary", usage: "", license: "project",
+        source: URL(string: FXModRelease.repository + "/tree/main/native-app/Mods/performance-hud")!,
+        build: nil, targetBuild: nil, packageSHA: nil, localizedSHA: nil, download: nil,
+        downloadBytes: nil, archiveBytes: nil, listedBytes: nil, excluded: nil,
+        files: [], requires: [:], recommends: nil, conflicts: []))
+
+    static func shelf(catalog: ModCatalog, snapshot: ModFeedSnapshot) -> [Self] {
+        [pendingHUD] + collect(catalog: catalog, snapshot: snapshot).filter { $0.id != FXModRelease.host }
     }
 
     static func collect(catalog: ModCatalog, snapshot: ModFeedSnapshot) -> [Self] {

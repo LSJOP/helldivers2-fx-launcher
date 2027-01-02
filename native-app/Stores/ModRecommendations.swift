@@ -25,7 +25,7 @@ final class ModRecommendations {
 
     func previewBundled(_ catalog: ModCatalog) {
         guard !prepared else { return }
-        offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
+        offers = ModOffer.shelf(catalog: catalog, snapshot: snapshot)
     }
 
     /// A diagnostic scan may consult saved evidence, but only opening the
@@ -40,7 +40,7 @@ final class ModRecommendations {
     func prepare(_ catalog: ModCatalog) async {
         guard !prepared else { return }
         prepared = true
-        offers = ModOffer.collect(catalog: catalog, snapshot: snapshot)
+        offers = ModOffer.shelf(catalog: catalog, snapshot: snapshot)
         guard !NativeLocalization.isolatedUXSmoke else {
             #if DEBUG
             if Bundle.main.bundleIdentifier?.hasPrefix("com.lsjop.helldivers2fx.native.readme.") == true,
@@ -69,7 +69,7 @@ final class ModRecommendations {
         snapshot = value
         if let manager {
             await manager.receiveReleases(value)
-        } else { offers = ModOffer.collect(catalog: catalog, snapshot: value) }
+        } else { offers = ModOffer.shelf(catalog: catalog, snapshot: value) }
     }
 
     func rebuild(_ base: ModCatalog, selected: [String:FXModRelease], build: String?) {
@@ -86,7 +86,7 @@ final class ModRecommendations {
             }
             return offer
         }
-        let others = ModOffer.collect(catalog: base, snapshot: snapshot).filter { selected[$0.id] == nil }
+        let others = ModOffer.shelf(catalog: base, snapshot: snapshot).filter { selected[$0.id] == nil }
         offers = published + others
     }
 

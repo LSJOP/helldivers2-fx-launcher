@@ -110,7 +110,7 @@ private struct ModCard: View {
     private var item: ModInventory.Item? { entry.hostHUD ? manager.hostItem : manager.inventory?[entry.installID] }
     private var expanded: Bool { manager.expanded.contains(entry.id) }
     private var level: ModCompatibility { manager.compatibility(of: offer) }
-    private var direct: Bool { available && manager.canInstallDirectly(entry, online: offer.listing) }
+    private var direct: Bool { available && manager.canInstallDirectly(entry) }
     private var canDownload: Bool {
         guard let catalog = manager.catalog else { return false }
         return offer.canDownload(catalog, build: manager.inventory?.build)
@@ -153,6 +153,13 @@ private struct ModCard: View {
                 if expanded { details }
                 TacticalDivider().padding(.top, 2)
                 actions
+                if manager.reviewID == entry.id {
+                    if let variants = manager.localImport {
+                        ModBatchPreview(manager: manager, copy: copy, batch: variants, available: available)
+                    } else if let batch = manager.staged {
+                        ModPreview(manager: manager, copy: copy, batch: batch, available: available)
+                    }
+                }
             }.padding(TacticalSpacing.panel)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -226,7 +233,22 @@ private struct ModCard: View {
                   systemImage: level == .tested ? "checkmark.seal" :
                     level == .incompatible ? "exclamationmark.triangle" : "questionmark.circle")
                 .foregroundStyle(level == .tested ? c.success : level == .incompatible ? c.warning : c.muted)
-            if manager.inventory != nil { Text(copy.status(item)) }
+            if manager.inventory != nil || entry.hostHUD { Text(copy.status(item)) }
+            if entry.hostHUD, let key = manager.hostNotice {
+                Text(copy(key)).foregroundStyle(c.warning).help(copy("ui.mod.hostSummary"))
+            } else if manager.transferringID == entry.id {
+                Text(copy(manager.phase == .downloading ? "ui.mod.downloading" :
+                            manager.phase == .reading || manager.phase == .checking ? "ui.mod.reading" : "ui.mod.applying"))
+            } else if let task = manager.ticket(entry.id) {
+                if !task.review { Text(copy(manager.waitKey(task))).foregroundStyle(c.warning) }
+                if let reason = task.error.flatMap(ModFailure.Code.init(rawValue:)) {
+                    Text(copy.message(.init(reason))).foregroundStyle(c.warning)
+                }
+            } else if item == nil, manager.archive(for: offer) != nil {
+                Text(copy("ui.mod.downloaded")).foregroundStyle(c.accent)
+            } else if item == nil, manager.history.events.first(where: { $0.modID == entry.id && $0.version == entry.version })?.download == .failed {
+                Text(copy("ui.mod.errDownload")).foregroundStyle(c.warning)
+            }
         }.font(TacticalTypography.caption)
     }
 
@@ -248,7 +270,7 @@ private struct ModCard: View {
             if entry.needsAttribution {
                 Text(copy("ui.mod.unconfirmedSource")).foregroundStyle(c.muted)
             }
-            if entry.hostHUD { FXHUDOptions(manager: manager, copy: copy) }
+            if entry.hostHUD && offer.release != nil { FXHUDOptions(manager: manager, copy: copy) }
             if let update = manager.updates.first(where: { $0.id == entry.installID }) {
                 ModUpdateRow(manager: manager, update: update, copy: copy, available: available)
             }
@@ -398,32 +420,37 @@ private struct ModCard: View {
                     manager.filter = .all
                     manager.favoritesOnly = false
                 }
+            } else if let task = manager.ticket(entry.id) {
+                ModPendingActions(manager: manager, task: task, copy: copy)
             } else if entry.needsAttribution {
                 TacticalButton(title: copy("ui.mod.fromFile"), symbol: "folder") {
                     manager.pick(entry: entry.id)
                 }.disabled(blocked || manager.hasImport)
-            } else if entry.hostHUD {
-                let embedded = manager.hostOffer?.local != nil
-                TacticalButton(title: copy(embedded ? "ui.mod.install" : manager.live ? "ui.mod.get" : "ui.mod.download"),
-                               symbol: embedded ? "plus" : "square.and.arrow.down", primary: true) {
-                    if manager.live { manager.installHost() } else { manager.cacheHost() }
-                }.disabled(blocked || manager.hasImport || (embedded && !available) || (manager.live && !manager.hostCompatible))
-                    .help(!manager.live ? copy("ui.mod.offline") : copy("ui.mod.hostSummary"))
+            } else if entry.hostHUD && (manager.hostNotice != nil || offer.release == nil) {
+                // The card remains discoverable without granting installation.
+                EmptyView()
             } else if !manager.canOffer(entry) {
                 Label(copy("ui.mod.depsBroken"), systemImage: "exclamationmark.triangle").font(TacticalTypography.caption)
-            } else if entry.component || entry.bundled || canDownload {
-                let title = copy(entry.bundled ? "ui.mod.install" : manager.live ? "ui.mod.get" : "ui.mod.download")
-                TacticalButton(title: title, symbol: entry.bundled ? "plus" : "square.and.arrow.down", primary: true) {
-                    if !manager.live { manager.cacheOnly(offer) }
-                    else if canDownload { manager.fetch(offer, direct: direct) }
-                    else { manager.fetch(entry, direct: direct) }
-                }.disabled(blocked || manager.hasImport || level == .incompatible ||
-                           (entry.bundled && !available) || offer.listing?.unavailable == true)
+            } else if entry.bundled {
+                TacticalButton(title: copy("ui.mod.install"), symbol: "plus", primary: true) {
+                    manager.fetch(entry, direct: direct)
+                }.disabled(blocked || manager.hasImport || level == .incompatible || !available)
                     .accessibilityIdentifier("mods.install." + entry.id)
-                    .help(!manager.live && entry.bundled ? copy("ui.mod.offline") :
-                            direct || !manager.live ? title : copy("ui.mod.reviewInstall"))
+                    .help(!manager.live ? copy("ui.mod.offline") : copy(direct ? "ui.mod.install" : "ui.mod.reviewInstall"))
+            } else if entry.hostHUD || entry.component || canDownload {
+                TacticalButton(title: copy("ui.mod.install"), symbol: "square.and.arrow.down", primary: true) {
+                    manager.requestInstall(offer)
+                }.disabled(!manager.canQueue || level == .incompatible || offer.listing?.unavailable == true ||
+                           (entry.hostHUD && manager.hostOffer?.local != nil && !available))
+                    .accessibilityIdentifier("mods.install." + entry.id)
+                    .help(copy(manager.archive(for: offer) == nil && (!entry.hostHUD || manager.hostOffer?.local == nil)
+                               ? "ui.mod.get" : "ui.mod.install"))
             } else {
                 TacticalLink(title: copy("ui.mod.openDownload"), destination: entry.source, presentation: .secondary)
+                if expanded {
+                    Button(copy("ui.mod.fromFile")) { manager.pickDownload(for: offer) }
+                        .disabled(blocked || manager.hasImport)
+                }
             }
             Button {
                 InterfaceSound.shared.play(.card)

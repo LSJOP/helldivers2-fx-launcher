@@ -163,3 +163,33 @@ actor ModGuestService {
         let result: Result?
     }
 }
+
+extension ModGuestService {
+    func selectedDownload(_ url: URL, offer: ModOffer) throws -> URL {
+        let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard values.isSymbolicLink != true, !offer.entry.hostHUD else { throw ModFailure(.unsafe) }
+        if values.isDirectory != true {
+            if let pin = offer.listing?.sha256,
+               try CoreHash.sha256File(url, limit: 256 << 20) != pin { throw ModFailure(.version) }
+            return url
+        }
+        guard let listing = offer.listing, let pin = listing.sha256, ModDirectory.validSHA(pin) else {
+            throw ModFailure(.version)
+        }
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]
+        let files = try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: Array(keys),
+                                                                options: [.skipsHiddenFiles])
+        var recent: [(URL, Date)] = []
+        for file in files where ModArchive.containerSuffix(file.path) != nil {
+            guard let attrs = try? file.resourceValues(forKeys: keys), attrs.isRegularFile == true,
+                  attrs.isSymbolicLink != true, let size = attrs.fileSize, (1...(256 << 20)).contains(size),
+                  listing.fileSize == nil || listing.fileSize == size else { continue }
+            recent.append((file, attrs.contentModificationDate ?? .distantPast))
+        }
+        for (file, _) in recent.sorted(by: { $0.1 > $1.1 }).prefix(12) {
+            try Task.checkCancellation()
+            if (try? CoreHash.sha256File(file, limit: 256 << 20)) == pin { return file }
+        }
+        throw ModFailure(.missing, listing.name)
+    }
+}

@@ -97,6 +97,12 @@ struct ContentView: View {
         .sheet(item: $state.operationSelection) { item in
             LegacyOperationSheet(state: state, operation: item.method)
         }
+        .task(id: [state.credentialConnectionStatus, state.selectedFXRunning == true ? "fx" : "",
+                    state.canRequestFXAction ? "idle" : "", tasks.busy ? "busy" : "",
+                    state.credentialDisk ?? "", state.targetInspectionIdentity,
+                    mods.installReviewBusy ? "review" : "", state.welcome.step == nil ? "ready" : ""]) {
+            await mods.resumeInstalls(state)
+        }
         .onChange(of: state.targetInspectionIdentity) { mods.changedTarget(state) }
         .onChange(of: state.credentialDisk) { mods.changedTarget(state) }
         .onChange(of: state.credentialConnectionStatus) {

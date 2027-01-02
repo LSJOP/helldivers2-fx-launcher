@@ -108,7 +108,7 @@ struct FXHUDStore: Sendable {
         if resume {
             let file = settings.appending(path: "show")
             try check(file)
-            try Data().write(to: file, options: .atomic)
+            try CoreFS.atomicWrite(Data(), to: file)
         }
     }
 

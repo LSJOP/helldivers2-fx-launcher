@@ -79,6 +79,7 @@ struct ModManagerView: View {
                         ModPreview(manager: manager, copy: copy, batch: staged, available: available)
                     } else {
                         dropArea(c)
+                        ModDownloadShelf(manager: manager, copy: copy)
                     }
                 }
             }
@@ -523,5 +524,89 @@ struct ModCopy {
         case .config: "ui.mod.errConfig"
         }
         return self(key) + (issue.detail.isEmpty ? "" : " · " + issue.detail)
+    }
+}
+
+struct ModPendingActions: View {
+    let manager: ModManager
+    let task: ModInstallTicket
+    let copy: ModCopy
+
+    var body: some View {
+        if task.review || task.error != nil {
+            TacticalButton(title: copy(task.error == nil ? "ui.mod.continueInstall" : "ui.graphics.session.retry"),
+                           symbol: "arrow.clockwise") {
+                manager.retryInstall(task.id, approve: task.error == nil)
+            }.disabled(!manager.canQueue).accessibilityIdentifier("mods.resume." + task.id)
+        }
+        Button(copy("ui.037")) { manager.cancelTicket(task.id) }
+            .disabled(manager.transferringID == task.id)
+            .accessibilityIdentifier("mods.cancelPending." + task.id)
+    }
+}
+
+private struct ModDownloadShelf: View {
+    let manager: ModManager
+    let copy: ModCopy
+
+    var body: some View {
+        if !manager.archives.isEmpty || !manager.tickets.isEmpty {
+            TacticalPanel(number: "", title: copy("ui.mod.cached"), symbol: "internaldrive") {
+                TacticalActionRow {
+                    Text(copy.size(manager.downloads.bytes)).monospacedDigit()
+                    Button(copy("ui.mod.cleanUnused")) { manager.cleanArchives() }
+                        .disabled(manager.working || manager.measuring)
+                }
+                ForEach(manager.tickets) { task in
+                    TacticalDivider()
+                    Text(task.name + " · " + copy("ui.mod.pendingInstall")).font(TacticalTypography.module)
+                    if let reason = task.error.flatMap(ModFailure.Code.init(rawValue:)) {
+                        Text(copy("ui.mod.installFailed") + " · " + copy.message(.init(reason)))
+                    } else { Text(copy(manager.waitKey(task))).foregroundStyle(.secondary) }
+                    TacticalActionRow { ModPendingActions(manager: manager, task: task, copy: copy) }
+                }
+                ForEach(manager.archives) { row in
+                    TacticalDivider()
+                    archive(row)
+                }
+            }.font(TacticalTypography.body)
+        }
+    }
+
+    @ViewBuilder private func archive(_ row: ModCachedArchive) -> some View {
+        let offer = manager.listing(for: row)
+        let item = manager.installed(row)
+        let pending = manager.tickets.contains { $0.digest == row.id }
+        let version = ModVersion.label(row.event.version).map { " · " + $0 } ?? ""
+        Text(row.event.name + version).font(TacticalTypography.module)
+        TacticalActionRow {
+            Text(copy.size(row.bytes)).monospacedDigit()
+            Text(copy("ui.mod.downloaded"))
+            if pending { Text(copy("ui.mod.pendingInstall")) }
+            else if item != nil || manager.inventory != nil { Text(copy.status(item)) }
+            else { Text(copy("ui.mod.checkFirst")) }
+            if row.event.installation == .failed && item == nil { Text(copy("ui.mod.installFailed")) }
+        }.font(TacticalTypography.caption).foregroundStyle(.secondary)
+        TacticalActionRow {
+            if !pending {
+                if let offer {
+                    if item == nil || !offer.entry.hostHUD {
+                        let label = item != nil ? "ui.mod.reinstall" :
+                            row.event.installation == .failed ? "ui.graphics.session.retry" : "ui.mod.install"
+                        TacticalButton(title: copy(label), symbol: "square.and.arrow.down", primary: true) {
+                            manager.requestInstall(offer, cached: row, reinstall: item != nil)
+                        }.disabled(!manager.canQueue || (offer.entry.hostHUD && manager.hostNotice != nil))
+                            .accessibilityIdentifier("mods.cachedInstall." + offer.id)
+                    }
+                } else if row.event.modID != FXModRelease.host {
+                    Button(copy("ui.mod.preview")) { manager.importArchive(row) }
+                        .disabled(!manager.canQueue)
+                }
+            }
+            Button(copy("ui.mod.reveal")) { manager.locate(row) }
+                .accessibilityIdentifier("mods.finder." + row.event.modID)
+            Button(copy("ui.mod.deleteCache"), role: .destructive) { manager.cleanArchives(row) }
+                .disabled(pending || manager.working || manager.measuring)
+        }
     }
 }

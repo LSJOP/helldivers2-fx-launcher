@@ -25,6 +25,9 @@ actor ModHistory {
         var packageResults: [String: Install]?
         // Locally observed transfer identity, never an executable trust pin.
         var archiveSHA256: String?
+        // Older receipts only kept the digest. A file extension is an
+        // additional pairing constraint, never a path supplied by a receipt.
+        var archiveSuffix: String?
         var providerFileID: Int?
         var providerChecksum: String?
         var contentSHA256: String?
@@ -33,6 +36,26 @@ actor ModHistory {
         var sourceIdentity: String?
         var requirements: [String: String]?
         var gameBuild: String?
+
+        var cachedDigest: String? {
+            guard download == .verified || download == .cached,
+                  source == .github || source == .gamebanana,
+                  !modID.isEmpty, (1...(256 << 20)).contains(bytes),
+                  let digest = archiveSHA256, ModDirectory.validSHA(digest) else { return nil }
+            return digest
+        }
+
+        func matchesArchive(_ listing: ModListing) -> Bool {
+            guard let digest = cachedDigest, modID == listing.id, source == listing.platform,
+                  version == listing.version, bytes == (listing.fileSize ?? listing.providerFile?.bytes),
+                  sourceIdentity == nil || sourceIdentity == listing.sourceIdentity,
+                  listing.sha256 == nil || listing.sha256 == digest else { return false }
+            if let provider = listing.providerFile {
+                return provider.matches(listing) && providerFileID == provider.file &&
+                    providerChecksum == provider.checksum && provider.bytes == bytes
+            }
+            return listing.sha256 == digest
+        }
 
         mutating func finish(_ keys: Set<String>, result: Install, now: Date) {
             if packages.count > 1 {

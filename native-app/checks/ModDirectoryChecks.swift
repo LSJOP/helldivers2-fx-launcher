@@ -203,6 +203,39 @@ private func expect(_ ok: Bool, _ name: String) throws {
         let cachedState = await history.current()
         try expect(cachedState.totals[row.id] == 1 && cachedState.events.first?.download == .cached &&
                    cachedState.events.first?.installation == .succeeded, "cached install never increments network total")
+        let official = ModOffer.shelf(catalog: catalog, snapshot: .init()).filter { $0.entry.official }
+        try expect(official.count == 1 && official[0].entry.hostHUD && official[0].recommended &&
+                   official[0].release == nil && official[0].entry.download == nil &&
+                   !official[0].canDownload(catalog, build: row.gameBuild), "discovery does not authorize a native install")
+
+        func fixtureOffer(_ listing: ModListing) throws -> ModOffer {
+            let feed = ModFeedBatch(items: [listing], catalogBuild: dir.gameBuild)
+            guard let result = ModOffer.collect(catalog: catalog, snapshot: .init(batches: [feed]))
+                .first(where: { $0.id == listing.id }) else { throw Check.failed("fixture offer") }
+            return result
+        }
+        let offer = try fixtureOffer(row)
+        let files = try await cacheService.cachedArchives()
+        guard let archive = files.first(where: { $0.matches(offer) }) else { throw Check.failed("cache receipt") }
+        let pickedFile = try await cacheService.cachedFile(archive)
+        try expect(archive.id == digest && pickedFile == downloads.hit(transfer), "Finder selects the verified file")
+        var other = row
+        other.version = "1.0.1"
+        try expect(!archive.matches(try fixtureOffer(other)), "same bytes, different version")
+        let pending = root.appending(path: "pending-installs-v1.json")
+        let job = ModInstallTicket(offer: offer, digest: archive.id, root: "first", scope: "scope",
+                                   inventory: nil, reinstall: false, review: false)
+        try ModLocalStore.save([job], to: pending)
+        let loaded = try ModInstallTicket.load(from: pending)
+        try expect(loaded == [job] && job.sameTarget(root: "first", scope: "scope", inventory: nil) &&
+                   !job.sameTarget(root: "second", scope: "scope", inventory: nil) &&
+                   !job.sameTarget(root: "first", scope: "other", inventory: nil), "restart and isolate pending installs")
+        try await cacheService.clearUnusedCache(keeping: Set(loaded.map(\.digest)))
+        let again = try await cacheService.onlineCached(archive, listing: row, catalog: catalog, build: row.gameBuild)
+        let afterReuse = await history.current()
+        try expect(again.contents == cached.contents && afterReuse.totals == cachedState.totals &&
+                   afterReuse.events.first?.installation == .notRequested, "retained download is not a deployment")
+
         let another = UUID()
         await history.record(.init(id: another, modID: "mdl3", name: "MDL3", version: "3.6.0-dev.1", source: .github,
                                    bytes: 1, date: Date(), download: .cached, packages: ["mdl3", "hub"]))

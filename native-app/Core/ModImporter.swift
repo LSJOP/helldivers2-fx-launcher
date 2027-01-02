@@ -41,7 +41,13 @@ struct ModImport: Sendable {
         return inventory.items.filter { !$0.enabled && (deps.contains($0.id) || roots.contains($0.id)) }
     }
 
-    func previewIssue(in inventory: ModInventory, catalog: ModCatalog) -> ModFailure? {
+    func previewIssue(in inventory: ModInventory, catalog: ModCatalog, reinstallID: String? = nil) -> ModFailure? {
+        if let id = reinstallID {
+            guard packages.count == 1, let package = packages.first, package.id == id,
+                  let old = inventory[id], old.managed, !old.changed, !old.stale,
+                  old.version == package.version, old.content == contents.first,
+                  old.fileSHA256?.sorted() == package.files.map(\.sha).sorted() else { return .init(.stale) }
+        }
         var seen = Set<String>(), newContent = false
         let required = catalog.dependencies(of: packages.map(\.id),
             declared: packages.flatMap { $0.requires?.keys.map { $0 } ?? [] })
@@ -56,6 +62,7 @@ struct ModImport: Sendable {
             if let build = targets[package.id], inventory.build != build { return .init(.update, package.name) }
             guard seen.insert(digest).inserted else { return .init(.duplicate, package.name) }
             if let same = inventory.items.first(where: { $0.content == digest }) {
+                if same.id == reinstallID && same.id == package.id { newContent = true; continue }
                 if same.id != package.id || catalog[same.id] == nil { return .init(.duplicate, same.name) }
                 if same.changed { return .init(.changed, same.name) }
                 if same.stale { return .init(.update, same.name) }

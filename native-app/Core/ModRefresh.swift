@@ -97,13 +97,9 @@ enum ModLocalStore {
     }
 
     static func save<T: Encodable>(_ value: T, to file: URL) throws {
-        let parent = file.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        guard try parent.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else {
-            throw ModFailure(.unsafe)
-        }
-        try JSONEncoder().encode(value).write(to: file, options: .atomic)
+        // Keep receipts, cache and queue on the same volume and within
+        // the profile. Foundation's replacement directory can be outside it.
+        try CoreFS.atomicWrite(JSONEncoder().encode(value), to: file)
     }
 }
 
