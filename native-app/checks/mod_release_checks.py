@@ -147,19 +147,31 @@ class IndependentRelease(unittest.TestCase):
             self.assertEqual(build.validate(RECORD, build.HUD, SOURCE, base), path)
             for change in [dict(tag='v1.8.1'), dict(sourceCommit='b'*40), dict(bytes=len(SAMPLE)+1),
                            dict(kind='lua'), dict(files=[{}]), dict(requires={'hudkit':'1.0.0'}),
-                           dict(downloadURL='https://other.example/asset'), dict(**build.identity(build.HUD, '1.3.0'))]:
+                           dict(downloadURL='https://other.example/asset'), dict(**build.identity(build.HUD, '1.3.1'))]:
                 with self.assertRaises(ValueError):
                     build.validate(dict(RECORD, **change), build.HUD, SOURCE, base)
             path.write_bytes(b'x' * len(SAMPLE))
             with self.assertRaises(ValueError):
                 build.validate(RECORD, build.HUD, SOURCE, base)
 
+    def test_independent_hud_is_excluded_from_managed_updates(self):
+        record = dict(RECORD, **build.identity(build.HUD, '1.3.0'))
+        self.assertEqual(record['channel'], 'standalone')
+        build.check_identity(record, build.HUD)
+        for prop in (dict(channel='stable'), dict(compatibility='tested'), dict(compatibility='incompatible')):
+            with self.assertRaises(ValueError):
+                build.check_identity(dict(record, **prop), build.HUD)
+        with patch.object(publish, 'api') as remote:
+            with self.assertRaises(ValueError):
+                publish.update_catalog(dict(payload=build.encode(build.canonical(record))), record['tag'])
+            remote.assert_not_called()
+
     def test_non_latest_and_immutable(self):
-        for version in ('1.3.0', '1.3.0-beta.1', '1.3.0-dev.1'):
+        for version in ('1.3.0', '1.3.1', '1.3.0-beta.1', '1.3.0-dev.1'):
             self.simulate_release(version)
 
     def simulate_release(self, version):
-        record = dict(RECORD, compatibility='tested', **build.identity(build.HUD, version))
+        record = dict(RECORD, compatibility='targeted' if version == '1.3.0' else 'tested', **build.identity(build.HUD, version))
         tag = record['tag']
         refs, releases, mutations = [], [], []
         def api(endpoint, method='GET', **body):

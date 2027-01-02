@@ -169,10 +169,10 @@ import Carbon.HIToolbox
         await host.reset()
         Self.shared = nil
     }
-    func run() async {
+    func run(timeout: TimeInterval) async {
         installControls()
         var reason = "worker-ended"
-        let waitUntil = clock + 45
+        let waitUntil = clock + timeout
         let parent = getppid()
         while !fx.app.isTerminated && !stop && getppid() == parent && parent > 1 {
             guard var obs = try? await fx.log.read() else {

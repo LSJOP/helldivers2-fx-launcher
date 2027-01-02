@@ -57,7 +57,22 @@ import Darwin
                 print(String(decoding: try JSONEncoder().encode(options), as: UTF8.self))
                 return
             }
+            #if HUD_STANDALONE
+            guard args == [args[0], "watch"] else {
+                print("Usage / 用法: FXPerformanceHUD watch | config | card")
+                exit(2)
+            }
+            guard let fx = Standalone.observe() else {
+                print("Show one FX 1.15.1 window before starting the game. / 请先显示一个 FX 1.15.1 主窗口，再启动游戏。")
+                exit(2)
+            }
+            let verifiedDXMT = false
+            let timeout: TimeInterval = 180
+            #else
             guard let session = Session(args), let fx = FXWindow(session) else { exit(2) }
+            let verifiedDXMT = session.dxmt
+            let timeout: TimeInterval = 45
+            #endif
             let url = try settings()
             let lock = url.deletingLastPathComponent().appendingPathComponent("running")
             let fd = open(lock.path, O_CREAT | O_RDWR | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC, 0o600)
@@ -69,8 +84,11 @@ import Darwin
             let options = try Options.read(url)
             let app = NSApplication.shared
             app.setActivationPolicy(.accessory)
-            let controller = Controller(fx, url, options, session.dxmt)
-            Task { await controller.run() }
+            let controller = Controller(fx, url, options, verifiedDXMT)
+            #if HUD_STANDALONE
+            print("Waiting up to 180 s for HELLDIVERS 2. / 请在 180 秒内启动绝地潜兵 2。")
+            #endif
+            Task { await controller.run(timeout: timeout) }
             app.run()
         } catch {
             print("Invalid HUD request or settings")

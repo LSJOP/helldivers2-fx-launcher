@@ -77,6 +77,15 @@ import Foundation
         precondition(lstat(url.path, &info) == 0)
         let id = "\(info.st_dev):\(info.st_ino):\(info.st_size)"
         let binding = LogBinding(id)!
+        #if HUD_STANDALONE
+        precondition(!Standalone.validPublisher(getpid()))
+        let isolated = Standalone.startPoint(url)
+        precondition(isolated?.inode == binding.inode && isolated?.offset == binding.offset &&
+                     isolated?.device == binding.device)
+        let alias = url.appendingPathExtension("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: url)
+        precondition(Standalone.startPoint(alias) == nil)
+        #endif
         for invalid in ["1:2:", "0:0:0", "1:-1:2", "1:2:-4", "0:1:18446744073709551615", "1:2:3:4"] {
             precondition(LogBinding(invalid) == nil)
         }

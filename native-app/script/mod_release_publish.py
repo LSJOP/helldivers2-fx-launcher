@@ -65,6 +65,7 @@ def catalog_patch(envelope):
 def update_catalog(envelope, tag):
     record = json.loads(base64.b64decode(envelope['payload'], validate=True))
     check_identity(record, record['id'])
+    check(record['channel'] != 'standalone', 'Manual HUD builds must not enter the managed update catalog')
     check(record['tag'] == tag, 'Wrong catalog target')
     for n in range(3):
         patch = catalog_patch(envelope)
@@ -92,16 +93,19 @@ def ensure_target(tag, commit):
 def release(record, asset, manifest, signature):
     check_identity(record, record['id'])
     tag, commit = record['tag'], record['sourceCommit']
-    preview = record['channel'] != 'stable'
+    preview = record['channel'] in ('dev', 'beta')
     ensure_target(tag, commit)
     files = [asset, manifest, signature]
     existing = run('gh', 'api', f'repos/{REPO}/releases?per_page=100', '--paginate', '--jq',
                    f'.[] | select(.tag_name == "{tag}") | .id')
     if not existing:
         notes = record['changelog']
+        guide = ''
+        if record['channel'] == 'standalone':
+            guide = f'[安装及运行 / Install and run](https://github.com/{REPO}/blob/{commit}/native-app/Mods/performance-hud/README.md)\n\n'
         draft = api('releases', 'POST', tag_name=tag, name=record['name'] + ' ' + record['version'],
                     target_commitish=commit, draft=True, prerelease=preview, make_latest='false',
-                    body=notes['zhCN'] + '\n\n' + notes['en'] + '\n\nSHA-256: ' + record['sha256'])
+                    body=guide + notes['zhCN'] + '\n\n' + notes['en'] + '\n\nSHA-256: ' + record['sha256'])
         release_id = draft['id']
     else:
         release_id = int(existing)
@@ -158,6 +162,10 @@ def publish(env, folder):
     check(set(folder.iterdir()) == {manifest, asset}, 'Unexpected artifact contents')
     sig = folder / 'mod-release.sig'
     sig.write_text(signature + '\n')
+    if record['channel'] == 'standalone':
+        release(record, asset, manifest, sig)
+        print('Verified standalone release without changing Launcher delivery:', record['releaseURL'])
+        return
     envelope = dict(payload=encode(raw), signature=signature)
     catalog_patch(envelope)  # Capacity check before creating the Release.
     release(record, asset, manifest, sig)

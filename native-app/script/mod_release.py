@@ -22,7 +22,7 @@ MANIFEST = 'mod-release.json'
 # Only reviewed, project-owned products can receive an FX release. Catalog
 # presence, inclusion in the launcher and compatibility results grant no rights.
 ORIGINALS = {
-    HUD: dict(slug='performance-hud', name='FX Performance HUD', kind='nativeHUD',
+    HUD: dict(standalone=('1.3.0',), slug='performance-hud', name='FX Performance HUD', kind='nativeHUD',
               suffix='bin', directory=NATIVE, identifier='com.lsjop.helldivers2fx.mod.performance-hud'),
 }
 SEMVER = r'(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}'
@@ -80,7 +80,12 @@ def identity(key, version):
     check(match, 'Expected X.Y.Z, X.Y.Z-beta.N or X.Y.Z-dev.N')
     tag = f"mod-{product['slug']}-v{version}"
     asset = f'{key}-{version}.' + product['suffix']
-    return dict(id=key, version=version, tag=tag, channel=match[1] or 'stable',
+    # Independent command-line builds are not Launcher update candidates.
+    channel = match[1] or 'stable'
+    if version in product.get('standalone', ()):
+        check(channel == 'stable' and key == HUD, 'Unexpected standalone registration')
+        channel = 'standalone'
+    return dict(id=key, version=version, tag=tag, channel=channel,
                 kind=product['kind'],
                 releaseURL=f'{BASE}/tag/{tag}', downloadURL=f'{BASE}/download/{tag}/{asset}')
 
@@ -131,7 +136,8 @@ def build(key, dest, *, previous=None):
         shutil.copyfile(previous, path)
         path.chmod(0o700)
     else:
-        subprocess.run(['bash', directory / 'build.sh', path], check=True)
+        flags = ['--standalone'] if record['channel'] == 'standalone' else []
+        subprocess.run(['bash', directory / 'build.sh', path, *flags], check=True)
     verify_binary(key, path)
     if not previous:
         subprocess.run(['bash', directory / 'checks.sh', path], cwd=directory, check=True)
@@ -150,6 +156,8 @@ def check_identity(record, key):
     check(record['schema'] == 1 and record['api'] == 1 and record['author'] == 'FX Launcher' and
           record['name'] == product['name'] and record['files'] == [] and record['requires'] == {} and
           identity(key, record['version']).items() <= record.items(), 'Unexpected release identity')
+    if record['channel'] == 'standalone':
+        check(record['compatibility'] == 'targeted', 'Expected a standalone target without Launcher authorization')
     check(record['channel'] != 'stable' or record['compatibility'] == 'tested',
           'Stable MOD requires verified compatibility')
 

@@ -9,7 +9,7 @@
   "requires": {},
   "compatibility": "targeted",
   "changelog": {
-    "zhCN": "提供极简、标准和详细三种显示模式，区分 FX 的游戏提交与实际呈现帧率。此研发版仍需验证战斗避让。",
-    "en": "Minimal, Standard and Detailed modes distinguish submitted and presented frames. Combat placement remains unverified in this development build."
+    "zhCN": "Apple Silicon 独立版。极简、标准和详细模式可显示 FX 游戏提交与实际呈现 FPS、MetalFX 状态和目标倍率。启动 FX 后、进入游戏前手动运行 watch。目标 FX 1.15.1、游戏 Build 27243501。新独立入口和战斗避让未经实机验证，读数过期显示未知。此包不通过启动器安装。",
+    "en": "Standalone for Apple Silicon. Minimal, Standard and Detailed modes display submitted and presented FPS, MetalFX state and target multiplier. Run watch after opening FX and before starting the game. Targets FX 1.15.1 and game build 27243501. The standalone entry and combat placement have not been tested in game. Stale readings show as unknown. Manual installation only."
   }
 }

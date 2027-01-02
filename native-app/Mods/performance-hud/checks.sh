@@ -22,6 +22,7 @@ def cmd(*args, data=b'', status=0):
     if r.returncode != status:
         raise AssertionError((args, r.returncode, status))
     return json.loads(r.stdout) if not status else None
+cmd('watch', '123', status=2)
 c = cmd('card')
 assert c['schemaVersion'] == 1 and c['modID'] == 'fx.performance.hud'
 c['options'].update(font=15, gpu=False, mode='detailed', zone='mission', opacity=0.25, x=0.5, y=0.02, scale=0.95)
@@ -56,5 +57,5 @@ settings.symlink_to(root/'real-settings', target_is_directory=True)
 cmd('config','reset',status=2)
 print('PASS binary: ad hoc identity, version, card round trip, invalid and oversized inputs, CLI modes, path isolation')
 PY
-swiftc -swift-version 6 -parse-as-library Sources/{FXLog,FXWindow,Model,Session}.swift Checks/Checks.swift -o "$tmp/check"
+swiftc -D HUD_STANDALONE -swift-version 6 -parse-as-library Sources/{FXLog,FXWindow,Model,Session,Standalone}.swift Checks/Checks.swift -o "$tmp/check"
 "$tmp/check" "$tmp"

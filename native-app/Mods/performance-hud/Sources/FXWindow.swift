@@ -49,15 +49,18 @@ struct FXPanelValue: Codable, Equatable {
         // Keep the verified settings window across Spaces. Never activate it.
     }
     private var waitUntil: TimeInterval = 0
-    init?(_ session: Session) {
+    convenience init?(_ session: Session) {
         guard let candidate = session.worker() else { return nil }
+        self.init(observing: candidate, window: session.windowID, log: session.log, binding: session.binding)
+    }
+    init(observing candidate: NSRunningApplication, window: CGWindowID, log url: URL, binding: LogBinding) {
         app = candidate
-        pid = session.pid
-        id = session.windowID
+        pid = candidate.processIdentifier
+        id = window
         automaticID = id == 0
-        ax = AXUIElementCreateApplication(session.pid)
+        ax = AXUIElementCreateApplication(candidate.processIdentifier)
         AXUIElementSetMessagingTimeout(ax, 0.12)
-        log = FXLog(session.log.path, binding: session.binding)
+        log = FXLog(url.path, binding: binding)
     }
 
     // Observe a single FX settings label while visible in a fullscreen Space.
