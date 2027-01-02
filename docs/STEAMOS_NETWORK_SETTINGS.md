@@ -1,22 +1,32 @@
-# SteamOS network settings and diagnostics
+# 网络诊断与系统 IPv6 · Network diagnostics and system IPv6
 
 ## 总览网络详情
 
-总览「网络」用 Mac 原生 IPv4 UDP STUN 的同一个响应计算节点 RTT、丢包、抖动和出口。常规每五秒发送一次。节点要求更长间隔时遵守该限制。采样复用一个当前节点的套接字。离线 GeoIP 以映射 IPv4 判断国家或地区，再按代表坐标选择最近可用区域。手动选择限定在指定地区。可在同一菜单添加自有或获准探测的节点。内部候选目录保留给维护流程。没有合格节点或有效响应时显示未测得。SteamOS 路径使用已有认证连接按需判断，网络结果仅供参考。
+v1.9.0 分开显示 HELLDIVERS 2 服务、Steam、UDP 和已连接 FX 的观测。网络状态仅供参考，不阻止启动。缺少有效回包或对局数据时保留未知状态和趋势空缺。地区测速移到详细诊断，NAT 映射、出口位置和探测往返时间只描述所测路径，不能据此判定队友延迟、整队掉线原因或某个加速器的收益。
 
-图表和指标共享 720 个采样周期，默认显示最近五分钟。超时、路径变化和节点切换保留断层。只有发出的请求才可能计为丢包。连续三轮失败后按顺序尝试备用节点，全部失败后退避。公共 IPv6 和 HTTP 出口查询已移除。
+前台概览与网络详情的常规采样间隔分别为 120 秒和 60 秒。主动查看地区对照时可短时缩短到 5 秒，仍遵守节点限制及失败退避。不同诊断项目有各自的冷却时间。启动游戏后暂停主动采样，保留网络路径变化和手动标记。结束后可回看最近 8 次游戏记录。启动器保留标准 FX 网络后端。
+
+## 异常时间线
+
+不连接 NAS 也可以标记掉线。在「网络 → 详细网络诊断 → 异常时间线」中，可选取本地 FX Network Center 记录器生成的 `dashboard.json` 作对照。仅使用当前用户私有目录内权限受限、非链接且未过期的文件。连接期间每 5 秒检查本地文件，过期后不再显示旧读数。标记先保存在本机，记录器可用时才写入它的私有目录。可随时断开，重启后需重新选择。对照数据不决定游戏是否在运行。
+
+## Mac 系统 IPv6
+
+查看状态不会更改设置。退出游戏后，在网络详情中选择操作并确认，按 macOS 提示授权。只处理支持的物理网络服务。关闭前保存原配置，写入后回读。恢复仅适用于仍与备份匹配的服务。配置不一致时跳过冲突项。没有可用备份时，如提供「自动」选项，它采用自动配置，无法还原原有手动参数。此操作影响 Mac 上共享该网络服务的应用。回滚到旧版前可先在这里恢复。
 
 ## SteamOS IPv6
 
-「SteamOS IPv6」位于总览网络详情底部。选择已有 FX 与 SteamOS 会话后自动读取 `all`、`default`、`eth0`、`lo` 的运行时 `disable_ipv6`。0 允许，1 禁用。配置不一致时单独显示状态。无法验证连接时停用控制。SSH 和 sudo 凭据由设置页管理，切换开关使用已有会话授权。
-
-写入前核对 FX、磁盘、SSH 端点、Guest boot、当前状态和授权。保存完整接口快照，修改四项配置并保留其他接口的原值。特权命令还核对接口和值是否漂移，以及游戏是否空闲。读取验证后更新界面。失败时按真实残留值展示，原有身份绑定收据及有界恢复保留。运行时设置可能随 SteamOS 重启改变。此开关的范围是 SteamOS Guest。
+原有 SteamOS 本地事务及其身份校验、快照和恢复与 Mac 系统设置分开处理。总览中的系统 IPv6 控件只修改 Mac。Guest 诊断仅按需复用经过认证且空闲的会话，探测不会改写系统网络。
 
 ## English
 
-**Network** shows Mac IPv4 UDP STUN measurements when an approved node responds. The mapped IPv4 is looked up offline. Automatic selection tries the closest approved region first, using verified destination city coordinates when available and country representative coordinates otherwise. Manual selection stays within the chosen region. An owned or permitted custom endpoint is saved locally and is available only by explicit choice. A Guest check is on demand over the authenticated connection. These results describe the tested paths and are advisory for launch.
+The Dashboard separates game services, Steam, UDP and FX evidence. Regional tests are available under detailed diagnostics. Each measurement applies to its destination. Missing samples leave gaps. A probe cannot identify the cause of a disconnect, establish a player's RTT or block game launch. FX retains the standard backend.
 
-**SteamOS IPv6** reads and writes the four existing Guest settings through the verified connection. The transaction reuses the established authorization and validates the resulting local values.
+The foreground sampler normally runs every 120 seconds on the overview and every 60 seconds in details. Regional comparisons can temporarily use five-second intervals subject to endpoint limits. Active sampling pauses during play. Mark disconnects and review path changes across the last eight sessions.
+
+The timeline works without a NAS. To compare observations, select a fresh, private local `dashboard.json` from FX Network Center. The launcher checks the selected file every five seconds and drops stale readings. It saves your marker locally before forwarding a marker to an available recorder's private directory. Disconnect at any time. Selection lasts for this process only.
+
+System IPv6 applies to supported physical network services on your Mac. Reading it is passive. Quit the game before changing it. Confirm the action and authorize it in macOS. Disabling saves settings first and verifies the result. Restore skips externally changed services. Automatic configuration, when offered without a matching backup, cannot reconstruct manual values. Other apps on the same service are affected. Restore before downgrading if needed. Guest diagnostics use the authenticated idle session on demand. SteamOS has a separate configuration and recovery path.
 
 **Catalog maintenance** uses the existing Native CI workflow weekly and on dispatch with `stun_maintenance=true`. It imports the full eligible Tailscale DERP IPv4 STUN directory and merges it with the explicit candidates. It sends one Binding request per newly approved endpoint that lacks existing validation and keeps the checked-in approvals and last valid directory on source failure. Twilio publishes free unlimited STUN lookups and documents its fixed edge names. Repeated probes use only enabled targets and honor their minimum intervals.
 

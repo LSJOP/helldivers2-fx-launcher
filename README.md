@@ -20,13 +20,19 @@
 
 An unofficial community launcher for HELLDIVERS 2 on Apple Silicon Macs with FX Steam Launcher.
 
-### Mod Manager in v1.8.2
+### Network diagnostics in v1.9.0
+
+On the Dashboard, open **Network** to check HELLDIVERS 2 services, Steam and UDP separately. Detailed diagnostics show connection type, NAT mapping, P2P indicators and regional tests. The launcher pauses active probes during play. Mark a disconnect to find it later in the last eight sessions. A service probe cannot measure latency to another player.
+
+[Network and IPv6](docs/STEAMOS_NETWORK_SETTINGS.md) explains how to read the timeline, optionally connect a local FX Network Center file and restore IPv6 settings on your Mac. The launcher works without a NAS. FX keeps its standard network backend.
+
+### Mod Manager in v1.9.0
 
 Press **⌘3** to open **Mod Manager**. With FX closed you can browse the last synced installation, check compatibility records, save favorites and download to your Mac. Connect to the same FX environment and quit the game before changing files. All mods and components are optional.
 
-In the v1.9.0 development build, select **Install** to reuse a verified package or download it. **Local Import → Download cache** lets you show the archive in Finder, install it, retry or delete the cached copy. An install request waits for FX to connect and the game to exit. You can cancel it. Confirm unverified versions or package choices on the card. A download alone does not mean the mod is installed.
+Select **Install** to reuse a verified package or download it. **Local Import → Download cache** lets you show the archive in Finder, install it, retry or delete the cached copy. An install request waits for FX to connect and the game to exit. You can cancel it. Confirm unverified versions or package choices on the card. A download alone does not mean the mod is installed.
 
-**FX Official** identifies work by the FX Launcher team. It implies no endorsement by the game publisher. [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) is available as a [standalone Mac download](native-app/Mods/performance-hud/README.md) for FX 1.15.1. The manual v1.3.0 build is a troubleshooting option. Launcher v1.8.2 cannot install this standalone package. The development build shows availability on the FX Official card. Managed game startup, exit and combat checks are pending. Session Clock, Supply HUD, HUD Kit and Reminder are third-party mods. Their existing installations and history stay in place. Distribution is paused pending [source and license verification](THIRD_PARTY_NOTICES.md#mod-catalog).
+**FX Official** identifies work by the FX Launcher team. It implies no endorsement by the game publisher. [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) is available as a [standalone Mac download](native-app/Mods/performance-hud/README.md) for FX 1.15.1. The manual v1.3.0 build is a troubleshooting option. The card now appears in Featured and FX Official. Managed installation remains unavailable pending checks of startup, exit, full-screen continuity and visibility during combat. Session Clock, Supply HUD, HUD Kit and Reminder are third-party mods. Their existing installations and history stay in place. Distribution is paused pending [source and license verification](THIRD_PARTY_NOTICES.md#mod-catalog).
 
 ![Featured mods with search, sorting, source filters and the Mod sites menu](docs/images/en/v1.8.1/mods.jpg)
 
@@ -80,7 +86,7 @@ Compare the downloaded DMG with the published SHA-256. The App uses ad-hoc signi
 
 Bridge transitions can still pause. One DX12 launch exited early. The retry reached the ship. If that happens, switch to DirectX 11. The official screen rate can include generated frames. It does not measure input latency. [Compatibility notes](docs/COMPATIBILITY.md)
 
-To roll back, quit the game. Restore adopted files and disable or uninstall the remaining managed mods before closing FX and the launcher. Replace the app with the [v1.8.0 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
+To roll back, restore any Mac IPv6 settings you changed in v1.9.0 and cancel pending mod installations before replacing the app. Quit the game before changing installed mods. Restore adopted files and disable or uninstall the remaining managed mods before closing FX and the launcher. Replace the app with the [v1.8.2 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2). Keep your settings, game data and backups. Replacing the app alone does not undo changes inside the VM.
 
 If a custom `umask 077` changes permissions while macOS extracts an update, verification stops before the installed app is replaced. Use the [latest DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) in this case.
 
@@ -102,13 +108,19 @@ Maintained by LSJOP. Launcher artwork by **MOTR7**, used with permission. Game n
 
 绝地潜兵 2 FX 启动器是面向 Apple Silicon Mac 的第三方社区启动器，通过 FX Steam Launcher 启动《绝地潜兵 2》。
 
-### v1.8.2 的 MOD 管理
+### v1.9.0 的网络诊断
+
+打开「总览 → 网络」，可分别查看游戏服务、Steam 和 UDP 状态。详细诊断提供网络环境识别、NAT 映射、P2P 联机线索和地区测速。游戏期间暂停主动探测，可手动标记掉线，赛后回看最近 8 场的异常时间线。服务探测延迟不能代表队友延迟。
+
+[网络与 IPv6 说明](docs/STEAMOS_NETWORK_SETTINGS.md)介绍了时间线、本机 FX Network Center 文件的可选接入方式和 Mac 的 IPv6 设置恢复。无需 NAS 也能独立使用。FX 继续使用标准网络后端。
+
+### v1.9.0 的 MOD 管理
 
 按 **⌘3** 打开「MOD 管理」。即使 FX 已关闭，也可看上次同步的安装列表、查看兼容记录、收藏和下载。连接原来的 FX 并退出游戏后，才能更改游戏文件。所有 MOD 和前置组件默认不安装、不启用。
 
-在 v1.9.0 开发版中，点击「安装」会优先复用校验通过的安装包。在「本地导入 → 下载缓存」可定位 Finder 中的文件、安装、重试或删除缓存。安装请求会等待 FX 连接和游戏退出，可随时取消。未验证版本或包含多种方案的包需要在卡片内确认。请以已安装列表为准，单独下载不会安装。
+点击「安装」会优先复用校验通过的安装包。在「本地导入 → 下载缓存」可定位 Finder 中的文件、安装、重试或删除缓存。安装请求会等待 FX 连接和游戏退出，可随时取消。未验证版本或包含多种方案的包需要在卡片内确认。请以已安装列表为准，单独下载不会安装。
 
-**FX 官方**仅指 FX Launcher 团队自主开发维护，不代表游戏官方认证。唯一的自研 MOD [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) 已发布 [1.3.0 独立版](native-app/Mods/performance-hud/README.md)，仅供 FX 1.15.1 手动排障和高级备用。v1.8.2 无法受管安装这个独立包。开发版的「FX 官方」卡片会显示开放状态，受管版本仍需通过游戏启停和战斗避让验收。Session Clock、Supply HUD、HUD Kit 和 Reminder 为第三方 MOD，原安装和验证记录保留。[来源和授权](THIRD_PARTY_NOTICES.md#mod-catalog)确认前暂停分发。
+**FX 官方**仅指 FX Launcher 团队自主开发维护，不代表游戏官方认证。唯一的自研 MOD [FX Performance HUD](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/mod-performance-hud-v1.3.0) 已发布 [1.3.0 独立版](native-app/Mods/performance-hud/README.md)，仅供 FX 1.15.1 手动排障和高级备用。「精选推荐」和「FX 官方」均可查看该卡片。受管安装暂未开放，仍需验证随游戏启停、全屏连续性和战斗避让。Session Clock、Supply HUD、HUD Kit 和 Reminder 为第三方 MOD，原安装和验证记录保留。[来源和授权](THIRD_PARTY_NOTICES.md#mod-catalog)确认前暂停分发。
 
 ![精选 MOD、搜索、排序、来源筛选和 MOD 网站入口](docs/images/zh-CN/v1.8.1/mods.jpg)
 
@@ -162,7 +174,7 @@ MOD 管理截图来自 v1.8.1，总览和设置沿用 v1.8.0 截图。均在隔�
 
 舰桥转场仍可能停顿。一次 DX12 启动提前退出，重试后进入舰桥。如遇此问题可切回 DirectX 11。FX 记录的屏幕帧率可包含生成帧，不能据此推断操作输入延迟。[兼容性说明](docs/COMPATIBILITY.md)
 
-如需回滚，请先退出游戏，交还已接管的文件，再停用或卸载其余受管 MOD。退出 FX 和启动器后，使用 [v1.8.0 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.0) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
+如需回滚，请先退出游戏。如在 v1.9.0 更改过 Mac 的 IPv6 设置，可在替换应用前恢复。取消待安装任务，交还已接管的文件，再停用或卸载其余受管 MOD。退出 FX 和启动器后，使用 [v1.8.2 完整 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/tag/v1.8.2) 替换应用。保留用户设置、游戏数据和备份。替换启动器本身不会撤销虚拟机内已完成的更改。
 
 使用自定义 `umask 077` 时，macOS 解压更新包可能改变文件权限。校验会在替换应用前停止。遇到此情况，请用[最新正式版 DMG](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) 更新。
 

@@ -235,6 +235,20 @@ The two border effects now move local compositing layers rather than redrawing e
 
 ## Releases
 
+### v1.9.0 — 2027-01-02
+
+<!-- highlights-en:start -->
+- The new Network card separates HELLDIVERS 2 services, Steam and UDP. Open diagnostics for regional tests.
+- Select Install on a supported mod to reuse a verified download or queue the installation. In Local Import, you can retry or show the file in Finder.
+- Mark a disconnect during play and review events from your last eight sessions.
+- Featured and FX Official now show the FX Performance HUD card. Managed installation is not yet available.
+- View IPv6 on your Mac’s physical network adapters. You can turn it off and restore the previous settings after confirmation.
+<!-- highlights-en:end -->
+
+Network checks pause during play. Detailed diagnostics show network type, NAT and P2P indicators. FX Network Center can supply a local comparison file. No NAS is required. Service measurements cannot establish a player’s latency or the cause of a disconnect. FX keeps its standard network backend.
+
+Install requests survive a restart and wait for the selected FX environment to be ready and the game to exit. You can cancel them or retry from the download cache. FX Performance HUD 1.3.0 remains a separate manual download.
+
 ### v1.8.2 — 2027-01-02
 
 <!-- highlights-en:start -->

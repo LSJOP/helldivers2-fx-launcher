@@ -1,8 +1,8 @@
 # 绝地潜兵 2 FX 启动器开发状态
 
-## v1.9.0 · MOD 专项待集成
+## v1.9.0 · 2027010202 · Stable 统一候选
 
-启动器代码 `40fdb13`，HUD 受管候选 `7c2c22f`。正式版仍为 v1.8.2。缓存安装与隔离 FX 部署已验证。HUD 正式安装尚未开放，详见[专项台账与验收边界](DEVELOPMENT_TASKS.md#mods190)。
+基线 `ac2ee79`，MOD 至 `a943213`，网络合入 `12a032b`。沿用标准 FX 网络、独立 MOD 目录和 v1.8.2 回滚路径。HUD 受管安装尚未开放。见[集成台账及验收边界](DEVELOPMENT_TASKS.md#mods190)。
 
 ## FX Performance HUD 1.3.0 · 独立发布
 
