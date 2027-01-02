@@ -1,5 +1,8 @@
 # FX Launcher MOD 图片资源库 / MOD artwork library
 
+> 自 v1.8.2 起，维护普通资源时须原样保留顶层 `fxReleases` 签名记录及未知字段。该记录由独立发布工作流生成。修改发布清单或签名会使其失效。维护前先同步 dev/dot，根据最新文件更新条目，提交前检查并发修改。第三方资源不得自行声明 FX 官方身份。[发布协议](../../docs/mods/MOD-RELEASE.md#目录与更新边界)。
+
+
 本目录仅维护在线 MOD 清单对应、具有明确授权的真实效果图片及来源记录；不随 Launcher 安装包分发 MOD 文件或第三方素材。图片按需加载。目录状态以 [mods-v1.json](../mods-v1.json) 为准。
 
 ## 已核查资源 / Artwork status
