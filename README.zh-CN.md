@@ -7,11 +7,11 @@
 <p align="center"><a href="#简体中文">简体中文</a> | <a href="README.md#english">English</a></p>
 
 <!-- stable-version:start -->
-<p align="center">Stable Release · v1.8.2</p>
+<p align="center">Stable Release · v1.9.0</p>
 <!-- stable-version:end -->
 
 <!-- stable-download:start -->
-<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.8.2/HELLDIVERS2-FX-Launcher-v1.8.2-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
+<p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases/download/v1.9.0/HELLDIVERS2-FX-Launcher-v1.9.0-arm64.dmg"><img src="docs/assets/download-dmg-zh-CN.png" width="192" alt="下载 DMG"></a></p>
 <!-- stable-download:end -->
 
 <p align="center"><a href="https://github.com/LSJOP/helldivers2-fx-launcher/releases">历史版本</a> | <a href="CHANGELOG.zh-CN.md">更新日志</a></p>
@@ -93,7 +93,7 @@ MOD 管理截图来自 v1.8.1，总览和设置沿用 v1.8.0 截图。均在隔�
 ### 更新日志
 
 <!-- stable-build:start -->
-构建 `2027010201` · [发布提交 `10a19de`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/10a19deff11d8cb11dd775ed524e6370329cb7ae)
+构建 `2027010202` · [发布提交 `9bc8936`](https://github.com/LSJOP/helldivers2-fx-launcher/commit/9bc893620058e4a994188cd43f5de6a9181d15e2)
 <!-- stable-build:end -->
 
 [发布说明](https://github.com/LSJOP/helldivers2-fx-launcher/releases/latest) · [完整更新日志](CHANGELOG.zh-CN.md)
