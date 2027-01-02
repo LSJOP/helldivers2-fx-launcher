@@ -1,0 +1,15 @@
+{
+  "minLauncher": "1.8.2",
+  "api": 1,
+  "builds": [
+    "27243501"
+  ],
+  "fxMin": "1.15.1",
+  "fxMax": "1.15.1",
+  "requires": {},
+  "compatibility": "targeted",
+  "changelog": {
+    "zhCN": "提供极简、标准和详细三种显示模式，区分 FX 的游戏提交与实际呈现帧率。此研发版仍需验证战斗避让。",
+    "en": "Minimal, Standard and Detailed modes distinguish submitted and presented frames. Combat placement remains unverified in this development build."
+  }
+}

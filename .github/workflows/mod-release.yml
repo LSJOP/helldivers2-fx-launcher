@@ -1,0 +1,74 @@
+name: Independent original MOD
+
+on:
+  workflow_dispatch:
+    inputs:
+      mod:
+        type: choice
+        description: Registered original MOD
+        required: true
+        options: [fx.performance.hud]
+      action:
+        type: choice
+        description: Build a candidate or publish the same operator-signed bytes
+        options: [build, publish]
+        default: build
+      candidate:
+        type: string
+        description: Successful build run ID (publish only)
+      signature:
+        type: string
+        description: Public Ed25519 signature from mod_release.py sign (publish only)
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    if: >-
+      github.repository == 'LSJOP/helldivers2-fx-launcher' && inputs.action == 'build' &&
+      inputs.mod == 'fx.performance.hud' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev/dot')
+    runs-on: macos-26
+    timeout-minutes: 12
+    env:
+      MOD: ${{ inputs.mod }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check original delivery policy and rollback boundaries
+        run: python3 -IB native-app/checks/mod_release_checks.py
+      - name: Build only the selected MOD
+        run: python3 -IB native-app/script/mod_release.py build "$MOD" "$RUNNER_TEMP/mod"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mod-${{ inputs.mod }}
+          path: ${{ runner.temp }}/mod/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: >-
+      github.repository == 'LSJOP/helldivers2-fx-launcher' && inputs.action == 'publish' &&
+      inputs.mod == 'fx.performance.hud' &&
+      github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 10
+    concurrency:
+      group: mod-release-${{ inputs.mod }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify artifact and operator signature, publish without moving Latest, append to catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MOD: ${{ inputs.mod }}
+          CANDIDATE: ${{ inputs.candidate }}
+          SIGNATURE: ${{ inputs.signature }}
+        run: python3 -IB native-app/script/mod_release_publish.py

@@ -32,9 +32,9 @@ jobs:
   verify:
     if: >-
       github.repository == 'LSJOP/helldivers2-fx-launcher' &&
-      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && startsWith(inputs.tag, 'v')) ||
        (github.event_name == 'push' && !github.event.deleted) ||
-       (github.event_name == 'release' && !github.event.release.prerelease))
+       (github.event_name == 'release' && !github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v')))
     # GitHub only exposes release drafts to identities with repository push access.
     # The verifier still performs read operations. Only publish-and-sync mutates a release.
     permissions:
