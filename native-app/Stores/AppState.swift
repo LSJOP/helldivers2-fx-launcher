@@ -147,6 +147,7 @@ final class AppState: ObservableObject {
         InterfaceSound.shared.setGameMuted(activeOrUnverified)
         // Shares the existing game observer, never starts another timer or SSH probe.
         hostMemory.setGameplayActive(activeOrUnverified)
+        hostNetwork.setGaming(activeOrUnverified, running: gameRuntime.gameRunning)
     }
 
     init() {
@@ -631,6 +632,10 @@ final class AppState: ObservableObject {
             graphicsProgress.fraction = scenario == "switch-download" ? 0.56 : nil
             environmentWorkflow = EnvironmentWorkflow(phase: .connecting)
             selection = .dashboard
+        } else if scenario.hasPrefix("system-"), let status = SystemIPv6.Status(rawValue: String(scenario.dropFirst(7))) {
+            UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
+            hostNetwork.previewSetting(status)
+            selection = .dashboard
         } else if scenario == "network-ipv4" || scenario == "network-ipv6" {
             saveGraphicsChoice(.dx11, scope: nil)
             hostNetwork.configureProbeFixture(ipv6Only: scenario == "network-ipv6")
@@ -695,10 +700,6 @@ final class AppState: ObservableObject {
         set { languagePreference = newValue ? "zh-CN" : "en" }
     }
     @Published var operationSelection: NativeOperation?
-    @Published private(set) var networkIPv6: [String: JSONValue] = [:]
-    @Published private(set) var networkError: ErrorState?
-    @Published private(set) var networkApplyingIPv6 = false
-    @Published private(set) var guestNetworkConnected = false
     @Published var guestRestorePath = ""
     @Published private(set) var credentialIssue: ErrorState?
     static let credentialErrorCodes: Set<String> = ["AUTH_REQUIRED", "SSH_AUTH_FAILED", "SUDO_AUTH_FAILED", "CREDENTIAL_SCOPE_CHANGED"]
@@ -2138,13 +2139,11 @@ final class AppState: ObservableObject {
         default: return "ui.208"
         }
     }
-    private var guestNetworkKey: String?
     private var guestConnectionKey: String?
     private var guestNetworkTask: Task<Void, Never>?
     private var guestNetworkParameters: [String: JSONValue]?
     private var guestProbeID: UUID?
     private var lastGuestProbe: ContinuousClock.Instant?
-    private var guestRefreshPending = false
 
     private func refreshGuestNetwork(launch: [String: JSONValue], binding: [String: JSONValue]) {
         guard !gameMaintenancePaused, binding["game_running"]?.boolean != true else { return }
@@ -2167,108 +2166,77 @@ final class AppState: ObservableObject {
         params["credential_revision"] = binding["revision"]
         params["credential_guest_boot"] = .string(boot)
         guestNetworkParameters = params
-        probeGuestNetwork()
     }
 
-    private func probeGuestNetwork() {
-        guard !gameMaintenancePaused, let key = guestConnectionKey, var params = guestNetworkParameters,
-              guestProbeID == nil, !networkApplyingIPv6, !tasks.busy else { return }
-        let probeKey = key
-        let now = ContinuousClock.now
-        let age = lastGuestProbe.map { $0.duration(to: now) }
-        let requested = guestRefreshPending
-        guard (requested && age.map({ $0 >= .seconds(10) }) != false) ||
-              guestNetworkKey != probeKey && networkIPv6.isEmpty else { return }
+    func refreshDashboardNetwork(deep: Bool = false) {
+        if !deep {
+            hostNetwork.refreshNow(inspectNAT: true)
+            return
+        }
+        guard !activeOrUnverified else { return }
+        hostNetwork.runDeepChecks()
+        // Use only an existing authenticated, known-idle session. A dashboard
+        // observation never occupies the foreground task or creates a connection.
+        guard let key = guestConnectionKey, let params = guestNetworkParameters,
+              guestProbeID == nil, !tasks.busy, gameRuntime == .idle,
+              lastGuestProbe.map({ $0 + .seconds(30) <= .now }) != false else { return }
         let id = UUID()
+        let epoch = hostNetwork.epoch
         let previous = guestNetworkTask
         guestProbeID = id
-        guestNetworkKey = probeKey
-        lastGuestProbe = now
-        guestRefreshPending = false
-        let readIPv6 = networkIPv6.isEmpty || requested
-        params["observe_ipv6"] = .bool(readIPv6)
+        lastGuestProbe = .now
+        if hostNetwork.snapshot.fx.checkedAt == nil { hostNetwork.recordGuest(.checking) }
         guestNetworkTask = Task { [weak self] in
             await previous?.value
-            guard let self, !Task.isCancelled, !self.gameMaintenancePaused, self.guestProbeID == id else { return }
-            defer { if self.guestProbeID == id { self.guestProbeID = nil } }
-            let result = try? await self.core.observeDashboardGuest(params).result
-            guard !Task.isCancelled, self.guestConnectionKey == key else { return }
-            self.guestNetworkConnected = result?["vm"]?.boolean == true
-            if readIPv6 { self.networkIPv6 = result?["ipv6"]?.object ?? [:] }
-
+            guard let self, self.guestProbeID == id else { return }
+            defer {
+                if self.guestProbeID == id {
+                    self.guestProbeID = nil
+                    if self.hostNetwork.snapshot.guest == .checking { self.hostNetwork.recordGuest(.unverified) }
+                }
+            }
+            do { try await self.hostNetwork.awaitGuestReference() } catch { return }
+            guard self.guestProbeID == id, !self.tasks.busy, self.gameRuntime == .idle,
+                  self.guestConnectionKey == key else { return }
+            var parameters = params
+            parameters["dashboard_probe_id"] = self.hostNetwork.snapshot.probeNode.map(JSONValue.string)
+            guard !Task.isCancelled, !self.activeOrUnverified, self.hostNetwork.epoch == epoch,
+                  let reply = try? await self.core.observeDashboardGuest(parameters, deep: true).result,
+                  self.guestProbeID == id, !Task.isCancelled, self.hostNetwork.epoch == epoch,
+                  self.guestConnectionKey == key, reply["vm"]?.boolean == true,
+                  reply["boot"] == params["credential_guest_boot"] else { return }
+            func result(_ name: String) -> PathResult {
+                reply[name]?.text.flatMap(PathResult.init(rawValue:)) ?? .unverified
+            }
+            self.hostNetwork.finishGuest(.init(dns: result("dns"), ipv4: result("ipv4"), udp: result("udp"),
+                steamLogin: result("steamLogin"), steamNetwork: result("steamNetwork"), backend: result("backend"),
+                exitCountry: reply["exitCountry"]?.text, steamPeerCountry: reply["steamPeerCountry"]?.text,
+                exitNode: reply["exitNode"]?.text, checkedAt: Date()))
         }
-    }
-
-    func refreshDashboardNetwork() {
-        hostNetwork.refreshNow(inspectNAT: true)
     }
 
     var canChangeDashboardIPv6: Bool {
-        !gameMaintenancePaused && guestNetworkConnected && credentialSudoStatus == "connected" &&
-            networkIPv6["can_modify"]?.boolean == true && !networkApplyingIPv6 && !tasks.busy
+        !activeOrUnverified && !tasks.busy && !hostNetwork.applying && !NativeLocalization.isolatedUXSmoke
     }
 
-    func setDashboardIPv6(_ enabled: Bool) {
-        guard canChangeDashboardIPv6, let key = guestConnectionKey, var params = guestNetworkParameters,
-              let status = networkIPv6["status"]?.text else { return }
-        InterfaceSound.shared.playToggle(enabled)
-        let previous = guestNetworkTask
-        previous?.cancel()
-        guestProbeID = nil
-        networkApplyingIPv6 = true
-        networkError = nil
-        params["ipv6_enabled"] = .bool(enabled)
-        params["expected_ipv6_status"] = .string(status)
-        params["confirmed"] = .bool(true)
-        if credentials.reusable(.sudo) {
-            params["sudo_password"] = .string(credentials.password)
-        }
-        tasks.start { [weak self] in
-            await previous?.value
-            guard let self, self.guestConnectionKey == key else { return }
-            defer {
-                self.networkApplyingIPv6 = false
-                self.guestRefreshPending = true
-            }
-            do {
-                let reply = try await self.core.request("set_steamos_ipv6", timeout: 70, params: params)
-                guard self.guestConnectionKey == key else { return }
-                self.networkIPv6 = reply.result
-                self.appendLog(.success, "SteamOS IPv6 verified: " + (reply.result["status"]?.text ?? "unknown"))
-            } catch {
-                guard self.guestConnectionKey == key else { return }
-                let failure = error as? ErrorState ?? ErrorState("IPV6_APPLY_FAILED")
-                let safe = self.credentials.redactor.diagnostic(failure.details)
-                self.networkError = ErrorState(failure.code, details: safe)
-                let observed = GuestIPv6Snapshot(boot: params["credential_guest_boot"]?.text ?? "",
-                                                values: safe["actual_values"]?.object.compactMapValues(\.text) ?? [:])
-                self.networkIPv6 = ["status": .string(observed.status), "can_modify": .bool(observed.valid)]
-                if failure.code == "SUDO_AUTH_FAILED" {
-                    self.credentials.reject(.sudo)
-                    self.credentialSudoStatus = "failed"
-                }
-                self.appendLog(.error, "SteamOS IPv6: " + failure.code)
-            }
-        }
+    func changeSystemIPv6(_ action: SystemIPv6.Action) {
+        guard canChangeDashboardIPv6 else { return }
+        InterfaceSound.shared.playToggle(action != .disable)
+        hostNetwork.applyIPv6(action)
     }
 
     private func cancelGuestProbe() {
         // Keep the task handle so a successor waits for any in-flight read.
         guestNetworkTask?.cancel()
+        if guestProbeID != nil { hostNetwork.recordGuest(.unverified) }
         guestProbeID = nil
-        guestRefreshPending = false
     }
 
     func clearNetworkState() {
         cancelGuestProbe()
         guestNetworkParameters = nil
-        guestNetworkKey = nil
         guestConnectionKey = nil
         lastGuestProbe = nil
-        guestNetworkConnected = false
-        networkIPv6 = [:]
-        networkError = nil
-        networkApplyingIPv6 = false
         hostNetwork.recordGuest(nil)
     }
 

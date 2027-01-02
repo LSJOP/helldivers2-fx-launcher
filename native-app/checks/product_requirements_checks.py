@@ -76,7 +76,7 @@ class ProductRequirements(unittest.TestCase):
         self.assertIn("DisplayControls(state:", graphics)
         self.assertIn("state.editDisplay(plan.change)", controls)
         self.assertIn("state.canEditDisplay", controls)
-        detail = block(dashboard, "private struct DashboardFrameRateDetail", "private struct DashboardMultiplayerLight")
+        detail = block(dashboard, "private struct DashboardFrameRateDetail", "struct DashboardSummary")
         self.assertNotIn("Toggle(", detail)
         for evidence in ("record.generation?.game", "record.generation?.screen", "record.gameWindow", "record.spatialOutput"):
             self.assertIn(evidence, detail)

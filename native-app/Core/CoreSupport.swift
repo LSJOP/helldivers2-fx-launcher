@@ -524,6 +524,10 @@ enum CoreProcess {
 }
 
 enum CoreRedaction {
+    // Parse candidate literals to preserve time stamps, build identifiers and
+    // other colon-delimited values. Apply before IPv4 masking for mapped forms.
+    private static let addressCandidates = try? NSRegularExpression(pattern:
+        #"(?i)(?<![0-9a-f:])(?:[0-9a-f]{0,4}:){2,7}(?:(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f]{0,4})(?![0-9a-f:])"#)
     static let secretKeys = ["password", "passphrase", "token", "secret", "authorization", "private_key", "api_key"]
 
     static func scrub(_ text: String, secrets: [String] = []) -> String {
@@ -544,6 +548,15 @@ enum CoreRedaction {
         value = value.replacingOccurrences(of: #"(?<!\d)7656119\d{10}(?!\d)"#, with: "[STEAM_ID]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?i)(ssh[_ -]?user|username|user)\s*[:=]\s*[A-Za-z_][A-Za-z0-9_.-]*"#, with: "$1=[USER]", options: .regularExpression)
         value = value.replacingOccurrences(of: #"(?i)(identity[_ -]?file|ssh[_ -]?key)\s*[:=]\s*\S+"#, with: "$1=[REDACTED]", options: .regularExpression)
+        if value.contains(":"), let addressCandidates {
+            let text = value as NSString
+            for match in addressCandidates.matches(in: value, range: NSRange(location: 0, length: text.length)).reversed() {
+                var address = in6_addr()
+                if inet_pton(AF_INET6, text.substring(with: match.range), &address) == 1 {
+                    value = (value as NSString).replacingCharacters(in: match.range, with: "[IP]")
+                }
+            }
+        }
         value = value.replacingOccurrences(of: #"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])"#, with: "[IP]", options: .regularExpression)
         return value
     }

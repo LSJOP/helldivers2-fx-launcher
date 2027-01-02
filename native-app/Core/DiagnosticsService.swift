@@ -243,7 +243,7 @@ enum DiagnosticsStore {
                                            "summary": .object(summary(rows)), "conditions": .object(windows),
                                            "scope": .string("user_reported_and_local_metadata")]
         let url = directory.appendingPathComponent("network-\(UUID().uuidString).json")
-        try CoreFS.atomicWrite(Data(CoreJSON.pretty(.object(report)).utf8), to: url)
+        try CoreFS.atomicWrite(Data(CoreJSON.pretty(CoreRedaction.container(.object(report))).utf8), to: url)
         return ["export": .string(url.path)]
     }
 }

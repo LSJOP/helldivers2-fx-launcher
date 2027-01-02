@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "candidates": [
+    {
+      "group": "game",
+      "pattern": "*.thehelldiversgame.com"
+    },
+    {
+      "group": "playfab",
+      "pattern": "*.playfabapi.com"
+    },
+    {
+      "group": "azure",
+      "pattern": "+.cloudapp.azure.com"
+    },
+    {
+      "group": "legacy",
+      "pattern": "+.mgr.gameguard.co.kr"
+    },
+    {
+      "group": "steam",
+      "pattern": "*.steamserver.net"
+    },
+    {
+      "group": "notify",
+      "pattern": "+.service.signalr.net"
+    }
+  ],
+  "items": [
+    {
+      "id": "hdapi",
+      "group": "game",
+      "host": "api.live.prod.thehelldiversgame.com",
+      "category": "backend_candidate",
+      "probe": "tls",
+      "protocol": "TLS",
+      "port": 443,
+      "allowProbe": true,
+      "interval": 600,
+      "source": "observed+community",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdpf",
+      "group": "playfab",
+      "host": "974a9.playfabapi.com",
+      "category": "title_candidate",
+      "probe": "tls",
+      "protocol": "TLS",
+      "port": 443,
+      "allowProbe": true,
+      "interval": 900,
+      "source": "observed+provider",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdtitle",
+      "group": "playfab",
+      "host": "helldivers2.playfabapi.com",
+      "category": "api_candidate",
+      "probe": "dns",
+      "protocol": "DNS",
+      "port": null,
+      "allowProbe": true,
+      "interval": 1800,
+      "source": "observed+community",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdqos",
+      "group": "azure",
+      "host": "mpsqosprod.eastasia.cloudapp.azure.com",
+      "category": "qos_candidate",
+      "probe": "dns",
+      "protocol": "DNS",
+      "port": null,
+      "allowProbe": true,
+      "interval": 1800,
+      "source": "observed",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdrelay",
+      "group": "azure",
+      "host": "mpqosirprod.eastasia.cloudapp.azure.com",
+      "category": "auxiliary_unknown",
+      "probe": "dns",
+      "protocol": "DNS",
+      "port": null,
+      "allowProbe": true,
+      "interval": 1800,
+      "source": "observed",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdcm",
+      "group": "steam",
+      "host": "cmp1-hkg1.steamserver.net",
+      "category": "connection_candidate",
+      "probe": "dns",
+      "protocol": "DNS",
+      "port": null,
+      "allowProbe": true,
+      "interval": 1200,
+      "source": "observed",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdp2p",
+      "group": "steam",
+      "host": "p2p-hkg1.discovery.steamserver.net",
+      "category": "discovery_candidate",
+      "probe": "dns",
+      "protocol": "DNS",
+      "port": null,
+      "allowProbe": true,
+      "interval": 1200,
+      "source": "observed",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdhub",
+      "group": "notify",
+      "host": "pubsub-signalr-prod-westus-001.service.signalr.net",
+      "category": "notification_candidate",
+      "probe": "tls",
+      "protocol": "TLS",
+      "port": 443,
+      "allowProbe": true,
+      "interval": 900,
+      "source": "observed+provider",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "hdguard",
+      "group": "legacy",
+      "host": "mgr.gameguard.co.kr",
+      "category": "historical_only",
+      "probe": "passive",
+      "protocol": "unknown",
+      "port": null,
+      "allowProbe": false,
+      "interval": 0,
+      "source": "observed_non_fx",
+      "verification": "name_only",
+      "checked": "2027-01-02"
+    },
+    {
+      "id": "steam",
+      "group": "store",
+      "host": "store.steampowered.com",
+      "category": "public_store",
+      "probe": "head",
+      "protocol": "HTTPS",
+      "port": 443,
+      "allowProbe": true,
+      "interval": 600,
+      "source": "valve_public_store",
+      "verification": "published",
+      "checked": "2027-01-02"
+    }
+  ]
+}

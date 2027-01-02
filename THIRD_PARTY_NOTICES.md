@@ -66,7 +66,7 @@ The user-provided V3 sound ZIP (SHA-256 `1611324f415c4521470b1d1baa9bf5fef54d5f2
 
 ## UDP egress geolocation
 
-The bundled IPv4 country ranges are adapted from [DB-IP Country Lite, December 2026](https://db-ip.com/db/download/ip-to-country-lite) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input SHA-256 is `903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d`. The build filters to IPv4 and encodes ranges in a memory-mapped binary. Country representative points derive from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:10m country data. The input SHA-256 is `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`. Regenerate with `script/geoip_country.py`.
+The bundled IPv4 country ranges and IPv6 region boundaries are adapted from [DB-IP Country Lite, December 2026](https://db-ip.com/db/download/ip-to-country-lite) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The input SHA-256 is `903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d`. The converter writes memory-mapped IPv4 ranges and full-width IPv6 change points within 2000::/3. Unknown IPv6 gaps are marked ZZ. Country representative points derive from [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) public-domain 1:10m country data. The input SHA-256 is `239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255`. Regenerate with `script/geoip_country.py`.
 
 ## Beta 1.6.1 visual layer
 

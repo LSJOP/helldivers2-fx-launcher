@@ -401,8 +401,28 @@ import ApplicationServices
             } else if args.contains("--dashboard-graphics") {
                 capturePages = [(.dashboard, "dashboard-dx11"), (.dashboard, "dashboard-dx12")]
             } else if args.contains("--dashboard-network") {
-                capturePages = [(.dashboard, "dashboard-network")]
-                UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                if args.contains("--network-center-review") {
+                    // Inspect the standard backend and opt-in row without starting the sampler.
+                    guard NativeLocalization.isolatedUXSmoke, !args.contains("--network-read-only"),
+                          Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+                          ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] != nil
+                    else { throw ErrorState("NETWORK_REVIEW_GUARD") }
+                    capturePages = [(.dashboard, "dashboard-network"), (.dashboard, "network-fx"),
+                                    (.dashboard, "network-incidents")]
+                } else if args.contains("--network-read-only") {
+                    guard NativeLocalization.isolatedUXSmoke,
+                          Bundle.main.object(forInfoDictionaryKey: "HD2UpdateServiceEnabled") as? String == "NO",
+                          ProcessInfo.processInfo.environment["HD2FX_NATIVE_TEST_ROOT"] != nil
+                    else { throw ErrorState("NETWORK_REVIEW_GUARD") }
+                    capturePages = [(.dashboard, "network-detecting"),
+                                    (.dashboard, "network-summary"), (.dashboard, "network-expanded"),
+                                    (.dashboard, "network-basic"), (.dashboard, "network-routes"),
+                                    (.dashboard, "network-game"), (.dashboard, "network-quality"),
+                                    (.dashboard, "network-collapsed"), (.dashboard, "network-default")]
+                    if args.contains("--network-hk-review") { capturePages.append((.dashboard, "network-hk")) }
+                } else { capturePages = [(.dashboard, "dashboard-network")] }
+                UserDefaults.standard.set(args.contains("--network-read-only") ? DashboardRightDetail.memory.rawValue :
+                    DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
             } else if args.contains("--fx-only") {
                 capturePages = [(.dashboard, "dashboard-fx")]
             } else if args.contains("--credentials-only") {
@@ -435,6 +455,40 @@ import ApplicationServices
                     .compactMap { $0 }.contains { !$0.isHiddenOrHasHiddenAncestor && $0.alphaValue > 0.01 }
             }
             for (page, name) in capturePages {
+                if name == "network-fx" || name == "network-incidents" {
+                    NotificationCenter.default.post(name: .init("network-review-section"),
+                                                    object: String(name.dropFirst("network-".count)))
+                } else if name == "network-default" {
+                    UserDefaults.standard.set(DashboardRightDetail.memory.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                } else if name == "network-detecting" {
+                    window.makeKeyAndOrderFront(nil)
+                    UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                } else if name == "network-summary" {
+                    // A background screenshot process may never acquire focus.
+                    // Exercise the same rate-limited sample path without activating
+                    // another window or running full diagnostics on every tick.
+                    if !NSApp.isActive { state.hostNetwork.refreshNow() }
+                    for _ in 0..<11 {
+                        try await Task.sleep(for: .milliseconds(5500))
+                        if !NSApp.isActive { state.hostNetwork.reviewSample() }
+                    }
+                    try await Task.sleep(for: .seconds(2))
+                } else if ["network-basic", "network-routes", "network-game", "network-quality"].contains(name) {
+                    NotificationCenter.default.post(name: .init("network-review-section"), object: name)
+                } else if name == "network-hk" {
+                    UserDefaults.standard.set(DashboardRightDetail.network.rawValue, forKey: DashboardRightDetail.preferenceKey)
+                    state.hostNetwork.selectRegion("tailscale-20d")
+                    for _ in 0..<3 {
+                        try await Task.sleep(for: .milliseconds(5700))
+                        if state.hostNetwork.snapshot.metrics.sent < 3 { state.hostNetwork.reviewSample() }
+                    }
+                    try await Task.sleep(for: .seconds(2))
+                } else if name == "network-expanded" || name == "network-collapsed" {
+                    NotificationCenter.default.post(name: .init("network-review-details"), object: nil)
+                    if name == "network-expanded" {
+                        try await Task.sleep(for: .seconds(5))
+                    }
+                }
                 if name == "dashboard-dx12" {
                     state.selectGraphicsMode(.dx12)
                     guard state.graphicsChoice == .dx12 else { throw ErrorState("GRAPHICS_SELECTOR_STATE") }
@@ -443,6 +497,26 @@ import ApplicationServices
                 window.setContentSize(NSSize(width: width, height: height))
                 window.center()
                 try await Task.sleep(nanoseconds: 700_000_000)
+                if name == "network-detecting" {
+                    state.hostNetwork.start()
+                    await Task.yield()
+                }
+                if name.hasPrefix("network-") {
+                    if ["network-basic", "network-routes", "network-game", "network-quality"].contains(name), let root = window.contentView,
+                       let scroll = scrollViews(root).first(where: {
+                           $0.bounds.width > 300 && $0.bounds.width < 465 && ($0.documentView?.bounds.height ?? 0) > $0.bounds.height
+                       }), let document = scroll.documentView {
+                        let maximum = max(0, document.bounds.height - scroll.contentView.bounds.height)
+                        let offset = min(maximum, ["network-basic": 0.0, "network-routes": 32.0, "network-game": 64.0][name] ?? 96.0)
+                        scroll.contentView.scroll(to: NSPoint(x: 0, y: document.isFlipped ? offset : maximum - offset))
+                        scroll.reflectScrolledClipView(scroll.contentView)
+                        try await Task.sleep(for: .milliseconds(220))
+                    }
+                    let s = state.hostNetwork.snapshot
+                    print(name, "active", NSApp.isActive, "samples", s.metrics.sent, "replies", s.metrics.received,
+                          "mode", s.mode, "revision", state.hostNetwork.routeRevision, "link", s.link, "UDP", s.udp.status)
+                    fflush(stdout)
+                }
                 window.contentView?.layoutSubtreeIfNeeded()
                 guard try await capture(window, name: name + ".png", directory: directory, external: true) else { throw ErrorState("CAPTURE_FAILED") }
                 files.append(name + ".png")
@@ -923,7 +997,7 @@ import ApplicationServices
             try await Task.sleep(nanoseconds: 50_000_000)
         }
     }
-    private static func capture(_ window: NSWindow, name: String, directory: URL, external: Bool) async throws -> Bool {
+    static func capture(_ window: NSWindow, name: String, directory: URL, external: Bool) async throws -> Bool {
         guard external else { return false }
         let token = UUID().uuidString
         let request: [String: Any] = ["token": token, "window": window.windowNumber, "file": name]

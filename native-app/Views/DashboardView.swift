@@ -595,9 +595,7 @@ private struct DashboardCards: View {
     let frameRate: FXGamePerformance.Record?
 
     var body: some View {
-        let snapshot = network.snapshot
         let display = memory.display
-        let locale = Locale(identifier: language)
         TacticalAdaptiveLayout(minimumWidth: 162, maximumColumns: 4, fillsPartialRows: false) {
             detailButton($left, .graphics, id: "graphics") {
                 DashboardSummary(title: t("ui.graphics.title"), symbol: "display", compact: compact,
@@ -625,36 +623,8 @@ private struct DashboardCards: View {
             .accessibilityIdentifier("dashboard.frame-rate")
 
             detailButton($right, .network, id: "network") {
-                DashboardSummary(title: t("ui.hostNet.title"), symbol: "network", compact: compact,
-                                 selected: right == .network) {
-                    let latency = DashboardValue(number: snapshot.latency.map { networkNumber($0, language: language) },
-                                                 unit: "ms", fallback: t("ui.dashboard.notMeasured"), size: 16)
-                    let measuredLoss = snapshot.dashboardLoss.map {
-                        $0.formatted(.percent.precision(.fractionLength(1)).locale(locale))
-                    }
-                    let loss = Text(t("ui.dashboard.probeLoss") + " " + (measuredLoss ?? t("ui.dashboard.notMeasured")))
-                        .font(TacticalTypography.caption).monospacedDigit()
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) {
-                            latency.fixedSize()
-                            Spacer(minLength: 0)
-                            loss.fixedSize()
-                        }
-                        VStack(alignment: .leading, spacing: 2) {
-                            latency
-                            loss.fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    HStack(spacing: 10) {
-                        DashboardNetworkLight(title: "IPv4", status: snapshot.dashboardIPv4, language: language)
-                        DashboardNetworkLight(title: "UDP", status: snapshot.udp.status, language: language)
-                        Spacer(minLength: 0)
-                        Text(t(snapshot.dashboardQuality.key)).font(TacticalTypography.caption)
-                            .foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
-                    }
-                } status: {
-                    DashboardMultiplayerLight(status: snapshot.multiplayer, language: language)
-                }
+                DashboardNetworkSummary(data: NetworkDashboard(network, language: language),
+                                        selected: right == .network, compact: compact)
             }
             .accessibilityIdentifier("dashboard.host-network")
 
@@ -759,29 +729,7 @@ private struct DashboardFrameRateDetail: View {
     private func t(_ key: String) -> String { NativeStrings.text(key, language: language) }
 }
 
-private struct DashboardMultiplayerLight: View {
-    let status: HostNetworkSnapshot.Multiplayer
-    let language: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let description = NativeStrings.text(status.textKey, language: language)
-        Group {
-            if status == .checking && !reduceMotion {
-                ProgressView().controlSize(.mini)
-            } else {
-                DashboardMetricLight(level: status.level)
-            }
-        }
-        .frame(width: 14, height: 14)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(description)
-        .accessibilityIdentifier("dashboard.multiplayer")
-        .help(description + " · " + NativeStrings.text("ui.hostNet.scope", language: language))
-    }
-}
-
-private struct DashboardSummary<Content: View, Status: View>: View {
+struct DashboardSummary<Content: View, Status: View>: View {
     let title: String
     let symbol: String
     let compact: Bool
@@ -822,8 +770,7 @@ extension HostNetworkStatus {
         switch self {
         case .passed: .normal
         case .failed: .critical
-        case .checking: .warning
-        case .unverified: .unknown
+        case .checking, .unverified: .unknown
         }
     }
 
@@ -837,12 +784,13 @@ extension HostNetworkStatus {
     }
 }
 
-private extension HostNetworkSnapshot.Multiplayer {
+extension HostNetworkSnapshot.Multiplayer {
     var level: HostMemoryLevel {
         switch self {
         case .available: .normal
-        case .checking: .warning
-        case .limited, .unavailable: .critical
+        case .checking: .unknown
+        case .limited: .warning
+        case .unavailable: .critical
         case .unverified: .unknown
         }
     }

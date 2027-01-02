@@ -133,9 +133,9 @@ compile_core_check PrivilegedExecutorChecks >evidence/privileged-compile.txt 2>&
 /usr/bin/python3 -I -B script/check_memory_only.py >evidence/memory-only-audit.json
 
 # Host reachability policy and real loopback STUN, independent of Guest and public endpoints.
-/usr/bin/xcrun swiftc -swift-version 5 -target arm64-apple-macos14.0 -sdk "$SDK" \
- -module-cache-path "$ROOT_DIR/build/ModuleCache" Core/HostNetworkProbe.swift Core/STUNBinding.swift Services/HostNetworkMonitor.swift checks/HostNetworkChecks.swift \
- -o build/HostNetworkChecks >evidence/host-network-compile.txt 2>&1
+compile_core_check HostNetworkChecks Services/{HostNetworkMonitor,NetworkPathChecks,GameServiceMonitor,NATBehaviorDetector,NetworkEnvironmentDetector,NetworkCenterClient,GameSessionNetworkMonitor,NetworkQualityEvaluator}.swift >evidence/host-network-compile.txt 2>&1
+compile_core_check SystemIPv6Checks >evidence/system-ipv6-compile.txt 2>&1
+./build/SystemIPv6Checks >evidence/system-ipv6-checks.txt 2>&1
 ./build/HostNetworkChecks >evidence/host-network-checks.txt 2>&1
 
 # Runtime network transactions and actual diagnostic protocol validation, isolated.

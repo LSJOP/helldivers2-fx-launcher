@@ -128,10 +128,10 @@ actor NativeCoreService {
 
     /// Read-only, authenticated existing Guest connection. This advisory probe
     /// does not reserve the foreground operation slot.
-    nonisolated func observeDashboardGuest(_ params: [String: JSONValue]) async throws -> CoreReply {
+    nonisolated func observeDashboardGuest(_ params: [String: JSONValue], deep: Bool = false) async throws -> CoreReply {
         let context = CoreContext(timeout: 28)
         let probe = Task.detached(priority: .utility) {
-            try Self.perform("observe_dashboard_guest", params: params, context: context, onEvent: nil)
+            try Self.perform(deep ? "verify_guest_game_network" : "observe_dashboard_guest", params: params, context: context, onEvent: nil)
         }
         return try await withTaskCancellationHandler { try await probe.value } onCancel: { context.cancel() }
     }
@@ -167,7 +167,8 @@ actor NativeCoreService {
         }
         do {
             try context.check()
-            guard Set(params.keys).isSubset(of: allowedParams) else { throw CoreError("INVALID_ARGUMENT") }
+            let permitted = method == "verify_guest_game_network" ? allowedParams.union(["dashboard_probe_id"]) : allowedParams
+            guard Set(params.keys).isSubset(of: permitted) else { throw CoreError("INVALID_ARGUMENT") }
             context.actionExpectedFXFile = params["expected_fx_file"]?.text
             context.actionExpectedDiskFile = params["expected_disk_file"]?.text
             context.actionExpectedDiskPath = params["expected_disk_path"]?.text
@@ -366,8 +367,24 @@ actor NativeCoreService {
             }
             return result
         case "verify_guest_game_network":
+            // perform already checked the selected host + configuration. Never
+            // fall back to an unbound Guest if the UI lost the previous scope.
+            guard let boot = params["credential_guest_boot"]?.text, UUID(uuidString: boot) != nil,
+                  let identity = params["credential_host_identity"]?.text, !identity.isEmpty,
+                  let revision = params["credential_revision"]?.text, !revision.isEmpty,
+                  context.verifiedSSHImage != nil, context.verifiedSSHDiskFile != nil else {
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+            }
             let bound = try SteamOSNetworkService.bind(params, context: context, allowDXMT: true, emit: emit)
-            return try NetworkDiagnosticsService.verifyGamePath(bound, context: context)
+            guard bound.session.boot == boot, let master = bound.transport.masterPID(context: context) else {
+                throw CoreError("CREDENTIAL_SCOPE_CHANGED")
+            }
+            let result = try NetworkDiagnosticsService.verifyGamePath(bound, context: context,
+                excluding: params["dashboard_probe_id"]?.text)
+            let current = try credentialTarget(params, context: context, includeGuest: false)
+            guard current["identity"]?.text == identity, current["revision"]?.text == revision,
+                  current["ssh_master"]?.integer == master else { throw CoreError("CREDENTIAL_SCOPE_CHANGED") }
+            return result
         case "run_network_diagnostics":
             var binding: SteamOSNetworkService.Bound?; var failure: String?
             do { binding = try SteamOSNetworkService.bind(params, context: context, emit: emit) }
@@ -1398,4 +1415,3 @@ printf '{"guest_os":"%s","guest_arch":"%s","components":{"steam_files":%s,"game_
          "automatic_install": .bool(false), "runtime": .string("swift_native_core")]
     }
 }
-

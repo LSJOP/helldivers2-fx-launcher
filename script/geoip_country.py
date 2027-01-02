@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile DB-IP Lite IPv4 ranges and Natural Earth representative points."""
+"""Compile DB-IP Lite IPv4 ranges, IPv6 country boundaries and Natural Earth representative points."""
 import argparse
 import csv
 import gzip
@@ -7,6 +7,40 @@ import ipaddress
 import json
 from pathlib import Path
 import struct
+
+
+def build_ipv6(ranges_file, output):
+    # One inclusive 128-bit start and ISO code per change. Explicit unknown
+    # boundaries prevent the previous country leaking into unallocated gaps.
+    data = bytearray()
+    next_start = int(ipaddress.IPv6Address("2000::"))
+    limit = int(ipaddress.IPv6Address("4000::"))
+    last = None
+    def boundary(address, country):
+        nonlocal last
+        if last != country:
+            data.extend(address.to_bytes(16, "big") + country.encode("ascii"))
+            last = country
+    with gzip.open(ranges_file, "rt", encoding="utf-8") as source:
+        for start, end, code in csv.reader(source):
+            if ":" not in start:
+                continue
+            first = max(int(ipaddress.IPv6Address(start)), 1 << 125)
+            stop = min(int(ipaddress.IPv6Address(end)) + 1, limit)
+            if stop <= first:
+                continue
+            if first < next_start or len(code) != 2 or not code.isalpha():
+                raise ValueError("Invalid DB-IP IPv6 row")
+            if first > next_start:
+                boundary(next_start, "ZZ")
+            boundary(first, code)
+            next_start = stop
+    if not data:
+        raise ValueError("No IPv6 ranges compiled")
+    if next_start < limit:
+        boundary(next_start, "ZZ")
+    (output / "geoip-v6-country.bin").write_bytes(data)
+    print(f"Compiled {len(data) // 18} IPv6 country boundaries")
 
 
 def build(ranges_file, map_file, output):
@@ -31,6 +65,7 @@ def build(ranges_file, map_file, output):
             return abs(area), [round(y / (3 * area), 3), round(x / (3 * area), 3)] if area else [0, 0]
         centers[code] = max((stats(polygon[0]) for polygon in polygons), key=lambda info: info[0])[1]
 
+    build_ipv6(ranges_file, output)
     data = bytearray()
     previous = -1
     with gzip.open(ranges_file, "rt", encoding="utf-8") as source:

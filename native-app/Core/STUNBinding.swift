@@ -24,6 +24,7 @@ enum STUNBinding {
 
     struct Mapping: Equatable {
         let text: String
+        let port: Int
         let family: Int
     }
 
@@ -50,7 +51,7 @@ enum STUNBinding {
                 guard port > 0 else { return nil }
                 let mapping: Mapping
                 if family == 1, let ip = IPv4Address(Data(address)), PublicNetworkAddress.isIPv4(ip) {
-                    mapping = .init(text: ip.debugDescription, family: 4)
+                    mapping = .init(text: ip.debugDescription, port: port, family: 4)
                 } else {
                     return nil
                 }
@@ -89,6 +90,17 @@ enum STUNBinding {
 
 
 enum PublicNetworkAddress {
+    static func isIPv6(_ address: IPv6Address) -> Bool {
+        let b = Array(address.rawValue)
+        // Global unicast only. Exclude documentation, benchmarking and ORCHID.
+        guard b[0] & 0xe0 == 0x20 else { return false }
+        if b[0] == 0x20 && b[1] == 1 {
+            if b[2] == 0x0d && b[3] == 0xb8 { return false }
+            if b[2] == 0 && (b[3] == 2 || (16...47).contains(b[3])) { return false }
+        }
+        return !(b[0] == 0x3f && b[1] == 0xff && b[2] < 16)
+    }
+
     static func isIPv4(_ address: IPv4Address) -> Bool {
         let octets = Array(address.rawValue)
         let a = octets[0], b = octets[1], c = octets[2]

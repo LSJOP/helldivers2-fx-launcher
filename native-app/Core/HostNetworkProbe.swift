@@ -19,6 +19,7 @@ enum HostProbeOutcome: Equatable, Sendable {
     struct Route: Equatable, Sendable {
         let address: String
         let node: String
+        var port: Int? = nil
     }
 
     var verifiedRoute: Route? {
@@ -161,9 +162,11 @@ struct UDPExitLocation: Equatable, Sendable {
 /// The file is memory-mapped and searched in place. No address leaves the launcher.
 struct UDPExitGeoIP: Sendable {
     private let ranges: Data
+    private let ipv6: Data
     let centers: [String: [Double]]
 
-    init(ranges: Data, centers: [String: [Double]]) {
+    init(ranges: Data, centers: [String: [Double]], ipv6: Data = Data()) {
+        self.ipv6 = ipv6
         self.ranges = ranges
         self.centers = centers
     }
@@ -174,7 +177,24 @@ struct UDPExitGeoIP: Sendable {
               let centerURL = Bundle.main.url(forResource: "geoip-country-centers", withExtension: "json"),
               let centers = try? JSONDecoder().decode([String: [Double]].self, from: Data(contentsOf: centerURL)),
               data.count.isMultiple(of: 10) else { return nil }
-        return .init(ranges: data, centers: centers)
+        let v6 = Bundle.main.url(forResource: "geoip-v6-country", withExtension: "bin")
+            .flatMap { try? Data(contentsOf: $0, options: .alwaysMapped) }
+        return .init(ranges: data, centers: centers, ipv6: v6 ?? Data())
+    }
+
+    func country(_ address: String) -> String? {
+        if let ipv4 = lookup(address) { return ipv4.country }
+        guard let ip = IPv6Address(address), PublicNetworkAddress.isIPv6(ip),
+              ipv6.count.isMultiple(of: 18) else { return nil }
+        var low = 0, high = ipv6.count / 18
+        while low < high {
+            let mid = (low + high) / 2, index = mid * 18
+            if ip.rawValue.lexicographicallyPrecedes(ipv6[index..<(index + 16)]) { high = mid }
+            else { low = mid + 1 }
+        }
+        guard low > 0 else { return nil }
+        let code = String(decoding: ipv6[(low * 18 - 2)..<(low * 18)], as: UTF8.self)
+        return code == "ZZ" ? nil : code
     }
 
     func lookup(_ address: String) -> UDPExitLocation? {
@@ -198,6 +218,28 @@ struct UDPExitGeoIP: Sendable {
     }
 }
 
+/// Shared by the dashboard, cross-checks and an explicit Guest check. Never
+/// forget a deadline when the path, selected node or profile changes.
+enum STUNRateLimit {
+    private static let starts = OSAllocatedUnfairLock(initialState: [String: ContinuousClock.Instant]())
+    static func readyAt(_ node: STUNNode) -> ContinuousClock.Instant? {
+        starts.withLock { $0[node.host.lowercased() + ":" + String(node.port)] }
+    }
+    static func didSend(_ node: STUNNode) {
+        starts.withLock { $0[node.host.lowercased() + ":" + String(node.port)] = .now + node.interval }
+    }
+    static func reserve(_ node: STUNNode, extra: Duration = .zero) -> Bool {
+        starts.withLock { deadlines in
+            let key = node.host.lowercased() + ":" + String(node.port)
+            let now = ContinuousClock.now
+            deadlines = deadlines.filter { $0.value > now }
+            guard deadlines[key] == nil, deadlines.count < 128 else { return false }
+            deadlines[key] = now + node.interval + extra
+            return true
+        }
+    }
+}
+
 enum HostNetworkProbe {
     typealias Endpoint = (host: String, port: UInt16)
 
@@ -207,6 +249,7 @@ enum HostNetworkProbe {
         private static let queue = DispatchQueue(label: "com.lsjop.hd2fx.host-network", qos: .utility)
         private let connection: NWConnection
         private let host: String
+        private let node: STUNNode?
         private var connected = false
         private var receiving = false
         private var terminalOutcome: HostProbeOutcome?
@@ -220,9 +263,12 @@ enum HostNetworkProbe {
             let continuation: CheckedContinuation<HostProbeOutcome, Never>
             let timeout: DispatchWorkItem
             var sentAt: ContinuousClock.Instant?
+            var processed = false
+            var invalidResponse = false
         }
 
-        init(_ endpoint: Endpoint) {
+        init(_ endpoint: Endpoint, node: STUNNode? = nil) {
+            self.node = node
             host = endpoint.host
             let parameters = NWParameters.udp
             (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
@@ -251,7 +297,8 @@ enum HostNetworkProbe {
                         guard !self.closed else { continuation.resume(returning: .cancelled); return }
                         let timeout = DispatchWorkItem { [weak self] in
                             guard let self, let round = self.active, round.id == id else { return }
-                            self.finish(round.sentAt == nil ? .inconclusive(.timeout) : .rejected(.noReply))
+                            if round.invalidResponse { self.finish(.inconclusive(.invalidMapping)) }
+                            else { self.finish(round.processed ? .rejected(.noReply) : .inconclusive(.timeout)) }
                         }
                         self.active = Round(id: id, nonce: (0..<12).map { _ in UInt8.random(in: .min ... .max) },
                                             inspectNAT: inspectNAT, continuation: continuation, timeout: timeout)
@@ -305,10 +352,13 @@ enum HostNetworkProbe {
 
         private func send() {
             guard let round = active, round.sentAt == nil else { return }
+            if let node { STUNRateLimit.didSend(node) }
             active?.sentAt = .now
             connection.send(content: Data(STUNBinding.requestBytes(transaction: round.nonce)),
                             completion: .contentProcessed { [weak self] error in
-                if error != nil, self?.active?.id == round.id { self?.finish(.inconclusive(.endpoint)) }
+                guard let self, self.active?.id == round.id else { return }
+                if error == nil { self.active?.processed = true }
+                else { self.finish(.inconclusive(.endpoint)) }
             })
         }
 
@@ -323,7 +373,11 @@ enum HostNetworkProbe {
                     let rtt = Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
                     self.finish(.passed(rtt: rtt,
                                         behaviorAttributes: round.inspectNAT && STUNBinding.hasBehaviorAttributes(data),
-                                        route: .init(address: address.text, node: self.host)))
+                                        route: .init(address: address.text, node: self.host, port: address.port)))
+                }
+                if let data, let round = self.active,
+                   STUNBinding.matchesSuccess(data, transaction: round.nonce) || STUNBinding.matchesError(data, transaction: round.nonce) {
+                    self.active?.invalidResponse = true
                 }
                 self.receiving = false
                 if error == nil { self.receive() }

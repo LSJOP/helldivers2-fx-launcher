@@ -11,6 +11,11 @@ import Foundation
  static func main() throws {
   let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("hd2-network-fixture-" + UUID().uuidString)
   setenv("HD2FX_NATIVE_TEST_ROOT", root.path, 1); defer { try? FileManager.default.removeItem(at: root) }
+  let masked = CoreRedaction.scrubReport("16:42:18 [2001:4860:4860::8888] ::1 1.1.1.1 ::ffff:8.8.4.4")
+  check(masked == "16:42:18 [[IP]] [IP] [IP] [IP]", "IPv6, mapped and IPv4 redacted without masking time")
+  let report = try DiagnosticsStore.exportNetwork([["note":.string("2001:db8:1:2:3:4:5:6")]], windows:["peer":.string("8.8.8.8")])
+  let exported = try String(contentsOfFile: report["export"]!.text!, encoding:.utf8)
+  check(!exported.contains("2001:") && !exported.contains("8.8.8.8"), "export sanitizes both rows and metadata")
   let boot = UUID().uuidString
   let initial = ["all":"0", "default":"0", "eth0":"0", "lo":"0", "veth-test":"1"]
   var current = GuestIPv6Snapshot(boot: boot, values: initial)
@@ -147,7 +152,7 @@ import Foundation
   let guest: (String,TimeInterval,CoreContext)throws->CoreProcessResult = { script,_,_ in
    guestCalls += 1
    check(!script.contains("sudo") && !script.contains("disable_ipv6") && !script.contains("sysctl -w") && !script.contains("systemctl"), "diagnostic has no configuration mutator")
-   if script.contains("pgrep") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
+   if script.contains("printf 'idle'") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
    if script.contains("curl") { return tlsPass }
    if script.contains("AF_INET") {
     let hex = script.components(separatedBy: "fromhex(\"")[1].prefix(40)
@@ -168,10 +173,123 @@ import Foundation
   let cancel = CoreContext(timeout: 5); cancel.cancel()
   expect("CANCELLED", "user cancels diagnosis") { _ = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: nil, context: cancel, emit: { _,_,_ in }) }
   let fail = try NetworkDiagnosticsService.run(bound: nil, bindingFailure: nil, context: CoreContext(timeout: 30), emit: { _,_,_ in }, hostProbe: { _,_ in tlsFail }, guestProbe: { script,_,_ in
-   if script.contains("pgrep") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
+   if script.contains("printf 'idle'") { return CoreProcessResult(status: 0, stdout: "idle", stderr: "", timedOut: false) }
    return CoreProcessResult(status: script.contains("curl") ? 60 : 124, stdout: "", stderr: "", timedOut: false)
   }, fixtureEndpoint: ("localhost", 3478))
-  check(fail["items"]!.array[1].object["status"]?.text == "FAIL" && fail["items"]!.array[2].object["status"]?.text == "FAIL" && fail["items"]!.array[3].object["status"]?.text == "TIMEOUT", "TLS/PlayFab fail and UDP timeout remain separate")
+  check(fail["items"]!.array[1].object["status"]?.text == "FAIL" && fail["items"]!.array[2].object["status"]?.text == "FAIL" && fail["items"]!.array[3].object["status"]?.text == "UNVERIFIED" &&
+        fail["items"]!.array[3].object["reason"]?.text == "no_reply", "single UDP timeout is inconclusive, independent of TLS failures")
+  check(result["items"]!.array[3].object["samples"]?.integer == 1, "a successful mapping is not immediately repeated")
+  let endpoints: [HostNetworkProbe.Endpoint] = [("one.invalid", 3478), ("one.invalid", 3478), ("two.invalid", 3478)]
+  let webHarness = #"""
+  pgrep() { return 1; }
+  getent() { return 2; }
+  timeout() { case "$*" in *store.steampowered.com*) return 124 ;; *) return 0 ;; esac; }
+  curl() {
+    case "$*" in
+      *api.ipify.org*) return 7 ;;
+      *checkip.amazonaws.com*) printf '8.8.4.4' ;;
+      *store.steampowered.com/login/*) printf '200' ;;
+      *GetServerInfo*) return 28 ;;
+      *) return 127 ;;
+    esac
+  }
+  """# + "\n"
+  func simulatedWeb(_ overrides: String = "") throws -> CoreProcessResult {
+   // Shell builtins only. Even a broken fixture cannot run curl, pgrep or getent.
+   try CoreProcess.run("/bin/sh", ["-s"], input: webHarness + overrides + "\n" + NetworkDiagnosticsService.guestWebScript,
+                       timeout: 3, environment: ["PATH": "/nonexistent"])
+  }
+  func client(_ lines: String, peer: String = "8.8.4.4:443", pid: String = "321") throws -> Bool {
+   let log = try CoreProcess.run("/usr/bin/awk",
+    ["-v","since=2027-01-01 10:00:00","-v","now=2027-01-01 11:00:00",NetworkDiagnosticsService.clientLogFilter],
+    input: lines, timeout: 3)
+   let address = log.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+   guard log.status == 0, !address.isEmpty else { return false }
+   let socket = "0 0 192.0.2.1:9999 \(peer) users:((\"steam\",pid=\(pid),fd=11))\n"
+   return try CoreProcess.run("/usr/bin/awk", ["-v","peer="+address,"-v","pid=321",NetworkDiagnosticsService.clientSocketFilter],
+                              input: socket, timeout: 3).status == 0
+  }
+  let cm = "[2027-01-01 10:01:01] [Connecting, 0, 0] [U:1:0] ConnectionCompleted() (8.8.4.4:443, WebSocket)\n"
+  let online = "[2027-01-01 10:01:02] [Logged On, 0, 0] [U:1:0] RecvMsgClientLogOnResponse() : OK\n"
+  check(try client(cm + online), "Steam CM requires matching client login and established socket")
+  check(try !client(cm + online, pid: "3210"), "Steam CM rejects a different socket owner")
+  check(try !client(cm + online, peer: "8.8.4.4:444"), "Steam CM peer must match the full endpoint")
+  check(try !client(cm + online + "[2027-01-01 10:01:03] [Logged Off, 0, 0] [U:1:0]\n"), "Steam CM rejects disconnected sessions")
+  check(try !client(cm.replacingOccurrences(of:"10:01",with:"09:01") + online), "Steam CM rejects prior process logs")
+  check(try !client(cm), "Steam CM never treats a candidate as a logged-in session")
+  let peerOnly = NetworkDiagnosticsService.webEvidence(.init(status: 0, stdout: "cmAddress=8.8.4.4\n", stderr: "", timedOut: false))
+  check(peerOnly["exitCountry"] == nil && peerOnly["backend"]?.text == "unverified" &&
+        !CoreJSON.encode(.object(peerOnly)).contains("8.8.4.4"), "CM evidence never becomes egress or game evidence")
+  let web = try simulatedWeb()
+  let evidence = NetworkDiagnosticsService.webEvidence(web)
+  check(evidence["ipv4"]?.text == "passed" && evidence["dns"]?.text == "passed", "independent DNS and IPv4 fallbacks")
+  check(evidence["steamLogin"]?.text == "passed" && evidence["steamNetwork"]?.text == "timeout" &&
+        evidence["backend"]?.text == "unverified", "Steam login page and Web API reachability are separate from game services")
+  check(!CoreJSON.encode(.object(evidence)).contains("8.8.4.4"), "Guest IPv4 report does not contain the address")
+  let proxied = try simulatedWeb("HTTPS_PROXY=http://example.invalid")
+  check(NetworkDiagnosticsService.webEvidence(proxied)["ipv4"]?.text == "unverified", "do not force direct IPv4 around a proxy")
+  let dnsTimeout = try simulatedWeb("timeout() { return 124; }")
+  let noDNS = try simulatedWeb("timeout() { return 2; }; curl() { return 6; }")
+  check(NetworkDiagnosticsService.webEvidence(dnsTimeout)["dns"]?.text == "timeout" &&
+        NetworkDiagnosticsService.webEvidence(noDNS)["dns"]?.text == "failed", "DNS timeout and resolution failure are distinct")
+  let privateIP = try simulatedWeb("curl() { printf '10.0.0.4'; }")
+  check(NetworkDiagnosticsService.webEvidence(privateIP)["ipv4"]?.text == "unverified", "IPv4 needs a validated public exit")
+  let busy = try simulatedWeb("pgrep() { return 0; }")
+  let unavailable = try simulatedWeb("pgrep() { return 2; }")
+  check(busy.status == 75 && unavailable.status == 127 && busy.stdout.isEmpty && unavailable.stdout.isEmpty,
+        "idle must be proven before external calls, even on pgrep failure")
+  var probes: [String] = []
+  var checks = 0
+  var verified = bound
+  verified.identityProbe = { _ in checks += 1 }
+  let recovered = try NetworkDiagnosticsService.verifyGamePath(verified, context: CoreContext(timeout: 3), guestProbe: { script, timeout, context in
+   if script.contains("getent") { return noDNS }
+   probes.append(script)
+   if probes.count == 1 { return CoreProcessResult(status: 124, stdout: "", stderr: "", timedOut: false) }
+   return try guest(script, timeout, context)
+  }, fixtureEndpoints: endpoints)
+  check(probes.count == 2 && probes[0].contains("one.invalid") && probes[1].contains("two.invalid"),
+        "fallback uses a distinct endpoint and skips the duplicate")
+  check(checks == 6 && recovered["boot"]?.text == boot && recovered["vm"]?.boolean == true,
+        "verify the exact Guest before and after each command")
+  check(recovered["udp"]?.text == "passed" && recovered["dns"]?.text == "failed" && recovered["ipv4"]?.text == "unverified",
+        "a STUN reply cannot promote DNS or IPv4")
+  check(recovered["multiplayer"]?.text == "NOT_TESTED" && recovered["nat"]?.text == "unknown" &&
+        !CoreJSON.encode(.object(recovered)).contains("8.8.4.4"), "no raw mapping, NAT type or multiplayer claim")
+  for (status, reason, expected) in [(Int32(68), "dns", "unverified"), (69, "no_route", "failed"), (124, "no_reply", "timeout"),
+                                     (0, "invalid_mapping", "unverified"), (127, "unsupported", "unverified")] {
+   let path = try NetworkDiagnosticsService.verifyGamePath(bound, context: CoreContext(timeout: 3), guestProbe: { script, _, _ in
+    script.contains("getent") ? web : CoreProcessResult(status: status, stdout: "invalid", stderr: "", timedOut: false)
+   }, fixtureEndpoints: endpoints)
+   check(path["udp"]?.text == expected && path["udpReason"]?.text == reason && path["ipv4"]?.text == "passed",
+         "independent Guest UDP result for " + reason)
+  }
+  let pausedGame = try NetworkDiagnosticsService.verifyGamePath(bound, context: CoreContext(timeout: 3), guestProbe: { script, _, _ in
+   check(!script.contains("AF_INET"), "no UDP requests while the game is running")
+   return busy
+  }, fixtureEndpoints: endpoints)
+  check(pausedGame["udp"]?.text == "unverified" && pausedGame["reason"]?.text == "busy", "game guard is inconclusive")
+  var changedGuest = bound
+  var verifications = 0
+  changedGuest.identityProbe = { _ in
+   verifications += 1
+   if verifications == 2 { throw CoreError("FX_ENTRY_MISMATCH") }
+  }
+  expect("FX_ENTRY_MISMATCH", "drop a late result when the Guest changes") {
+   _ = try NetworkDiagnosticsService.verifyGamePath(changedGuest, context: CoreContext(timeout: 3), guestProbe: { _, _, _ in web })
+  }
+  expect("CREDENTIAL_SCOPE_CHANGED", "refuse deep probes without the full bound scope") {
+   _ = try NativeCoreService.dispatch("verify_guest_game_network", params: [:], context: CoreContext(timeout: 3), emit: { _, _, _ in })
+  }
+  for (method, expected) in [("verify_guest_game_network", "CREDENTIAL_SCOPE_CHANGED"), ("handshake", "INVALID_ARGUMENT")] {
+   do {
+    _ = try NativeCoreService.perform(method, params: ["dashboard_probe_id": .string("cloudflare-global")],
+                                      context: CoreContext(timeout: 3), onEvent: nil)
+    fatalError("probe exclusion must never bypass the bound scope")
+   } catch let error as ErrorState {
+    check(error.code == expected, "probe exclusion parameter is scoped to guest diagnostics " + method)
+   }
+  }
   let source = try String(contentsOfFile: "Core/NativeCoreService.swift")
   let graphics = try String(contentsOfFile: "Core/GraphicsModeService.swift")
   let guestSource = try String(contentsOfFile: "Core/GuestService.swift")

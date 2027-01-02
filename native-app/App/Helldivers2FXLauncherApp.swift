@@ -232,7 +232,7 @@ struct Helldivers2FXLauncherApp: App {
                 state.hostMemory.start(dashboard: state.selection == nil || state.selection == .dashboard)
                 NativeLifecycle.cancel = { state.endSession() }
                 if !NativeLocalization.isolatedUXSmoke {
-                    state.hostNetwork.start()
+                    state.hostNetwork.start(persist: true)
                 }
                 state.playInterfaceStartup()
                 state.startInitialFXDiscovery()
