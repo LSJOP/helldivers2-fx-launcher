@@ -17,7 +17,7 @@
 
 ## MOD development
 
-- Codex, 豆包 and all other contributors must apply the [shared MOD rules](docs/mods/AGENTS.md) to Mod Manager, original and third-party mods, prerequisites, catalogs, HUDs, data exchange and delivery, including research outside this tree. The linked entry owns the independent version and change history.
+- Codex, 豆包 and all other contributors must apply the [shared MOD rules](docs/mods/AGENTS.md) to Mod Manager, original and third-party mods, prerequisites, catalogs, HUDs, data exchange and delivery, including research outside this tree. The linked entry owns the independent version and change history. Apply the [official listing and product acceptance rules](docs/mods/MOD-RELEASE.md#正式上架与产品验收) to original MOD delivery.
 
 ## Target, credentials and UI
 
